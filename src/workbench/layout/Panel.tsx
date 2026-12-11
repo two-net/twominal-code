@@ -1,0 +1,44 @@
+import { executeCommand } from "../commands";
+import { Codicon } from "../ui/labels";
+import { panelViews } from "../views/views";
+import { layout } from "./layout";
+
+export function Panel() {
+  const views = panelViews.value;
+  const active = views.find((v) => v.id === layout.activePanel.value) ?? views[0];
+  if (!active) return null;
+  const maximized = layout.panelMaximized.value;
+  return (
+    <section class="panel" data-part="panel" aria-label="Panel">
+      <header class="panel-title">
+        <div class="panel-tabs" role="tablist">
+          {views.map((view) => (
+            <button
+              key={view.id}
+              role="tab"
+              aria-selected={view.id === active.id}
+              class={`panel-tab${view.id === active.id ? " active" : ""}`}
+              onClick={() => (layout.activePanel.value = view.id)}
+            >
+              {view.title}
+            </button>
+          ))}
+        </div>
+        <div class="part-actions">
+          {active.actions?.()}
+          <button
+            class="action-button"
+            title={maximized ? "Restore Panel Size" : "Maximize Panel Size"}
+            onClick={() => void executeCommand("workbench.action.toggleMaximizedPanel")}
+          >
+            <Codicon name={maximized ? "chevron-down" : "chevron-up"} />
+          </button>
+          <button class="action-button" title="Hide Panel" onClick={() => void executeCommand("workbench.action.closePanel")}>
+            <Codicon name="close" />
+          </button>
+        </div>
+      </header>
+      <div class="panel-content">{active.render()}</div>
+    </section>
+  );
+}

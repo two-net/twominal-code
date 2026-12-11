@@ -1,0 +1,312 @@
+// The quick input: the box at the top of the window behind the command
+// palette, quick open, go to line and every other picker.
+//
+// - `pick()` shows a list the quick input filters itself.
+// - `input()` asks for a line of text.
+// - `show(value)` opens quick access, where the text's prefix picks a
+//   provider: ">" commands, ":" line, "@" symbol, "?" help, "" files.
+
+import { signal, type Signal } from "@preact/signals";
+import { fuzzyMatch, type Range } from "../../base/filters";
+
+export interface QuickPickItem {
+  label: string;
+  description?: string;
+  detail?: string;
+  /** Codicon name. */
+  icon?: string;
+  /** Right-aligned text, e.g. a keybinding. */
+  keybinding?: string;
+  /** Highlights from a provider that matched the filter itself. */
+  highlights?: { label?: Range[]; description?: Range[] };
+  /** Draws a separator above this item, with this label. */
+  separator?: string;
+}
+
+export interface QuickInputSession {
+  kind: "pick" | "input";
+  title?: string;
+  placeholder?: string;
+  /** Under the box, in input mode. */
+  prompt?: string;
+  password?: boolean;
+  value: Signal<string>;
+  items: Signal<QuickPickItem[]>;
+  active: Signal<number>;
+  busy: Signal<boolean>;
+  validation: Signal<string | undefined>;
+  /** Select the whole value when the box opens. */
+  selectValue?: boolean;
+  onValueChange(value: string): void;
+  onActiveChange(item: QuickPickItem | undefined): void;
+  onAccept(item: QuickPickItem | undefined, options: { sideways: boolean }): void;
+  onHide(): void;
+}
+
+export interface QuickAccessProvider {
+  prefix: string;
+  placeholder: string;
+  /** Shown by the "?" provider. */
+  help?: string;
+  provide(filter: string, token: CancellationToken): QuickPickItem[] | Promise<QuickPickItem[]>;
+  accept(item: QuickPickItem, options: { sideways: boolean }): void;
+  /** Called as the selection moves, e.g. to preview a line. */
+  onActive?(item: QuickPickItem | undefined): void;
+  /** Called when the quick input closes without accepting. */
+  onCancel?(): void;
+}
+
+export interface CancellationToken {
+  readonly cancelled: boolean;
+}
+
+export const currentQuickInput = signal<QuickInputSession | undefined>(undefined);
+
+const providers: QuickAccessProvider[] = [];
+
+export function registerQuickAccessProvider(provider: QuickAccessProvider): void {
+  const index = providers.findIndex((p) => p.prefix === provider.prefix);
+  if (index >= 0) providers.splice(index, 1);
+  providers.push(provider);
+  // Longest prefix first, so ">" wins over "".
+  providers.sort((a, b) => b.prefix.length - a.prefix.length);
+}
+
+export function quickAccessProviders(): readonly QuickAccessProvider[] {
+  return providers;
+}
+
+function providerFor(value: string): QuickAccessProvider | undefined {
+  return providers.find((p) => value.startsWith(p.prefix));
+}
+
+let restoreFocus: HTMLElement | null = null;
+
+function open(session: QuickInputSession): void {
+  currentQuickInput.value?.onHide();
+  if (!currentQuickInput.value) {
+    restoreFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  }
+  currentQuickInput.value = session;
+}
+
+/** Closes the quick input. `refocus`: return focus where it was. */
+export function hideQuickInput(refocus = true): void {
+  const session = currentQuickInput.value;
+  if (!session) return;
+  currentQuickInput.value = undefined;
+  session.onHide();
+  if (refocus && restoreFocus?.isConnected) restoreFocus.focus();
+  restoreFocus = null;
+}
+
+/** Filtered copies carry highlights; this finds the item they were made from. */
+const originals = new WeakMap<QuickPickItem, QuickPickItem>();
+
+export function originalItem<T extends QuickPickItem>(item: QuickPickItem): T {
+  return (originals.get(item) ?? item) as T;
+}
+
+/** Filters and orders items for `filter`, keeping separators only when unfiltered. */
+export function filterItems<T extends QuickPickItem>(
+  items: readonly T[],
+  filter: string,
+  options: { matchOnDescription?: boolean; matchOnDetail?: boolean; sort?: boolean } = {},
+): T[] {
+  if (!filter.trim()) return [...items];
+  const scored: { item: T; score: number; index: number }[] = [];
+  items.forEach((item, index) => {
+    const label = fuzzyMatch(filter, item.label);
+    const description =
+      options.matchOnDescription && item.description ? fuzzyMatch(filter, item.description) : undefined;
+    const detail = options.matchOnDetail && item.detail ? fuzzyMatch(filter, item.detail) : undefined;
+    if (!label && !description && !detail) return;
+    const score = Math.max(label?.score ?? -1, (description?.score ?? -1) - 50, (detail?.score ?? -1) - 100);
+    const copy: T = {
+      ...item,
+      separator: undefined,
+      highlights: { label: label?.ranges, description: description?.ranges },
+    };
+    originals.set(copy, originalItem(item));
+    scored.push({ item: copy, score, index });
+  });
+  if (options.sort !== false) scored.sort((a, b) => b.score - a.score || a.index - b.index);
+  return scored.map((s) => s.item);
+}
+
+export interface PickOptions<T> {
+  title?: string;
+  placeholder?: string;
+  matchOnDescription?: boolean;
+  matchOnDetail?: boolean;
+  /** Keep the given order when filtering instead of sorting by match quality. */
+  keepOrder?: boolean;
+  activeItem?: T;
+  value?: string;
+  onActive?(item: T | undefined): void;
+}
+
+export const quickInput = {
+  /** Shows items to choose from. Resolves with the chosen one, or undefined. */
+  pick<T extends QuickPickItem>(items: readonly T[] | Promise<readonly T[]>, options: PickOptions<T> = {}): Promise<T | undefined> {
+    return new Promise((resolve) => {
+      let all: readonly T[] = [];
+      let done = false;
+      const session: QuickInputSession = {
+        kind: "pick",
+        title: options.title,
+        placeholder: options.placeholder,
+        value: signal(options.value ?? ""),
+        items: signal([]),
+        active: signal(0),
+        busy: signal(true),
+        validation: signal(undefined),
+        onValueChange: (value) => {
+          session.value.value = value;
+          session.items.value = filterItems(all, value, {
+            matchOnDescription: options.matchOnDescription,
+            matchOnDetail: options.matchOnDetail,
+            sort: !options.keepOrder,
+          });
+          session.active.value = 0;
+        },
+        onActiveChange: (item) => options.onActive?.(item as T | undefined),
+        onAccept: (item) => {
+          if (!item) return;
+          done = true;
+          hideQuickInput();
+          resolve(originalItem<T>(item));
+        },
+        onHide: () => {
+          if (!done) {
+            done = true;
+            resolve(undefined);
+          }
+        },
+      };
+      open(session);
+      Promise.resolve(items).then((resolved) => {
+        all = resolved;
+        session.busy.value = false;
+        session.onValueChange(session.value.value);
+        if (options.activeItem) {
+          const index = session.items.value.findIndex((i) => i.label === options.activeItem!.label);
+          if (index >= 0) session.active.value = index;
+        }
+      });
+    });
+  },
+
+  /** Asks for text. Resolves with it, or undefined when cancelled. */
+  input(options: {
+    title?: string;
+    prompt?: string;
+    placeholder?: string;
+    value?: string;
+    password?: boolean;
+    validate?: (value: string) => string | undefined;
+  } = {}): Promise<string | undefined> {
+    return new Promise((resolve) => {
+      let done = false;
+      const session: QuickInputSession = {
+        kind: "input",
+        title: options.title,
+        prompt: options.prompt ?? "Press 'Enter' to confirm or 'Escape' to cancel",
+        placeholder: options.placeholder,
+        password: options.password,
+        value: signal(options.value ?? ""),
+        items: signal([]),
+        active: signal(0),
+        busy: signal(false),
+        validation: signal(options.validate?.(options.value ?? "")),
+        selectValue: true,
+        onValueChange: (value) => {
+          session.value.value = value;
+          session.validation.value = options.validate?.(value);
+        },
+        onActiveChange: () => {},
+        onAccept: () => {
+          if (session.validation.value) return;
+          done = true;
+          const value = session.value.value;
+          hideQuickInput();
+          resolve(value);
+        },
+        onHide: () => {
+          if (!done) {
+            done = true;
+            resolve(undefined);
+          }
+        },
+      };
+      open(session);
+    });
+  },
+
+  /** Opens quick access with `value`; its prefix chooses the provider. */
+  show(value = ""): void {
+    let provider: QuickAccessProvider | undefined;
+    let generation = 0;
+    let token = { cancelled: false };
+    let accepted = false;
+    const session: QuickInputSession = {
+      kind: "pick",
+      placeholder: undefined,
+      value: signal(value),
+      items: signal([]),
+      active: signal(0),
+      busy: signal(false),
+      validation: signal(undefined),
+      onValueChange: (next) => {
+        session.value.value = next;
+        const nextProvider = providerFor(next);
+        if (nextProvider !== provider) {
+          provider?.onCancel?.();
+          provider = nextProvider;
+        }
+        session.placeholder = provider?.placeholder;
+        token.cancelled = true;
+        const mine = { cancelled: false };
+        token = mine;
+        const run = ++generation;
+        if (!provider) {
+          session.items.value = [];
+          return;
+        }
+        const result = provider.provide(next.slice(provider.prefix.length), mine);
+        const apply = (items: QuickPickItem[]) => {
+          if (run !== generation) return;
+          session.busy.value = false;
+          session.items.value = items;
+          session.active.value = 0;
+          provider?.onActive?.(items[0]);
+        };
+        if (result instanceof Promise) {
+          session.busy.value = true;
+          result.then(apply, (err) => {
+            console.error(err);
+            apply([]);
+          });
+        } else {
+          apply(result);
+        }
+      },
+      onActiveChange: (item) => provider?.onActive?.(item),
+      onAccept: (item, options) => {
+        if (!item || !provider) return;
+        accepted = true;
+        const chosen = provider;
+        // Focus goes back first, as in VS Code: a command runs where the
+        // user was, and a provider that opens something moves focus itself.
+        hideQuickInput();
+        chosen.accept(originalItem(item), options);
+      },
+      onHide: () => {
+        token.cancelled = true;
+        if (!accepted) provider?.onCancel?.();
+      },
+    };
+    open(session);
+    session.onValueChange(value);
+  },
+};

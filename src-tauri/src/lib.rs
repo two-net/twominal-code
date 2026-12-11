@@ -1,10 +1,12 @@
 mod launch;
 mod menu;
+mod platform;
 mod shell_command;
 mod workspace_windows;
 
 use tauri::{Manager, WindowEvent};
 
+use platform::paths::AppPaths;
 use workspace_windows::WindowRegistry;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -15,10 +17,24 @@ pub fn run() {
         .plugin(tauri_plugin_single_instance::init(|app, argv, cwd| {
             let paths = launch::parse(&argv, std::path::Path::new(&cwd));
             if let Err(err) = workspace_windows::open(app, paths) {
-                eprintln!("twominal-code: cannot open forwarded paths: {err}");
+                log::error!("cannot open forwarded paths: {err}");
             }
         }))
+        .plugin(
+            tauri_plugin_log::Builder::new()
+                .level(log::LevelFilter::Info)
+                .targets([
+                    tauri_plugin_log::Target::new(tauri_plugin_log::TargetKind::Stderr),
+                    tauri_plugin_log::Target::new(tauri_plugin_log::TargetKind::LogDir {
+                        file_name: Some("main".into()),
+                    }),
+                    tauri_plugin_log::Target::new(tauri_plugin_log::TargetKind::Webview),
+                ])
+                .build(),
+        )
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_clipboard_manager::init())
         .manage(WindowRegistry::default())
         .menu(menu::build)
         .on_menu_event(menu::handle_event)
@@ -30,7 +46,17 @@ pub fn run() {
                 _ => {}
             }
         })
+        .invoke_handler(tauri::generate_handler![
+            workspace_windows::window_context,
+            workspace_windows::open_paths,
+            workspace_windows::new_window,
+            workspace_windows::close_window,
+            platform::fs::fs_stat,
+            platform::fs::fs_read,
+            platform::fs::fs_write,
+        ])
         .setup(|app| {
+            app.manage(AppPaths::resolve(app.handle())?);
             // Lossy, like the single-instance plugin: `args()` would panic on
             // a path that is not valid Unicode.
             let argv: Vec<String> = std::env::args_os()

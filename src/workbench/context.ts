@@ -1,0 +1,41 @@
+// Global context keys: the values `when` clauses test, such as `sideBarVisible`
+// or `inputFocus`. Views add their own in scoped contexts.
+
+import type { IContextKey } from "monaco-editor/platform/contextkey/common/contextkey";
+import { contextKeyService } from "./services";
+import { os } from "../base/os";
+import { product } from "./product";
+
+export function createContextKey<T>(key: string, defaultValue: T): IContextKey<T> {
+  return contextKeyService().createKey<T>(key, defaultValue);
+}
+
+function isEditable(element: Element | null): boolean {
+  if (!element) return false;
+  if (element instanceof HTMLTextAreaElement) return true;
+  if (element instanceof HTMLInputElement) {
+    return !["button", "checkbox", "radio", "submit", "reset", "range", "color", "file"].includes(element.type);
+  }
+  return element instanceof HTMLElement && element.isContentEditable;
+}
+
+/** Sets the platform keys and keeps `inputFocus` current. */
+export function startGlobalContextKeys(): void {
+  createContextKey("isMac", os() === "macos");
+  createContextKey("isWindows", os() === "windows");
+  createContextKey("isLinux", os() === "linux");
+  createContextKey("isWeb", false);
+  createContextKey("isDevelopment", import.meta.env.DEV);
+  createContextKey("isMacNative", os() === "macos");
+  createContextKey("isIOS", false);
+  // What this app can do, as VS Code's desktop build reports it.
+  createContextKey("openFolderWorkspaceSupport", true);
+  createContextKey("emptyWorkspaceSupport", true);
+  createContextKey("isSessionsWindow", false);
+  createContextKey("workbenchState", product.target?.kind === "folder" ? "folder" : "empty");
+  const inputFocus = createContextKey("inputFocus", false);
+  const update = () => inputFocus.set(isEditable(document.activeElement));
+  window.addEventListener("focusin", update, true);
+  // On focusout the new element is not active yet.
+  window.addEventListener("focusout", () => queueMicrotask(update), true);
+}

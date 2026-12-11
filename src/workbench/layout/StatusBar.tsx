@@ -1,0 +1,52 @@
+import { executeCommand } from "../commands";
+import { IconLabel } from "../ui/labels";
+import { notificationList, statusMessage } from "../notifications/notifications";
+import { statusbarItems, type StatusbarItem } from "../statusbar/statusbar";
+import { Codicon } from "../ui/labels";
+import { notificationCenterVisible } from "../notifications/NotificationToasts";
+
+function Item({ item }: { item: StatusbarItem }) {
+  const content = <IconLabel text={item.text} />;
+  const cls = `statusbar-item${item.kind && item.kind !== "standard" ? ` ${item.kind}` : ""}`;
+  if (!item.command) {
+    return (
+      <span class={cls} title={item.tooltip}>
+        {content}
+      </span>
+    );
+  }
+  return (
+    <button class={cls} title={item.tooltip} onClick={() => void executeCommand(item.command!, ...(item.args ?? []))}>
+      {content}
+    </button>
+  );
+}
+
+export function StatusBar() {
+  const items = statusbarItems.value;
+  const side = (alignment: "left" | "right") =>
+    items.filter((i) => i.alignment === alignment).sort((a, b) => b.priority - a.priority);
+  const unread = notificationList.value.length;
+  return (
+    <footer class="statusbar" data-part="statusbar">
+      <div class="statusbar-left">
+        {side("left").map((item) => (
+          <Item key={item.id} item={item} />
+        ))}
+        {statusMessage.value && <span class="statusbar-item statusbar-message">{statusMessage.value}</span>}
+      </div>
+      <div class="statusbar-right">
+        {side("right").map((item) => (
+          <Item key={item.id} item={item} />
+        ))}
+        <button
+          class="statusbar-item"
+          title={unread ? `${unread} notification${unread === 1 ? "" : "s"}` : "No notifications"}
+          onClick={() => (notificationCenterVisible.value = !notificationCenterVisible.value)}
+        >
+          <Codicon name={unread ? "bell-dot" : "bell"} />
+        </button>
+      </div>
+    </footer>
+  );
+}

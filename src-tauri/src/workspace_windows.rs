@@ -1,15 +1,19 @@
 //! One window per opened folder or file.
 //!
-//! This is the receiving end of the `twc` launcher. For now a window only
-//! shows what it was opened for; the workbench (issue #2) will render the real
-//! workspace in it.
+//! This is the receiving end of the `twc` launcher and of File > Open. The
+//! registry knows which window shows which path; each window asks for its own
+//! target with the `window_context` command when its workbench starts, so a
+//! window can later switch to another folder by updating its entry and
+//! reloading.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use serde::Serialize;
-use tauri::{AppHandle, Manager, Runtime, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+use tauri::{AppHandle, Manager, Runtime, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+
+use crate::platform::paths::AppPaths;
 
 /// Which window shows which path, and which window was focused last.
 #[derive(Default)]
@@ -21,30 +25,35 @@ pub struct WindowRegistry {
 struct Registry {
     next_id: u64,
     by_path: HashMap<PathBuf, String>,
+    targets: HashMap<String, Target>,
     last_focused: Option<String>,
 }
 
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct WindowInfo<'a> {
-    product_name: &'a str,
-    version: String,
-    target: Option<Target>,
+#[derive(Debug, Clone, Serialize)]
+pub struct Target {
+    pub path: String,
+    pub name: String,
+    pub kind: TargetKind,
+    pub exists: bool,
 }
 
-#[derive(Serialize)]
-struct Target {
-    path: String,
-    name: String,
-    kind: TargetKind,
-    exists: bool,
-}
-
-#[derive(Serialize, Clone, Copy)]
+#[derive(Debug, Serialize, Clone, Copy, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
-enum TargetKind {
+pub enum TargetKind {
     Folder,
     File,
+}
+
+/// Everything a window's workbench needs to start.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WindowContext {
+    product_name: String,
+    version: String,
+    os: &'static str,
+    label: String,
+    target: Option<Target>,
+    paths: AppPaths,
 }
 
 impl WindowRegistry {
@@ -63,13 +72,56 @@ impl WindowRegistry {
         self.lock().last_focused = Some(label.to_owned());
     }
 
+    pub fn last_focused(&self) -> Option<String> {
+        self.lock().last_focused.clone()
+    }
+
     pub fn destroyed(&self, label: &str) {
         let mut registry = self.lock();
         registry.by_path.retain(|_, l| l != label);
+        registry.targets.remove(label);
         if registry.last_focused.as_deref() == Some(label) {
             registry.last_focused = None;
         }
     }
+
+    fn target(&self, label: &str) -> Option<Target> {
+        self.lock().targets.get(label).cloned()
+    }
+}
+
+/// Returns this window's start-up information.
+#[tauri::command]
+pub fn window_context<R: Runtime>(
+    app: AppHandle<R>,
+    window: WebviewWindow<R>,
+    registry: State<'_, WindowRegistry>,
+    paths: State<'_, AppPaths>,
+) -> WindowContext {
+    WindowContext {
+        product_name: app.package_info().name.clone(),
+        version: app.package_info().version.to_string(),
+        os: std::env::consts::OS,
+        label: window.label().to_owned(),
+        target: registry.target(window.label()),
+        paths: paths.inner().clone(),
+    }
+}
+
+/// Opens the given folders and files, each in its own window.
+#[tauri::command]
+pub fn open_paths<R: Runtime>(app: AppHandle<R>, paths: Vec<PathBuf>) -> Result<(), String> {
+    open(&app, paths).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn new_window<R: Runtime>(app: AppHandle<R>) -> Result<(), String> {
+    open_empty(&app).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn close_window<R: Runtime>(window: WebviewWindow<R>) -> Result<(), String> {
+    window.close().map_err(|e| e.to_string())
 }
 
 /// Opens a window for each path, or focuses the one that already shows it.
@@ -84,10 +136,17 @@ pub fn open<R: Runtime>(app: &AppHandle<R>, paths: Vec<PathBuf>) -> tauri::Resul
     Ok(())
 }
 
+/// Opens a new, empty window.
+pub fn open_empty<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
+    let label = app.state::<WindowRegistry>().next_label();
+    let title = app.package_info().name.clone();
+    build_window(app, &label, &title)
+}
+
 fn open_path<R: Runtime>(app: &AppHandle<R>, path: PathBuf) -> tauri::Result<()> {
     let registry = app.state::<WindowRegistry>();
     // Same folder reached through `..` or a symlink: same window.
-    let key = std::fs::canonicalize(&path).unwrap_or_else(|_| path.clone());
+    let key = canonical(&path);
 
     let existing = registry.lock().by_path.get(&key).cloned();
     if let Some(window) = existing.and_then(|label| app.get_webview_window(&label)) {
@@ -95,29 +154,30 @@ fn open_path<R: Runtime>(app: &AppHandle<R>, path: PathBuf) -> tauri::Result<()>
     }
 
     let label = registry.next_label();
-    registry.lock().by_path.insert(key.clone(), label.clone());
-
     let target = describe(&path);
-    let title = format!("{} — {}", target.name, app.package_info().name);
-    let result = build_window(app, &label, &title, Some(target));
+    let title = window_title(app, &target);
+    {
+        let mut inner = registry.lock();
+        inner.by_path.insert(key.clone(), label.clone());
+        inner.targets.insert(label.clone(), target);
+    }
+    let result = build_window(app, &label, &title);
     if result.is_err() {
-        registry.lock().by_path.remove(&key);
+        let mut inner = registry.lock();
+        inner.by_path.remove(&key);
+        inner.targets.remove(&label);
     }
     result
 }
 
 fn focus_or_open_empty<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
-    let last = app.state::<WindowRegistry>().lock().last_focused.clone();
+    let last = app.state::<WindowRegistry>().last_focused();
     let window = last
         .and_then(|label| app.get_webview_window(&label))
         .or_else(|| app.webview_windows().into_values().next());
     match window {
         Some(window) => bring_to_front(&window),
-        None => {
-            let label = app.state::<WindowRegistry>().next_label();
-            let title = app.package_info().name.clone();
-            build_window(app, &label, &title, None)
-        }
+        None => open_empty(app),
     }
 }
 
@@ -127,29 +187,21 @@ fn bring_to_front<R: Runtime>(window: &WebviewWindow<R>) -> tauri::Result<()> {
     window.set_focus()
 }
 
-fn build_window<R: Runtime>(
-    app: &AppHandle<R>,
-    label: &str,
-    title: &str,
-    target: Option<Target>,
-) -> tauri::Result<()> {
-    let info = WindowInfo {
-        product_name: &app.package_info().name,
-        version: app.package_info().version.to_string(),
-        target,
-    };
-    let script = format!(
-        "window.__TWOMINAL__ = Object.freeze({});",
-        serde_json::to_string(&info)?
-    );
-
+fn build_window<R: Runtime>(app: &AppHandle<R>, label: &str, title: &str) -> tauri::Result<()> {
     let window = WebviewWindowBuilder::new(app, label, WebviewUrl::App("index.html".into()))
         .title(title)
         .inner_size(1200.0, 800.0)
         .min_inner_size(640.0, 400.0)
-        .initialization_script(script)
         .build()?;
     window.set_focus()
+}
+
+fn window_title<R: Runtime>(app: &AppHandle<R>, target: &Target) -> String {
+    format!("{} — {}", target.name, app.package_info().name)
+}
+
+fn canonical(path: &Path) -> PathBuf {
+    std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
 }
 
 fn describe(path: &Path) -> Target {

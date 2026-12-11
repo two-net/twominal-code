@@ -40,72 +40,29 @@ html,
 body {
   margin: 0;
   height: 100%;
+  overflow: hidden;
 }
 
 body {
   background: var(--tc-bg);
   color: var(--tc-fg);
   font-family: var(--tc-font-ui);
-  font-size: 14px;
-  line-height: 1.5;
+  font-size: 13px;
+  line-height: 1.4;
+  -webkit-font-smoothing: antialiased;
 }
 
-code {
+#workbench {
+  height: 100%;
+}
+
+code,
+kbd {
   font-family: var(--tc-font-code);
   font-size: 0.95em;
-  background: var(--tc-surface);
-  border-radius: 6px;
-  padding: 0.1em 0.4em;
 }
 
-.welcome {
-  box-sizing: border-box;
-  min-height: 100%;
-  padding: 48px 24px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  text-align: center;
-}
-
-.welcome-logo {
-  width: 96px;
-  height: 96px;
-}
-
-.welcome-name {
-  margin: 20px 0 0;
-  font-size: 28px;
-  font-weight: 600;
-  letter-spacing: -0.01em;
-}
-
-.welcome-version {
-  margin: 4px 0 0;
-  color: var(--tc-fg-muted);
-}
-
-.welcome-target {
-  margin-top: 32px;
-  max-width: min(720px, 100%);
-}
-
-.welcome-label {
-  margin: 0;
-  color: var(--tc-accent);
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-
-.welcome-path {
-  margin: 8px 0 0;
-  overflow-wrap: anywhere;
-}
-
-.welcome-hint {
-  margin-top: 32px;
-  color: var(--tc-fg-muted);
+.fatal-error {
+  padding: 48px;
+  color: var(--tc-fg);
 }

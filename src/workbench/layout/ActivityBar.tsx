@@ -1,0 +1,43 @@
+import { executeCommand } from "../commands";
+import { keybindingLabel } from "../keybindings/defaults";
+import { Codicon } from "../ui/labels";
+import { viewContainers } from "../views/views";
+import { layout } from "./layout";
+
+export function ActivityBar() {
+  const activeId = layout.sideBarVisible.value ? layout.activeViewContainer.value : undefined;
+  return (
+    <nav class="activitybar" data-part="activitybar" aria-label="Active View Switcher">
+      <ul class="activitybar-items" role="tablist" aria-orientation="vertical">
+        {viewContainers.value.map((container) => {
+          const key = keybindingLabel(container.id);
+          const active = container.id === activeId;
+          return (
+            <li key={container.id}>
+              <button
+                class={`activitybar-item${active ? " active" : ""}`}
+                role="tab"
+                aria-selected={active}
+                title={key ? `${container.title} (${key})` : container.title}
+                onClick={() => {
+                  // Clicking the active container hides the side bar, as in VS Code.
+                  if (active) layout.sideBarVisible.value = false;
+                  else void executeCommand(container.id);
+                }}
+              >
+                <Codicon name={container.icon} />
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      <ul class="activitybar-items activitybar-global">
+        <li>
+          <button class="activitybar-item" title="Show All Commands" onClick={() => void executeCommand("workbench.action.showCommands")}>
+            <Codicon name="settings-gear" />
+          </button>
+        </li>
+      </ul>
+    </nav>
+  );
+}

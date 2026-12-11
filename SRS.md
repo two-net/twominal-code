@@ -434,7 +434,7 @@ Version 1.0 is accepted when all of the following hold on every platform in A1:
 
 | ID | Question |
 |---|---|
-| Q1 | Will extension compatibility be reached by building on the open-source VS Code codebase, as other compatible editors do, or by an independent implementation of its API? This document is neutral, but the answer decides how realistic section 3.11 and section 5.5 are together. |
+| Q1 | Will extension compatibility be reached by building on the open-source VS Code codebase, as other compatible editors do, or by an independent implementation of its API? This document is neutral, but the answer decides how realistic section 3.11 and section 5.5 are together. **Answered:** an independent implementation. The workbench is the product's own, built around the Monaco editor, and the extension host (ARC-3) implements the VS Code API ([#20](https://github.com/two-net/twominal-code/issues/20)). |
 | Q2 | What is the reference hardware for the targets in 5.1? |
 | Q3 | Do all three platforms in A1 ship together, or one first? |
 | Q4 | What is the command-line launcher called? **Answered:** `twc` ([#23](https://github.com/two-net/twominal-code/issues/23)). |

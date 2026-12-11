@@ -1,0 +1,195 @@
+// Types for the parts of Monaco's bundled VS Code platform that the workbench
+// uses: the keybinding resolver, context keys and commands. Monaco ships these
+// modules without declarations, so only what we call is declared here.
+// `monaco-editor` is pinned to an exact version in package.json because these
+// are internals; check them when upgrading.
+
+declare module "monaco-editor/platform/instantiation/common/instantiation" {
+  export interface ServiceIdentifier<T> {
+    (...args: unknown[]): void;
+    type: T;
+  }
+  export function createDecorator<T>(serviceId: string): ServiceIdentifier<T>;
+}
+
+declare module "monaco-editor/editor/standalone/browser/standaloneServices" {
+  import type { ServiceIdentifier } from "monaco-editor/platform/instantiation/common/instantiation";
+  export namespace StandaloneServices {
+    function get<T>(id: ServiceIdentifier<T>): T;
+    function initialize(overrides: Record<string, unknown>): unknown;
+  }
+}
+
+declare module "monaco-editor/base/common/lifecycle" {
+  export interface IDisposable {
+    dispose(): void;
+  }
+}
+
+declare module "monaco-editor/platform/contextkey/common/contextkey" {
+  import type { ServiceIdentifier } from "monaco-editor/platform/instantiation/common/instantiation";
+  import type { IDisposable } from "monaco-editor/base/common/lifecycle";
+
+  export interface ContextKeyExpression {
+    serialize(): string;
+    evaluate(context: { getValue(key: string): unknown }): boolean;
+    keys(): string[];
+  }
+  export const ContextKeyExpr: {
+    deserialize(expr: string | null | undefined): ContextKeyExpression | undefined;
+  };
+  export interface IContextKey<T> {
+    set(value: T): void;
+    reset(): void;
+    get(): T | undefined;
+  }
+  export interface IContextKeyChangeEvent {
+    affectsSome(keys: { has(key: string): boolean }): boolean;
+  }
+  export interface IScopedContextKeyService extends IContextKeyService, IDisposable {}
+  export interface IContextKeyService {
+    createKey<T>(key: string, defaultValue: T | undefined): IContextKey<T>;
+    contextMatchesRules(rules: ContextKeyExpression | undefined): boolean;
+    getContextKeyValue<T>(key: string): T | undefined;
+    createScoped(target: HTMLElement): IScopedContextKeyService;
+    onDidChangeContext(listener: (e: IContextKeyChangeEvent) => void): IDisposable;
+  }
+  export const IContextKeyService: ServiceIdentifier<IContextKeyService>;
+}
+
+declare module "monaco-editor/platform/commands/common/commands" {
+  import type { ServiceIdentifier } from "monaco-editor/platform/instantiation/common/instantiation";
+  import type { IDisposable } from "monaco-editor/base/common/lifecycle";
+
+  export interface ICommand {
+    id: string;
+    handler: (accessor: unknown, ...args: unknown[]) => unknown;
+  }
+  export const CommandsRegistry: {
+    registerCommand(id: string, handler: (accessor: unknown, ...args: unknown[]) => unknown): IDisposable;
+    getCommand(id: string): ICommand | undefined;
+    getCommands(): Map<string, ICommand>;
+  };
+  export interface ICommandService {
+    executeCommand<T = unknown>(commandId: string, ...args: unknown[]): Promise<T | undefined>;
+    onDidExecuteCommand(listener: (e: { commandId: string; args: unknown[] }) => void): IDisposable;
+  }
+  export const ICommandService: ServiceIdentifier<ICommandService>;
+}
+
+declare module "monaco-editor/base/common/keybindings" {
+  export interface ResolvedChord {
+    readonly ctrlKey: boolean;
+    readonly shiftKey: boolean;
+    readonly altKey: boolean;
+    readonly metaKey: boolean;
+    readonly keyLabel: string | null;
+  }
+  export interface ResolvedKeybinding {
+    getLabel(): string | null;
+    getAriaLabel(): string | null;
+    getElectronAccelerator(): string | null;
+    getUserSettingsLabel(): string | null;
+    hasMultipleChords(): boolean;
+    getChords(): ResolvedChord[];
+  }
+  export interface Keybinding {
+    readonly chords: unknown[];
+  }
+  export function decodeKeybinding(keybinding: number | number[], os: number): Keybinding | null;
+}
+
+declare module "monaco-editor/base/common/keyCodes" {
+  export const KeyCodeUtils: {
+    fromUserSettings(key: string): number;
+    toUserSettingsUS(keyCode: number): string;
+  };
+  export function KeyChord(firstPart: number, secondPart: number): number;
+}
+
+declare module "monaco-editor/platform/keybinding/common/keybindingsRegistry" {
+  import type { IDisposable } from "monaco-editor/base/common/lifecycle";
+  import type { ContextKeyExpression } from "monaco-editor/platform/contextkey/common/contextkey";
+  import type { Keybinding } from "monaco-editor/base/common/keybindings";
+
+  export interface IKeybindings {
+    primary?: number;
+    secondary?: number[];
+    win?: { primary: number; secondary?: number[] };
+    linux?: { primary: number; secondary?: number[] };
+    mac?: { primary: number; secondary?: number[] };
+  }
+  export interface IKeybindingRule extends IKeybindings {
+    id: string;
+    weight: number;
+    args?: unknown;
+    when?: ContextKeyExpression | null | undefined;
+  }
+  export interface IKeybindingItem {
+    keybinding: Keybinding | null;
+    command: string | null;
+    commandArgs?: unknown;
+    when: ContextKeyExpression | null | undefined;
+    weight1: number;
+    weight2: number;
+  }
+  export const KeybindingsRegistry: {
+    registerKeybindingRule(rule: IKeybindingRule): IDisposable;
+    getDefaultKeybindings(): IKeybindingItem[];
+  };
+}
+
+declare module "monaco-editor/platform/keybinding/common/keybinding" {
+  import type { ServiceIdentifier } from "monaco-editor/platform/instantiation/common/instantiation";
+  import type { IDisposable } from "monaco-editor/base/common/lifecycle";
+  import type { ResolvedKeybinding } from "monaco-editor/base/common/keybindings";
+  import type { ContextKeyExpression } from "monaco-editor/platform/contextkey/common/contextkey";
+
+  export interface ResolvedKeybindingItem {
+    readonly resolvedKeybinding: ResolvedKeybinding | undefined;
+    readonly command: string | null;
+    readonly commandArgs: unknown;
+    readonly when: ContextKeyExpression | undefined;
+    readonly isDefault: boolean;
+  }
+  /** `kind`: 0 no matching keybinding, 1 more chords needed, 2 found. */
+  export type ResolutionResult =
+    | { kind: 0 }
+    | { kind: 1 }
+    | { kind: 2; commandId: string | null; commandArgs: unknown; isBubble: boolean };
+
+  export interface IKeybindingService {
+    dispatchEvent(e: unknown, target: EventTarget | null): boolean;
+    softDispatch(e: unknown, target: EventTarget | null): ResolutionResult;
+    lookupKeybinding(commandId: string): ResolvedKeybinding | undefined;
+    lookupKeybindings(commandId: string): ResolvedKeybinding[];
+    getKeybindings(): readonly ResolvedKeybindingItem[];
+    getDefaultKeybindings(): readonly ResolvedKeybindingItem[];
+    onDidUpdateKeybindings(listener: () => void): IDisposable;
+    /** StandaloneKeybindingService only. */
+    updateResolver(): void;
+  }
+  export const IKeybindingService: ServiceIdentifier<IKeybindingService>;
+}
+
+declare module "monaco-editor/base/browser/keyboardEvent" {
+  export class StandardKeyboardEvent {
+    constructor(source: KeyboardEvent);
+    readonly target: HTMLElement;
+    preventDefault(): void;
+    stopPropagation(): void;
+  }
+}
+
+declare module "monaco-editor/platform/notification/common/notification" {
+  export class NoOpNotification {}
+}
+
+declare module "monaco-editor/editor/standalone/common/standaloneTheme" {
+  import type { ServiceIdentifier } from "monaco-editor/platform/instantiation/common/instantiation";
+  import type { IDisposable } from "monaco-editor/base/common/lifecycle";
+  export interface IStandaloneThemeService {
+    registerEditorContainer(domNode: HTMLElement): IDisposable;
+  }
+  export const IStandaloneThemeService: ServiceIdentifier<IStandaloneThemeService>;
+}

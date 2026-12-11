@@ -1,0 +1,112 @@
+// The main window (SRS WB-1): activity bar, side bar, editor area, panel and
+// status bar. Each can be shown, hidden and resized.
+
+import { useRef } from "preact/hooks";
+import type { ComponentChildren } from "preact";
+import { signal } from "@preact/signals";
+import { ActivityBar } from "./ActivityBar";
+import { Panel } from "./Panel";
+import { Sash } from "./Sash";
+import { SideBar } from "./SideBar";
+import { StatusBar } from "./StatusBar";
+import { QuickInput } from "../quickinput/QuickInputWidget";
+import { Notifications } from "../notifications/NotificationToasts";
+import { panelViews, viewContainers } from "../views/views";
+import {
+  activityBarVisible,
+  EDITOR_MIN_HEIGHT,
+  EDITOR_MIN_WIDTH,
+  layout,
+  PANEL_MIN,
+  SIDEBAR_MIN,
+  sideBarPosition,
+  statusBarVisible,
+} from "./layout";
+import { os } from "../../base/os";
+
+/** What the editor area shows; the editor groups set this. */
+export const editorAreaContent = signal<() => ComponentChildren>(() => null);
+
+const ACTIVITY_BAR_WIDTH = 48;
+
+export function Workbench() {
+  const root = useRef<HTMLDivElement>(null);
+  const main = useRef<HTMLDivElement>(null);
+  const dragStart = useRef(0);
+
+  const showSideBar = layout.sideBarVisible.value && viewContainers.value.length > 0;
+  const showPanel = layout.panelVisible.value && panelViews.value.length > 0;
+  const maximized = showPanel && layout.panelMaximized.value;
+  const right = sideBarPosition.value === "right";
+
+  const maxSideBar = () =>
+    (root.current?.clientWidth ?? 1200) - (activityBarVisible.value ? ACTIVITY_BAR_WIDTH : 0) - EDITOR_MIN_WIDTH;
+  const maxPanel = () => (main.current?.clientHeight ?? 800) - EDITOR_MIN_HEIGHT;
+
+  const sideBarSash = (
+    <Sash
+      orientation="vertical"
+      onDragStart={() => (dragStart.current = layout.sideBarWidth.value)}
+      onDrag={(delta) => {
+        const size = dragStart.current + (right ? -delta : delta);
+        if (size < SIDEBAR_MIN / 2) {
+          layout.sideBarVisible.value = false;
+          return;
+        }
+        layout.sideBarVisible.value = true;
+        layout.sideBarWidth.value = Math.max(SIDEBAR_MIN, Math.min(maxSideBar(), size));
+      }}
+      onReset={() => (layout.sideBarWidth.value = 300)}
+    />
+  );
+
+  const sideBar = showSideBar && (
+    <div class="part-sidebar" style={{ width: `${layout.sideBarWidth.value}px` }}>
+      <SideBar />
+    </div>
+  );
+
+  return (
+    <div class={`workbench os-${os()}${right ? " sidebar-right" : ""}`} ref={root}>
+      <div class="workbench-body">
+        {activityBarVisible.value && !right && <ActivityBar />}
+        {!right && sideBar}
+        {!right && showSideBar && sideBarSash}
+        <div class="workbench-main" ref={main}>
+          {!maximized && (
+            <main class="editor-area" data-part="editor">
+              {editorAreaContent.value()}
+            </main>
+          )}
+          {showPanel && !maximized && (
+            <Sash
+              orientation="horizontal"
+              onDragStart={() => (dragStart.current = layout.panelHeight.value)}
+              onDrag={(delta) => {
+                const size = dragStart.current - delta;
+                if (size < PANEL_MIN / 2) {
+                  layout.panelVisible.value = false;
+                  return;
+                }
+                layout.panelVisible.value = true;
+                layout.panelHeight.value = Math.max(PANEL_MIN, Math.min(maxPanel(), size));
+              }}
+              onReset={() => (layout.panelHeight.value = 280)}
+            />
+          )}
+          {showPanel && (
+            <div class="part-panel" style={maximized ? { flex: "1 1 auto" } : { height: `${layout.panelHeight.value}px` }}>
+              <Panel />
+            </div>
+          )}
+        </div>
+        {right && showSideBar && sideBarSash}
+        {right && sideBar}
+        {activityBarVisible.value && right && <ActivityBar />}
+      </div>
+      {statusBarVisible.value !== false && <StatusBar />}
+      <QuickInput />
+      <Notifications />
+    </div>
+  );
+}

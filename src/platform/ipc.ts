@@ -186,6 +186,70 @@ export const quitAck = () => invoke<void>("quit_ack");
 /** This window is ready for the app to quit, or (false) the user cancelled. */
 export const quitReply = (proceed: boolean) => invoke<void>("quit_reply", { proceed });
 
+// ---- Git ----
+
+export interface GitFound {
+  path: string;
+  version: string;
+}
+
+export interface GitHead {
+  /** The branch; null when detached. */
+  branch: string | null;
+  /** The commit; null before the first one. */
+  commit: string | null;
+  upstream: string | null;
+  ahead: number;
+  behind: number;
+}
+
+export interface GitFileStatus {
+  /** Relative to the repository root, with forward slashes. */
+  path: string;
+  origPath?: string;
+  /** The index's object id for the file, when it has one. */
+  indexHash?: string;
+  /** Git's X and Y letters: "M.", ".D", "??", "UU" ... */
+  xy: string;
+}
+
+export interface GitStatus {
+  head: GitHead;
+  files: GitFileStatus[];
+  /** Ignored files and folders (folders end with "/"). */
+  ignored: string[];
+}
+
+export interface GitRef {
+  name: string;
+  kind: "head" | "remote" | "tag";
+  commit: string;
+  current: boolean;
+}
+
+/** The first of `candidates` (the `git.path` setting) that runs, else git on the PATH. */
+export const gitFind = (candidates: string[]) => invoke<GitFound | null>("git_find", { candidates });
+/** The repository containing `path`, named as `path` names it. */
+export const gitRoot = (git: string, path: string) => invoke<string | null>("git_root", { git, path });
+export const gitInit = (git: string, path: string) => invoke<void>("git_init", { git, path });
+export const gitStatus = (git: string, root: string) => invoke<GitStatus>("git_status", { git, root });
+/** A file's content at `rev` ("HEAD", or "" for the index). */
+export const gitShow = (git: string, root: string, rev: string, path: string) =>
+  invoke<ArrayBuffer>("git_show", { git, root, rev, path }).then((buffer) => new Uint8Array(buffer));
+export const gitStage = (git: string, root: string, paths: string[]) => invoke<void>("git_stage", { git, root, paths });
+export const gitUnstage = (git: string, root: string, paths: string[]) => invoke<void>("git_unstage", { git, root, paths });
+/** Puts tracked files back as the index has them. */
+export const gitDiscard = (git: string, root: string, paths: string[]) => invoke<void>("git_discard", { git, root, paths });
+export const gitCommit = (git: string, root: string, message: string, amend: boolean, all: boolean) =>
+  invoke<void>("git_commit", { git, root, message, amend, all });
+/** Undoes the last commit, keeping its changes staged; resolves with its message. */
+export const gitUndoCommit = (git: string, root: string) => invoke<string>("git_undo_commit", { git, root });
+export const gitRefs = (git: string, root: string) => invoke<GitRef[]>("git_refs", { git, root });
+export const gitCheckout = (git: string, root: string, target: string, options: { detach?: boolean; track?: boolean } = {}) =>
+  invoke<void>("git_checkout", { git, root, target, detach: !!options.detach, track: !!options.track });
+export const gitCreateBranch = (git: string, root: string, name: string, from?: string) =>
+  invoke<void>("git_create_branch", { git, root, name, from: from ?? null });
+
 // ---- Terminals ----
 
 export interface TerminalSpawnOptions {

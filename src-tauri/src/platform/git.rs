@@ -1,0 +1,848 @@
+//! Git through the `git` command line (SRS WB-9), so the user's own config,
+//! hooks, credentials and signing apply. Commands run with the login shell's
+//! environment, in English, and never wait on a terminal prompt. Each one is
+//! reported to the calling window ("git-log") for the Git output channel.
+
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::time::Instant;
+
+use serde::Serialize;
+use tauri::ipc::Response;
+use tauri::{Emitter, Runtime, WebviewWindow};
+
+use super::env;
+use super::error::{Error, Result};
+use super::fs::blocking;
+
+/// Paths per command line, well under any OS limit.
+const PATHS_PER_RUN: usize = 200;
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GitFound {
+    pub path: String,
+    pub version: String,
+}
+
+/// One `git` run.
+struct Git<'a> {
+    git: &'a str,
+    cwd: &'a Path,
+    log: &'a dyn Fn(String),
+}
+
+struct Output {
+    stdout: Vec<u8>,
+}
+
+impl Git<'_> {
+    fn run(&self, args: &[&str]) -> Result<Output> {
+        self.run_with(args, None, &[])
+    }
+
+    fn run_with(
+        &self,
+        args: &[&str],
+        stdin: Option<&[u8]>,
+        extra_env: &[(&str, &str)],
+    ) -> Result<Output> {
+        let started = Instant::now();
+        let mut command = Command::new(self.git);
+        command
+            .args(args)
+            .current_dir(self.cwd)
+            .envs(env::login_env())
+            // English messages, and no prompts nobody can answer.
+            .env("LC_ALL", "en_US.UTF-8")
+            .env("LANG", "en_US.UTF-8")
+            .env("GIT_TERMINAL_PROMPT", "0")
+            .env_remove("GIT_ASKPASS")
+            .stdin(if stdin.is_some() {
+                Stdio::piped()
+            } else {
+                Stdio::null()
+            })
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        for (key, value) in extra_env {
+            command.env(key, value);
+        }
+        let mut child = command
+            .spawn()
+            .map_err(|e| Error::new("EGIT", format!("cannot run git: {e}")))?;
+        if let (Some(input), Some(mut pipe)) = (stdin, child.stdin.take()) {
+            // A failed write shows up as git's own error.
+            let _ = pipe.write_all(input);
+        }
+        let output = child.wait_with_output()?;
+        let ms = started.elapsed().as_millis();
+        let line = format!("> git {} [{ms}ms]", display_args(args));
+        let stderr = String::from_utf8_lossy(&output.stderr)
+            .trim_end()
+            .to_owned();
+        if stderr.is_empty() {
+            (self.log)(line);
+        } else {
+            (self.log)(format!("{line}\n{stderr}"));
+        }
+        if !output.status.success() {
+            let message = if stderr.is_empty() {
+                String::from_utf8_lossy(&output.stdout).trim().to_owned()
+            } else {
+                stderr
+            };
+            return Err(Error::new("EGIT", message));
+        }
+        Ok(Output {
+            stdout: output.stdout,
+        })
+    }
+
+    fn text(&self, args: &[&str]) -> Result<String> {
+        Ok(String::from_utf8_lossy(&self.run(args)?.stdout).into_owned())
+    }
+
+    fn has_head(&self) -> bool {
+        self.run(&["rev-parse", "--verify", "-q", "HEAD"]).is_ok()
+    }
+
+    /// Runs `args -- paths` in batches.
+    fn with_paths(&self, args: &[&str], paths: &[String]) -> Result<()> {
+        for chunk in paths.chunks(PATHS_PER_RUN) {
+            let mut all: Vec<&str> = args.to_vec();
+            all.push("--");
+            all.extend(chunk.iter().map(String::as_str));
+            self.run(&all)?;
+        }
+        Ok(())
+    }
+}
+
+/// The command line as the log shows it; long path lists are shortened.
+fn display_args(args: &[&str]) -> String {
+    let shown: Vec<&str> = args.iter().take(12).copied().collect();
+    let mut line = shown.join(" ");
+    if args.len() > shown.len() {
+        line.push_str(&format!(" … ({} more)", args.len() - shown.len()));
+    }
+    line
+}
+
+/// Finds git: the first of `candidates` (the `git.path` setting) that runs,
+/// else `git` on the login PATH.
+fn find(candidates: &[String]) -> Option<GitFound> {
+    let mut tried: Vec<PathBuf> = candidates.iter().filter_map(|c| env::which(c)).collect();
+    if tried.is_empty() {
+        tried.extend(env::which("git"));
+    }
+    tried.into_iter().find_map(|path| {
+        // Without the command line tools, /usr/bin/git only offers to install them.
+        if cfg!(target_os = "macos")
+            && path == Path::new("/usr/bin/git")
+            && !xcode_tools_installed()
+        {
+            return None;
+        }
+        let output = Command::new(&path)
+            .arg("--version")
+            .stdin(Stdio::null())
+            .output()
+            .ok()
+            .filter(|o| o.status.success())?;
+        let version = String::from_utf8_lossy(&output.stdout)
+            .trim()
+            .trim_start_matches("git version ")
+            .to_owned();
+        Some(GitFound {
+            path: path.to_string_lossy().into_owned(),
+            version,
+        })
+    })
+}
+
+fn xcode_tools_installed() -> bool {
+    Command::new("/usr/bin/xcode-select")
+        .arg("-p")
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .is_ok_and(|s| s.success())
+}
+
+#[derive(Debug, Default, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Head {
+    /// The branch, or None when detached.
+    pub branch: Option<String>,
+    /// The commit, or None before the first commit.
+    pub commit: Option<String>,
+    pub upstream: Option<String>,
+    pub ahead: u32,
+    pub behind: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FileStatus {
+    /// Relative to the repository root, with forward slashes.
+    pub path: String,
+    /// Where a rename or copy came from.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub orig_path: Option<String>,
+    /// The index's object id for the file, when it has one: it changes
+    /// whenever the staged content does, even if the letters do not.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub index_hash: Option<String>,
+    /// Git's X and Y letters ("M.", ".D", "??", "UU", ...).
+    pub xy: String,
+}
+
+#[derive(Debug, Default, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Status {
+    pub head: Head,
+    pub files: Vec<FileStatus>,
+    /// Ignored files and folders (folders end with "/").
+    pub ignored: Vec<String>,
+}
+
+/// Parses `git status -z --porcelain=v2 --branch`.
+pub fn parse_status(output: &[u8]) -> Status {
+    let mut status = Status::default();
+    let text = String::from_utf8_lossy(output);
+    let mut records = text.split('\0').peekable();
+    while let Some(record) = records.next() {
+        if record.is_empty() {
+            continue;
+        }
+        if let Some(header) = record.strip_prefix("# ") {
+            let (key, value) = header.split_once(' ').unwrap_or((header, ""));
+            match key {
+                "branch.oid" if value != "(initial)" => status.head.commit = Some(value.to_owned()),
+                "branch.head" if value != "(detached)" => {
+                    status.head.branch = Some(value.to_owned())
+                }
+                "branch.upstream" => status.head.upstream = Some(value.to_owned()),
+                "branch.ab" => {
+                    for part in value.split(' ') {
+                        if let Some(n) = part.strip_prefix('+') {
+                            status.head.ahead = n.parse().unwrap_or(0);
+                        } else if let Some(n) = part.strip_prefix('-') {
+                            status.head.behind = n.parse().unwrap_or(0);
+                        }
+                    }
+                }
+                _ => {}
+            }
+            continue;
+        }
+        let kind = record.as_bytes()[0];
+        match kind {
+            // 1 XY sub mH mI mW hH hI path
+            b'1' => {
+                let fields: Vec<&str> = record.splitn(9, ' ').collect();
+                if let [_, xy, _, _, _, _, _, hi, path] = fields.as_slice() {
+                    status.files.push(FileStatus {
+                        path: (*path).to_owned(),
+                        orig_path: None,
+                        index_hash: Some((*hi).to_owned()),
+                        xy: (*xy).to_owned(),
+                    });
+                }
+            }
+            // 2 XY sub mH mI mW hH hI Xscore path, then the original path
+            b'2' => {
+                let fields: Vec<&str> = record.splitn(10, ' ').collect();
+                let orig = records.next().map(str::to_owned);
+                if let [_, xy, _, _, _, _, _, hi, _, path] = fields.as_slice() {
+                    status.files.push(FileStatus {
+                        path: (*path).to_owned(),
+                        orig_path: orig,
+                        index_hash: Some((*hi).to_owned()),
+                        xy: (*xy).to_owned(),
+                    });
+                }
+            }
+            // u XY sub m1 m2 m3 mW h1 h2 h3 path
+            b'u' => {
+                let fields: Vec<&str> = record.splitn(11, ' ').collect();
+                if let [_, xy, .., path] = fields.as_slice() {
+                    status.files.push(FileStatus {
+                        path: (*path).to_owned(),
+                        orig_path: None,
+                        index_hash: None,
+                        xy: (*xy).to_owned(),
+                    });
+                }
+            }
+            b'?' => status.files.push(FileStatus {
+                path: record[2..].to_owned(),
+                orig_path: None,
+                index_hash: None,
+                xy: "??".to_owned(),
+            }),
+            b'!' => status.ignored.push(record[2..].to_owned()),
+            _ => {}
+        }
+    }
+    status
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GitRef {
+    /// "main", "origin/main", "v1.0".
+    pub name: String,
+    pub kind: RefKind,
+    pub commit: String,
+    pub current: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum RefKind {
+    Head,
+    Remote,
+    Tag,
+}
+
+fn parse_refs(text: &str) -> Vec<GitRef> {
+    text.lines()
+        .filter_map(|line| {
+            let mut fields = line.split('\0');
+            let full = fields.next()?;
+            let commit = fields.next().unwrap_or_default().to_owned();
+            let current = fields.next() == Some("*");
+            let (kind, name) = if let Some(name) = full.strip_prefix("refs/heads/") {
+                (RefKind::Head, name)
+            } else if let Some(name) = full.strip_prefix("refs/remotes/") {
+                // origin/HEAD only points at another remote branch.
+                if name.ends_with("/HEAD") {
+                    return None;
+                }
+                (RefKind::Remote, name)
+            } else if let Some(name) = full.strip_prefix("refs/tags/") {
+                (RefKind::Tag, name)
+            } else {
+                return None;
+            };
+            Some(GitRef {
+                name: name.to_owned(),
+                kind,
+                commit,
+                current,
+            })
+        })
+        .collect()
+}
+
+/// The repository's root as the caller names it: `path`'s own spelling
+/// (through symlinks), not git's resolved one.
+fn root_for(git: &Git, path: &Path) -> Result<Option<String>> {
+    let Ok(out) = git.text(&["rev-parse", "--show-toplevel"]) else {
+        return Ok(None);
+    };
+    let top = PathBuf::from(out.trim());
+    let real = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    let top_real = std::fs::canonicalize(&top).unwrap_or(top.clone());
+    let root = match real.strip_prefix(&top_real) {
+        Ok(rel) => path
+            .ancestors()
+            .nth(rel.components().count())
+            .map(Path::to_path_buf)
+            .unwrap_or(top),
+        Err(_) => top,
+    };
+    Ok(Some(root.to_string_lossy().into_owned()))
+}
+
+fn logger<R: Runtime>(window: WebviewWindow<R>) -> impl Fn(String) + Send + 'static {
+    move |line: String| {
+        let _ = window.emit("git-log", line);
+    }
+}
+
+macro_rules! with_git {
+    ($window:expr, $git:expr, $cwd:expr, |$g:ident| $body:expr) => {{
+        let log = logger($window);
+        blocking(move || {
+            let cwd = PathBuf::from(&$cwd);
+            let $g = Git {
+                git: &$git,
+                cwd: &cwd,
+                log: &log,
+            };
+            $body
+        })
+        .await
+    }};
+}
+
+#[tauri::command]
+pub async fn git_find(candidates: Vec<String>) -> Result<Option<GitFound>> {
+    blocking(move || Ok(find(&candidates))).await
+}
+
+/// The repository containing `path`, if any.
+#[tauri::command]
+pub async fn git_root<R: Runtime>(
+    window: WebviewWindow<R>,
+    git: String,
+    path: String,
+) -> Result<Option<String>> {
+    with_git!(window, git, path, |g| root_for(&g, Path::new(&path)))
+}
+
+#[tauri::command]
+pub async fn git_init<R: Runtime>(
+    window: WebviewWindow<R>,
+    git: String,
+    path: String,
+) -> Result<()> {
+    with_git!(window, git, path, |g| g.run(&["init"]).map(|_| ()))
+}
+
+#[tauri::command]
+pub async fn git_status<R: Runtime>(
+    window: WebviewWindow<R>,
+    git: String,
+    root: String,
+) -> Result<Status> {
+    with_git!(window, git, root, |g| {
+        let out = g.run_with(
+            &[
+                "status",
+                "-z",
+                "--porcelain=v2",
+                "--branch",
+                "-uall",
+                "--ignored=matching",
+            ],
+            None,
+            // Status should not take the index lock from the user's own git.
+            &[("GIT_OPTIONAL_LOCKS", "0")],
+        )?;
+        Ok(parse_status(&out.stdout))
+    })
+}
+
+/// A file's content at `rev` ("HEAD", or "" for the index), as bytes.
+#[tauri::command]
+pub async fn git_show<R: Runtime>(
+    window: WebviewWindow<R>,
+    git: String,
+    root: String,
+    rev: String,
+    path: String,
+) -> Result<Response> {
+    with_git!(window, git, root, |g| {
+        let object = format!("{rev}:{path}");
+        g.run(&["cat-file", "blob", &object])
+            .map(|out| Response::new(out.stdout))
+            .map_err(|e| Error::new("ENOENT", e.message))
+    })
+}
+
+#[tauri::command]
+pub async fn git_stage<R: Runtime>(
+    window: WebviewWindow<R>,
+    git: String,
+    root: String,
+    paths: Vec<String>,
+) -> Result<()> {
+    with_git!(window, git, root, |g| g.with_paths(&["add", "-A"], &paths))
+}
+
+#[tauri::command]
+pub async fn git_unstage<R: Runtime>(
+    window: WebviewWindow<R>,
+    git: String,
+    root: String,
+    paths: Vec<String>,
+) -> Result<()> {
+    with_git!(window, git, root, |g| {
+        if g.has_head() {
+            g.with_paths(&["reset", "-q", "HEAD"], &paths)
+        } else {
+            // Before the first commit there is no HEAD to reset to.
+            g.with_paths(&["rm", "--cached", "-r", "-q"], &paths)
+        }
+    })
+}
+
+/// Puts tracked files back as the index has them.
+#[tauri::command]
+pub async fn git_discard<R: Runtime>(
+    window: WebviewWindow<R>,
+    git: String,
+    root: String,
+    paths: Vec<String>,
+) -> Result<()> {
+    with_git!(window, git, root, |g| g
+        .with_paths(&["checkout", "-q"], &paths))
+}
+
+#[tauri::command]
+pub async fn git_commit<R: Runtime>(
+    window: WebviewWindow<R>,
+    git: String,
+    root: String,
+    message: String,
+    amend: bool,
+    all: bool,
+) -> Result<()> {
+    with_git!(window, git, root, |g| {
+        let mut args = vec!["commit", "--quiet"];
+        if amend && message.trim().is_empty() {
+            args.push("--no-edit");
+        } else {
+            args.extend(["--allow-empty-message", "--file", "-"]);
+        }
+        if amend {
+            args.push("--amend");
+        }
+        if all {
+            args.push("--all");
+        }
+        g.run_with(&args, Some(message.as_bytes()), &[]).map(|_| ())
+    })
+}
+
+/// Undoes the last commit, keeping its changes staged. Returns its message.
+#[tauri::command]
+pub async fn git_undo_commit<R: Runtime>(
+    window: WebviewWindow<R>,
+    git: String,
+    root: String,
+) -> Result<String> {
+    with_git!(window, git, root, |g| {
+        let message = g.text(&["log", "--format=%B", "-n", "1", "HEAD"])?;
+        if g.run(&["rev-parse", "--verify", "-q", "HEAD~"]).is_ok() {
+            g.run(&["reset", "--soft", "HEAD~"])?;
+        } else {
+            // The first commit: back to no commits, everything staged.
+            g.run(&["update-ref", "-d", "HEAD"])?;
+        }
+        Ok(message.trim_end().to_owned())
+    })
+}
+
+#[tauri::command]
+pub async fn git_refs<R: Runtime>(
+    window: WebviewWindow<R>,
+    git: String,
+    root: String,
+) -> Result<Vec<GitRef>> {
+    with_git!(window, git, root, |g| {
+        let out = g.text(&[
+            "for-each-ref",
+            "--sort=-committerdate",
+            "--format=%(refname)%00%(objectname:short)%00%(HEAD)",
+            "refs/heads",
+            "refs/remotes",
+            "refs/tags",
+        ])?;
+        Ok(parse_refs(&out))
+    })
+}
+
+/// Switches to a branch, a remote branch (making a local one that tracks it)
+/// or, detached, to any commit.
+#[tauri::command]
+pub async fn git_checkout<R: Runtime>(
+    window: WebviewWindow<R>,
+    git: String,
+    root: String,
+    target: String,
+    detach: bool,
+    track: bool,
+) -> Result<()> {
+    with_git!(window, git, root, |g| {
+        let mut args = vec!["checkout", "-q"];
+        if detach {
+            args.push("--detach");
+        }
+        if track {
+            args.push("--track");
+        }
+        args.push(&target);
+        args.push("--");
+        g.run(&args).map(|_| ())
+    })
+}
+
+#[tauri::command]
+pub async fn git_create_branch<R: Runtime>(
+    window: WebviewWindow<R>,
+    git: String,
+    root: String,
+    name: String,
+    from: Option<String>,
+) -> Result<()> {
+    with_git!(window, git, root, |g| {
+        let mut args = vec!["checkout", "-q", "-b", name.as_str()];
+        if let Some(from) = from.as_deref() {
+            args.push(from);
+        }
+        g.run(&args).map(|_| ())
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn no_log() -> impl Fn(String) {
+        |_| {}
+    }
+
+    #[test]
+    fn parses_porcelain_v2() {
+        let output = b"# branch.oid 1234abcd\0# branch.head main\0# branch.upstream origin/main\0# branch.ab +2 -1\0\
+1 .M N... 100644 100644 100644 aaa aaa src/a.ts\0\
+1 A. N... 000000 100644 100644 000 bbb new file.txt\0\
+2 R. N... 100644 100644 100644 ccc ccc R100 renamed.md\0old name.md\0\
+u UU N... 100644 100644 100644 100644 d1 d2 d3 conflict.txt\0\
+? untracked/x.rs\0! node_modules/\0";
+        let status = parse_status(output);
+        assert_eq!(
+            status.head,
+            Head {
+                branch: Some("main".into()),
+                commit: Some("1234abcd".into()),
+                upstream: Some("origin/main".into()),
+                ahead: 2,
+                behind: 1,
+            }
+        );
+        let files: Vec<(&str, &str, Option<&str>)> = status
+            .files
+            .iter()
+            .map(|f| (f.xy.as_str(), f.path.as_str(), f.orig_path.as_deref()))
+            .collect();
+        assert_eq!(
+            files,
+            [
+                (".M", "src/a.ts", None),
+                ("A.", "new file.txt", None),
+                ("R.", "renamed.md", Some("old name.md")),
+                ("UU", "conflict.txt", None),
+                ("??", "untracked/x.rs", None),
+            ]
+        );
+        let hashes: Vec<Option<&str>> = status
+            .files
+            .iter()
+            .map(|f| f.index_hash.as_deref())
+            .collect();
+        assert_eq!(hashes, [Some("aaa"), Some("bbb"), Some("ccc"), None, None]);
+        assert_eq!(status.ignored, ["node_modules/"]);
+
+        let fresh = parse_status(b"# branch.oid (initial)\0# branch.head (detached)\0");
+        assert_eq!(fresh.head.commit, None);
+        assert_eq!(fresh.head.branch, None);
+    }
+
+    #[test]
+    fn parses_refs() {
+        let refs = parse_refs("refs/heads/main\0abc1234\0*\nrefs/remotes/origin/HEAD\0abc1234\0 \nrefs/remotes/origin/dev\0def5678\0 \nrefs/tags/v1\0aaa\0 \n");
+        let names: Vec<(&str, RefKind, bool)> = refs
+            .iter()
+            .map(|r| (r.name.as_str(), r.kind, r.current))
+            .collect();
+        assert_eq!(
+            names,
+            [
+                ("main", RefKind::Head, true),
+                ("origin/dev", RefKind::Remote, false),
+                ("v1", RefKind::Tag, false),
+            ]
+        );
+    }
+
+    /// A repository with config that ignores the user's own (signing, hooks).
+    fn repo() -> (tempfile::TempDir, String) {
+        let dir = tempfile::tempdir().unwrap();
+        let git = find(&[]).expect("git is installed").path;
+        let log = no_log();
+        let g = Git {
+            git: &git,
+            cwd: dir.path(),
+            log: &log,
+        };
+        g.run(&["init", "-q", "-b", "main"]).unwrap();
+        for (key, value) in [
+            ("user.name", "Test"),
+            ("user.email", "test@example.com"),
+            ("commit.gpgsign", "false"),
+            ("core.hooksPath", "/dev/null"),
+        ] {
+            g.run(&["config", key, value]).unwrap();
+        }
+        (dir, git)
+    }
+
+    #[test]
+    fn stages_commits_and_switches_branches() {
+        let (dir, git) = repo();
+        let log = no_log();
+        let g = Git {
+            git: &git,
+            cwd: dir.path(),
+            log: &log,
+        };
+        let status = |g: &Git| {
+            parse_status(
+                &g.run(&["status", "-z", "--porcelain=v2", "--branch", "-uall"])
+                    .unwrap()
+                    .stdout,
+            )
+        };
+        std::fs::write(dir.path().join("a.txt"), "one\n").unwrap();
+        std::fs::create_dir(dir.path().join("sub")).unwrap();
+        std::fs::write(dir.path().join("sub/b.txt"), "two\n").unwrap();
+        let s = status(&g);
+        assert_eq!(s.files.iter().filter(|f| f.xy == "??").count(), 2);
+        assert_eq!(s.head.branch.as_deref(), Some("main"));
+        assert_eq!(s.head.commit, None);
+
+        // Before the first commit, unstaging uses `git rm --cached`.
+        g.with_paths(&["add", "-A"], &["a.txt".into()]).unwrap();
+        assert!(status(&g)
+            .files
+            .iter()
+            .any(|f| f.path == "a.txt" && f.xy == "A."));
+        assert!(!g.has_head());
+        g.with_paths(&["rm", "--cached", "-r", "-q"], &["a.txt".into()])
+            .unwrap();
+        assert!(status(&g)
+            .files
+            .iter()
+            .any(|f| f.path == "a.txt" && f.xy == "??"));
+
+        g.with_paths(&["add", "-A"], &["a.txt".into(), "sub/b.txt".into()])
+            .unwrap();
+        g.run_with(
+            &["commit", "--quiet", "--allow-empty-message", "--file", "-"],
+            Some(b"first\n\nbody"),
+            &[],
+        )
+        .unwrap();
+        assert!(g.has_head());
+        assert_eq!(
+            g.text(&["log", "--format=%B", "-n", "1"]).unwrap().trim(),
+            "first\n\nbody"
+        );
+        assert!(status(&g).files.is_empty());
+
+        // Modify, stage, unstage, discard.
+        std::fs::write(dir.path().join("a.txt"), "changed\n").unwrap();
+        assert!(status(&g)
+            .files
+            .iter()
+            .any(|f| f.path == "a.txt" && f.xy == ".M"));
+        g.with_paths(&["add", "-A"], &["a.txt".into()]).unwrap();
+        assert!(status(&g)
+            .files
+            .iter()
+            .any(|f| f.path == "a.txt" && f.xy == "M."));
+        let staged = g.run(&["cat-file", "blob", ":a.txt"]).unwrap().stdout;
+        assert_eq!(staged, b"changed\n");
+        let head = g.run(&["cat-file", "blob", "HEAD:a.txt"]).unwrap().stdout;
+        assert_eq!(head, b"one\n");
+        g.with_paths(&["reset", "-q", "HEAD"], &["a.txt".into()])
+            .unwrap();
+        assert!(status(&g)
+            .files
+            .iter()
+            .any(|f| f.path == "a.txt" && f.xy == ".M"));
+        g.with_paths(&["checkout", "-q"], &["a.txt".into()])
+            .unwrap();
+        assert_eq!(
+            std::fs::read_to_string(dir.path().join("a.txt")).unwrap(),
+            "one\n"
+        );
+
+        // Rename shows as R with the old path.
+        g.run(&["mv", "sub/b.txt", "sub/c.txt"]).unwrap();
+        let renamed = status(&g);
+        assert!(renamed.files.iter().any(|f| f.xy == "R."
+            && f.path == "sub/c.txt"
+            && f.orig_path.as_deref() == Some("sub/b.txt")));
+        g.run_with(
+            &["commit", "--quiet", "--allow-empty-message", "--file", "-"],
+            Some(b"move"),
+            &[],
+        )
+        .unwrap();
+
+        // Branches.
+        g.run(&["checkout", "-q", "-b", "feature"]).unwrap();
+        assert_eq!(status(&g).head.branch.as_deref(), Some("feature"));
+        let refs = parse_refs(
+            &g.text(&[
+                "for-each-ref",
+                "--format=%(refname)%00%(objectname:short)%00%(HEAD)",
+                "refs/heads",
+            ])
+            .unwrap(),
+        );
+        assert!(refs.iter().any(|r| r.name == "feature" && r.current));
+        assert!(refs.iter().any(|r| r.name == "main" && !r.current));
+        g.run(&["checkout", "-q", "main", "--"]).unwrap();
+        assert_eq!(status(&g).head.branch.as_deref(), Some("main"));
+        g.run(&["checkout", "-q", "--detach", "HEAD~", "--"])
+            .unwrap();
+        assert_eq!(status(&g).head.branch, None);
+    }
+
+    #[test]
+    fn finds_the_root_from_a_subfolder() {
+        let (dir, git) = repo();
+        std::fs::create_dir_all(dir.path().join("a/b")).unwrap();
+        let log = no_log();
+        let sub = dir.path().join("a/b");
+        let g = Git {
+            git: &git,
+            cwd: &sub,
+            log: &log,
+        };
+        // Named as the caller named it, even through a symlink (/tmp on macOS).
+        assert_eq!(
+            root_for(&g, &sub).unwrap(),
+            Some(dir.path().to_string_lossy().into_owned())
+        );
+        let outside = tempfile::tempdir().unwrap();
+        let g = Git {
+            git: &git,
+            cwd: outside.path(),
+            log: &log,
+        };
+        assert_eq!(root_for(&g, outside.path()).unwrap(), None);
+    }
+
+    #[test]
+    fn reports_failures_with_git_s_message() {
+        let (dir, git) = repo();
+        let lines = std::sync::Mutex::new(Vec::new());
+        let log = |line: String| lines.lock().unwrap().push(line);
+        let g = Git {
+            git: &git,
+            cwd: dir.path(),
+            log: &log,
+        };
+        let err = g
+            .run(&["checkout", "-q", "no-such-branch", "--"])
+            .err()
+            .unwrap();
+        assert_eq!(err.code, "EGIT");
+        assert!(err.message.contains("no-such-branch"), "{}", err.message);
+        let logged = lines.lock().unwrap().join("\n");
+        assert!(
+            logged.contains("> git checkout -q no-such-branch --"),
+            "{logged}"
+        );
+    }
+}

@@ -1,0 +1,210 @@
+// The Git repository of this window's folder: its status, kept current, and
+// the operations the Source Control view offers. Every git run is logged to
+// the Git output channel.
+
+import { batch, computed, signal } from "@preact/signals";
+import { Emitter } from "../../base/event";
+import { basename, join, relative } from "../../base/paths";
+import {
+  errorMessage,
+  gitCheckout,
+  gitCommit,
+  gitCreateBranch,
+  gitDiscard,
+  gitRefs,
+  gitShow,
+  gitStage,
+  gitStatus,
+  gitUndoCommit,
+  gitUnstage,
+  type GitHead,
+  type GitRef,
+} from "../../platform/ipc";
+import { executeCommand } from "../commands";
+import { settingValue } from "../config/settingValue";
+import { notifications } from "../notifications/notifications";
+import { activeOutputChannel, getOutputChannel } from "../output/output";
+import { layout } from "../layout/layout";
+import { decorations, resourceGroups, type GitResource, type ResourceGroups, type UntrackedChanges } from "./gitModel";
+
+export const EMPTY_GROUPS: ResourceGroups = { merge: [], index: [], workingTree: [], untracked: [] };
+
+export const gitLog = getOutputChannel("git", "Git");
+
+export function showGitLog(): void {
+  activeOutputChannel.value = gitLog.id;
+  layout.activePanel.value = "workbench.panel.output";
+  layout.panelVisible.value = true;
+}
+
+/** Shows a failed git command as VS Code does: "Git: <message>", with the log a click away. */
+export function showGitError(err: unknown): void {
+  const message = errorMessage(err).split("\n").find((line) => line.trim()) ?? "Git failed";
+  notifications.error(`Git: ${message.replace(/^(fatal|error): /, "")}`, {
+    actions: [{ label: "Open Git Log", run: showGitLog }],
+  });
+}
+
+export class Repository {
+  readonly name: string;
+  readonly groups = signal<ResourceGroups>(EMPTY_GROUPS);
+  readonly head = signal<GitHead>({ branch: null, commit: null, upstream: null, ahead: 0, behind: 0 });
+  readonly ignored = signal<string[]>([]);
+  readonly decorations = computed(() => decorations(this.groups.value, this.ignored.value));
+  /** Operations running now; the view shows progress while it is not 0. */
+  readonly operations = signal(0);
+  /** Per changed file, from the last status: its letters and index object id. */
+  private statusKeys = new Map<string, string>();
+  private readonly statusEmitter = new Emitter<void>();
+  /** Fires after each status refresh. */
+  readonly onDidRefresh = this.statusEmitter.event;
+  private refreshing: Promise<void> | undefined;
+  private again = false;
+
+  constructor(
+    readonly git: string,
+    readonly root: string,
+  ) {
+    this.name = basename(root);
+  }
+
+  abs(rel: string): string {
+    return join(this.root, ...rel.split("/"));
+  }
+
+  /** `path` relative to the root with forward slashes, if it is inside. */
+  rel(path: string): string | undefined {
+    const rel = relative(this.root, path);
+    return rel === undefined ? undefined : rel.replace(/\\/g, "/");
+  }
+
+  /**
+   * A key that changes whenever a file's index version may have: HEAD (for
+   * clean files), the file's letters, and its index object id.
+   */
+  statusKey(rel: string): string {
+    return `${this.head.peek().commit ?? ""}|${this.statusKeys.get(rel) ?? ""}`;
+  }
+
+  /** Reads the status again; calls during a refresh fold into one more. */
+  refresh(): Promise<void> {
+    if (this.refreshing) {
+      this.again = true;
+      return this.refreshing;
+    }
+    this.refreshing = (async () => {
+      do {
+        this.again = false;
+        await this.loadStatus();
+      } while (this.again);
+    })().finally(() => (this.refreshing = undefined));
+    return this.refreshing;
+  }
+
+  private async loadStatus(): Promise<void> {
+    const status = await gitStatus(this.git, this.root);
+    const untracked = settingValue<UntrackedChanges>("git.untrackedChanges", "mixed");
+    this.statusKeys = new Map(status.files.map((f) => [f.path, `${f.xy}|${f.indexHash ?? ""}`]));
+    batch(() => {
+      this.head.value = status.head;
+      this.groups.value = resourceGroups(status.files, untracked);
+      this.ignored.value = status.ignored;
+    });
+    this.statusEmitter.fire();
+  }
+
+  /** Runs an operation with progress, reports a failure, and refreshes after. */
+  async run<T>(work: () => Promise<T>): Promise<T | undefined> {
+    this.operations.value++;
+    try {
+      return await work();
+    } catch (err) {
+      showGitError(err);
+      return undefined;
+    } finally {
+      this.operations.value--;
+      await this.refresh().catch(showGitError);
+    }
+  }
+
+  /** The count on the activity bar (`git.countBadge`). */
+  readonly count = computed(() => {
+    const groups = this.groups.value;
+    const mode = settingValue<string>("git.countBadge", "all");
+    if (mode === "off") return 0;
+    const all = [...groups.merge, ...groups.index, ...groups.workingTree, ...groups.untracked];
+    return mode === "tracked" ? all.filter((r) => r.type !== "UNTRACKED").length : all.length;
+  });
+
+  hasChanges(): boolean {
+    const g = this.groups.peek();
+    return g.merge.length + g.index.length + g.workingTree.length + g.untracked.length > 0;
+  }
+
+  stage(rels: string[]): Promise<void | undefined> {
+    return this.run(() => gitStage(this.git, this.root, unique(rels)));
+  }
+
+  unstage(rels: string[]): Promise<void | undefined> {
+    return this.run(() => gitUnstage(this.git, this.root, unique(rels)));
+  }
+
+  /** Tracked files back to their index version. */
+  discardTracked(rels: string[]): Promise<void | undefined> {
+    return this.run(() => gitDiscard(this.git, this.root, unique(rels)));
+  }
+
+  commit(message: string, options: { amend?: boolean; all?: boolean } = {}): Promise<boolean> {
+    return this.run(() => gitCommit(this.git, this.root, message, !!options.amend, !!options.all).then(() => true)).then((ok) => ok === true);
+  }
+
+  undoCommit(): Promise<string | undefined> {
+    return this.run(() => gitUndoCommit(this.git, this.root));
+  }
+
+  refs(): Promise<GitRef[]> {
+    return gitRefs(this.git, this.root);
+  }
+
+  checkout(target: string, options: { detach?: boolean; track?: boolean } = {}): Promise<boolean> {
+    return this.run(() => gitCheckout(this.git, this.root, target, options).then(() => true)).then((ok) => ok === true);
+  }
+
+  createBranch(name: string, from?: string): Promise<boolean> {
+    return this.run(() => gitCreateBranch(this.git, this.root, name, from).then(() => true)).then((ok) => ok === true);
+  }
+
+  /** A file's text at HEAD or in the index (""), or undefined when it has none there. */
+  async show(rev: "HEAD" | "", rel: string): Promise<string | undefined> {
+    try {
+      const bytes = await gitShow(this.git, this.root, rev, rel);
+      return new TextDecoder("utf-8").decode(bytes).replace(/^﻿/, "");
+    } catch {
+      return undefined;
+    }
+  }
+
+  /** Every resource in the groups, for "all" commands. */
+  resources(): GitResource[] {
+    const g = this.groups.peek();
+    return [...g.merge, ...g.index, ...g.workingTree, ...g.untracked];
+  }
+}
+
+function unique(values: string[]): string[] {
+  return [...new Set(values)];
+}
+
+export function logGitLine(line: string): void {
+  const now = new Date();
+  const pad = (n: number, w = 2) => String(n).padStart(w, "0");
+  const stamp = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}.${pad(now.getMilliseconds(), 3)}`;
+  const [first, ...rest] = line.split("\n");
+  gitLog.appendLine(`${stamp} [info] ${first}`);
+  for (const extra of rest) gitLog.appendLine(extra);
+}
+
+/** Runs a command and reports any error like a git failure. */
+export function runReporting(id: string, ...args: unknown[]): void {
+  void executeCommand(id, ...args).catch(showGitError);
+}

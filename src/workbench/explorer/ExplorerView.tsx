@@ -8,6 +8,7 @@ import { executeCommand } from "../commands";
 import { editors } from "../editor/editors";
 import { EDITOR_DRAG_TYPE, RESOURCES_DRAG_TYPE } from "../editor/Tabs";
 import { settingValue } from "../config/settingValue";
+import { fileDecoration } from "../decorations/decorations";
 import { Codicon } from "../ui/labels";
 import { fileIcon } from "../ui/fileIcons";
 import { showContextMenu, type ContextMenuItem } from "../ui/contextMenu";
@@ -352,6 +353,9 @@ export function ExplorerView() {
             );
           }
           const selected = selection.includes(item);
+          const decoration = fileDecoration(item.path, item.isDirectory);
+          const colors = decoration?.color && settingValue("explorer.decorations.colors", true);
+          const badges = settingValue("explorer.decorations.badges", true);
           const inDropTarget = dropTarget !== undefined && dropTarget !== model.root.path && (item.path === dropTarget || dirname(item.path) === dropTarget);
           return (
             <div
@@ -362,7 +366,7 @@ export function ExplorerView() {
               aria-level={item.depth + 1}
               aria-expanded={item.isDirectory ? item.expanded : undefined}
               aria-selected={selected}
-              title={item.path}
+              title={decoration?.tooltip ? `${item.path} • ${decoration.tooltip}` : item.path}
               draggable={settingValue("explorer.enableDragAndDrop", true)}
               onClick={(e) => onClick(e, item)}
               onDblClick={() => openItem(item, { preview: false })}
@@ -394,8 +398,16 @@ export function ExplorerView() {
                 {item.isDirectory && <Codicon name={item.expanded ? "chevron-down" : "chevron-right"} />}
               </span>
               {!item.isDirectory && <Codicon name={fileIcon(item.name)} class="explorer-icon" />}
-              <span class="explorer-label">{item.name}</span>
+              <span class={`explorer-label${decoration?.strikethrough ? " deco-strike" : ""}`} style={colors ? { color: decoration!.color } : undefined}>
+                {item.name}
+              </span>
               {item.symlink && <Codicon name="arrow-small-right" class="explorer-symlink" title="Symbolic link" />}
+              {badges && decoration?.letter && (
+                <span class="deco-letter" style={colors ? { color: decoration.color } : undefined}>
+                  {decoration.letter}
+                </span>
+              )}
+              {badges && decoration?.bubble && <span class="deco-bubble" style={colors ? { color: decoration.color } : undefined} />}
             </div>
           );
         })}

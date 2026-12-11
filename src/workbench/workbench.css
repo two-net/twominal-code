@@ -28,6 +28,20 @@
   --wb-widget-shadow: rgba(21, 18, 41, 0.18);
   --wb-error: #b3261e;
   --wb-warning: #8a5a00;
+  /* VS Code's gitDecoration.*ResourceForeground. */
+  --wb-git-added: #587c0c;
+  --wb-git-modified: #895503;
+  --wb-git-deleted: #ad0707;
+  --wb-git-renamed: #007100;
+  --wb-git-untracked: #007100;
+  --wb-git-ignored: #8e8e90;
+  --wb-git-stageModified: #895503;
+  --wb-git-stageDeleted: #ad0707;
+  --wb-git-conflicting: #ad0707;
+  /* VS Code's editorGutter.*Background. */
+  --wb-gutter-added: #48985d;
+  --wb-gutter-modified: #2090d3;
+  --wb-gutter-deleted: #e51400;
   --wb-info: #2b5cad;
   --wb-tab-bg: #efe9df;
   --wb-tab-active-bg: var(--tc-paper);
@@ -64,6 +78,18 @@
     --wb-widget-shadow: rgba(0, 0, 0, 0.5);
     --wb-error: #ff8a80;
     --wb-warning: #ffcc66;
+    --wb-git-added: #81b88b;
+    --wb-git-modified: #e2c08d;
+    --wb-git-deleted: #c74e39;
+    --wb-git-renamed: #73c991;
+    --wb-git-untracked: #73c991;
+    --wb-git-ignored: #8c8c8c;
+    --wb-git-stageModified: #e2c08d;
+    --wb-git-stageDeleted: #c74e39;
+    --wb-git-conflicting: #e4676b;
+    --wb-gutter-added: #487e02;
+    --wb-gutter-modified: #1b81a8;
+    --wb-gutter-deleted: #f14c4c;
     --wb-info: #8ab4ff;
     --wb-tab-bg: #1c1834;
     --wb-tab-active-bg: #17142b;
@@ -228,6 +254,24 @@ body.sash-dragging-horizontal * {
 .sidebar-right .activitybar-item.active::before {
   left: auto;
   right: 0;
+}
+
+/* A count on an activity bar icon, as VS Code's activityBarBadge. */
+.activitybar-badge {
+  position: absolute;
+  top: 24px;
+  right: 8px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  box-sizing: border-box;
+  border-radius: 8px;
+  background: var(--wb-button-bg);
+  color: var(--wb-button-fg);
+  font-size: 9px;
+  font-weight: 600;
+  line-height: 16px;
+  text-align: center;
 }
 
 /* ---- Side bar and panel ---- */
@@ -2345,4 +2389,285 @@ ins.search-replacement {
 :root {
   --wb-terminal-find-match: rgba(255, 181, 71, 0.4);
   --wb-terminal-find-active: rgba(255, 181, 71, 0.9);
+}
+
+/* ---- Source control ---- */
+
+.scm-view {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: auto;
+}
+
+.scm-empty {
+  padding: 12px 20px;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.scm-empty p {
+  margin: 0 0 12px;
+}
+
+.scm-progress {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  overflow: hidden;
+  z-index: 1;
+}
+
+.scm-progress::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 30%;
+  background: var(--wb-accent);
+  animation: quick-input-progress 1s linear infinite;
+}
+
+.scm-input {
+  padding: 8px 12px 6px 20px;
+}
+
+.scm-message {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 26px;
+  padding: 4px 6px;
+  resize: none;
+  border: 1px solid var(--wb-input-border);
+  border-radius: 2px;
+  background: var(--wb-input-bg);
+  color: var(--wb-fg);
+  font: inherit;
+  line-height: 18px;
+  overflow-y: auto;
+}
+
+.scm-message:focus {
+  outline: 1px solid var(--wb-focus);
+  outline-offset: -1px;
+}
+
+.scm-commit-row {
+  display: flex;
+  gap: 1px;
+  margin-top: 6px;
+}
+
+.scm-commit {
+  flex: 1;
+}
+
+.scm-commit-more {
+  min-width: 0;
+  padding: 4px 6px;
+}
+
+.scm-commit:disabled,
+.scm-commit-more:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.scm-groups {
+  flex: 1;
+}
+
+.scm-row {
+  display: flex;
+  align-items: center;
+  height: 22px;
+  padding-right: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.scm-row:hover {
+  background: var(--wb-list-hover);
+}
+
+.scm-row:focus {
+  outline: 1px solid var(--wb-focus);
+  outline-offset: -1px;
+  background: var(--wb-list-active);
+}
+
+.scm-group-header {
+  padding-left: 4px;
+  font-weight: 600;
+  font-size: 11px;
+}
+
+.scm-twistie {
+  width: 16px;
+  flex: none;
+}
+
+.scm-group-title {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.scm-count {
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  box-sizing: border-box;
+  border-radius: 9px;
+  background: var(--wb-button-bg);
+  color: var(--wb-button-fg);
+  font-size: 11px;
+  font-weight: normal;
+  line-height: 18px;
+  text-align: center;
+}
+
+.scm-resource {
+  padding-left: 22px;
+}
+
+.scm-file-icon {
+  flex: none;
+  margin-right: 6px;
+}
+
+.scm-name {
+  flex: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.scm-name.deleted {
+  text-decoration: line-through;
+}
+
+.scm-folder {
+  flex: 1;
+  min-width: 0;
+  margin-left: 6px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  opacity: 0.7;
+  font-size: 0.9em;
+}
+
+.scm-resource:not(:has(.scm-folder)) .scm-name {
+  flex: 1;
+}
+
+.scm-row-actions {
+  display: none;
+  flex: none;
+  margin-left: 4px;
+}
+
+.scm-row:hover .scm-row-actions,
+.scm-row:focus .scm-row-actions,
+.scm-row:focus-within .scm-row-actions {
+  display: flex;
+}
+
+.scm-row-actions .action-button {
+  width: 20px;
+  height: 20px;
+}
+
+.scm-letter {
+  flex: none;
+  width: 14px;
+  margin-left: 6px;
+  text-align: center;
+  font-size: 12px;
+}
+
+/* ---- File decorations ---- */
+
+.deco-letter {
+  flex: none;
+  margin-left: auto;
+  padding: 0 8px 0 6px;
+  font-size: 12px;
+}
+
+.deco-bubble::after {
+  content: "\25CF";
+  flex: none;
+  margin-left: auto;
+  padding: 0 10px 0 6px;
+  font-size: 9px;
+  opacity: 0.6;
+}
+
+.tab-deco-letter {
+  flex: none;
+  margin-left: 4px;
+  font-size: 12px;
+}
+
+.deco-strike {
+  text-decoration: line-through;
+}
+
+/* ---- Change bars in the editor gutter (VS Code's quick diff) ---- */
+
+.monaco-editor .dirty-diff-glyph {
+  margin-left: 5px;
+  z-index: 5;
+  box-sizing: border-box;
+  width: var(--wb-dirty-diff-width, 3px) !important;
+}
+
+.monaco-editor .dirty-diff-added,
+.monaco-editor .dirty-diff-modified {
+  border-left-style: solid;
+  border-left-width: var(--wb-dirty-diff-width, 3px);
+}
+
+.monaco-editor .dirty-diff-added {
+  border-left-color: var(--wb-gutter-added);
+}
+
+.monaco-editor .dirty-diff-modified {
+  border-left-color: var(--wb-gutter-modified);
+}
+
+.monaco-editor .dirty-diff-added,
+.monaco-editor .dirty-diff-modified,
+.monaco-editor .dirty-diff-deleted {
+  opacity: var(--wb-dirty-diff-opacity, 1);
+  transition: opacity 0.5s;
+}
+
+.monaco-editor .margin:hover .dirty-diff-added,
+.monaco-editor .margin:hover .dirty-diff-modified,
+.monaco-editor .margin:hover .dirty-diff-deleted {
+  opacity: 1;
+}
+
+.monaco-editor .dirty-diff-deleted::after {
+  content: "";
+  position: absolute;
+  bottom: -4px;
+  box-sizing: border-box;
+  width: 4px;
+  height: 0;
+  z-index: 9;
+  border-top: 4px solid transparent;
+  border-bottom: 4px solid transparent;
+  border-left: 4px solid var(--wb-gutter-deleted);
+  pointer-events: none;
+}
+
+.monaco-editor .dirty-diff-deleted.top::after {
+  bottom: auto;
+  top: -4px;
 }

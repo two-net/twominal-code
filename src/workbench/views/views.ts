@@ -17,6 +17,8 @@ export interface ViewContainer {
   render: () => ComponentChildren;
   /** Actions in the side bar title, right-aligned. */
   actions?: () => ComponentChildren;
+  /** A count on the activity bar icon; 0 shows none. Read inside render, so signals work. */
+  badge?: () => number;
 }
 
 export interface PanelView {

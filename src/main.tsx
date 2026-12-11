@@ -38,6 +38,7 @@ import { startPreferences, startUserPreferences } from "./workbench/preferences/
 import { loadWorkspaceState, restoreEditors, restoreLayout, restoreSearchInputs, startSession } from "./workbench/session/session";
 import { openStartupFiles } from "./workbench/window/windowContribution";
 import { startTerminal } from "./workbench/terminal/terminalContribution";
+import { startScm } from "./workbench/scm/scmContribution";
 import { error as logError } from "@tauri-apps/plugin-log";
 
 // Uncaught errors go to the app log (stderr and the log file) as well as the console.
@@ -76,6 +77,7 @@ async function start(): Promise<void> {
   startEditorsQuickAccess();
   startPreferences();
   startTerminal();
+  startScm();
   registerDefaultKeybindings(defaultKeybindings);
   await startUserPreferences();
   startKeyboardDispatcher();
@@ -90,7 +92,8 @@ async function start(): Promise<void> {
 
 start().catch((err) => {
   console.error(err);
-  void logError(`Window start failed: ${err?.stack ?? err}`);
+  // WebKit's stack leaves out the message.
+  void logError(`Window start failed: ${err?.message ?? err}\n${err?.stack ?? ""}`);
   const root = document.getElementById("workbench")!;
   root.textContent = `Twominal Code could not start this window: ${err?.message ?? err}`;
   root.className = "fatal-error";

@@ -3,6 +3,8 @@
 
 import { useEffect, useRef, useState } from "preact/hooks";
 import { executeCommand } from "../commands";
+import { settingValue } from "../config/settingValue";
+import { fileDecoration } from "../decorations/decorations";
 import { Codicon } from "../ui/labels";
 import { showContextMenu, type ContextMenuItem } from "../ui/contextMenu";
 import { editors, inputFile, inputName, inputPath, type EditorEntry, type EditorGroup } from "./editors";
@@ -160,6 +162,10 @@ export function Tabs({ group }: { group: EditorGroup }) {
           const name = inputName(entry.input);
           const description = labels.get(entry);
           const path = inputPath(entry.input);
+          // Git colours on file tabs (workbench.editor.decorations.*), not on diffs.
+          const decoration = path && entry.input.kind === "text" ? fileDecoration(path) : undefined;
+          const decoColor = decoration?.color && settingValue("workbench.editor.decorations.colors", true) ? decoration.color : undefined;
+          const decoLetter = decoration?.letter && settingValue("workbench.editor.decorations.badges", false) ? decoration.letter : undefined;
           const icon =
             entry.input.kind === "diff" ? "diff" : entry.input.kind === "image" ? "file-media" : entry.input.kind === "custom" ? entry.input.icon : fileIcon(path ?? name);
           return (
@@ -205,8 +211,15 @@ export function Tabs({ group }: { group: EditorGroup }) {
               }}
             >
               <Codicon name={icon} class="tab-icon" />
-              <span class="tab-label">{name}</span>
+              <span class="tab-label" style={decoColor ? { color: decoColor } : undefined}>
+                {name}
+              </span>
               {description && <span class="tab-description">{description}</span>}
+              {decoLetter && (
+                <span class="tab-deco-letter" style={decoColor ? { color: decoColor } : undefined}>
+                  {decoLetter}
+                </span>
+              )}
               <button
                 class="tab-close"
                 title={dirty ? "Unsaved changes" : "Close"}

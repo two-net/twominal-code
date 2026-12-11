@@ -7,6 +7,7 @@ pub mod env;
 pub mod error;
 pub mod file_index;
 pub mod fs;
+pub mod git;
 pub mod globs;
 pub mod paths;
 pub mod search;

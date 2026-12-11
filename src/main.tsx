@@ -20,9 +20,15 @@ import { startExplorer } from "./workbench/explorer/explorerContribution";
 import { registerDefaultKeybindings } from "./workbench/keybindings/defaults";
 import defaultKeybindings from "./workbench/keybindings/defaultKeybindings.json";
 import { startKeyboardDispatcher } from "./workbench/keybindings/dispatcher";
-import { editorAreaContent, Workbench } from "./workbench/layout/Workbench";
-import { Welcome } from "./workbench/welcome/Welcome";
+import { Workbench } from "./workbench/layout/Workbench";
 import { h } from "preact";
+import { setEditorSettings } from "./editor-core/settings";
+import { startMonaco } from "./editor-core/monaco";
+import { startWorkspace } from "./workbench/workspace";
+import { startEditors } from "./workbench/editor/editorContribution";
+import { startEditorStatus } from "./workbench/editor/editorStatus";
+import { editors } from "./workbench/editor/editors";
+import { openStartupFiles } from "./workbench/window/windowContribution";
 import { error as logError } from "@tauri-apps/plugin-log";
 
 // Uncaught errors go to the app log (stderr and the log file) as well as the console.
@@ -33,26 +39,30 @@ async function start(): Promise<void> {
   const context = await windowContext();
   setOS(context.os);
   setProduct(context);
-  document.title = context.target ? `${context.target.name} — ${context.productName}` : context.productName;
 
   startServices(monacoNotificationBridge);
   startGlobalContextKeys();
   await startMainLog().catch((err) => console.error(err));
+  setEditorSettings(configuration);
   await configuration
     .loadUser(join(context.paths.userDir, "settings.json"))
     .catch((err) => notifications.error(`Cannot read your settings: ${err?.message ?? err}`));
+  await startWorkspace();
+  startMonaco(() => editors.activeCodeEditor() ?? null);
 
   startLayout();
   startCommandsQuickAccess();
   startWindowCommands();
   startOutput();
+  startEditors();
+  startEditorStatus();
   startExplorer();
   registerDefaultKeybindings(defaultKeybindings);
   startKeyboardDispatcher();
 
-  editorAreaContent.value = () => h(Welcome, {});
   render(h(Workbench, {}), document.getElementById("workbench")!);
   mainLog.info(`Window ${context.label} started`);
+  await openStartupFiles(context.filesToOpen);
 }
 
 start().catch((err) => {

@@ -1,0 +1,274 @@
+// The explorer's state (selection, focus, inline editing, cut and copy) and
+// its file operations: create, rename, move, copy, delete. Editors follow
+// renamed and moved files.
+
+import { batch, signal } from "@preact/signals";
+import { message } from "@tauri-apps/plugin-dialog";
+import { basename, dirname, isEqualOrParent, join, relative } from "../../base/paths";
+import { excludeMatcher, type GlobExpression } from "../../base/glob";
+import { textFiles } from "../../editor-core/textFiles";
+import { copy, deletePath, errorMessage, listDir, mkdir, rename, writeFile } from "../../platform/ipc";
+import { configuration } from "../config/configuration";
+import { settingValue } from "../config/settingValue";
+import { editors } from "../editor/editors";
+import { notifications } from "../notifications/notifications";
+import { product } from "../product";
+import { ExplorerItem, ExplorerModel, incrementName, type SortOrder } from "./explorerModel";
+
+export type EditState =
+  | { kind: "new"; parent: ExplorerItem; isDirectory: boolean }
+  | { kind: "rename"; item: ExplorerItem };
+
+class Explorer {
+  model: ExplorerModel | undefined;
+  readonly selection = signal<readonly ExplorerItem[]>([]);
+  readonly focused = signal<ExplorerItem | undefined>(undefined);
+  /** Where shift-selection extends from. */
+  anchor: ExplorerItem | undefined;
+  readonly edit = signal<EditState | undefined>(undefined);
+  /** Paths cut or copied in the explorer, for Paste. */
+  readonly clipboard = signal<{ paths: string[]; cut: boolean } | undefined>(undefined);
+  /** The view has keyboard focus. */
+  readonly viewFocused = signal(false);
+  /** Set by the view while mounted. */
+  view?: { focus(): void; reveal(item: ExplorerItem): void };
+
+  start(folder: string): void {
+    let matcher = this.matcher();
+    configuration.onDidChange((e) => {
+      if (e.affects("files.exclude") || e.affects("explorer.sortOrder")) {
+        matcher = this.matcher();
+        void this.model?.refreshAll();
+      }
+    });
+    this.model = new ExplorerModel(folder, {
+      list: listDir,
+      excluded: (rel, siblings) => matcher(rel, siblings),
+      sortOrder: () => settingValue<SortOrder>("explorer.sortOrder", "default"),
+    });
+    void this.model.load(this.model.root);
+  }
+
+  private matcher() {
+    return excludeMatcher(configuration.get<GlobExpression>("files.exclude", { resource: product.target?.path }));
+  }
+
+  // ---- Selection ----
+
+  select(items: readonly ExplorerItem[], focus = items[items.length - 1]): void {
+    batch(() => {
+      this.selection.value = items;
+      this.focused.value = focus;
+    });
+    if (focus) this.view?.reveal(focus);
+  }
+
+  /** The items a command acts on: the selection if it holds the focus, else the focus. */
+  targets(): ExplorerItem[] {
+    const focused = this.focused.value;
+    const selection = this.selection.value;
+    if (focused && !selection.includes(focused)) return [focused];
+    return [...selection];
+  }
+
+  /** The folder new entries and pastes go to: the focus if a folder, else its parent. */
+  targetFolder(): ExplorerItem | undefined {
+    const item = this.focused.value;
+    if (!item) return this.model?.root;
+    return item.isDirectory ? item : item.parent;
+  }
+
+  // ---- Create and rename ----
+
+  async startNew(isDirectory: boolean, parent = this.targetFolder()): Promise<void> {
+    if (!this.model || !parent) return;
+    await this.model.expand(parent);
+    this.edit.value = { kind: "new", parent, isDirectory };
+  }
+
+  startRename(item = this.focused.value): void {
+    if (!item || item === this.model?.root) return;
+    this.edit.value = { kind: "rename", item };
+  }
+
+  cancelEdit(): void {
+    this.edit.value = undefined;
+    this.view?.focus();
+  }
+
+  async commitNew(parent: ExplorerItem, isDirectory: boolean, name: string): Promise<void> {
+    this.edit.value = undefined;
+    const path = join(parent.path, ...name.trim().split(/[\\/]/));
+    try {
+      if (isDirectory) await mkdir(path, true);
+      else await writeFile(path, new Uint8Array(), { mkdirp: true });
+    } catch (err) {
+      notifications.error(`Cannot create '${name}': ${errorMessage(err)}`);
+      return;
+    }
+    await this.model?.load(parent);
+    const item = await this.model?.reveal(path);
+    if (item) this.select([item]);
+    if (isDirectory) this.view?.focus();
+    else await editors.openFile(path, { preview: false });
+  }
+
+  async commitRename(item: ExplorerItem, name: string): Promise<void> {
+    this.edit.value = undefined;
+    this.view?.focus();
+    const trimmed = name.trim();
+    if (trimmed === item.name) return;
+    const to = join(dirname(item.path), ...trimmed.split(/[\\/]/));
+    await this.moveTo(item.path, to, false);
+    const moved = await this.model?.reveal(to);
+    if (moved) this.select([moved]);
+  }
+
+  /**
+   * Renames or moves `from` to `to`, making folders on the way, and moves
+   * open editors with it.
+   */
+  private async moveTo(from: string, to: string, overwrite: boolean): Promise<boolean> {
+    try {
+      if (dirname(to) !== dirname(from)) await mkdir(dirname(to), true);
+      await rename(from, to, overwrite);
+    } catch (err) {
+      notifications.error(`Cannot move '${basename(from)}': ${errorMessage(err)}`);
+      return false;
+    }
+    const moves = await textFiles.moved(from, to);
+    for (const [old, moved] of moves) editors.replaceFile(old, moved);
+    await this.reloadParents([from, to]);
+    return true;
+  }
+
+  private async reloadParents(paths: string[]): Promise<void> {
+    const folders = new Set<ExplorerItem>();
+    for (const path of paths) {
+      const parent = this.model?.find(dirname(path));
+      if (parent?.children) folders.add(parent);
+    }
+    await Promise.all([...folders].map((f) => this.model!.load(f)));
+  }
+
+  // ---- Move and copy ----
+
+  /** Drag and drop: moves (or copies) `paths` into `folder`. */
+  async drop(paths: string[], folder: ExplorerItem, copyItems: boolean): Promise<void> {
+    const sources = paths.filter((p) => !isEqualOrParent(folder.path, p) && (copyItems || dirname(p) !== folder.path));
+    if (sources.length === 0) return;
+    if (!copyItems && settingValue("explorer.confirmDragAndDrop", true)) {
+      const what = sources.length === 1 ? `'${basename(sources[0])}'` : `the following ${sources.length} files/folders`;
+      const answer = await message(`Are you sure you want to move ${what} into '${folder.name}'?`, {
+        title: product.name,
+        kind: "warning",
+        buttons: { ok: "Move", cancel: "Cancel" },
+      });
+      if (answer !== "Move" && answer !== "Ok") return;
+    }
+    await this.transfer(sources, folder, copyItems);
+  }
+
+  private async transfer(sources: string[], folder: ExplorerItem, copyItems: boolean): Promise<void> {
+    await this.model?.expand(folder);
+    const taken = new Set((await listDir(folder.path).catch(() => [])).map((e) => e.name));
+    const results: string[] = [];
+    for (const source of sources) {
+      let name = basename(source);
+      const sameFolder = dirname(source) === folder.path;
+      if (sameFolder && !copyItems) continue;
+      if (taken.has(name)) {
+        if (copyItems && sameFolder) {
+          name = incrementName(name, false, (n) => taken.has(n));
+        } else {
+          const answer = await message(`A file or folder with the name '${name}' already exists in the destination folder. Do you want to replace it?`, {
+            title: product.name,
+            kind: "warning",
+            buttons: { ok: "Replace", cancel: "Cancel" },
+          });
+          if (answer !== "Replace" && answer !== "Ok") continue;
+        }
+      }
+      taken.add(name);
+      const target = join(folder.path, name);
+      if (copyItems) {
+        try {
+          await copy(source, target, true);
+          results.push(target);
+        } catch (err) {
+          notifications.error(`Cannot copy '${basename(source)}': ${errorMessage(err)}`);
+        }
+      } else if (await this.moveTo(source, target, true)) {
+        results.push(target);
+      }
+    }
+    await this.model?.load(folder);
+    const items = (await Promise.all(results.map((p) => this.model?.reveal(p)))).filter((i): i is ExplorerItem => !!i);
+    if (items.length) this.select(items);
+  }
+
+  setClipboard(cut: boolean): void {
+    const items = this.targets().filter((i) => i !== this.model?.root);
+    if (items.length) this.clipboard.value = { paths: items.map((i) => i.path), cut };
+  }
+
+  async paste(): Promise<void> {
+    const clip = this.clipboard.value;
+    const folder = this.targetFolder();
+    if (!clip || !folder) return;
+    if (clip.cut) this.clipboard.value = undefined;
+    // Pasting a folder into itself would never end.
+    const sources = clip.paths.filter((p) => !isEqualOrParent(folder.path, p));
+    await this.transfer(sources, folder, !clip.cut);
+  }
+
+  // ---- Delete ----
+
+  async delete(useTrash: boolean): Promise<void> {
+    const items = this.targets().filter((i) => i !== this.model?.root);
+    if (items.length === 0) return;
+    const trash = useTrash && settingValue("files.enableTrash", true);
+    const what = items.length === 1 ? `'${items[0].name}'` : `the following ${items.length} files/folders`;
+    const list = items.length > 1 ? `\n\n${items.map((i) => i.name).join("\n")}` : "";
+    const dirty = textFiles.dirtyFiles.value.filter((f) => f.path && items.some((i) => isEqualOrParent(f.path!, i.path)));
+    const warning = dirty.length ? `\n\nYou are deleting ${dirty.length === 1 ? "a file" : "files"} with unsaved changes.` : "";
+    if (trash && (settingValue("explorer.confirmDelete", true) || dirty.length)) {
+      const answer = await message(`Are you sure you want to delete ${what}?${list}\n\nYou can restore ${items.length === 1 ? "this file" : "these files"} from the Trash.${warning}`, {
+        title: product.name,
+        kind: "warning",
+        buttons: { ok: "Move to Trash", cancel: "Cancel" },
+      });
+      if (answer !== "Move to Trash" && answer !== "Ok") return;
+    } else if (!trash) {
+      const answer = await message(`Are you sure you want to permanently delete ${what}?${list}\n\nThis action is irreversible!${warning}`, {
+        title: product.name,
+        kind: "warning",
+        buttons: { ok: "Delete", cancel: "Cancel" },
+      });
+      if (answer !== "Delete" && answer !== "Ok") return;
+    }
+    // The next row takes the selection.
+    const rows = this.model?.rows() ?? [];
+    const last = rows.indexOf(items[items.length - 1]);
+    const next = rows.slice(last + 1).find((r) => !items.some((i) => isEqualOrParent(r.path, i.path))) ?? rows[rows.indexOf(items[0]) - 1];
+    for (const item of items) {
+      try {
+        await deletePath(item.path, trash);
+      } catch (err) {
+        notifications.error(`Cannot delete '${item.name}': ${errorMessage(err)}`);
+      }
+    }
+    textFiles.diskChanged(items.map((i) => ({ kind: "deleted", path: i.path })));
+    await this.reloadParents(items.map((i) => i.path));
+    this.select(next ? [next] : []);
+  }
+
+  /** Expands to and selects `path`, if it is inside the folder. */
+  async revealPath(path: string): Promise<void> {
+    if (!this.model || relative(this.model.root.path, path) === undefined) return;
+    const item = await this.model.reveal(path);
+    if (item && item !== this.model.root) this.select([item]);
+  }
+}
+
+export const explorer = new Explorer();

@@ -193,3 +193,24 @@ declare module "monaco-editor/editor/standalone/common/standaloneTheme" {
   }
   export const IStandaloneThemeService: ServiceIdentifier<IStandaloneThemeService>;
 }
+
+declare module "monaco-editor/editor/browser/services/codeEditorService" {
+  import type { editor } from "monaco-editor";
+  import type { ServiceIdentifier } from "monaco-editor/platform/instantiation/common/instantiation";
+  export interface ICodeEditorService {
+    getActiveCodeEditor(): editor.ICodeEditor | null;
+    getFocusedCodeEditor(): editor.ICodeEditor | null;
+  }
+  export const ICodeEditorService: ServiceIdentifier<ICodeEditorService>;
+}
+
+declare module "monaco-editor/editor/common/services/languageFeatures" {
+  import type { editor, languages } from "monaco-editor";
+  import type { ServiceIdentifier } from "monaco-editor/platform/instantiation/common/instantiation";
+  export interface ILanguageFeaturesService {
+    documentFormattingEditProvider: {
+      ordered(model: editor.ITextModel): languages.DocumentFormattingEditProvider[];
+    };
+  }
+  export const ILanguageFeaturesService: ServiceIdentifier<ILanguageFeaturesService>;
+}

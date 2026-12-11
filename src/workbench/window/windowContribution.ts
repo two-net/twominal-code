@@ -1,34 +1,185 @@
-// Window commands: new, close, open folder; and the bridge that runs commands
-// chosen from the native menu.
+// Window commands: new and close window, open a folder (in this window) or
+// files (in its editors), Open Recent, Close Folder; and the bridges from
+// the native menu and the launcher to this window.
 
 import { open } from "@tauri-apps/plugin-dialog";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
-import { closeWindow, newWindow, openPaths } from "../../platform/ipc";
+import { isMac } from "../../base/os";
+import { basename, dirname } from "../../base/paths";
+import { textFiles } from "../../editor-core/textFiles";
+import {
+  closeWindow,
+  newWindow,
+  openPaths,
+  pickOpenPaths,
+  recentClear,
+  recentList,
+  recentRemove,
+  setWindowFolder,
+  stat,
+  type Recent,
+} from "../../platform/ipc";
 import { executeCommand, registerCommand } from "../commands";
+import { confirmSave, dialogFolder } from "../editor/editorActions";
+import { editors } from "../editor/editors";
+import { notifications } from "../notifications/notifications";
+import { product } from "../product";
+import { quickInput, type QuickPickItem } from "../quickinput/quickinput";
+import { tildify } from "../ui/paths";
+import { startActions } from "../welcome/Welcome";
+
+/** Switches this window to `folder` (or to none), after asking about unsaved files. */
+async function openFolderHere(folder: string | null): Promise<void> {
+  if (folder && folder === product.target?.path) return;
+  if (!(await confirmSave(textFiles.dirtyFiles.value))) return;
+  const result = await setWindowFolder(folder);
+  if (result === "reload") location.reload();
+}
+
+async function openFiles(paths: readonly string[], allowMissing = false): Promise<void> {
+  for (const path of paths) {
+    try {
+      await editors.openFile(path, { preview: false, allowMissing });
+    } catch (err) {
+      notifications.error(`Cannot open '${basename(path)}': ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+}
+
+/** Folders open here (the first) or in new windows (the rest); files in this window's editors. */
+async function openChosen(paths: readonly string[], newWindowForFolders = false): Promise<void> {
+  const folders: string[] = [];
+  const files: string[] = [];
+  for (const path of paths) {
+    const info = await stat(path).catch(() => undefined);
+    if (info?.kind === "directory") folders.push(path);
+    else files.push(path);
+  }
+  await openFiles(files);
+  if (folders.length === 0) return;
+  if (newWindowForFolders) {
+    await openPaths(folders);
+    return;
+  }
+  if (folders.length > 1) await openPaths(folders.slice(1));
+  await openFolderHere(folders[0]);
+}
+
+async function openRecent(): Promise<void> {
+  type Item = QuickPickItem & { recent: Recent };
+  const recents = (await recentList()).filter((r) => r.path !== product.target?.path);
+  const item = (recent: Recent): Item => ({
+    label: basename(recent.path),
+    description: tildify(dirname(recent.path)),
+    icon: recent.kind === "folder" ? "folder" : "file",
+    recent,
+  });
+  const folders = recents.filter((r) => r.kind === "folder").map(item);
+  const files = recents.filter((r) => r.kind === "file").map(item);
+  if (folders[0]) folders[0] = { ...folders[0], separator: "recently opened" };
+  if (files[0]) files[0] = { ...files[0], separator: "files" };
+  const chosen = await quickInput.pick<Item>([...folders, ...files], {
+    placeholder: `Select to open (hold ${isMac() ? "Cmd" : "Ctrl"}-key to force new window or Alt-key for same window)`,
+    matchOnDescription: true,
+    keepOrder: true,
+  });
+  if (chosen) await openRecentEntry(chosen.recent);
+}
+
+async function openRecentEntry(recent: Recent): Promise<void> {
+  const info = await stat(recent.path).catch(() => undefined);
+  if (!info) {
+    await recentRemove(recent.path).catch(() => undefined);
+    notifications.error(`Unable to open '${basename(recent.path)}': it no longer exists. It was removed from the recently opened list.`);
+    return;
+  }
+  if (info.kind === "directory") await openFolderHere(recent.path);
+  else await openFiles([recent.path]);
+}
 
 export function startWindowCommands(): void {
-  registerCommand({
-    id: "workbench.action.newWindow",
-    title: "New Window",
-    run: () => newWindow(),
-  });
-  registerCommand({
-    id: "workbench.action.closeWindow",
-    title: "Close Window",
-    run: () => closeWindow(),
-  });
+  registerCommand({ id: "workbench.action.newWindow", title: "New Window", run: () => newWindow() });
+  registerCommand({ id: "workbench.action.closeWindow", title: "Close Window", run: () => closeWindow() });
   registerCommand({
     id: "workbench.action.files.openFolder",
     title: "Open Folder...",
+    category: "File",
+    run: async () => {
+      const folder = await open({ directory: true, multiple: false, title: "Open Folder", defaultPath: dialogFolder() });
+      if (typeof folder === "string") await openFolderHere(folder);
+    },
+  });
+  registerCommand({
+    id: "workbench.action.files.openFile",
+    title: "Open File...",
+    category: "File",
+    run: async () => {
+      const files = await open({ directory: false, multiple: true, title: "Open File", defaultPath: dialogFolder() });
+      if (files) await openFiles(Array.isArray(files) ? files : [files]);
+    },
+  });
+  registerCommand({
+    id: "workbench.action.files.openFileFolder",
+    title: "Open...",
+    category: "File",
+    f1: isMac(),
+    run: async () => openChosen(await pickOpenPaths()),
+  });
+  registerCommand({
+    id: "workbench.action.files.openFolderInNewWindow",
+    title: "Open Folder in New Window...",
     category: "File",
     run: async () => {
       const folder = await open({ directory: true, multiple: false, title: "Open Folder" });
       if (typeof folder === "string") await openPaths([folder]);
     },
   });
-
-  // Menu items arrive as command ids for this window.
-  void getCurrentWebviewWindow().listen<string>("menu-command", (event) => {
-    void executeCommand(event.payload);
+  registerCommand({
+    id: "workbench.action.closeFolder",
+    title: "Close Folder",
+    category: "Workspaces",
+    precondition: "workbenchState != 'empty'",
+    run: () => openFolderHere(null),
   });
+  registerCommand({ id: "workbench.action.openRecent", title: "Open Recent...", category: "File", run: openRecent });
+  registerCommand({
+    id: "_workbench.openRecent",
+    title: "Open Recent Entry",
+    f1: false,
+    run: (arg: { path: string }) => recentList().then((list) => openRecentEntry(list.find((r) => r.path === arg?.path) ?? { path: arg.path, kind: "file" })),
+  });
+  registerCommand({ id: "workbench.action.clearRecentFiles", title: "Clear Recently Opened...", category: "File", run: () => recentClear() });
+
+  startActions.push(
+    { label: "New File...", icon: "new-file", command: "workbench.action.files.newUntitledFile" },
+    isMac()
+      ? { label: "Open...", icon: "folder-opened", command: "workbench.action.files.openFileFolder" }
+      : { label: "Open Folder...", icon: "folder-opened", command: "workbench.action.files.openFolder" },
+  );
+
+  const window = getCurrentWebviewWindow();
+  // Closing a window with unsaved files asks first. (Hot exit, which keeps
+  // them instead, comes with session restore.)
+  void window.onCloseRequested(async (event) => {
+    const dirty = textFiles.dirtyFiles.value;
+    if (dirty.length > 0 && !(await confirmSave(dirty))) event.preventDefault();
+  });
+  // Menu items arrive as command ids, with arguments, for this window.
+  void window.listen<{ command: string; args: unknown[] }>("menu-command", (event) => {
+    void executeCommand(event.payload.command, ...(event.payload.args ?? []));
+  });
+  // `twc <file>` while this window shows the file's folder.
+  void window.listen<string[]>("open-files", (event) => void openFiles(event.payload, true));
 }
+
+/**
+ * Opens what the launcher asked for as this window started: its file, if it
+ * is a file's window (which may not exist yet), and files sent to it.
+ */
+export async function openStartupFiles(paths: readonly string[]): Promise<void> {
+  const target = product.target;
+  const files = target?.kind === "file" ? [target.path, ...paths] : paths;
+  await openFiles(files, true);
+}
+
+export { openRecentEntry };

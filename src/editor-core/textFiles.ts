@@ -1,0 +1,199 @@
+// The open text files: one `TextFile` per resource, shared by every editor
+// that shows it, kept while an editor holds it. Also auto save, disk changes
+// and renames.
+
+import { computed, signal } from "@preact/signals";
+import { Emitter, type Disposable } from "../base/event";
+import { isEqualOrParent, join, relative } from "../base/paths";
+import { isPlatformError, type FileChange } from "../platform/ipc";
+import { settings } from "./settings";
+import { TextFile } from "./textFile";
+import type { SaveReason } from "./saveFlow";
+
+export interface SaveFailure {
+  file: TextFile;
+  error: unknown;
+  reason: SaveReason;
+}
+
+class TextFiles {
+  private readonly byResource = new Map<string, TextFile>();
+  private readonly loading = new Map<string, Promise<TextFile>>();
+  private readonly refs = new Map<TextFile, number>();
+  private readonly autoSaveTimers = new Map<TextFile, ReturnType<typeof setTimeout>>();
+  private readonly listeners = new Map<TextFile, Disposable[]>();
+  /** Every open file, untitled ones included. */
+  readonly files = signal<readonly TextFile[]>([]);
+  readonly dirtyFiles = computed(() => this.files.value.filter((f) => f.dirty.value));
+  private readonly saveEmitter = new Emitter<{ file: TextFile; reason: SaveReason }>();
+  readonly onDidSave = this.saveEmitter.event;
+  private readonly failEmitter = new Emitter<SaveFailure>();
+  /** Saves that failed without anyone awaiting them: automatic saves. */
+  readonly onDidFailAutoSave = this.failEmitter.event;
+  /** Which lines have a cursor, so automatic saves leave their whitespace. */
+  cursorLines: (file: TextFile) => number[] = () => [];
+
+  /** The open file at `path`, if any. */
+  get(path: string): TextFile | undefined {
+    return this.files.value.find((f) => f.path === path);
+  }
+
+  byUri(uri: string): TextFile | undefined {
+    return this.byResource.get(uri);
+  }
+
+  /** Opens a file, or returns the one already open. */
+  async open(path: string, options: { forceText?: boolean; allowMissing?: boolean } = {}): Promise<TextFile> {
+    const existing = this.get(path);
+    if (existing) return existing;
+    let pending = this.loading.get(path);
+    if (!pending) {
+      const load = TextFile.load(path, options).catch((err) => {
+        if (options.allowMissing && isPlatformError(err, "ENOENT")) return TextFile.missing(path);
+        throw err;
+      });
+      pending = load.then((file) => {
+        this.add(file);
+        return file;
+      });
+      this.loading.set(path, pending);
+      pending.finally(() => this.loading.delete(path)).catch(() => undefined);
+    }
+    return pending;
+  }
+
+  /** A new untitled file named after the lowest free number. */
+  newUntitled(text = "", language?: string): TextFile {
+    const taken = new Set(this.files.value.filter((f) => f.isUntitled).map((f) => f.name.value));
+    let n = 1;
+    while (taken.has(`Untitled-${n}`)) n++;
+    const file = TextFile.untitled(`Untitled-${n}`, text, language);
+    this.add(file);
+    return file;
+  }
+
+  private add(file: TextFile): void {
+    this.byResource.set(file.resource.toString(), file);
+    this.files.value = [...this.files.value, file];
+    this.listeners.set(file, [
+      file.model.onDidChangeContent(() => this.scheduleAutoSave(file)),
+      file.onDidSave((reason) => this.saveEmitter.fire({ file, reason })),
+    ]);
+  }
+
+  /** An editor starts showing `file`. */
+  acquire(file: TextFile): void {
+    this.refs.set(file, (this.refs.get(file) ?? 0) + 1);
+  }
+
+  /**
+   * An editor stops showing `file`. The last one disposes it: by then the
+   * user has saved or discarded its changes.
+   */
+  release(file: TextFile): void {
+    const count = (this.refs.get(file) ?? 1) - 1;
+    if (count > 0) {
+      this.refs.set(file, count);
+      return;
+    }
+    this.refs.delete(file);
+    this.dispose(file);
+  }
+
+  private dispose(file: TextFile): void {
+    clearTimeout(this.autoSaveTimers.get(file));
+    this.autoSaveTimers.delete(file);
+    for (const listener of this.listeners.get(file) ?? []) listener.dispose();
+    this.listeners.delete(file);
+    this.byResource.delete(file.resource.toString());
+    this.files.value = this.files.value.filter((f) => f !== file);
+    file.dispose();
+  }
+
+  /** Saves every dirty file that has a name. Untitled files are left. */
+  async saveAll(reason: SaveReason = "explicit"): Promise<void> {
+    const dirty = this.dirtyFiles.value.filter((f) => !f.isUntitled);
+    const results = await Promise.allSettled(dirty.map((f) => this.saveFile(f, reason)));
+    const failed = results.find((r): r is PromiseRejectedResult => r.status === "rejected");
+    if (failed && reason === "explicit") throw failed.reason;
+  }
+
+  private async saveFile(file: TextFile, reason: SaveReason): Promise<void> {
+    try {
+      await file.save({ reason, cursorLines: reason === "auto" ? this.cursorLines(file) : [] });
+    } catch (error) {
+      if (reason === "auto") this.failEmitter.fire({ file, error, reason });
+      throw error;
+    }
+  }
+
+  // ---- Auto save (`files.autoSave`) ----
+
+  private autoSaveMode(file: TextFile): string {
+    return settings().get<string>("files.autoSave", { resource: file.path, language: file.model.getLanguageId() }) ?? "off";
+  }
+
+  private scheduleAutoSave(file: TextFile): void {
+    if (file.isUntitled || this.autoSaveMode(file) !== "afterDelay") return;
+    clearTimeout(this.autoSaveTimers.get(file));
+    const delay = settings().get<number>("files.autoSaveDelay", { resource: file.path }) ?? 1000;
+    this.autoSaveTimers.set(
+      file,
+      setTimeout(() => {
+        this.autoSaveTimers.delete(file);
+        if (file.dirty.value && !file.readonly.value) void this.saveFile(file, "auto").catch(() => undefined);
+      }, delay),
+    );
+  }
+
+  /** The editor lost focus, or the window did: save if the setting says so. */
+  autoSaveOn(event: "focusChange" | "windowChange"): void {
+    for (const file of this.dirtyFiles.value) {
+      if (file.isUntitled || file.readonly.value) continue;
+      const mode = this.autoSaveMode(file);
+      if (mode === "onWindowChange" && event === "windowChange") void this.saveFile(file, "auto").catch(() => undefined);
+      if (mode === "onFocusChange") void this.saveFile(file, "auto").catch(() => undefined);
+    }
+  }
+
+  // ---- Changes on disk ----
+
+  /** Applies file watcher changes to the open files. */
+  diskChanged(changes: readonly FileChange[]): void {
+    for (const change of changes) {
+      for (const file of this.files.value) {
+        if (!file.path) continue;
+        if (file.path === change.path) {
+          void file.diskChanged(change.kind);
+        } else if (change.kind === "deleted" && isEqualOrParent(file.path, change.path)) {
+          // A deleted folder takes its files with it.
+          void file.diskChanged("deleted");
+        }
+      }
+    }
+  }
+
+  /**
+   * `from` was renamed or moved to `to` (a file or a folder). Opens the
+   * files at their new paths, carrying unsaved text over, and returns which
+   * file replaces which so editors can follow.
+   */
+  async moved(from: string, to: string): Promise<Map<TextFile, TextFile>> {
+    const moves = new Map<TextFile, TextFile>();
+    for (const file of this.files.value) {
+      if (!file.path || !isEqualOrParent(file.path, from)) continue;
+      const rest = relative(from, file.path);
+      const target = rest ? join(to, rest) : to;
+      try {
+        const moved = await this.open(target);
+        if (file.dirty.value) moved.model.setValue(file.model.getValue());
+        moves.set(file, moved);
+      } catch (err) {
+        console.error(`Cannot follow ${file.path} to ${target}`, err);
+      }
+    }
+    return moves;
+  }
+}
+
+export const textFiles = new TextFiles();

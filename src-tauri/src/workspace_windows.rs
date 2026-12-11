@@ -2,18 +2,28 @@
 //!
 //! This is the receiving end of the `twc` launcher and of File > Open. The
 //! registry knows which window shows which path; each window asks for its own
-//! target with the `window_context` command when its workbench starts, so a
-//! window can later switch to another folder by updating its entry and
+//! target with the `window_context` command when its workbench starts. A
+//! window switches to another folder (or to none) by updating its entry and
 //! reloading.
+//!
+//! A file opens in the window whose folder contains it, as in VS Code;
+//! otherwise it gets a window of its own. Files for a window whose workbench
+//! has not started yet wait in its queue and come with its context.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use serde::Serialize;
-use tauri::{AppHandle, Manager, Runtime, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+use tauri::{
+    AppHandle, Emitter, Manager, Runtime, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder,
+};
 
 use crate::platform::paths::AppPaths;
+use crate::platform::state::{RecentKind, StateStore};
+
+/// The event that asks a running workbench to open files.
+const OPEN_FILES_EVENT: &str = "open-files";
 
 /// Which window shows which path, and which window was focused last.
 #[derive(Default)]
@@ -27,6 +37,10 @@ struct Registry {
     by_path: HashMap<PathBuf, String>,
     targets: HashMap<String, Target>,
     last_focused: Option<String>,
+    /// Windows whose workbench has asked for its context.
+    ready: HashSet<String>,
+    /// Files to open in a window once it is ready.
+    pending: HashMap<String, Vec<String>>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -54,6 +68,8 @@ pub struct WindowContext {
     label: String,
     target: Option<Target>,
     paths: AppPaths,
+    /// Files to open as the workbench starts.
+    files_to_open: Vec<String>,
 }
 
 impl WindowRegistry {
@@ -80,17 +96,34 @@ impl WindowRegistry {
         let mut registry = self.lock();
         registry.by_path.retain(|_, l| l != label);
         registry.targets.remove(label);
+        registry.ready.remove(label);
+        registry.pending.remove(label);
         if registry.last_focused.as_deref() == Some(label) {
             registry.last_focused = None;
         }
     }
 
-    fn target(&self, label: &str) -> Option<Target> {
-        self.lock().targets.get(label).cloned()
+    /// The window whose folder contains `file`.
+    fn folder_window_for(&self, file: &Path) -> Option<String> {
+        let registry = self.lock();
+        registry
+            .by_path
+            .iter()
+            .filter(|(path, label)| {
+                file.starts_with(path)
+                    && registry
+                        .targets
+                        .get(*label)
+                        .is_some_and(|t| t.kind == TargetKind::Folder)
+            })
+            // The innermost folder wins.
+            .max_by_key(|(path, _)| path.components().count())
+            .map(|(_, label)| label.clone())
     }
 }
 
-/// Returns this window's start-up information.
+/// Returns this window's start-up information, and marks it ready to be sent
+/// files directly.
 #[tauri::command]
 pub fn window_context<R: Runtime>(
     app: AppHandle<R>,
@@ -98,17 +131,28 @@ pub fn window_context<R: Runtime>(
     registry: State<'_, WindowRegistry>,
     paths: State<'_, AppPaths>,
 ) -> WindowContext {
+    let label = window.label().to_owned();
+    let (target, files_to_open) = {
+        let mut inner = registry.lock();
+        inner.ready.insert(label.clone());
+        (
+            inner.targets.get(&label).cloned(),
+            inner.pending.remove(&label).unwrap_or_default(),
+        )
+    };
     WindowContext {
         product_name: app.package_info().name.clone(),
         version: app.package_info().version.to_string(),
         os: std::env::consts::OS,
-        label: window.label().to_owned(),
-        target: registry.target(window.label()),
+        label,
+        target,
         paths: paths.inner().clone(),
+        files_to_open,
     }
 }
 
-/// Opens the given folders and files, each in its own window.
+/// Opens the given folders and files: each folder in its own window, each
+/// file in the window of the folder that contains it or in its own.
 #[tauri::command]
 pub fn open_paths<R: Runtime>(app: AppHandle<R>, paths: Vec<PathBuf>) -> Result<(), String> {
     open(&app, paths).map_err(|e| e.to_string())
@@ -124,13 +168,66 @@ pub fn close_window<R: Runtime>(window: WebviewWindow<R>) -> Result<(), String> 
     window.close().map_err(|e| e.to_string())
 }
 
+/// What `set_window_folder` did.
+#[derive(Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum FolderSwitch {
+    /// This window now shows the folder: reload to start over with it.
+    Reload,
+    /// Another window already shows the folder and was brought to the front.
+    Focused,
+}
+
+/// Points this window at another folder, or at none (Close Folder).
+#[tauri::command]
+pub fn set_window_folder<R: Runtime>(
+    app: AppHandle<R>,
+    window: WebviewWindow<R>,
+    path: Option<PathBuf>,
+) -> Result<FolderSwitch, String> {
+    let registry = app.state::<WindowRegistry>();
+    let label = window.label().to_owned();
+    let key = path.as_deref().map(canonical);
+    if let Some(key) = &key {
+        let other = registry.lock().by_path.get(key).cloned();
+        if let Some(other) = other.filter(|l| *l != label) {
+            if let Some(other) = app.get_webview_window(&other) {
+                bring_to_front(&other).map_err(|e| e.to_string())?;
+                return Ok(FolderSwitch::Focused);
+            }
+        }
+    }
+    let target = path.as_deref().map(describe);
+    {
+        let mut inner = registry.lock();
+        inner.by_path.retain(|_, l| *l != label);
+        inner.targets.remove(&label);
+        inner.ready.remove(&label);
+        if let (Some(key), Some(target)) = (key, &target) {
+            inner.by_path.insert(key, label.clone());
+            inner.targets.insert(label.clone(), target.clone());
+        }
+    }
+    let title = match &target {
+        Some(target) => {
+            remember(&app, target);
+            window_title(&app, target)
+        }
+        None => app.package_info().name.clone(),
+    };
+    window.set_title(&title).map_err(|e| e.to_string())?;
+    Ok(FolderSwitch::Reload)
+}
+
 /// Opens a window for each path, or focuses the one that already shows it.
 /// With no paths, focuses the most recent window or opens an empty one.
 pub fn open<R: Runtime>(app: &AppHandle<R>, paths: Vec<PathBuf>) -> tauri::Result<()> {
     if paths.is_empty() {
         return focus_or_open_empty(app);
     }
-    for path in paths {
+    // Folders first, so files can land in their windows.
+    let (folders, files): (Vec<_>, Vec<_>) = paths.into_iter().partition(|p| p.is_dir());
+    for path in folders.into_iter().chain(files) {
         open_path(app, path)?;
     }
     Ok(())
@@ -153,9 +250,20 @@ fn open_path<R: Runtime>(app: &AppHandle<R>, path: PathBuf) -> tauri::Result<()>
         return bring_to_front(&window);
     }
 
+    if !path.is_dir() {
+        if let Some(label) = registry.folder_window_for(&key) {
+            if let Some(window) = app.get_webview_window(&label) {
+                remember(app, &describe(&path));
+                send_files(app, &label, vec![key.to_string_lossy().into_owned()])?;
+                return bring_to_front(&window);
+            }
+        }
+    }
+
     let label = registry.next_label();
     let target = describe(&path);
     let title = window_title(app, &target);
+    remember(app, &target);
     {
         let mut inner = registry.lock();
         inner.by_path.insert(key.clone(), label.clone());
@@ -168,6 +276,45 @@ fn open_path<R: Runtime>(app: &AppHandle<R>, path: PathBuf) -> tauri::Result<()>
         inner.targets.remove(&label);
     }
     result
+}
+
+/// Sends files to a window's workbench, or queues them until it starts.
+fn send_files<R: Runtime>(
+    app: &AppHandle<R>,
+    label: &str,
+    files: Vec<String>,
+) -> tauri::Result<()> {
+    let registry = app.state::<WindowRegistry>();
+    let mut inner = registry.lock();
+    if inner.ready.contains(label) {
+        drop(inner);
+        app.emit_to(
+            tauri::EventTarget::webview_window(label),
+            OPEN_FILES_EVENT,
+            files,
+        )
+    } else {
+        inner
+            .pending
+            .entry(label.to_owned())
+            .or_default()
+            .extend(files);
+        Ok(())
+    }
+}
+
+fn remember<R: Runtime>(app: &AppHandle<R>, target: &Target) {
+    if !target.exists {
+        return;
+    }
+    if let Some(store) = app.try_state::<StateStore>() {
+        let kind = match target.kind {
+            TargetKind::Folder => RecentKind::Folder,
+            TargetKind::File => RecentKind::File,
+        };
+        store.add_recent(Path::new(&target.path), kind);
+        crate::menu::refresh(app);
+    }
 }
 
 fn focus_or_open_empty<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
@@ -218,5 +365,52 @@ fn describe(path: &Path) -> Target {
             TargetKind::File
         },
         exists: path.exists(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn registry_with(folders: &[(&str, &str)]) -> WindowRegistry {
+        let registry = WindowRegistry::default();
+        {
+            let mut inner = registry.lock();
+            for (path, label) in folders {
+                inner.by_path.insert(PathBuf::from(path), label.to_string());
+                inner.targets.insert(
+                    label.to_string(),
+                    Target {
+                        path: path.to_string(),
+                        name: String::new(),
+                        kind: TargetKind::Folder,
+                        exists: true,
+                    },
+                );
+            }
+        }
+        registry
+    }
+
+    #[test]
+    fn a_file_goes_to_the_innermost_folder_window() {
+        let registry = registry_with(&[("/work", "w1"), ("/work/app", "w2"), ("/other", "w3")]);
+        assert_eq!(
+            registry.folder_window_for(Path::new("/work/app/src/main.rs")),
+            Some("w2".into())
+        );
+        assert_eq!(
+            registry.folder_window_for(Path::new("/work/README.md")),
+            Some("w1".into())
+        );
+        assert_eq!(
+            registry.folder_window_for(Path::new("/elsewhere/a.txt")),
+            None
+        );
+        // A sibling whose name merely starts the same is not inside.
+        assert_eq!(
+            registry.folder_window_for(Path::new("/work-two/a.txt")),
+            None
+        );
     }
 }

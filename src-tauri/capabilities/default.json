@@ -13,6 +13,9 @@
     "clipboard-manager:allow-write-text",
     "log:default",
     "core:webview:allow-set-webview-zoom",
-    "core:window:allow-set-fullscreen"
+    "core:window:allow-set-fullscreen",
+    "core:window:allow-set-title",
+    "core:menu:default",
+    "core:window:allow-destroy"
   ]
 }

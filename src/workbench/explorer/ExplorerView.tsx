@@ -1,0 +1,423 @@
+// The explorer's tree view. Only the rows in view are rendered, so large
+// folders stay fast.
+
+import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
+import { isMac } from "../../base/os";
+import { dirname } from "../../base/paths";
+import { executeCommand } from "../commands";
+import { editors } from "../editor/editors";
+import { EDITOR_DRAG_TYPE, RESOURCES_DRAG_TYPE } from "../editor/Tabs";
+import { settingValue } from "../config/settingValue";
+import { Codicon } from "../ui/labels";
+import { fileIcon } from "../ui/fileIcons";
+import { showContextMenu, type ContextMenuItem } from "../ui/contextMenu";
+import { explorer } from "./explorer";
+import type { ExplorerItem } from "./explorerModel";
+import { validateName } from "./explorerModel";
+
+const ROW_HEIGHT = 22;
+const INDENT = 8;
+const OVERSCAN = 10;
+
+function openItem(item: ExplorerItem, options: { preview: boolean; sideways?: boolean; preserveFocus?: boolean }) {
+  if (item.isDirectory) return;
+  if (options.sideways) {
+    const group = editors.neighbourOf(editors.activeGroup.value, "right") ?? editors.splitGroup(editors.activeGroup.value, "right", false);
+    void editors.openFile(item.path, { group, preview: options.preview });
+    return;
+  }
+  void editors.openFile(item.path, { preview: options.preview, preserveFocus: options.preserveFocus });
+}
+
+function itemMenu(item: ExplorerItem | undefined): ContextMenuItem[] {
+  const root = explorer.model?.root;
+  const isRoot = !item || item === root;
+  const isFile = !!item && !item.isDirectory;
+  const reveal = isMac() ? "Reveal in Finder" : "Reveal in File Explorer";
+  return [
+    { label: "New File...", command: "explorer.newFile" },
+    { label: "New Folder...", command: "explorer.newFolder" },
+    { label: reveal, command: "revealFileInOS", args: [item?.path ?? root?.path] },
+    "-",
+    ...(isFile ? ([{ label: "Open to the Side", command: "explorer.openToSide" }, "-"] as ContextMenuItem[]) : []),
+    { label: "Cut", command: "filesExplorer.cut", enabled: !isRoot },
+    { label: "Copy", command: "filesExplorer.copy", enabled: !isRoot },
+    { label: "Paste", command: "filesExplorer.paste", enabled: !!explorer.clipboard.value },
+    "-",
+    { label: "Copy Path", command: "copyFilePath", args: [item?.path ?? root?.path] },
+    { label: "Copy Relative Path", command: "copyRelativeFilePath", args: [item?.path ?? root?.path] },
+    "-",
+    { label: "Rename...", command: "renameFile", enabled: !isRoot },
+    { label: "Delete", command: "moveFileToTrash", enabled: !isRoot },
+  ];
+}
+
+function InlineInput({ initial, siblings, current, isDirectory, depth, onCommit }: {
+  initial: string;
+  siblings: { name: string; isDirectory: boolean }[];
+  current?: string;
+  isDirectory: boolean;
+  depth: number;
+  onCommit(value: string | undefined): void;
+}) {
+  const input = useRef<HTMLInputElement>(null);
+  const [value, setValue] = useState(initial);
+  const done = useRef(false);
+  const error = validateName(value, siblings, current);
+  useLayoutEffect(() => {
+    const el = input.current!;
+    el.focus();
+    // Select the name without its extension, as VS Code does.
+    const dot = isDirectory ? -1 : initial.lastIndexOf(".");
+    el.setSelectionRange(0, dot > 0 ? dot : initial.length);
+  }, []);
+  const finish = (commit: boolean) => {
+    if (done.current) return;
+    done.current = true;
+    onCommit(commit && !error && value.trim() ? value : undefined);
+  };
+  return (
+    <div class="explorer-row editing" style={{ paddingLeft: `${depth * INDENT + 8}px` }}>
+      <span class="explorer-twistie" />
+      <Codicon name={isDirectory ? "folder" : fileIcon(value || "file")} class="explorer-icon" />
+      <div class="explorer-input-wrap">
+        <input
+          ref={input}
+          class={`explorer-input${error && value ? " invalid" : ""}`}
+          value={value}
+          spellcheck={false}
+          aria-label={current ? "Rename" : isDirectory ? "New folder name" : "New file name"}
+          onInput={(e) => setValue((e.target as HTMLInputElement).value)}
+          onKeyDown={(e) => {
+            e.stopPropagation();
+            if (e.key === "Enter") {
+              e.preventDefault();
+              if (!error) finish(true);
+            } else if (e.key === "Escape") {
+              e.preventDefault();
+              finish(false);
+            }
+          }}
+          onBlur={() => finish(!error)}
+        />
+        {error && value && <div class="explorer-input-error">{error.replace(/\*\*/g, "")}</div>}
+      </div>
+    </div>
+  );
+}
+
+export function ExplorerView() {
+  const model = explorer.model!;
+  // Re-render on tree changes.
+  void model.version.value;
+  const rows = model.rows();
+  const edit = explorer.edit.value;
+  const selection = explorer.selection.value;
+  const focused = explorer.focused.value;
+  const cut = explorer.clipboard.value?.cut ? new Set(explorer.clipboard.value.paths) : undefined;
+  const list = useRef<HTMLDivElement>(null);
+  const [scrollTop, setScrollTop] = useState(0);
+  const [height, setHeight] = useState(400);
+  const [dropTarget, setDropTarget] = useState<string>();
+  const typed = useRef({ text: "", at: 0 });
+
+  // Rows plus the new-entry row, where it goes.
+  type Row = { item: ExplorerItem } | { create: { parent: ExplorerItem; isDirectory: boolean } };
+  const display: Row[] = rows.map((item) => ({ item }));
+  if (edit?.kind === "new") {
+    const at = edit.parent === model.root ? 0 : rows.indexOf(edit.parent) + 1;
+    display.splice(at, 0, { create: { parent: edit.parent, isDirectory: edit.isDirectory } });
+  }
+
+  useEffect(() => {
+    const el = list.current!;
+    const observer = new ResizeObserver(() => setHeight(el.clientHeight));
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    explorer.view = {
+      focus: () => list.current?.focus(),
+      reveal: (item) => {
+        const el = list.current;
+        if (!el) return;
+        const index = model.rows().indexOf(item);
+        if (index < 0) return;
+        const top = index * ROW_HEIGHT;
+        if (top < el.scrollTop) el.scrollTop = top;
+        else if (top + ROW_HEIGHT > el.scrollTop + el.clientHeight) el.scrollTop = top + ROW_HEIGHT - el.clientHeight;
+      },
+    };
+    return () => {
+      explorer.view = undefined;
+    };
+  }, [model]);
+
+  const first = Math.max(0, Math.floor(scrollTop / ROW_HEIGHT) - OVERSCAN);
+  const last = Math.min(display.length, Math.ceil((scrollTop + height) / ROW_HEIGHT) + OVERSCAN);
+
+  const focusRow = (item: ExplorerItem | undefined, extend = false) => {
+    if (!item) return;
+    if (extend && explorer.anchor) {
+      const a = rows.indexOf(explorer.anchor);
+      const b = rows.indexOf(item);
+      explorer.select(rows.slice(Math.min(a, b), Math.max(a, b) + 1), item);
+    } else {
+      explorer.anchor = item;
+      explorer.select([item]);
+    }
+  };
+
+  const onClick = (e: MouseEvent, item: ExplorerItem) => {
+    list.current?.focus();
+    const toggle = isMac() ? e.metaKey : e.ctrlKey;
+    if (e.shiftKey && explorer.anchor) {
+      focusRow(item, true);
+      return;
+    }
+    if (toggle) {
+      const current = explorer.selection.value;
+      explorer.select(current.includes(item) ? current.filter((i) => i !== item) : [...current, item], item);
+      explorer.anchor = item;
+      return;
+    }
+    focusRow(item);
+    if (item.isDirectory) {
+      if (item.expanded) model.collapse(item);
+      else void model.expand(item);
+    } else {
+      openItem(item, { preview: true, preserveFocus: true });
+    }
+  };
+
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (edit) return;
+    const index = focused ? rows.indexOf(focused) : -1;
+    const page = Math.max(1, Math.floor(height / ROW_HEIGHT) - 1);
+    switch (e.key) {
+      case "ArrowDown":
+        if (isMac() && e.metaKey) {
+          if (focused) openItem(focused, { preview: false });
+          break;
+        }
+        focusRow(rows[Math.min(rows.length - 1, index + 1)], e.shiftKey);
+        break;
+      case "ArrowUp":
+        if (isMac() && e.metaKey) {
+          focusRow(focused?.parent !== model.root ? focused?.parent : focused);
+          break;
+        }
+        focusRow(rows[Math.max(0, index - 1)], e.shiftKey);
+        break;
+      case "ArrowRight":
+        if (!focused?.isDirectory) break;
+        if (!focused.expanded) void model.expand(focused);
+        else if (focused.children?.length) focusRow(focused.children[0]);
+        break;
+      case "ArrowLeft":
+        if (focused?.isDirectory && focused.expanded) model.collapse(focused);
+        else if (focused?.parent && focused.parent !== model.root) focusRow(focused.parent);
+        break;
+      case "Home":
+        focusRow(rows[0], e.shiftKey);
+        break;
+      case "End":
+        focusRow(rows[rows.length - 1], e.shiftKey);
+        break;
+      case "PageDown":
+        focusRow(rows[Math.min(rows.length - 1, index + page)], e.shiftKey);
+        break;
+      case "PageUp":
+        focusRow(rows[Math.max(0, index - page)], e.shiftKey);
+        break;
+      case "Enter":
+      case " ":
+        if (!focused) break;
+        if (focused.isDirectory) {
+          if (focused.expanded) model.collapse(focused);
+          else void model.expand(focused);
+        } else {
+          openItem(focused, { preview: e.key === " ", preserveFocus: e.key === " " });
+        }
+        break;
+      case "Escape":
+        explorer.select(focused ? [focused] : []);
+        break;
+      default:
+        // Type to jump to the next entry whose name starts with the letters typed.
+        if (e.key.length === 1 && !e.metaKey && !e.ctrlKey && !e.altKey) {
+          const now = Date.now();
+          typed.current = { text: now - typed.current.at < 800 ? typed.current.text + e.key.toLowerCase() : e.key.toLowerCase(), at: now };
+          const prefix = typed.current.text;
+          const start = prefix.length > 1 ? index : index + 1;
+          const ordered = [...rows.slice(Math.max(0, start)), ...rows.slice(0, Math.max(0, start))];
+          const match = ordered.find((r) => r.name.toLowerCase().startsWith(prefix));
+          if (match) focusRow(match);
+          break;
+        }
+        return;
+    }
+    e.preventDefault();
+  };
+
+  const dropFolder = (item: ExplorerItem | undefined) => (item ? (item.isDirectory ? item : item.parent) : model.root) ?? model.root;
+  const canDrop = (e: DragEvent) =>
+    settingValue("explorer.enableDragAndDrop", true) &&
+    !!e.dataTransfer?.types.includes(RESOURCES_DRAG_TYPE) &&
+    !e.dataTransfer.types.includes(EDITOR_DRAG_TYPE);
+
+  const onDragOver = (e: DragEvent, item: ExplorerItem | undefined) => {
+    if (!canDrop(e)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.dataTransfer) e.dataTransfer.dropEffect = e.altKey ? "copy" : "move";
+    setDropTarget(dropFolder(item).path);
+  };
+
+  const onDrop = (e: DragEvent, item: ExplorerItem | undefined) => {
+    setDropTarget(undefined);
+    if (!canDrop(e)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const paths = JSON.parse(e.dataTransfer!.getData(RESOURCES_DRAG_TYPE)) as string[];
+    void explorer.drop(paths, dropFolder(item), e.altKey);
+  };
+
+  return (
+    <div
+      class={`explorer-list${dropTarget === model.root.path ? " drop-target" : ""}`}
+      ref={list}
+      role="tree"
+      aria-label="Files Explorer"
+      aria-multiselectable="true"
+      tabIndex={0}
+      onScroll={(e) => setScrollTop((e.currentTarget as HTMLElement).scrollTop)}
+      onKeyDown={onKeyDown}
+      onFocus={() => (explorer.viewFocused.value = true)}
+      onBlur={(e) => {
+        if (!list.current?.contains(e.relatedTarget as Node)) explorer.viewFocused.value = false;
+      }}
+      onContextMenu={(e) => {
+        if (e.target !== e.currentTarget && !(e.target as HTMLElement).classList.contains("explorer-spacer")) return;
+        e.preventDefault();
+        explorer.select([]);
+        explorer.focused.value = undefined;
+        void showContextMenu(itemMenu(undefined));
+      }}
+      onDragOver={(e) => onDragOver(e, undefined)}
+      onDragLeave={(e) => {
+        if (!list.current?.contains(e.relatedTarget as Node)) setDropTarget(undefined);
+      }}
+      onDrop={(e) => onDrop(e, undefined)}
+    >
+      <div class="explorer-spacer" style={{ height: `${display.length * ROW_HEIGHT}px` }}>
+        {display.slice(first, last).map((row, i) => {
+          const top = (first + i) * ROW_HEIGHT;
+          if ("create" in row) {
+            const parent = row.create.parent;
+            return (
+              <div key="new-entry" class="explorer-row-slot" style={{ top: `${top}px` }}>
+                <InlineInput
+                  initial=""
+                  siblings={(parent.children ?? []).map((c) => ({ name: c.name, isDirectory: c.isDirectory }))}
+                  isDirectory={row.create.isDirectory}
+                  depth={parent === model.root ? 0 : parent.depth + 1}
+                  onCommit={(value) => {
+                    if (value === undefined) explorer.cancelEdit();
+                    else void explorer.commitNew(parent, row.create.isDirectory, value);
+                  }}
+                />
+              </div>
+            );
+          }
+          const item = row.item;
+          if (edit?.kind === "rename" && edit.item === item) {
+            return (
+              <div key={item.path} class="explorer-row-slot" style={{ top: `${top}px` }}>
+                <InlineInput
+                  initial={item.name}
+                  current={item.name}
+                  siblings={(item.parent?.children ?? []).map((c) => ({ name: c.name, isDirectory: c.isDirectory }))}
+                  isDirectory={item.isDirectory}
+                  depth={item.depth}
+                  onCommit={(value) => {
+                    if (value === undefined) explorer.cancelEdit();
+                    else void explorer.commitRename(item, value);
+                  }}
+                />
+              </div>
+            );
+          }
+          const selected = selection.includes(item);
+          const inDropTarget = dropTarget !== undefined && dropTarget !== model.root.path && (item.path === dropTarget || dirname(item.path) === dropTarget);
+          return (
+            <div
+              key={item.path}
+              class={`explorer-row${selected ? " selected" : ""}${item === focused ? " focused" : ""}${cut?.has(item.path) ? " cut" : ""}${inDropTarget ? " drop-target" : ""}`}
+              style={{ top: `${top}px`, paddingLeft: `${item.depth * INDENT + 8}px` }}
+              role="treeitem"
+              aria-level={item.depth + 1}
+              aria-expanded={item.isDirectory ? item.expanded : undefined}
+              aria-selected={selected}
+              title={item.path}
+              draggable={settingValue("explorer.enableDragAndDrop", true)}
+              onClick={(e) => onClick(e, item)}
+              onDblClick={() => openItem(item, { preview: false })}
+              onMouseDown={(e) => {
+                // Middle click: open in a new tab, kept.
+                if (e.button === 1) {
+                  e.preventDefault();
+                  openItem(item, { preview: false, preserveFocus: true });
+                }
+              }}
+              onContextMenu={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                if (!selection.includes(item)) focusRow(item);
+                else explorer.focused.value = item;
+                void showContextMenu(itemMenu(item));
+              }}
+              onDragStart={(e) => {
+                const items = selection.includes(item) ? selection : [item];
+                const paths = items.map((i) => i.path);
+                e.dataTransfer?.setData(RESOURCES_DRAG_TYPE, JSON.stringify(paths));
+                e.dataTransfer?.setData("text/plain", paths.join("\n"));
+                if (e.dataTransfer) e.dataTransfer.effectAllowed = "copyMove";
+              }}
+              onDragOver={(e) => onDragOver(e, item)}
+              onDrop={(e) => onDrop(e, item)}
+            >
+              <span class="explorer-twistie">
+                {item.isDirectory && <Codicon name={item.expanded ? "chevron-down" : "chevron-right"} />}
+              </span>
+              {!item.isDirectory && <Codicon name={fileIcon(item.name)} class="explorer-icon" />}
+              <span class="explorer-label">{item.name}</span>
+              {item.symlink && <Codicon name="arrow-small-right" class="explorer-symlink" title="Symbolic link" />}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+/** The view's title actions: shown on hover, as in VS Code. */
+export function ExplorerActions() {
+  return (
+    <>
+      <button class="action-button" title="New File..." aria-label="New File" onClick={() => void executeCommand("explorer.newFile")}>
+        <Codicon name="new-file" />
+      </button>
+      <button class="action-button" title="New Folder..." aria-label="New Folder" onClick={() => void executeCommand("explorer.newFolder")}>
+        <Codicon name="new-folder" />
+      </button>
+      <button class="action-button" title="Refresh Explorer" aria-label="Refresh Explorer" onClick={() => void executeCommand("workbench.files.action.refreshFilesExplorer")}>
+        <Codicon name="refresh" />
+      </button>
+      <button class="action-button" title="Collapse Folders in Explorer" aria-label="Collapse Folders" onClick={() => void executeCommand("workbench.files.action.collapseExplorerFolders")}>
+        <Codicon name="collapse-all" />
+      </button>
+    </>
+  );
+}

@@ -1,0 +1,174 @@
+// What the user does to editors that involves asking them: closing unsaved
+// files, saving (with conflicts and Save As), reverting and comparing.
+
+import { message, save as saveDialog } from "@tauri-apps/plugin-dialog";
+import { monaco } from "../../editor-core/monaco";
+import { textFiles } from "../../editor-core/textFiles";
+import { SaveConflictError, type TextFile } from "../../editor-core/textFile";
+import { encode } from "../../editor-core/encoding";
+import { basename, dirname, join } from "../../base/paths";
+import { errorMessage, writeFile } from "../../platform/ipc";
+import { notifications } from "../notifications/notifications";
+import { product } from "../product";
+import { editors, type DiffInput, type EditorEntry, type EditorGroup } from "./editors";
+
+/** Closes editors, asking about unsaved files. Resolves false if cancelled. */
+export function closeEntries(group: EditorGroup, entries: readonly EditorEntry[]): Promise<boolean> {
+  return editors.close(group, entries, confirmSave);
+}
+
+/**
+ * Asks whether to save `files` before they close. Save writes them (Save As
+ * for untitled ones); Don't Save drops the changes. False means cancel.
+ */
+export async function confirmSave(files: readonly TextFile[]): Promise<boolean> {
+  if (files.length === 0) return true;
+  const text =
+    files.length === 1
+      ? `Do you want to save the changes you made to ${files[0].name.value}?`
+      : `Do you want to save the changes to the following ${files.length} files?\n\n${files.map((f) => f.name.value).join("\n")}`;
+  const answer = await message(`${text}\n\nYour changes will be lost if you don't save them.`, {
+    title: product.name,
+    kind: "warning",
+    buttons: { yes: files.length === 1 ? "Save" : "Save All", no: "Don't Save", cancel: "Cancel" },
+  });
+  if (answer === "Cancel") return false;
+  // Don't Save: the files close with their changes dropped.
+  if (answer === "Don't Save" || answer === "No") return true;
+  for (const file of files) {
+    if (!(await saveFile(file))) return false;
+  }
+  return true;
+}
+
+/**
+ * Saves a file, asking for a name if it is untitled. Errors are shown;
+ * resolves true when the file was saved.
+ */
+export async function saveFile(file: TextFile, options: { skipParticipants?: boolean } = {}): Promise<boolean> {
+  if (file.isUntitled) return (await saveAs(file)) !== undefined;
+  try {
+    await file.save({ skipParticipants: options.skipParticipants });
+    return true;
+  } catch (err) {
+    showSaveError(file, err);
+    return false;
+  }
+}
+
+/** Reports a failed save, offering to compare or overwrite on a conflict. */
+export function showSaveError(file: TextFile, err: unknown): void {
+  if (err instanceof SaveConflictError) {
+    notifications.error(
+      `Failed to save '${file.name.value}': The content of the file is newer. Please compare your version with the file contents or overwrite the content of the file with your changes.`,
+      {
+        actions: [
+          { label: "Compare", run: () => compareWithSaved(file, true) },
+          {
+            label: "Overwrite",
+            run: async () => {
+              try {
+                await file.save({ overwrite: true });
+              } catch (again) {
+                showSaveError(file, again);
+              }
+            },
+          },
+        ],
+      },
+    );
+    return;
+  }
+  notifications.error(`Failed to save '${file.name.value}': ${errorMessage(err)}`, {
+    actions: file.isUntitled ? [] : [{ label: "Save As...", run: () => saveAs(file) }],
+  });
+}
+
+/** Asks for a path and saves `file` there. Editors switch to the new file. */
+export async function saveAs(file: TextFile): Promise<TextFile | undefined> {
+  const folder = product.target?.kind === "folder" ? product.target.path : product.paths.homeDir ?? undefined;
+  const defaultPath = file.path ?? (folder ? join(folder, suggestedName(file)) : suggestedName(file));
+  const target = await saveDialog({ title: "Save As", defaultPath });
+  if (!target) return undefined;
+  if (target === file.path) return (await saveFile(file)) ? file : undefined;
+  try {
+    const open = textFiles.get(target);
+    if (open) {
+      // Saving over an open file: it takes this text.
+      open.model.setValue(file.model.getValue());
+      await open.save({ overwrite: true });
+    } else {
+      await writeFile(target, await encode(file.model.getValue(), file.encoding.value, false), { mkdirp: true });
+    }
+    const saved = open ?? (await textFiles.open(target));
+    if (file.isUntitled && saved.model.getLanguageId() === "plaintext") {
+      monaco.editor.setModelLanguage(saved.model, file.model.getLanguageId());
+    }
+    if (file.dirty.value) await file.revert().catch(() => undefined);
+    editors.replaceFile(file, saved);
+    return saved;
+  } catch (err) {
+    notifications.error(`Failed to save '${basename(target)}': ${errorMessage(err)}`);
+    return undefined;
+  }
+}
+
+/** An untitled file's suggested name: its first line, if short and plain. */
+function suggestedName(file: TextFile): string {
+  if (!file.isUntitled) return file.name.value;
+  const firstLine = file.model.getLineContent(1).trim().slice(0, 40).replace(/[\\/:*?"<>|]/g, "");
+  return firstLine && /^[\w .-]+$/.test(firstLine) ? firstLine : file.name.value;
+}
+
+/** Saves every dirty file; untitled ones each ask for a name. */
+export async function saveAll(): Promise<void> {
+  for (const file of textFiles.dirtyFiles.value) {
+    await saveFile(file);
+  }
+}
+
+let diffCount = 0;
+
+/**
+ * Opens a diff of the file on disk (left) against the editor's text (right).
+ * With `conflict`, the labels describe a save conflict, as in VS Code.
+ */
+export async function compareWithSaved(file: TextFile, conflict = false): Promise<void> {
+  if (!file.path) return;
+  let text: string;
+  try {
+    text = await file.diskText();
+  } catch (err) {
+    notifications.error(`Cannot read '${file.name.value}': ${errorMessage(err)}`);
+    return;
+  }
+  const uri = monaco.Uri.from({ scheme: "twominal-saved", path: file.path, query: String(++diffCount) });
+  const original = monaco.editor.createModel(text, file.model.getLanguageId(), uri);
+  const name = file.name.value;
+  const input: DiffInput = {
+    kind: "diff",
+    id: `diff:saved:${file.path}`,
+    label: conflict ? `${name} (in file) ↔ (in ${product.name})` : `${name} (on disk) ↔ ${name}`,
+    original,
+    modified: file,
+    dispose: () => original.dispose(),
+  };
+  editors.openInput(input, { preview: false });
+}
+
+/** Discards unsaved changes in `file`, reading it again from disk. */
+export async function revertFile(file: TextFile): Promise<void> {
+  try {
+    await file.revert();
+  } catch (err) {
+    notifications.error(`Failed to revert '${file.name.value}': ${errorMessage(err)}`);
+  }
+}
+
+/** The folder a new file's dialog starts in: the active file's, or the workspace. */
+export function dialogFolder(): string | undefined {
+  const active = editors.activeInput;
+  const path = active && "path" in active ? (active.path as string) : active?.kind === "text" ? active.file.path : undefined;
+  if (path) return dirname(path);
+  return product.target?.kind === "folder" ? product.target.path : (product.paths.homeDir ?? undefined);
+}

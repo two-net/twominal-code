@@ -1,7 +1,7 @@
 // Typed client for the Rust services (src-tauri/src). No logic lives here:
 // each function is one command.
 
-import { invoke } from "@tauri-apps/api/core";
+import { Channel, invoke } from "@tauri-apps/api/core";
 
 export interface AppPaths {
   userDir: string;
@@ -24,12 +24,36 @@ export interface WindowContext {
   label: string;
   target: WindowTarget | null;
   paths: AppPaths;
+  /** Files to open as the workbench starts. */
+  filesToOpen: string[];
 }
 
 export const windowContext = () => invoke<WindowContext>("window_context");
+/** Folders open in their own windows; files in the window of their folder, or their own. */
 export const openPaths = (paths: string[]) => invoke<void>("open_paths", { paths });
 export const newWindow = () => invoke<void>("new_window");
 export const closeWindow = () => invoke<void>("close_window");
+/**
+ * Points this window at a folder, or at none. "reload": start over with it;
+ * "focused": another window already shows it and came to the front.
+ */
+export const setWindowFolder = (path: string | null) =>
+  invoke<"reload" | "focused">("set_window_folder", { path });
+
+/** The Open… panel: files and folders together on macOS, files elsewhere. */
+export const pickOpenPaths = () => invoke<string[]>("pick_open_paths");
+
+// ---- Recently opened ----
+
+export interface Recent {
+  path: string;
+  kind: "folder" | "file";
+}
+
+export const recentList = () => invoke<Recent[]>("recent_list");
+export const recentAdd = (path: string, kind: Recent["kind"]) => invoke<void>("recent_add", { path, kind });
+export const recentRemove = (path: string) => invoke<void>("recent_remove", { path });
+export const recentClear = () => invoke<void>("recent_clear");
 
 // ---- Files ----
 
@@ -88,6 +112,53 @@ export function writeFile(path: string, contents: Uint8Array, options: WriteOpti
     headers["x-etag-size"] = String(options.expect.size);
   }
   return invoke<Stat>("fs_write", contents, { headers });
+}
+
+export interface DirEntry {
+  name: string;
+  /** For a symbolic link, what its target is. */
+  kind: Stat["kind"];
+  symlink: boolean;
+}
+
+export const listDir = (path: string) => invoke<DirEntry[]>("fs_list", { path });
+export const mkdir = (path: string, recursive = false) => invoke<void>("fs_mkdir", { path, recursive });
+/** Renames or moves. Without `overwrite`, an existing target fails with `EEXIST`. */
+export const rename = (from: string, to: string, overwrite = false) =>
+  invoke<void>("fs_rename", { from, to, overwrite });
+export const copy = (from: string, to: string, overwrite = false) =>
+  invoke<void>("fs_copy", { from, to, overwrite });
+/** To the trash, or with `useTrash` off, for good. */
+export const deletePath = (path: string, useTrash: boolean) => invoke<void>("fs_delete", { path, useTrash });
+
+/** Encodes text in a legacy encoding, by WHATWG label (e.g. "windows-1252"). */
+export async function encodeText(encoding: string, text: string): Promise<Uint8Array> {
+  return new Uint8Array(await invoke<ArrayBuffer>("text_encode", { encoding, text }));
+}
+
+// ---- Watching ----
+
+export interface FileChange {
+  kind: "added" | "changed" | "deleted";
+  path: string;
+}
+
+let nextWatchId = 1;
+
+/**
+ * Watches a folder and everything in it. `excludes` are globs relative to
+ * the folder. Returns a function that stops the watch.
+ */
+export async function watch(
+  path: string,
+  excludes: string[],
+  onChanges: (changes: FileChange[]) => void,
+): Promise<() => void> {
+  const id = nextWatchId++;
+  const channel = new Channel<FileChange[]>();
+  channel.onmessage = onChanges;
+  await invoke<void>("watch_start", { id, path, excludes, channel });
+  return () => void invoke<void>("watch_stop", { id });
 }
 
 const encoder = new TextEncoder();

@@ -804,7 +804,8 @@ mark.highlight {
 .welcome-section {
   margin-top: 32px;
   text-align: left;
-  min-width: 240px;
+  width: 360px;
+  max-width: 90%;
 }
 
 .welcome-section h2 {
@@ -848,4 +849,492 @@ kbd {
   border-radius: 3px;
   border: 1px solid var(--wb-border);
   background: var(--wb-sidebar-bg);
+}
+
+/* ---- Editor area: grid, groups, tabs ---- */
+
+.editor-grid,
+.editor-grid-branch,
+.editor-grid-cell {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+}
+
+.editor-grid-branch.row {
+  flex-direction: row;
+}
+
+.editor-grid-branch.column {
+  flex-direction: column;
+}
+
+.editor-grid-cell {
+  position: relative;
+}
+
+.editor-grid-branch > .sash {
+  background: var(--wb-border);
+}
+
+.editor-grid-branch.row > .sash-vertical {
+  width: 1px;
+  margin: 0 -2px;
+  border: 0 solid transparent;
+  border-width: 0 2px;
+  background-clip: padding-box;
+}
+
+.editor-grid-branch.column > .sash-horizontal {
+  height: 1px;
+  margin: -2px 0;
+  border: 0 solid transparent;
+  border-width: 2px 0;
+  background-clip: padding-box;
+}
+
+.editor-group {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+}
+
+.editor-group-body {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  outline: none;
+}
+
+.editor-host {
+  position: absolute;
+  inset: 0;
+}
+
+.editor-group-empty {
+  flex: 1 1 auto;
+}
+
+.editor-grid-branch .editor-group:not(.active) .editor-group-empty {
+  background: color-mix(in srgb, var(--wb-editor-bg) 92%, var(--wb-fg));
+}
+
+.editor-drop-overlay {
+  position: absolute;
+  pointer-events: none;
+  background: color-mix(in srgb, var(--wb-accent) 18%, transparent);
+  transition: inset 80ms ease-out;
+  z-index: 10;
+}
+
+.editor-drop-overlay.drop-center {
+  inset: 0;
+}
+.editor-drop-overlay.drop-left {
+  inset: 0 50% 0 0;
+}
+.editor-drop-overlay.drop-right {
+  inset: 0 0 0 50%;
+}
+.editor-drop-overlay.drop-up {
+  inset: 0 0 50% 0;
+}
+.editor-drop-overlay.drop-down {
+  inset: 50% 0 0 0;
+}
+
+.editor-placeholder {
+  margin: auto;
+  max-width: 420px;
+  padding: 24px;
+  text-align: center;
+  color: var(--wb-fg-muted);
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.image-view {
+  flex: 1 1 auto;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: auto;
+  cursor: zoom-in;
+  background-color: var(--wb-editor-bg);
+  background-image: conic-gradient(var(--wb-list-hover) 25%, transparent 0 50%, var(--wb-list-hover) 0 75%, transparent 0);
+  background-size: 16px 16px;
+}
+
+.image-view img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+
+.image-view.actual {
+  cursor: zoom-out;
+  align-items: flex-start;
+  justify-content: flex-start;
+}
+
+.image-view.actual img {
+  max-width: none;
+  max-height: none;
+}
+
+.image-info {
+  position: absolute;
+  right: 8px;
+  bottom: 6px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  font-size: 11px;
+  color: var(--wb-fg-muted);
+  background: var(--wb-widget-bg);
+}
+
+.tabs-container {
+  flex: none;
+  display: flex;
+  height: 35px;
+  background: var(--wb-tab-bg);
+}
+
+.tabs {
+  flex: 1 1 auto;
+  display: flex;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+
+.tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.tab {
+  position: relative;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 80px;
+  max-width: 260px;
+  padding: 0 4px 0 10px;
+  border-right: 1px solid var(--wb-border);
+  color: var(--wb-fg-muted);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.tab:hover {
+  background: var(--wb-list-hover);
+}
+
+.tab.active {
+  background: var(--wb-tab-active-bg);
+  color: var(--wb-fg);
+}
+
+.editor-group.active .tab.active::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 2px;
+  background: var(--wb-accent);
+}
+
+.tab.preview .tab-label {
+  font-style: italic;
+}
+
+.tab.deleted .tab-label {
+  text-decoration: line-through;
+}
+
+.tab.drop-before::after,
+.tabs-filler.drop-before::after {
+  content: "";
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: -1px;
+  width: 2px;
+  background: var(--wb-accent);
+}
+
+.tabs-filler {
+  position: relative;
+  flex: 1 0 24px;
+}
+
+.tab-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tab-description {
+  font-size: 0.9em;
+  opacity: 0.75;
+}
+
+.tab-icon {
+  flex: none;
+  font-size: 14px !important;
+  opacity: 0.85;
+}
+
+.tab-close {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border: none;
+  border-radius: 4px;
+  padding: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+.tab-close:hover {
+  background: var(--wb-list-hover);
+}
+
+.tab-close .codicon[class*="codicon-"] {
+  font-size: 14px;
+}
+
+.tab-close-icon {
+  visibility: hidden;
+}
+
+.tab.active .tab-close-icon,
+.tab:hover .tab-close-icon {
+  visibility: visible;
+}
+
+.tab .tab-close .tab-dirty-icon {
+  display: none;
+}
+
+.tab.dirty:not(:hover) .tab-close .tab-close-icon {
+  display: none;
+}
+
+.tab.dirty:not(:hover) .tab-close .tab-dirty-icon {
+  display: inline-block;
+  font-size: 10px;
+}
+
+.editor-actions {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 6px;
+}
+
+/* ---- Explorer ---- */
+
+.explorer {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.pane-header {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 22px;
+  padding: 0 8px 0 2px;
+  cursor: pointer;
+  outline: none;
+}
+
+.pane-header:focus-visible {
+  outline: 1px solid var(--wb-focus);
+  outline-offset: -1px;
+}
+
+.pane-header h3 {
+  flex: 1 1 auto;
+  margin: 0;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pane-actions {
+  display: flex;
+  visibility: hidden;
+}
+
+.explorer:hover .pane-actions,
+.pane-header:focus-within .pane-actions {
+  visibility: visible;
+}
+
+.pane-actions .action-button {
+  width: 22px;
+  height: 20px;
+}
+
+.explorer-list {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  outline: none;
+}
+
+.explorer-list.drop-target {
+  background: color-mix(in srgb, var(--wb-accent) 10%, transparent);
+}
+
+.explorer-spacer {
+  position: relative;
+  min-height: 100%;
+}
+
+.explorer-row,
+.explorer-row-slot {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 22px;
+}
+
+.explorer-row-slot > .explorer-row {
+  position: relative;
+}
+
+.explorer-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  box-sizing: border-box;
+  padding-right: 8px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.explorer-row:hover {
+  background: var(--wb-list-hover);
+}
+
+.explorer-row.selected {
+  background: var(--wb-list-inactive);
+}
+
+.explorer-list:focus .explorer-row.selected {
+  background: var(--wb-list-active);
+}
+
+.explorer-list:focus .explorer-row.focused {
+  outline: 1px solid var(--wb-focus);
+  outline-offset: -1px;
+}
+
+.explorer-row.cut {
+  opacity: 0.5;
+}
+
+.explorer-row.drop-target {
+  background: color-mix(in srgb, var(--wb-accent) 12%, transparent);
+}
+
+.explorer-twistie {
+  flex: none;
+  display: inline-flex;
+  width: 16px;
+  justify-content: center;
+}
+
+.explorer-icon {
+  flex: none;
+  font-size: 14px !important;
+  opacity: 0.8;
+}
+
+.explorer-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.explorer-symlink {
+  font-size: 12px !important;
+  opacity: 0.6;
+}
+
+.explorer-row.editing {
+  cursor: default;
+  z-index: 1;
+}
+
+.explorer-row.editing:hover {
+  background: none;
+}
+
+.explorer-input-wrap {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.explorer-input {
+  box-sizing: border-box;
+  width: 100%;
+  height: 20px;
+  padding: 0 4px;
+  border: 1px solid var(--wb-focus);
+  border-radius: 2px;
+  background: var(--wb-input-bg);
+  color: var(--wb-fg);
+  font: inherit;
+  outline: none;
+}
+
+.explorer-input.invalid {
+  border-color: var(--wb-error);
+}
+
+.explorer-input-error {
+  position: absolute;
+  top: 20px;
+  left: 0;
+  right: 0;
+  padding: 4px 6px;
+  border: 1px solid var(--wb-error);
+  background: var(--wb-widget-bg);
+  color: var(--wb-fg);
+  font-size: 12px;
+  white-space: normal;
+  z-index: 2;
+}
+
+.welcome-recent {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+}
+
+.welcome-recent-path {
+  color: var(--wb-fg-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }

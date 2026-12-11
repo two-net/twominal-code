@@ -1,0 +1,483 @@
+// The editor area's state (SRS WB-4): a grid of editor groups, each with its
+// tabs and an active editor; the active group; and every operation on them.
+// Rendering is in EditorArea.tsx and EditorGroupView.tsx.
+
+import { batch, computed, signal } from "@preact/signals";
+import type { monaco } from "../../editor-core/monaco";
+import { textFiles } from "../../editor-core/textFiles";
+import { BinaryFileError, type TextFile } from "../../editor-core/textFile";
+import { basename, extname } from "../../base/paths";
+import {
+  evenSizes,
+  fromSpec,
+  groupsOf,
+  leaf,
+  neighbour,
+  remove,
+  resize,
+  split,
+  type Branch,
+  type Direction,
+  type GridNode,
+  type LayoutSpec,
+} from "./grid";
+import { settingValue } from "../config/settingValue";
+
+// ---- Inputs: what a tab shows ----
+
+export interface TextInput {
+  kind: "text";
+  id: string;
+  file: TextFile;
+}
+
+export interface DiffInput {
+  kind: "diff";
+  id: string;
+  label: string;
+  original: monaco.editor.ITextModel;
+  modified: TextFile;
+  /** Disposes the original model, which belongs to this input. */
+  dispose(): void;
+}
+
+export interface BinaryInput {
+  kind: "binary";
+  id: string;
+  path: string;
+}
+
+export interface ImageInput {
+  kind: "image";
+  id: string;
+  path: string;
+}
+
+export type EditorInput = TextInput | DiffInput | BinaryInput | ImageInput;
+
+export function inputPath(input: EditorInput): string | undefined {
+  switch (input.kind) {
+    case "text":
+      return input.file.path;
+    case "diff":
+      return input.modified.path;
+    default:
+      return input.path;
+  }
+}
+
+export function inputName(input: EditorInput): string {
+  switch (input.kind) {
+    case "text":
+      return input.file.name.value;
+    case "diff":
+      return input.label;
+    default:
+      return basename(input.path);
+  }
+}
+
+export function inputFile(input: EditorInput): TextFile | undefined {
+  return input.kind === "text" ? input.file : input.kind === "diff" ? input.modified : undefined;
+}
+
+const IMAGE_EXTENSIONS = new Set([".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".ico", ".avif"]);
+
+export function isImagePath(path: string): boolean {
+  return IMAGE_EXTENSIONS.has(extname(path).toLowerCase());
+}
+
+// ---- Groups ----
+
+export interface EditorEntry {
+  input: EditorInput;
+  /** A preview tab is replaced by the next file opened as a preview. */
+  preview: boolean;
+  /** Cursor, scroll and folding, kept while another tab is showing. */
+  viewState?: monaco.editor.ICodeEditorViewState | monaco.editor.IDiffEditorViewState | null;
+  /** A selection to reveal when the editor next shows this entry. */
+  pendingSelection?: monaco.IRange;
+}
+
+let nextGroupId = 1;
+
+export class EditorGroup {
+  readonly id = nextGroupId++;
+  readonly editors = signal<readonly EditorEntry[]>([]);
+  readonly active = signal<EditorEntry | undefined>(undefined);
+  /** Most recently active first. */
+  mru: EditorEntry[] = [];
+  /** Keyboard focus should move here when the view can take it. */
+  focusRequested = false;
+  /** Bumped when the group's view mounts or unmounts. */
+  readonly viewVersion = signal(0);
+  /** Set by the group's view while it is mounted. */
+  view?: {
+    focus(): void;
+    codeEditor(): monaco.editor.ICodeEditor | undefined;
+    saveViewState(): void;
+  };
+
+  get isEmpty(): boolean {
+    return this.editors.value.length === 0;
+  }
+
+  find(id: string): EditorEntry | undefined {
+    return this.editors.value.find((e) => e.input.id === id);
+  }
+
+  indexOf(entry: EditorEntry): number {
+    return this.editors.value.indexOf(entry);
+  }
+
+  /** Shows `entry`, which must be in this group. */
+  activate(entry: EditorEntry): void {
+    if (this.active.value === entry) return;
+    this.view?.saveViewState();
+    this.mru = [entry, ...this.mru.filter((e) => e !== entry)];
+    this.active.value = entry;
+  }
+
+  insert(entry: EditorEntry, index?: number): void {
+    const list = [...this.editors.value];
+    const at = index ?? (this.active.value ? this.indexOf(this.active.value) + 1 : list.length);
+    list.splice(Math.max(0, Math.min(at, list.length)), 0, entry);
+    this.editors.value = list;
+  }
+
+  /** Takes `entry` out of the group and activates the next one. */
+  detach(entry: EditorEntry): void {
+    const list = this.editors.value;
+    const index = list.indexOf(entry);
+    if (index < 0) return;
+    this.editors.value = list.filter((e) => e !== entry);
+    this.mru = this.mru.filter((e) => e !== entry);
+    if (this.active.value === entry) {
+      const next = settingValue<boolean>("workbench.editor.focusRecentEditorAfterClose", true)
+        ? this.mru[0]
+        : (this.editors.value[index] ?? this.editors.value[index - 1]);
+      this.active.value = undefined;
+      if (next) this.activate(next);
+    }
+  }
+
+  move(entry: EditorEntry, index: number): void {
+    const list = this.editors.value.filter((e) => e !== entry);
+    list.splice(Math.max(0, Math.min(index, list.length)), 0, entry);
+    this.editors.value = list;
+  }
+}
+
+/** Takes or drops the input's hold on its text file. */
+function retain(input: EditorInput): void {
+  const file = inputFile(input);
+  if (file) textFiles.acquire(file);
+}
+
+function releaseInput(input: EditorInput): void {
+  const file = inputFile(input);
+  if (file) textFiles.release(file);
+  if (input.kind === "diff") input.dispose();
+}
+
+export interface OpenOptions {
+  group?: EditorGroup;
+  /** Open as a preview tab; default from `workbench.editor.enablePreview`. */
+  preview?: boolean;
+  /** Leave keyboard focus where it is. */
+  preserveFocus?: boolean;
+  selection?: monaco.IRange;
+  index?: number;
+}
+
+/** What `reopenClosedEditor` can bring back. */
+interface ClosedEditor {
+  path: string;
+  groupId: number;
+  index: number;
+}
+
+class Editors {
+  readonly root = signal<GridNode<EditorGroup>>(leaf(new EditorGroup()));
+  readonly groups = computed(() => groupsOf(this.root.value));
+  readonly activeGroup = signal<EditorGroup>(this.groups.value[0]);
+  readonly activeEntry = computed(() => this.activeGroup.value.active.value);
+  private closed: ClosedEditor[] = [];
+
+  /** The input every group's active tab shows, for the window title and status bar. */
+  get activeInput(): EditorInput | undefined {
+    return this.activeEntry.value?.input;
+  }
+
+  activeCodeEditor(): monaco.editor.ICodeEditor | undefined {
+    return this.activeGroup.value.view?.codeEditor();
+  }
+
+  setActiveGroup(group: EditorGroup): void {
+    if (this.activeGroup.value !== group) this.activeGroup.value = group;
+  }
+
+  /**
+   * Makes `group` active and moves keyboard focus to it once it is on
+   * screen. A later request for another group cancels this one.
+   */
+  focusGroup(group: EditorGroup): void {
+    this.setActiveGroup(group);
+    for (const g of this.groups.peek()) g.focusRequested = g === group;
+    requestAnimationFrame(() => this.applyFocus(group));
+  }
+
+  /** Focuses `group` if that is still wanted; its view calls this as it mounts, too. */
+  applyFocus(group: EditorGroup): void {
+    if (!group.focusRequested || !group.view || this.activeGroup.peek() !== group) return;
+    group.focusRequested = false;
+    group.view.focus();
+  }
+
+  // ---- Opening ----
+
+  /** Opens a file: text, image, or the binary placeholder. */
+  async openFile(path: string, options: OpenOptions & { forceText?: boolean; allowMissing?: boolean } = {}): Promise<EditorEntry> {
+    const group = options.group ?? this.activeGroup.value;
+    const existing = this.findInGroup(group, path);
+    if (existing && !options.forceText) return this.openInput(existing.input, options);
+    if (isImagePath(path) && !options.forceText) {
+      return this.openInput({ kind: "image", id: `image:${path}`, path }, options);
+    }
+    try {
+      const file = await textFiles.open(path, { forceText: options.forceText, allowMissing: options.allowMissing });
+      return this.openInput({ kind: "text", id: file.resource.toString(), file }, options);
+    } catch (err) {
+      if (err instanceof BinaryFileError) {
+        return this.openInput({ kind: "binary", id: `binary:${path}`, path }, options);
+      }
+      throw err;
+    }
+  }
+
+  private findInGroup(group: EditorGroup, path: string): EditorEntry | undefined {
+    return group.editors.value.find((e) => e.input.kind !== "diff" && inputPath(e.input) === path);
+  }
+
+  openInput(input: EditorInput, options: OpenOptions = {}): EditorEntry {
+    const group = options.group ?? this.activeGroup.value;
+    const enablePreview = settingValue<boolean>("workbench.editor.enablePreview", true);
+    const preview = (options.preview ?? true) && enablePreview;
+    let entry = group.find(input.id);
+    batch(() => {
+      if (entry) {
+        if (!preview) entry.preview = false;
+        if (entry.input !== input) releaseInputIfOther(entry, input);
+      } else {
+        retain(input);
+        entry = { input, preview };
+        const previewEntry = preview ? group.editors.value.find((e) => e.preview) : undefined;
+        if (previewEntry) {
+          // The new preview takes the old one's place.
+          const index = group.indexOf(previewEntry);
+          group.detach(previewEntry);
+          releaseInput(previewEntry.input);
+          group.insert(entry, index);
+        } else {
+          group.insert(entry, options.index);
+        }
+      }
+      if (options.selection) entry.pendingSelection = options.selection;
+      group.activate(entry);
+      // A new tab, a changed preview flag: re-render the tabs.
+      group.editors.value = [...group.editors.value];
+      this.setActiveGroup(group);
+    });
+    if (!options.preserveFocus) this.focusGroup(group);
+    return entry!;
+  }
+
+  /** Turns a preview tab into a normal one. */
+  pin(group: EditorGroup, entry: EditorEntry): void {
+    if (!entry.preview) return;
+    entry.preview = false;
+    group.editors.value = [...group.editors.value];
+  }
+
+  // ---- Closing ----
+
+  /**
+   * Closes editors. Unsaved files whose last editor is closing are confirmed
+   * first; returns false if the user cancelled.
+   */
+  async close(group: EditorGroup, entries: readonly EditorEntry[], confirm: (files: TextFile[]) => Promise<boolean>): Promise<boolean> {
+    const closing = new Set(entries);
+    const stillShown = new Set<TextFile>();
+    for (const g of this.groups.value) {
+      for (const e of g.editors.value) {
+        if (g === group && closing.has(e)) continue;
+        const file = inputFile(e.input);
+        if (file) stillShown.add(file);
+      }
+    }
+    const dirty = [...new Set(entries.map((e) => inputFile(e.input)).filter((f): f is TextFile => !!f && f.dirty.value && !stillShown.has(f)))];
+    if (dirty.length > 0 && !(await confirm(dirty))) return false;
+    batch(() => {
+      for (const entry of entries) {
+        if (group.indexOf(entry) < 0) continue;
+        const path = inputPath(entry.input);
+        if (path && entry.input.kind !== "diff") {
+          this.closed.push({ path, groupId: group.id, index: group.indexOf(entry) });
+          if (this.closed.length > 20) this.closed.shift();
+        }
+        group.detach(entry);
+        releaseInput(entry.input);
+      }
+      if (group.isEmpty && this.groups.value.length > 1 && settingValue<boolean>("workbench.editor.closeEmptyGroups", true)) {
+        this.removeGroup(group);
+      }
+    });
+    return true;
+  }
+
+  async reopenClosed(): Promise<void> {
+    const last = this.closed.pop();
+    if (!last) return;
+    const group = this.groups.value.find((g) => g.id === last.groupId) ?? this.activeGroup.value;
+    await this.openFile(last.path, { group, preview: false, index: last.index });
+  }
+
+  // ---- Groups ----
+
+  /** Adds a group next to `reference`, optionally showing a copy of its active editor. */
+  splitGroup(reference: EditorGroup, direction: Direction, copyActive = true): EditorGroup {
+    const group = new EditorGroup();
+    this.root.value = split(this.root.value, reference, group, direction);
+    const active = reference.active.value;
+    if (copyActive && active && active.input.kind !== "diff") {
+      reference.view?.saveViewState();
+      const copy = this.openInput(active.input, { group, preview: false, preserveFocus: true });
+      copy.viewState = active.viewState;
+    }
+    this.focusGroup(group);
+    return group;
+  }
+
+  removeGroup(group: EditorGroup): void {
+    if (this.groups.value.length <= 1) return;
+    const neighbourGroup =
+      neighbour(this.root.value, group, "left") ??
+      neighbour(this.root.value, group, "up") ??
+      neighbour(this.root.value, group, "right") ??
+      neighbour(this.root.value, group, "down");
+    // Editors still in the group move to its neighbour.
+    for (const entry of [...group.editors.value]) {
+      group.detach(entry);
+      const target = neighbourGroup ?? this.groups.value.find((g) => g !== group)!;
+      if (target.find(entry.input.id)) releaseInput(entry.input);
+      else target.insert(entry);
+    }
+    this.root.value = remove(this.root.value, group);
+    if (this.activeGroup.value === group) {
+      this.focusGroup(neighbourGroup ?? this.groups.value[0]);
+    }
+  }
+
+  /** Moves (or copies) an editor to another group. */
+  moveEditor(from: EditorGroup, entry: EditorEntry, to: EditorGroup, options: { copy?: boolean; index?: number; preserveFocus?: boolean } = {}): void {
+    if (from === to) {
+      if (options.index !== undefined) from.move(entry, options.index);
+      return;
+    }
+    from.view?.saveViewState();
+    const existing = to.find(entry.input.id);
+    batch(() => {
+      if (!options.copy) {
+        from.detach(entry);
+        if (existing) releaseInput(entry.input);
+      } else if (!existing) {
+        retain(entry.input);
+      }
+      const moved = existing ?? { ...entry, preview: false };
+      if (!existing) to.insert(moved, options.index);
+      to.activate(moved);
+      to.editors.value = [...to.editors.value];
+      if (!options.copy && from.isEmpty && this.groups.value.length > 1 && settingValue<boolean>("workbench.editor.closeEmptyGroups", true)) {
+        this.removeGroup(from);
+      }
+    });
+    if (options.preserveFocus) this.setActiveGroup(to);
+    else this.focusGroup(to);
+  }
+
+  resizeBranch(branch: Branch<EditorGroup>, sizes: number[]): void {
+    this.root.value = resize(this.root.value, branch, sizes);
+  }
+
+  evenGroupSizes(): void {
+    this.root.value = evenSizes(this.root.value);
+  }
+
+  /** Replaces the layout, reusing groups in order; editors of dropped groups move to the last one kept. */
+  setLayout(spec: LayoutSpec): void {
+    const existing = this.groups.value;
+    let taken = 0;
+    const root = fromSpec(spec, () => existing[taken++] ?? new EditorGroup());
+    const kept = groupsOf(root);
+    const last = kept[kept.length - 1];
+    for (const group of existing.slice(taken)) {
+      for (const entry of [...group.editors.value]) {
+        group.detach(entry);
+        if (last.find(entry.input.id)) releaseInput(entry.input);
+        else last.insert(entry);
+      }
+    }
+    this.root.value = root;
+    if (!kept.includes(this.activeGroup.value)) this.focusGroup(kept[0]);
+  }
+
+  neighbourOf(group: EditorGroup, direction: Direction): EditorGroup | undefined {
+    return neighbour(this.root.value, group, direction);
+  }
+
+  /** Replaces one file's editors with another's, after a rename or Save As. */
+  replaceFile(from: TextFile, to: TextFile): void {
+    batch(() => {
+      for (const group of this.groups.value) {
+        for (const entry of group.editors.value) {
+          if (entry.input.kind !== "text" || entry.input.file !== from) continue;
+          const existing = group.find(to.resource.toString());
+          if (existing) {
+            if (group.active.value === entry) group.activate(existing);
+            group.detach(entry);
+          } else {
+            textFiles.acquire(to);
+            replaceEntry(group, entry, { ...entry, input: { kind: "text", id: to.resource.toString(), file: to } });
+          }
+          textFiles.release(from);
+        }
+      }
+    });
+  }
+
+  /** Every entry for a path, in every group. */
+  entriesFor(path: string): { group: EditorGroup; entry: EditorEntry }[] {
+    const result: { group: EditorGroup; entry: EditorEntry }[] = [];
+    for (const group of this.groups.value) {
+      for (const entry of group.editors.value) {
+        if (inputPath(entry.input) === path) result.push({ group, entry });
+      }
+    }
+    return result;
+  }
+}
+
+function releaseInputIfOther(entry: EditorEntry, input: EditorInput): void {
+  // The same editor opened again with a new input object (a diff, say): the
+  // open one stays, and the new one never took a hold on its file.
+  if (entry.input !== input && input.kind === "diff") input.dispose();
+}
+
+/** Swaps an entry for a new object, so views showing it update. */
+function replaceEntry(group: EditorGroup, old: EditorEntry, entry: EditorEntry): void {
+  group.editors.value = group.editors.value.map((e) => (e === old ? entry : e));
+  group.mru = group.mru.map((e) => (e === old ? entry : e));
+  if (group.active.value === old) group.active.value = entry;
+}
+
+export const editors = new Editors();

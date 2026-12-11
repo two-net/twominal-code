@@ -1,7 +1,11 @@
 // Shown in the editor area when nothing is open: the logo, ways to start,
 // and a few keys worth knowing.
 
+import { useEffect, useState } from "preact/hooks";
 import logo from "../../assets/logo.svg";
+import { basename, dirname } from "../../base/paths";
+import { recentList, type Recent } from "../../platform/ipc";
+import { tildify } from "../ui/paths";
 import { executeCommand } from "../commands";
 import { keybindingLabel } from "../keybindings/defaults";
 import { product } from "../product";
@@ -24,6 +28,13 @@ export const startActions: StartAction[] = [];
 
 export function Welcome() {
   const shortcuts = SHORTCUTS.map((s) => ({ ...s, key: keybindingLabel(s.command) })).filter((s) => s.key);
+  const [recent, setRecent] = useState<Recent[]>([]);
+  useEffect(() => {
+    recentList().then(
+      (list) => setRecent(list.filter((r) => r.kind === "folder" && r.path !== product.target?.path).slice(0, 5)),
+      () => setRecent([]),
+    );
+  }, []);
   return (
     <div class="welcome" tabIndex={-1}>
       <img class="welcome-logo" src={logo} alt="" width={96} height={96} />
@@ -41,6 +52,24 @@ export function Welcome() {
               </li>
             ))}
           </ul>
+        </section>
+      )}
+      {recent.length > 0 && (
+        <section class="welcome-section">
+          <h2>Recent</h2>
+          <ul>
+            {recent.map((r) => (
+              <li key={r.path} class="welcome-recent">
+                <button class="link-button" onClick={() => void executeCommand("_workbench.openRecent", { path: r.path })}>
+                  {basename(r.path)}
+                </button>
+                <span class="welcome-recent-path">{tildify(dirname(r.path))}</span>
+              </li>
+            ))}
+          </ul>
+          <button class="link-button" onClick={() => void executeCommand("workbench.action.openRecent")}>
+            More...
+          </button>
         </section>
       )}
       {shortcuts.length > 0 && (

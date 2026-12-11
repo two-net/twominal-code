@@ -1,0 +1,307 @@
+// One editor group: its tabs and the editor showing the active tab. The
+// group owns one Monaco editor (and a diff editor when needed); switching
+// tabs swaps the model and restores that tab's view state.
+
+import { useEffect, useRef, useState } from "preact/hooks";
+import { untracked, useSignalEffect } from "@preact/signals";
+import { editorOptions, monaco } from "../../editor-core/monaco";
+import { textFiles } from "../../editor-core/textFiles";
+import { configuration } from "../config/configuration";
+import { readFile } from "../../platform/ipc";
+import { basename, extname } from "../../base/paths";
+import { Welcome } from "../welcome/Welcome";
+import { Tabs, EDITOR_DRAG_TYPE, RESOURCES_DRAG_TYPE, type EditorDragData } from "./Tabs";
+import { editors, inputFile, type EditorEntry, type EditorGroup } from "./editors";
+import { closeEntries } from "./editorActions";
+import { wordWrapOverrides } from "./wordWrap";
+import type { Direction } from "./grid";
+
+type DropZone = "center" | Direction;
+
+function dropZone(event: DragEvent, element: HTMLElement): DropZone {
+  const rect = element.getBoundingClientRect();
+  const x = (event.clientX - rect.left) / rect.width;
+  const y = (event.clientY - rect.top) / rect.height;
+  const edge = 0.25;
+  const candidates: [DropZone, number][] = [
+    ["left", x],
+    ["right", 1 - x],
+    ["up", y],
+    ["down", 1 - y],
+  ];
+  const [zone, distance] = candidates.sort((a, b) => a[1] - b[1])[0];
+  return distance < edge ? zone : "center";
+}
+
+export function EditorGroupView({ group }: { group: EditorGroup }) {
+  const host = useRef<HTMLDivElement>(null);
+  const diffHost = useRef<HTMLDivElement>(null);
+  const body = useRef<HTMLDivElement>(null);
+  const editorRef = useRef<monaco.editor.IStandaloneCodeEditor | undefined>(undefined);
+  const diffRef = useRef<monaco.editor.IStandaloneDiffEditor | undefined>(undefined);
+  const shown = useRef<EditorEntry | undefined>(undefined);
+  const [zone, setZone] = useState<DropZone | undefined>();
+
+  const saveViewState = () => {
+    const entry = shown.current;
+    if (!entry) return;
+    if (entry.input.kind === "text" && editorRef.current?.getModel()) entry.viewState = editorRef.current.saveViewState();
+    if (entry.input.kind === "diff" && diffRef.current) entry.viewState = diffRef.current.saveViewState();
+  };
+
+  const optionsFor = (entry: EditorEntry | undefined): monaco.editor.IEditorOptions => {
+    const file = entry && (entry.input.kind === "text" ? entry.input.file : entry.input.kind === "diff" ? entry.input.modified : undefined);
+    const options: monaco.editor.IEditorOptions = {
+      ...editorOptions({ resource: file?.path, language: file?.model.getLanguageId() }),
+      readOnly: file?.readonly.value ?? false,
+    };
+    const wrap = file && wordWrapOverrides.get(file.model);
+    if (wrap) options.wordWrap = wrap;
+    return options;
+  };
+
+  useEffect(() => {
+    const editor = monaco.editor.create(host.current!, {
+      model: null,
+      automaticLayout: true,
+      fixedOverflowWidgets: true,
+      ...editorOptions(),
+    });
+    editorRef.current = editor;
+    const disposables = [
+      editor.onDidFocusEditorWidget(() => editors.setActiveGroup(group)),
+      editor.onDidBlurEditorWidget(() => textFiles.autoSaveOn("focusChange")),
+      // Editing a preview makes it a normal tab, as in VS Code.
+      editor.onDidChangeModelContent(() => {
+        const entry = shown.current;
+        if (entry?.preview && entry.input.kind === "text" && entry.input.file.dirty.value) editors.pin(group, entry);
+      }),
+      configuration.onDidChange((e) => {
+        if (e.affects("editor") || e.affects("workbench")) {
+          editor.updateOptions(optionsFor(shown.current));
+          diffRef.current?.updateOptions(optionsFor(shown.current));
+        }
+      }),
+    ];
+    group.view = {
+      focus: () => {
+        const entry = group.active.value;
+        if (entry?.input.kind === "text") editor.focus();
+        else if (entry?.input.kind === "diff") diffRef.current?.getModifiedEditor().focus();
+        else body.current?.focus();
+      },
+      codeEditor: () => {
+        const kind = shown.current?.input.kind;
+        if (kind === "text") return editor;
+        if (kind === "diff") return diffRef.current?.getModifiedEditor();
+        return undefined;
+      },
+      saveViewState,
+    };
+    group.viewVersion.value++;
+    // Asked to take focus before it was on screen.
+    requestAnimationFrame(() => editors.applyFocus(group));
+    return () => {
+      saveViewState();
+      for (const d of disposables) d.dispose();
+      editor.dispose();
+      diffRef.current?.dispose();
+      group.view = undefined;
+      group.viewVersion.value++;
+    };
+  }, [group]);
+
+  // Show the active tab.
+  useSignalEffect(() => {
+    const entry = group.active.value;
+    // The read-only state is the only other thing the editor options follow.
+    void (entry && inputFile(entry.input))?.readonly.value;
+    // Monaco calls below run listeners that update other signals.
+    untracked(() => show(entry));
+  });
+
+  function show(entry: EditorEntry | undefined) {
+    const editor = editorRef.current;
+    if (!editor) return;
+    if (shown.current === entry && entry?.input.kind === "text" && editor.getModel() === entry.input.file.model) {
+      // Same tab, a signal it reads changed (read-only state): only options.
+      editor.updateOptions(optionsFor(entry));
+      return;
+    }
+    if (shown.current && shown.current !== entry) saveViewState();
+    shown.current = entry;
+    if (entry?.input.kind === "text") {
+      const model = entry.input.file.model;
+      if (model.isDisposed()) return;
+      if (editor.getModel() !== model) editor.setModel(model);
+      editor.updateOptions(optionsFor(entry));
+      if (entry.viewState) editor.restoreViewState(entry.viewState as monaco.editor.ICodeEditorViewState);
+      if (entry.pendingSelection) {
+        editor.setSelection(entry.pendingSelection);
+        editor.revealRangeInCenterIfOutsideViewport(entry.pendingSelection, monaco.editor.ScrollType.Immediate);
+        entry.pendingSelection = undefined;
+      }
+      // The container may just have become visible.
+      requestAnimationFrame(() => editor.layout());
+    } else {
+      editor.setModel(null);
+    }
+    if (entry?.input.kind === "diff") {
+      if (!diffRef.current) {
+        diffRef.current = monaco.editor.createDiffEditor(diffHost.current!, {
+          automaticLayout: true,
+          fixedOverflowWidgets: true,
+          ...optionsFor(entry),
+        });
+        diffRef.current.getModifiedEditor().onDidFocusEditorWidget(() => editors.setActiveGroup(group));
+      }
+      diffRef.current.setModel({ original: entry.input.original, modified: entry.input.modified.model });
+      if (entry.viewState) diffRef.current.restoreViewState(entry.viewState as monaco.editor.IDiffEditorViewState);
+      requestAnimationFrame(() => diffRef.current?.layout());
+    } else if (diffRef.current) {
+      diffRef.current.setModel(null);
+    }
+  }
+
+  const entry = group.active.value;
+  const kind = entry?.input.kind;
+  const isActive = editors.activeGroup.value === group;
+  const onlyGroup = editors.groups.value.length === 1;
+
+  const onDragOver = (e: DragEvent) => {
+    const types = e.dataTransfer?.types ?? [];
+    if (!types.includes(EDITOR_DRAG_TYPE) && !types.includes(RESOURCES_DRAG_TYPE)) return;
+    e.preventDefault();
+    if (e.dataTransfer) e.dataTransfer.dropEffect = e.altKey ? "copy" : "move";
+    setZone(dropZone(e, body.current!));
+  };
+
+  const onDrop = async (e: DragEvent) => {
+    const where = zone ?? "center";
+    setZone(undefined);
+    const editorData = e.dataTransfer?.getData(EDITOR_DRAG_TYPE);
+    const resources = e.dataTransfer?.getData(RESOURCES_DRAG_TYPE);
+    if (!editorData && !resources) return;
+    e.preventDefault();
+    const target = where === "center" ? group : editors.splitGroup(group, where, false);
+    if (editorData) {
+      const data = JSON.parse(editorData) as EditorDragData;
+      const from = editors.groups.value.find((g) => g.id === data.groupId);
+      const dragged = from?.find(data.inputId);
+      if (from && dragged) editors.moveEditor(from, dragged, target, { copy: e.altKey && where === "center" });
+    } else if (resources) {
+      for (const path of JSON.parse(resources) as string[]) {
+        await editors.openFile(path, { group: target, preview: false });
+      }
+    }
+  };
+
+  return (
+    <section
+      class={`editor-group${isActive ? " active" : ""}`}
+      data-group={group.id}
+      onMouseDown={() => editors.setActiveGroup(group)}
+      onFocusIn={() => editors.setActiveGroup(group)}
+      aria-label="Editor group"
+    >
+      {entry && <Tabs group={group} />}
+      <div
+        class="editor-group-body"
+        ref={body}
+        tabIndex={-1}
+        onDragOver={onDragOver}
+        onDragLeave={(e) => {
+          if (!body.current?.contains(e.relatedTarget as Node)) setZone(undefined);
+        }}
+        onDrop={onDrop}
+      >
+        <div ref={host} class="editor-host" style={{ display: kind === "text" ? undefined : "none" }} />
+        <div ref={diffHost} class="editor-host" style={{ display: kind === "diff" ? undefined : "none" }} />
+        {kind === "image" && <ImageView path={(entry!.input as { path: string }).path} />}
+        {kind === "binary" && <BinaryView group={group} entry={entry!} />}
+        {!entry && (onlyGroup ? <Welcome /> : <div class="editor-group-empty" />)}
+        {zone && <div class={`editor-drop-overlay drop-${zone}`} />}
+      </div>
+    </section>
+  );
+}
+
+const MIME: Record<string, string> = {
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".gif": "image/gif",
+  ".webp": "image/webp",
+  ".bmp": "image/bmp",
+  ".ico": "image/x-icon",
+  ".avif": "image/avif",
+};
+
+function ImageView({ path }: { path: string }) {
+  const [url, setUrl] = useState<string>();
+  const [error, setError] = useState<string>();
+  const [actual, setActual] = useState(false);
+  const [size, setSize] = useState<{ w: number; h: number; bytes: number }>();
+  useEffect(() => {
+    let objectUrl: string | undefined;
+    let cancelled = false;
+    readFile(path).then(
+      (bytes) => {
+        if (cancelled) return;
+        objectUrl = URL.createObjectURL(new Blob([bytes as BlobPart], { type: MIME[extname(path).toLowerCase()] ?? "application/octet-stream" }));
+        setUrl(objectUrl);
+        setSize((s) => ({ w: s?.w ?? 0, h: s?.h ?? 0, bytes: bytes.length }));
+      },
+      (err) => setError(String(err?.message ?? err)),
+    );
+    return () => {
+      cancelled = true;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [path]);
+  if (error) return <div class="editor-placeholder">{error}</div>;
+  return (
+    <div class={`image-view${actual ? " actual" : ""}`} onClick={() => setActual(!actual)} title={actual ? "Fit to window" : "Show actual size"}>
+      {url && (
+        <img
+          src={url}
+          alt={basename(path)}
+          onLoad={(e) => {
+            const img = e.currentTarget as HTMLImageElement;
+            setSize((s) => ({ w: img.naturalWidth, h: img.naturalHeight, bytes: s?.bytes ?? 0 }));
+          }}
+        />
+      )}
+      {size && size.w > 0 && (
+        <div class="image-info">
+          {size.w}×{size.h} · {formatBytes(size.bytes)}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+}
+
+function BinaryView({ group, entry }: { group: EditorGroup; entry: EditorEntry }) {
+  const path = (entry.input as { path: string }).path;
+  return (
+    <div class="editor-placeholder">
+      <p>The file is not displayed in the text editor because it is either binary or uses an unsupported text encoding.</p>
+      <button
+        class="link-button"
+        onClick={async () => {
+          const index = group.indexOf(entry);
+          await editors.openFile(path, { group, forceText: true, preview: entry.preview, index: index + 1 });
+          await closeEntries(group, [entry]);
+        }}
+      >
+        Open Anyway
+      </button>
+    </div>
+  );
+}

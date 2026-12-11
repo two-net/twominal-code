@@ -21,12 +21,14 @@ export const statusbarItems = signal<StatusbarItem[]>([]);
 
 /** Adds or replaces an entry. Dispose to remove it. */
 export function setStatusbarItem(item: StatusbarItem): Disposable {
-  statusbarItems.value = [...statusbarItems.value.filter((i) => i.id !== item.id), item];
+  // peek(): callers update items from effects, which must not depend on the list.
+  statusbarItems.value = [...statusbarItems.peek().filter((i) => i.id !== item.id), item];
   return toDisposable(() => removeStatusbarItem(item.id));
 }
 
 export function removeStatusbarItem(id: string): void {
-  if (statusbarItems.value.some((i) => i.id === id)) {
-    statusbarItems.value = statusbarItems.value.filter((i) => i.id !== id);
+  const items = statusbarItems.peek();
+  if (items.some((i) => i.id === id)) {
+    statusbarItems.value = items.filter((i) => i.id !== id);
   }
 }

@@ -7,6 +7,8 @@ mod workspace_windows;
 use tauri::{Manager, WindowEvent};
 
 use platform::paths::AppPaths;
+use platform::state::StateStore;
+use platform::watch::Watchers;
 use workspace_windows::WindowRegistry;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -36,13 +38,17 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_clipboard_manager::init())
         .manage(WindowRegistry::default())
+        .manage(Watchers::default())
         .menu(menu::build)
         .on_menu_event(menu::handle_event)
         .on_window_event(|window, event| {
             let registry = window.state::<WindowRegistry>();
             match event {
                 WindowEvent::Focused(true) => registry.focused(window.label()),
-                WindowEvent::Destroyed => registry.destroyed(window.label()),
+                WindowEvent::Destroyed => {
+                    registry.destroyed(window.label());
+                    window.state::<Watchers>().window_destroyed(window.label());
+                }
                 _ => {}
             }
         })
@@ -51,12 +57,30 @@ pub fn run() {
             workspace_windows::open_paths,
             workspace_windows::new_window,
             workspace_windows::close_window,
+            workspace_windows::set_window_folder,
+            platform::dialog::pick_open_paths,
             platform::fs::fs_stat,
             platform::fs::fs_read,
             platform::fs::fs_write,
+            platform::fs::fs_list,
+            platform::fs::fs_mkdir,
+            platform::fs::fs_rename,
+            platform::fs::fs_copy,
+            platform::fs::fs_delete,
+            platform::fs::text_encode,
+            platform::watch::watch_start,
+            platform::watch::watch_stop,
+            platform::state::recent_list,
+            platform::state::recent_add,
+            platform::state::recent_remove,
+            platform::state::recent_clear,
         ])
         .setup(|app| {
-            app.manage(AppPaths::resolve(app.handle())?);
+            let paths = AppPaths::resolve(app.handle())?;
+            app.manage(StateStore::load(paths.data_dir.join("state.json")));
+            app.manage(paths);
+            // The menu was built before the recent list was loaded.
+            menu::refresh(app.handle());
             // Lossy, like the single-instance plugin: `args()` would panic on
             // a path that is not valid Unicode.
             let argv: Vec<String> = std::env::args_os()

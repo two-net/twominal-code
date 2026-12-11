@@ -7,6 +7,9 @@
 //!
 //! Writes happen in place (truncate and write), like VS Code: hard links,
 //! ownership and permissions of the file stay as they were.
+//!
+//! Also here: listing folders, creating, renaming, copying and deleting
+//! (to the trash or for good), all reporting errors with POSIX codes.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -181,6 +184,253 @@ pub async fn fs_write(request: Request<'_>) -> Result<Stat> {
     blocking(move || write(&path, &contents, options)).await
 }
 
+/// One child of a folder.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Entry {
+    pub name: String,
+    /// What the entry is; for a symbolic link, what its target is.
+    pub kind: Kind,
+    pub symlink: bool,
+}
+
+/// The children of a folder, in no particular order. Entries that cannot be
+/// read (a permission error, a name that vanished) are left out.
+pub fn list(path: &Path) -> Result<Vec<Entry>> {
+    let mut entries = Vec::new();
+    for entry in fs::read_dir(path)?.flatten() {
+        let Ok(file_type) = entry.file_type() else {
+            continue;
+        };
+        let symlink = file_type.is_symlink();
+        let kind = if symlink {
+            match fs::metadata(entry.path()) {
+                Ok(meta) if meta.is_dir() => Kind::Directory,
+                Ok(meta) if meta.is_file() => Kind::File,
+                _ => Kind::Other,
+            }
+        } else if file_type.is_dir() {
+            Kind::Directory
+        } else if file_type.is_file() {
+            Kind::File
+        } else {
+            Kind::Other
+        };
+        entries.push(Entry {
+            name: entry.file_name().to_string_lossy().into_owned(),
+            kind,
+            symlink,
+        });
+    }
+    Ok(entries)
+}
+
+fn exists(path: &Path) -> bool {
+    fs::symlink_metadata(path).is_ok()
+}
+
+fn already_exists(path: &Path) -> Error {
+    Error::new("EEXIST", format!("{} already exists", path.display()))
+}
+
+/// Whether two paths name the same file, as when only the case of a name
+/// changes on a case-insensitive file system.
+fn same_file(a: &Path, b: &Path) -> bool {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        match (fs::symlink_metadata(a), fs::symlink_metadata(b)) {
+            (Ok(a), Ok(b)) => a.dev() == b.dev() && a.ino() == b.ino(),
+            _ => false,
+        }
+    }
+    #[cfg(not(unix))]
+    {
+        exists(b) && a.to_string_lossy().to_lowercase() == b.to_string_lossy().to_lowercase()
+    }
+}
+
+fn into_itself(from: &Path, to: &Path) -> Option<Error> {
+    (to != from && to.starts_with(from))
+        .then(|| Error::invalid(format!("cannot put {} inside itself", from.display())))
+}
+
+/// Deletes for good: a folder with everything in it, or a file or link.
+fn remove(path: &Path) -> Result<()> {
+    let meta = fs::symlink_metadata(path)?;
+    if meta.is_dir() {
+        fs::remove_dir_all(path)?;
+    } else {
+        fs::remove_file(path)?;
+    }
+    Ok(())
+}
+
+pub fn mkdir(path: &Path, recursive: bool) -> Result<()> {
+    if recursive {
+        fs::create_dir_all(path)?;
+    } else {
+        fs::create_dir(path)?;
+    }
+    Ok(())
+}
+
+/// Renames or moves `from` to `to`. With `overwrite`, an existing `to` is
+/// deleted first; without it, an existing `to` is an `EEXIST` error.
+pub fn rename(from: &Path, to: &Path, overwrite: bool) -> Result<()> {
+    if let Some(err) = into_itself(from, to) {
+        return Err(err);
+    }
+    if !same_file(from, to) && exists(to) {
+        if !overwrite {
+            return Err(already_exists(to));
+        }
+        remove(to)?;
+    }
+    match fs::rename(from, to) {
+        Err(err) if err.kind() == std::io::ErrorKind::CrossesDevices => {
+            copy_tree(from, to)?;
+            remove(from)
+        }
+        result => Ok(result?),
+    }
+}
+
+/// Copies a file or a whole folder. Links are copied as links.
+pub fn copy(from: &Path, to: &Path, overwrite: bool) -> Result<()> {
+    if let Some(err) = into_itself(from, to) {
+        return Err(err);
+    }
+    if exists(to) {
+        if !overwrite || same_file(from, to) {
+            return Err(already_exists(to));
+        }
+        remove(to)?;
+    }
+    copy_tree(from, to)
+}
+
+fn copy_tree(from: &Path, to: &Path) -> Result<()> {
+    let meta = fs::symlink_metadata(from)?;
+    if meta.file_type().is_symlink() {
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(fs::read_link(from)?, to)?;
+            return Ok(());
+        }
+    }
+    if meta.is_dir() {
+        fs::create_dir(to)?;
+        for entry in fs::read_dir(from)? {
+            let entry = entry?;
+            copy_tree(&entry.path(), &to.join(entry.file_name()))?;
+        }
+    } else {
+        fs::copy(from, to)?;
+    }
+    Ok(())
+}
+
+/// Moves a file or folder to the trash, or with `use_trash` off deletes it
+/// for good.
+pub fn delete(path: &Path, use_trash: bool) -> Result<()> {
+    if !exists(path) {
+        return Err(Error::new(
+            "ENOENT",
+            format!("{} does not exist", path.display()),
+        ));
+    }
+    if !use_trash {
+        return remove(path);
+    }
+    #[allow(unused_mut)]
+    let mut trash = trash::TrashContext::default();
+    // The file manager API: no Finder scripting, so no permission prompt and
+    // no sound, as in VS Code.
+    #[cfg(target_os = "macos")]
+    {
+        use trash::macos::{DeleteMethod, TrashContextExtMacos};
+        trash.set_delete_method(DeleteMethod::NsFileManager);
+    }
+    trash.delete(path).map_err(|err| {
+        Error::new(
+            "EIO",
+            format!("cannot move {} to the trash: {err}", path.display()),
+        )
+    })
+}
+
+/// Writes a whole file through a temporary file and a rename, so a crash
+/// leaves either the old contents or the new, never half of them. For the
+/// app's own files, not the user's: the rename replaces links and
+/// permissions.
+pub fn atomic_write(path: &Path, contents: &[u8]) -> Result<()> {
+    let mut temp = path.as_os_str().to_owned();
+    temp.push(format!(".tmp-{}", std::process::id()));
+    let temp = PathBuf::from(temp);
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    fs::write(&temp, contents)?;
+    fs::rename(&temp, path).inspect_err(|_| {
+        let _ = fs::remove_file(&temp);
+    })?;
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn fs_list(path: PathBuf) -> Result<Vec<Entry>> {
+    blocking(move || list(&path)).await
+}
+
+#[tauri::command]
+pub async fn fs_mkdir(path: PathBuf, recursive: bool) -> Result<()> {
+    blocking(move || mkdir(&path, recursive)).await
+}
+
+#[tauri::command]
+pub async fn fs_rename(from: PathBuf, to: PathBuf, overwrite: bool) -> Result<()> {
+    blocking(move || rename(&from, &to, overwrite)).await
+}
+
+#[tauri::command]
+pub async fn fs_copy(from: PathBuf, to: PathBuf, overwrite: bool) -> Result<()> {
+    blocking(move || copy(&from, &to, overwrite)).await
+}
+
+#[tauri::command]
+pub async fn fs_delete(path: PathBuf, use_trash: bool) -> Result<()> {
+    blocking(move || delete(&path, use_trash)).await
+}
+
+/// Encodes text in a legacy encoding (a WHATWG label such as
+/// `windows-1252`). The webview encodes UTF-8 and UTF-16 itself.
+#[tauri::command]
+pub fn text_encode(encoding: String, text: String) -> Result<Response> {
+    Ok(Response::new(encode(&encoding, &text)?))
+}
+
+/// A character the encoding cannot represent becomes `?`, as in VS Code
+/// (encoding_rs alone would write an HTML character reference).
+pub fn encode(label: &str, text: &str) -> Result<Vec<u8>> {
+    use encoding_rs::EncoderResult;
+    let encoding = encoding_rs::Encoding::for_label(label.as_bytes())
+        .ok_or_else(|| Error::invalid(format!("unknown encoding {label}")))?;
+    let mut encoder = encoding.new_encoder();
+    let mut out = Vec::with_capacity(text.len() + 16);
+    let mut input = text;
+    loop {
+        let (result, read) =
+            encoder.encode_from_utf8_to_vec_without_replacement(input, &mut out, true);
+        input = &input[read..];
+        match result {
+            EncoderResult::InputEmpty => return Ok(out),
+            EncoderResult::OutputFull => out.reserve(input.len() + 16),
+            EncoderResult::Unmappable(_) => out.push(b'?'),
+        }
+    }
+}
+
 /// Runs blocking file work off the async runtime's worker threads.
 pub async fn blocking<T, F>(work: F) -> Result<T>
 where
@@ -319,5 +569,122 @@ mod tests {
                 .code,
             "EISDIR"
         );
+    }
+
+    #[test]
+    fn lists_folders_files_and_links() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::create_dir(dir.path().join("sub")).unwrap();
+        fs::write(dir.path().join("a.txt"), "a").unwrap();
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(dir.path().join("sub"), dir.path().join("link")).unwrap();
+        let mut entries = list(dir.path()).unwrap();
+        entries.sort_by(|a, b| a.name.cmp(&b.name));
+        let names: Vec<_> = entries
+            .iter()
+            .map(|e| (e.name.as_str(), e.kind, e.symlink))
+            .collect();
+        let mut expected = vec![
+            ("a.txt", Kind::File, false),
+            ("sub", Kind::Directory, false),
+        ];
+        #[cfg(unix)]
+        expected.insert(1, ("link", Kind::Directory, true));
+        assert_eq!(names, expected);
+    }
+
+    #[test]
+    fn rename_refuses_to_overwrite_unless_asked() {
+        let dir = tempfile::tempdir().unwrap();
+        let (a, b) = (dir.path().join("a"), dir.path().join("b"));
+        fs::write(&a, "a").unwrap();
+        fs::write(&b, "b").unwrap();
+        assert_eq!(rename(&a, &b, false).unwrap_err().code, "EEXIST");
+        rename(&a, &b, true).unwrap();
+        assert!(!a.exists());
+        assert_eq!(fs::read(&b).unwrap(), b"a");
+    }
+
+    #[test]
+    fn rename_changes_only_the_case() {
+        let dir = tempfile::tempdir().unwrap();
+        let (lower, upper) = (dir.path().join("name.txt"), dir.path().join("NAME.txt"));
+        fs::write(&lower, "x").unwrap();
+        rename(&lower, &upper, false).unwrap();
+        let names: Vec<_> = list(dir.path())
+            .unwrap()
+            .into_iter()
+            .map(|e| e.name)
+            .collect();
+        assert_eq!(names, vec!["NAME.txt"]);
+    }
+
+    #[test]
+    fn a_folder_cannot_move_into_itself() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path().join("f");
+        fs::create_dir(&folder).unwrap();
+        assert_eq!(
+            rename(&folder, &folder.join("inner"), false)
+                .unwrap_err()
+                .code,
+            "EINVAL"
+        );
+        assert_eq!(
+            copy(&folder, &folder.join("inner"), false)
+                .unwrap_err()
+                .code,
+            "EINVAL"
+        );
+    }
+
+    #[test]
+    fn copies_a_folder_tree() {
+        let dir = tempfile::tempdir().unwrap();
+        let from = dir.path().join("from");
+        fs::create_dir_all(from.join("deep")).unwrap();
+        fs::write(from.join("deep/x.txt"), "x").unwrap();
+        let to = dir.path().join("to");
+        copy(&from, &to, false).unwrap();
+        assert_eq!(fs::read(to.join("deep/x.txt")).unwrap(), b"x");
+        assert_eq!(copy(&from, &to, false).unwrap_err().code, "EEXIST");
+        assert!(from.join("deep/x.txt").exists());
+    }
+
+    #[test]
+    fn deletes_for_good() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path().join("f");
+        fs::create_dir_all(folder.join("g")).unwrap();
+        fs::write(folder.join("g/x"), "x").unwrap();
+        delete(&folder, false).unwrap();
+        assert!(!folder.exists());
+        assert_eq!(delete(&folder, false).unwrap_err().code, "ENOENT");
+    }
+
+    #[test]
+    fn mkdir_fails_on_an_existing_folder() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path().join("a/b");
+        assert_eq!(mkdir(&folder, false).unwrap_err().code, "ENOENT");
+        mkdir(&folder, true).unwrap();
+        assert_eq!(mkdir(&folder, false).unwrap_err().code, "EEXIST");
+    }
+
+    #[test]
+    fn atomic_write_replaces_the_file_and_leaves_no_temp() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("state/state.json");
+        atomic_write(&file, b"one").unwrap();
+        atomic_write(&file, b"two").unwrap();
+        assert_eq!(fs::read(&file).unwrap(), b"two");
+        assert_eq!(list(&dir.path().join("state")).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn encodes_legacy_encodings_with_question_marks_for_the_rest() {
+        assert_eq!(encode("windows-1252", "café €").unwrap(), b"caf\xe9 \x80");
+        assert_eq!(encode("iso-8859-1", "a→b").unwrap(), b"a?b");
+        assert_eq!(encode("nope", "x").unwrap_err().code, "EINVAL");
     }
 }

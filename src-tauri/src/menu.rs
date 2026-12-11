@@ -1,8 +1,9 @@
 //! The application menu.
 //!
 //! Every workbench item has the id `wb:<command id>`. Choosing it sends a
-//! `menu-command` event with the command id to the focused window, whose
-//! workbench runs the command like a keybinding would. The webview's
+//! `menu-command` event (`{ command, args }`) to the focused window, whose
+//! workbench runs the command like a keybinding would. Open Recent lists
+//! the state store's entries and is rebuilt whenever they change. The webview's
 //! keybinding service stays the only place keys are resolved, so menu items
 //! carry no accelerators of their own.
 //!
@@ -11,19 +12,28 @@
 //! ignores ⌘C and ⌘V), and the macOS application items. The predefined Close
 //! Window is not used: its ⌘W would take over VS Code's Close Editor.
 
+use std::path::{Path, PathBuf};
+
+use serde::Serialize;
+use serde_json::{json, Value};
 use tauri::menu::{
-    AboutMetadata, Menu, MenuEvent, MenuItem, PredefinedMenuItem, Submenu, HELP_SUBMENU_ID,
-    WINDOW_SUBMENU_ID,
+    AboutMetadata, IsMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem, Submenu,
+    HELP_SUBMENU_ID, WINDOW_SUBMENU_ID,
 };
 use tauri::{AppHandle, Emitter, EventTarget, Manager, Runtime};
 use tauri_plugin_dialog::DialogExt;
 
+use crate::platform::state::{Recent, RecentKind, StateStore};
 use crate::shell_command;
 use crate::workspace_windows::{self, WindowRegistry};
 
 const INSTALL_SHELL_COMMAND: &str = "shell-command.install";
 const UNINSTALL_SHELL_COMMAND: &str = "shell-command.uninstall";
 const COMMAND_PREFIX: &str = "wb:";
+const RECENT_PREFIX: &str = "recent:";
+const CLEAR_RECENT: &str = "recent.clear";
+/// How many recent folders, and files, the menu lists (as in VS Code).
+const MENU_RECENT: usize = 10;
 
 const COPYRIGHT: &str = "© 2026 Two";
 const AUTHOR: &str = "Two";
@@ -33,6 +43,89 @@ const DESCRIPTION: &str = "A local-first code editor with AI agents over ACP and
 /// Commands that work with no window open: Rust handles them itself.
 const NEW_WINDOW: &str = "workbench.action.newWindow";
 const OPEN_FOLDER: &str = "workbench.action.files.openFolder";
+const OPEN_FILE_FOLDER: &str = "workbench.action.files.openFileFolder";
+/// The workbench command that opens a recent entry in the focused window.
+const OPEN_RECENT_ENTRY: &str = "_workbench.openRecent";
+
+#[derive(Clone, Serialize)]
+struct MenuCommand {
+    command: String,
+    args: Vec<Value>,
+}
+
+/// Rebuilds the menu, for example after the recent list changed.
+pub fn refresh<R: Runtime>(app: &AppHandle<R>) {
+    match build(app) {
+        Ok(menu) => {
+            if let Err(err) = app.set_menu(menu) {
+                log::error!("cannot update the menu: {err}");
+            }
+        }
+        Err(err) => log::error!("cannot build the menu: {err}"),
+    }
+}
+
+/// "~/code/app" for a path in the home folder.
+fn tildify(path: &str, home: Option<&Path>) -> String {
+    match home.and_then(|home| Path::new(path).strip_prefix(home).ok()) {
+        Some(rest) if !rest.as_os_str().is_empty() => format!("~/{}", rest.display()),
+        _ => path.to_owned(),
+    }
+}
+
+fn recent_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Submenu<R>> {
+    let recent: Vec<Recent> = app
+        .try_state::<StateStore>()
+        .map(|store| store.recent())
+        .unwrap_or_default();
+    let home = app.path().home_dir().ok();
+    let entry = |r: &Recent| {
+        MenuItem::with_id(
+            app,
+            format!("{RECENT_PREFIX}{}", r.path),
+            tildify(&r.path, home.as_deref()),
+            true,
+            None::<&str>,
+        )
+    };
+    let mut items: Vec<Box<dyn IsMenuItem<R>>> = Vec::new();
+    for kind in [RecentKind::Folder, RecentKind::File] {
+        let group: Vec<_> = recent
+            .iter()
+            .filter(|r| r.kind == kind)
+            .take(MENU_RECENT)
+            .collect();
+        if group.is_empty() {
+            continue;
+        }
+        if !items.is_empty() {
+            items.push(Box::new(PredefinedMenuItem::separator(app)?));
+        }
+        for r in group {
+            items.push(Box::new(entry(r)?));
+        }
+    }
+    if !items.is_empty() {
+        items.push(Box::new(PredefinedMenuItem::separator(app)?));
+    }
+    items.push(Box::new(MenuItem::with_id(
+        app,
+        format!("{COMMAND_PREFIX}workbench.action.openRecent"),
+        "More…",
+        true,
+        None::<&str>,
+    )?));
+    items.push(Box::new(PredefinedMenuItem::separator(app)?));
+    items.push(Box::new(MenuItem::with_id(
+        app,
+        CLEAR_RECENT,
+        "Clear Recently Opened",
+        !recent.is_empty(),
+        None::<&str>,
+    )?));
+    let refs: Vec<&dyn IsMenuItem<R>> = items.iter().map(|i| i.as_ref()).collect();
+    Submenu::with_items(app, "Open Recent", true, &refs)
+}
 
 pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
     let name = app.package_info().name.clone();
@@ -104,10 +197,25 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         "File",
         true,
         &[
+            &item("workbench.action.files.newUntitledFile", "New Text File")?,
             &item(NEW_WINDOW, "New Window")?,
             &separator()?,
+            #[cfg(target_os = "macos")]
+            &item(OPEN_FILE_FOLDER, "Open…")?,
+            #[cfg(not(target_os = "macos"))]
+            &item("workbench.action.files.openFile", "Open File…")?,
             &item(OPEN_FOLDER, "Open Folder…")?,
+            &recent_menu(app)?,
             &separator()?,
+            &item("workbench.action.files.save", "Save")?,
+            &item("workbench.action.files.saveAs", "Save As…")?,
+            &item("workbench.action.files.saveAll", "Save All")?,
+            &separator()?,
+            &item("workbench.action.toggleAutoSave", "Auto Save")?,
+            &separator()?,
+            &item("workbench.action.files.revert", "Revert File")?,
+            &item("workbench.action.closeActiveEditor", "Close Editor")?,
+            &item("workbench.action.closeFolder", "Close Folder")?,
             &close_window,
             #[cfg(not(target_os = "macos"))]
             &separator()?,
@@ -127,6 +235,12 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
             &PredefinedMenuItem::cut(app, None)?,
             &PredefinedMenuItem::copy(app, None)?,
             &PredefinedMenuItem::paste(app, None)?,
+            &separator()?,
+            &item("actions.find", "Find")?,
+            &item("editor.action.startFindReplaceAction", "Replace")?,
+            &separator()?,
+            &item("editor.action.commentLine", "Toggle Line Comment")?,
+            &item("editor.action.blockComment", "Toggle Block Comment")?,
         ],
     )?;
 
@@ -134,7 +248,38 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         app,
         "Selection",
         true,
-        &[&PredefinedMenuItem::select_all(app, None)?],
+        &[
+            &PredefinedMenuItem::select_all(app, None)?,
+            &item("editor.action.smartSelect.expand", "Expand Selection")?,
+            &item("editor.action.smartSelect.shrink", "Shrink Selection")?,
+            &separator()?,
+            &item("editor.action.copyLinesUpAction", "Copy Line Up")?,
+            &item("editor.action.copyLinesDownAction", "Copy Line Down")?,
+            &item("editor.action.moveLinesUpAction", "Move Line Up")?,
+            &item("editor.action.moveLinesDownAction", "Move Line Down")?,
+            &item("editor.action.duplicateSelection", "Duplicate Selection")?,
+            &separator()?,
+            &item("editor.action.insertCursorAbove", "Add Cursor Above")?,
+            &item("editor.action.insertCursorBelow", "Add Cursor Below")?,
+            &item(
+                "editor.action.insertCursorAtEndOfEachLineSelected",
+                "Add Cursors to Line Ends",
+            )?,
+            &item(
+                "editor.action.addSelectionToNextFindMatch",
+                "Add Next Occurrence",
+            )?,
+            &item(
+                "editor.action.addSelectionToPreviousFindMatch",
+                "Add Previous Occurrence",
+            )?,
+            &item("editor.action.selectHighlights", "Select All Occurrences")?,
+            &separator()?,
+            &item(
+                "editor.action.toggleColumnSelection",
+                "Column Selection Mode",
+            )?,
+        ],
     )?;
 
     let appearance = Submenu::with_items(
@@ -166,6 +311,23 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
             &item("workbench.action.zoomReset", "Reset Zoom")?,
         ],
     )?;
+    let editor_layout = Submenu::with_items(
+        app,
+        "Editor Layout",
+        true,
+        &[
+            &item("workbench.action.splitEditorUp", "Split Up")?,
+            &item("workbench.action.splitEditorDown", "Split Down")?,
+            &item("workbench.action.splitEditorLeft", "Split Left")?,
+            &item("workbench.action.splitEditorRight", "Split Right")?,
+            &separator()?,
+            &item("workbench.action.editorLayoutSingle", "Single")?,
+            &item("workbench.action.editorLayoutTwoColumns", "Two Columns")?,
+            &item("workbench.action.editorLayoutThreeColumns", "Three Columns")?,
+            &item("workbench.action.editorLayoutTwoRows", "Two Rows")?,
+            &item("workbench.action.editorLayoutTwoByTwoGrid", "Grid (2x2)")?,
+        ],
+    )?;
     let view_menu = Submenu::with_items(
         app,
         "View",
@@ -174,6 +336,7 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
             &item("workbench.action.showCommands", "Command Palette…")?,
             &separator()?,
             &appearance,
+            &editor_layout,
             &separator()?,
             &item("workbench.view.explorer", "Explorer")?,
             &item("workbench.view.search", "Search")?,
@@ -185,6 +348,9 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
             &item("workbench.action.output.toggleOutput", "Output")?,
             &item("workbench.debug.action.toggleRepl", "Debug Console")?,
             &item("workbench.action.terminal.toggleTerminal", "Terminal")?,
+            &separator()?,
+            &item("editor.action.toggleWordWrap", "Word Wrap")?,
+            &item("editor.action.toggleMinimap", "Minimap")?,
         ],
     )?;
 
@@ -240,16 +406,33 @@ pub fn handle_event<R: Runtime>(app: &AppHandle<R>, event: MenuEvent) {
     match event.id().as_ref() {
         INSTALL_SHELL_COMMAND => shell_command::install(app.clone()),
         UNINSTALL_SHELL_COMMAND => shell_command::uninstall(app.clone()),
+        CLEAR_RECENT => {
+            if let Some(store) = app.try_state::<StateStore>() {
+                store.clear_recent();
+            }
+            refresh(app);
+        }
         id => {
             if let Some(command) = id.strip_prefix(COMMAND_PREFIX) {
-                dispatch(app, command);
+                dispatch(app, command, Vec::new());
+            } else if let Some(path) = id.strip_prefix(RECENT_PREFIX) {
+                let kind = app
+                    .try_state::<StateStore>()
+                    .and_then(|store| store.recent().into_iter().find(|r| r.path == path))
+                    .map(|r| r.kind)
+                    .unwrap_or(RecentKind::Folder);
+                dispatch(
+                    app,
+                    OPEN_RECENT_ENTRY,
+                    vec![json!({ "path": path, "kind": kind })],
+                );
             }
         }
     }
 }
 
 /// Sends a command to the focused window, or runs it here if no window can.
-fn dispatch<R: Runtime>(app: &AppHandle<R>, command: &str) {
+fn dispatch<R: Runtime>(app: &AppHandle<R>, command: &str, args: Vec<Value>) {
     let label = app
         .webview_windows()
         .into_iter()
@@ -259,23 +442,58 @@ fn dispatch<R: Runtime>(app: &AppHandle<R>, command: &str) {
         .filter(|label| app.get_webview_window(label).is_some());
 
     let result = match label {
-        Some(label) => app.emit_to(EventTarget::webview_window(label), "menu-command", command),
+        Some(label) => app.emit_to(
+            EventTarget::webview_window(label),
+            "menu-command",
+            MenuCommand {
+                command: command.to_owned(),
+                args,
+            },
+        ),
         // macOS keeps running with no window open.
-        None if command == OPEN_FOLDER => {
+        None if command == OPEN_FOLDER || command == OPEN_FILE_FOLDER => {
             let handle = app.clone();
-            app.dialog().file().pick_folder(move |folder| {
-                let Some(path) = folder.and_then(|f| f.into_path().ok()) else {
+            let open = move |paths: Vec<PathBuf>| {
+                if paths.is_empty() {
                     return;
-                };
-                if let Err(err) = workspace_windows::open(&handle, vec![path]) {
-                    log::error!("cannot open folder: {err}");
                 }
-            });
-            Ok(())
+                if let Err(err) = workspace_windows::open(&handle, paths) {
+                    log::error!("cannot open {err}");
+                }
+            };
+            if command == OPEN_FOLDER {
+                app.dialog().file().pick_folder(move |f| {
+                    open(f.and_then(|f| f.into_path().ok()).into_iter().collect())
+                });
+                Ok(())
+            } else {
+                crate::platform::dialog::pick_files_or_folders(app, open)
+            }
+        }
+        None if command == OPEN_RECENT_ENTRY => {
+            let path = args
+                .first()
+                .and_then(|a| a["path"].as_str())
+                .map(PathBuf::from);
+            workspace_windows::open(app, path.into_iter().collect())
         }
         None => workspace_windows::open_empty(app),
     };
     if let Err(err) = result {
         log::error!("menu command {command} failed: {err}");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn paths_in_the_home_folder_use_a_tilde() {
+        let home = Path::new("/Users/me");
+        assert_eq!(tildify("/Users/me/code/app", Some(home)), "~/code/app");
+        assert_eq!(tildify("/Users/me", Some(home)), "/Users/me");
+        assert_eq!(tildify("/opt/x", Some(home)), "/opt/x");
+        assert_eq!(tildify("/Users/meow/x", Some(home)), "/Users/meow/x");
     }
 }

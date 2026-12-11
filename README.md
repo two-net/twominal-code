@@ -4,7 +4,7 @@
 
 Twominal Code is a local-first desktop code editor. It runs VS Code extensions, works with AI coding agents from several vendors through the Agent Client Protocol (ACP), and has Vim editing built in.
 
-**Status:** early development. So far the app has its name, icon and the `twc` launcher; the editor itself is still to come. See [SRS.md](SRS.md) for what it will do, and the issues for progress.
+**Status:** early development. The workbench is being built ([#2](https://github.com/two-net/twominal-code/issues/2)): so far the window layout, the command palette, the editor with split editor groups and tabs, and the file explorer. See [SRS.md](SRS.md) for what it will do, and the issues for progress.
 
 ## The `twc` command
 
@@ -18,7 +18,7 @@ twc                   # bring Twominal Code to the front
 twc --help
 ```
 
-Each folder or file opens in its own window. Opening the same path again brings its window to the front.
+Each folder opens in its own window; opening it again brings that window to the front. A file opens in the window whose folder contains it, or else in a window of its own. A file that does not exist yet opens empty, and saving creates it.
 
 ### Putting `twc` on your PATH
 

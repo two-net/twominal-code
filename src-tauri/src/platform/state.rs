@@ -1,5 +1,5 @@
-//! The app's own state on disk, `<data>/state.json`: for now the recently
-//! opened folders and files.
+//! The app's own state on disk, `<data>/state.json`: the recently opened
+//! folders and files, and the windows to reopen at the next launch.
 //!
 //! Keys this build does not know are kept as they are, so an older build does
 //! not drop what a newer one wrote. Writes are atomic.
@@ -29,11 +29,44 @@ pub struct Recent {
     pub kind: RecentKind,
 }
 
+/// A window's frame, in logical pixels.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
+pub struct WindowBounds {
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
+}
+
+/// What it takes to reopen a window as it was.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct WindowSession {
+    /// Names the window's storage and backups.
+    pub workspace_id: String,
+    /// Its folder or file; none for an empty window.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target: Option<Recent>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bounds: Option<WindowBounds>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub maximized: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub fullscreen: bool,
+}
+
 #[derive(Debug, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct AppState {
     #[serde(default)]
     recently_opened: Vec<Recent>,
+    /// The open windows, the last focused last; kept current, so a crash or
+    /// a quit the app cannot intercept still reopens them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    opened_windows: Vec<WindowSession>,
+    /// The last window closed when no other was open (VS Code reopens it).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    last_active_window: Option<WindowSession>,
     #[serde(flatten)]
     other: Map<String, Value>,
 }
@@ -104,6 +137,30 @@ impl StateStore {
         }
     }
 
+    /// The windows open at the end of the last session, and the last one closed.
+    pub fn windows(&self) -> (Vec<WindowSession>, Option<WindowSession>) {
+        let state = self.lock();
+        (
+            state.opened_windows.clone(),
+            state.last_active_window.clone(),
+        )
+    }
+
+    /// Records the open windows; `last_active`, if given, replaces the last closed one.
+    pub fn set_windows(&self, opened: Vec<WindowSession>, last_active: Option<WindowSession>) {
+        let mut state = self.lock();
+        let unchanged = state.opened_windows == opened
+            && (last_active.is_none() || state.last_active_window == last_active);
+        if unchanged {
+            return;
+        }
+        state.opened_windows = opened;
+        if last_active.is_some() {
+            state.last_active_window = last_active;
+        }
+        self.save(&state);
+    }
+
     pub fn clear_recent(&self) {
         let mut state = self.lock();
         state.recently_opened.clear();
@@ -172,6 +229,32 @@ mod tests {
         let saved: Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
         assert_eq!(saved["windows"][0]["x"], 1);
         assert_eq!(saved["recentlyOpened"][0]["path"], "/a");
+    }
+
+    #[test]
+    fn windows_round_trip() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("state.json");
+        let store = StateStore::load(file.clone());
+        let window = WindowSession {
+            workspace_id: "abc".into(),
+            target: Some(Recent {
+                path: "/a".into(),
+                kind: RecentKind::Folder,
+            }),
+            bounds: Some(WindowBounds {
+                x: 10.0,
+                y: 20.0,
+                width: 800.0,
+                height: 600.0,
+            }),
+            maximized: false,
+            fullscreen: true,
+        };
+        store.set_windows(vec![window.clone()], None);
+        store.set_windows(vec![], Some(window.clone()));
+        let reloaded = StateStore::load(file);
+        assert_eq!(reloaded.windows(), (vec![], Some(window)));
     }
 
     #[test]

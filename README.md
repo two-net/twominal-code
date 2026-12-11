@@ -4,7 +4,7 @@
 
 Twominal Code is a local-first desktop code editor. It runs VS Code extensions, works with AI coding agents from several vendors through the Agent Client Protocol (ACP), and has Vim editing built in.
 
-**Status:** early development. The workbench is being built ([#2](https://github.com/two-net/twominal-code/issues/2)): so far the window layout, the command palette, the editor with split editor groups and tabs, the file explorer, Quick Open with go to file, line and symbol, search and replace across the folder, and the Settings and Keyboard Shortcuts editors (with `settings.json` and `keybindings.json`). See [SRS.md](SRS.md) for what it will do, and the issues for progress.
+**Status:** early development. The workbench is being built ([#2](https://github.com/two-net/twominal-code/issues/2)): so far the window layout, the command palette, the editor with split editor groups and tabs, the file explorer, Quick Open with go to file, line and symbol, search and replace across the folder, the Settings and Keyboard Shortcuts editors (with `settings.json` and `keybindings.json`), and session restore with hot exit: windows, editors and unsaved changes come back after a quit or a crash. See [SRS.md](SRS.md) for what it will do, and the issues for progress.
 
 ## The `twc` command
 

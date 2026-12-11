@@ -1,0 +1,525 @@
+//! What survives a restart (SRS WB-16): each workspace's saved interface
+//! state, hot-exit backups of unsaved editors, and the handshake that lets
+//! every window save before the app quits.
+//!
+//! - `<data>/workspaceStorage/<id>/state.json`: the workbench's state for one
+//!   folder, file or empty window.
+//! - `<data>/backups/<id>/<hash>`: one unsaved editor; a first line of JSON
+//!   (`{"key", "meta"}`) and then its text.
+//!
+//! `<id>` is a hash of the workspace's path, or `empty-…` for an empty window.
+//! Commands act on the calling window's own workspace.
+
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
+use std::sync::{Condvar, Mutex};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use tauri::{AppHandle, Emitter, Manager, Runtime, State, WebviewWindow};
+
+use super::fs::atomic_write;
+use super::paths::AppPaths;
+use crate::workspace_windows::WindowRegistry;
+
+/// The event that asks a window to save before the app quits.
+const BEFORE_QUIT_EVENT: &str = "before-quit";
+/// How long a window has to answer that it got the event; one that answers
+/// may take as long as it needs (it may be asking about unsaved files).
+const QUIT_ACK_TIMEOUT: Duration = Duration::from_secs(3);
+
+fn fnv1a(bytes: &[u8]) -> u64 {
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for byte in bytes {
+        hash ^= u64::from(*byte);
+        hash = hash.wrapping_mul(0x0100_0000_01b3);
+    }
+    hash
+}
+
+/// The storage id of a folder or file.
+pub fn workspace_id(path: &Path) -> String {
+    format!("{:016x}", fnv1a(path.to_string_lossy().as_bytes()))
+}
+
+/// A new storage id for an empty window.
+pub fn empty_workspace_id() -> String {
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or_default();
+    let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let seed = format!("{nanos}-{}-{n}", std::process::id());
+    format!("empty-{:016x}", fnv1a(seed.as_bytes()))
+}
+
+/// Keeps an id to one path segment, whatever the webview or a file says.
+fn safe_id(id: &str) -> Option<&str> {
+    let ok = !id.is_empty()
+        && id.len() <= 64
+        && id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
+    ok.then_some(id)
+}
+
+fn storage_file(data_dir: &Path, id: &str) -> Option<PathBuf> {
+    Some(
+        data_dir
+            .join("workspaceStorage")
+            .join(safe_id(id)?)
+            .join("state.json"),
+    )
+}
+
+fn backup_dir(data_dir: &Path, id: &str) -> Option<PathBuf> {
+    Some(data_dir.join("backups").join(safe_id(id)?))
+}
+
+fn backup_file(dir: &Path, key: &str) -> PathBuf {
+    dir.join(format!("{:016x}", fnv1a(key.as_bytes())))
+}
+
+#[derive(Debug, Serialize, Deserialize, PartialEq)]
+pub struct Backup {
+    pub key: String,
+    pub meta: Value,
+    pub content: String,
+}
+
+pub fn write_backup(dir: &Path, backup: &Backup) -> std::io::Result<()> {
+    // One line: serde_json escapes the newlines inside strings.
+    let header = json!({ "key": backup.key, "meta": backup.meta }).to_string();
+    let mut bytes = Vec::with_capacity(header.len() + 1 + backup.content.len());
+    bytes.extend_from_slice(header.as_bytes());
+    bytes.push(b'\n');
+    bytes.extend_from_slice(backup.content.as_bytes());
+    atomic_write(&backup_file(dir, &backup.key), &bytes).map_err(std::io::Error::other)
+}
+
+fn read_backup(path: &Path) -> Option<Backup> {
+    let text = std::fs::read_to_string(path).ok()?;
+    let (header, content) = text.split_once('\n')?;
+    let header: Value = serde_json::from_str(header).ok()?;
+    Some(Backup {
+        key: header["key"].as_str()?.to_owned(),
+        meta: header["meta"].clone(),
+        content: content.to_owned(),
+    })
+}
+
+pub fn read_backups(dir: &Path) -> Vec<Backup> {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    let mut backups: Vec<Backup> = entries
+        .flatten()
+        .filter(|e| !e.file_name().to_string_lossy().contains(".tmp-"))
+        .filter_map(|e| {
+            let backup = read_backup(&e.path());
+            if backup.is_none() {
+                log::warn!("ignoring unreadable backup {}", e.path().display());
+            }
+            backup
+        })
+        .collect();
+    backups.sort_by(|a, b| a.key.cmp(&b.key));
+    backups
+}
+
+pub fn delete_backup(dir: &Path, key: &str) -> std::io::Result<()> {
+    match std::fs::remove_file(backup_file(dir, key)) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
+        _ => {
+            // An empty folder goes too, so it does not mark the workspace as having backups.
+            let _ = std::fs::remove_dir(dir);
+            Ok(())
+        }
+    }
+}
+
+/// Whether an empty window's storage id has unsaved work worth reopening it for.
+pub fn has_backups(data_dir: &Path, id: &str) -> bool {
+    backup_dir(data_dir, id)
+        .and_then(|dir| std::fs::read_dir(dir).ok())
+        .is_some_and(|mut entries| entries.next().is_some())
+}
+
+// ---- Commands for the calling window's workspace ----
+
+fn window_paths<R: Runtime>(
+    window: &WebviewWindow<R>,
+    registry: &WindowRegistry,
+    paths: &AppPaths,
+) -> Result<(String, PathBuf), String> {
+    let id = registry
+        .workspace_id(window.label())
+        .ok_or_else(|| "this window has no workspace storage".to_owned())?;
+    Ok((id, paths.data_dir.clone()))
+}
+
+#[tauri::command]
+pub async fn workspace_state_read<R: Runtime>(
+    window: WebviewWindow<R>,
+    registry: State<'_, WindowRegistry>,
+    paths: State<'_, AppPaths>,
+) -> Result<Option<Value>, String> {
+    let (id, data) = window_paths(&window, &registry, &paths)?;
+    let Some(file) = storage_file(&data, &id) else {
+        return Ok(None);
+    };
+    match std::fs::read(&file) {
+        Ok(bytes) => Ok(serde_json::from_slice(&bytes).ok()),
+        Err(_) => Ok(None),
+    }
+}
+
+#[tauri::command]
+pub async fn workspace_state_write<R: Runtime>(
+    window: WebviewWindow<R>,
+    registry: State<'_, WindowRegistry>,
+    paths: State<'_, AppPaths>,
+    state: Value,
+) -> Result<(), String> {
+    let (id, data) = window_paths(&window, &registry, &paths)?;
+    let file = storage_file(&data, &id).ok_or("bad storage id")?;
+    let bytes = serde_json::to_vec(&state).map_err(|e| e.to_string())?;
+    atomic_write(&file, &bytes).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn backup_write<R: Runtime>(
+    window: WebviewWindow<R>,
+    registry: State<'_, WindowRegistry>,
+    paths: State<'_, AppPaths>,
+    key: String,
+    meta: Value,
+    content: String,
+) -> Result<(), String> {
+    let (id, data) = window_paths(&window, &registry, &paths)?;
+    let dir = backup_dir(&data, &id).ok_or("bad storage id")?;
+    write_backup(&dir, &Backup { key, meta, content }).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn backup_delete<R: Runtime>(
+    window: WebviewWindow<R>,
+    registry: State<'_, WindowRegistry>,
+    paths: State<'_, AppPaths>,
+    key: String,
+) -> Result<(), String> {
+    let (id, data) = window_paths(&window, &registry, &paths)?;
+    let dir = backup_dir(&data, &id).ok_or("bad storage id")?;
+    delete_backup(&dir, &key).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn backup_list<R: Runtime>(
+    window: WebviewWindow<R>,
+    registry: State<'_, WindowRegistry>,
+    paths: State<'_, AppPaths>,
+) -> Result<Vec<Backup>, String> {
+    let (id, data) = window_paths(&window, &registry, &paths)?;
+    Ok(backup_dir(&data, &id)
+        .map(|dir| read_backups(&dir))
+        .unwrap_or_default())
+}
+
+// ---- User settings the app needs before any window starts ----
+
+/// Drops `//` and `/* */` comments and trailing commas, so settings.json
+/// (JSONC) reads as JSON.
+pub fn strip_jsonc(text: &str) -> String {
+    let chars: Vec<char> = text.chars().collect();
+    let mut out = String::with_capacity(text.len());
+    let mut i = 0;
+    while i < chars.len() {
+        let c = chars[i];
+        if c == '"' {
+            out.push(c);
+            i += 1;
+            while i < chars.len() {
+                out.push(chars[i]);
+                if chars[i] == '\\' && i + 1 < chars.len() {
+                    out.push(chars[i + 1]);
+                    i += 2;
+                    continue;
+                }
+                i += 1;
+                if chars[i - 1] == '"' {
+                    break;
+                }
+            }
+        } else if c == '/' && chars.get(i + 1) == Some(&'/') {
+            while i < chars.len() && chars[i] != '\n' {
+                i += 1;
+            }
+        } else if c == '/' && chars.get(i + 1) == Some(&'*') {
+            i += 2;
+            while i < chars.len() && !(chars[i] == '*' && chars.get(i + 1) == Some(&'/')) {
+                i += 1;
+            }
+            i += 2;
+        } else if c == ',' {
+            // A comma before a closing bracket is dropped.
+            let next = chars[i + 1..].iter().copied().find(|c| !c.is_whitespace());
+            if !matches!(next, Some('}') | Some(']')) {
+                out.push(c);
+            }
+            i += 1;
+        } else {
+            out.push(c);
+            i += 1;
+        }
+    }
+    out
+}
+
+/// A value from the user's settings.json ("window.restoreWindows"), if set.
+pub fn user_setting(paths: &AppPaths, key: &str) -> Option<Value> {
+    let text = std::fs::read_to_string(paths.user_dir.join("settings.json")).ok()?;
+    let settings: Value = serde_json::from_str(&strip_jsonc(&text)).ok()?;
+    if let Some(value) = settings.get(key) {
+        return Some(value.clone());
+    }
+    // A nested form, { "window": { "restoreWindows": … } }, means the same.
+    key.split('.')
+        .try_fold(&settings, |node, part| node.get(part))
+        .cloned()
+}
+
+// ---- Quitting ----
+
+#[derive(Default)]
+struct QuitState {
+    in_progress: bool,
+    /// Windows that have not answered yet.
+    waiting: HashSet<String>,
+    /// Windows that said they got the request.
+    acked: HashSet<String>,
+    /// A window was asked about unsaved files and the user cancelled.
+    cancelled: bool,
+    /// The app is exiting: closing windows no longer changes the session.
+    exiting: bool,
+}
+
+#[derive(Default)]
+pub struct Quit {
+    state: Mutex<QuitState>,
+    changed: Condvar,
+}
+
+impl Quit {
+    fn lock(&self) -> std::sync::MutexGuard<'_, QuitState> {
+        self.state.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    pub fn exiting(&self) -> bool {
+        self.lock().exiting
+    }
+
+    pub fn set_exiting(&self) {
+        self.lock().exiting = true;
+    }
+}
+
+/// Asks every window to save its state and backups (and, with hot exit off,
+/// about unsaved files), then exits unless one cancelled.
+pub fn request_quit<R: Runtime>(app: &AppHandle<R>) {
+    let quit = app.state::<Quit>();
+    let labels: Vec<String> = app.state::<WindowRegistry>().ready_labels();
+    {
+        let mut state = quit.lock();
+        if state.in_progress || state.exiting {
+            return;
+        }
+        state.in_progress = true;
+        state.cancelled = false;
+        state.waiting = labels.iter().cloned().collect();
+        state.acked.clear();
+    }
+    for label in &labels {
+        if let Err(err) = app.emit_to(
+            tauri::EventTarget::webview_window(label),
+            BEFORE_QUIT_EVENT,
+            (),
+        ) {
+            log::error!("cannot ask {label} to save: {err}");
+            quit.lock().waiting.remove(label);
+        }
+    }
+    let app = app.clone();
+    std::thread::spawn(move || {
+        let quit = app.state::<Quit>();
+        let deadline = Instant::now() + QUIT_ACK_TIMEOUT;
+        let mut state = quit.lock();
+        loop {
+            let unacked: Vec<String> = state
+                .waiting
+                .iter()
+                .filter(|l| !state.acked.contains(*l))
+                .cloned()
+                .collect();
+            if state.waiting.is_empty() {
+                break;
+            }
+            let now = Instant::now();
+            if now >= deadline && !unacked.is_empty() {
+                log::warn!("quitting without an answer from {}", unacked.join(", "));
+                if state.waiting.len() == unacked.len() {
+                    break;
+                }
+                // Keep waiting for the windows that answered.
+                for label in unacked {
+                    state.waiting.remove(&label);
+                }
+                continue;
+            }
+            let timeout = if unacked.is_empty() {
+                Duration::from_secs(3600)
+            } else {
+                deadline.saturating_duration_since(now)
+            };
+            state = quit
+                .changed
+                .wait_timeout(state, timeout)
+                .unwrap_or_else(|e| e.into_inner())
+                .0;
+        }
+        state.in_progress = false;
+        if state.cancelled {
+            log::info!("quit cancelled");
+            return;
+        }
+        state.exiting = true;
+        drop(state);
+        crate::workspace_windows::persist_session(&app);
+        app.exit(0);
+    });
+}
+
+#[tauri::command]
+pub fn app_quit<R: Runtime>(app: AppHandle<R>) {
+    request_quit(&app);
+}
+
+/// The window got the quit request and is saving.
+#[tauri::command]
+pub fn quit_ack<R: Runtime>(window: WebviewWindow<R>, quit: State<'_, Quit>) {
+    quit.lock().acked.insert(window.label().to_owned());
+    quit.changed.notify_all();
+}
+
+/// The window is done: `proceed` is false if the user cancelled.
+#[tauri::command]
+pub fn quit_reply<R: Runtime>(window: WebviewWindow<R>, quit: State<'_, Quit>, proceed: bool) {
+    let mut state = quit.lock();
+    state.waiting.remove(window.label());
+    if !proceed {
+        state.cancelled = true;
+    }
+    drop(state);
+    quit.changed.notify_all();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ids_are_stable_and_safe() {
+        assert_eq!(
+            workspace_id(Path::new("/a/b")),
+            workspace_id(Path::new("/a/b"))
+        );
+        assert_ne!(
+            workspace_id(Path::new("/a/b")),
+            workspace_id(Path::new("/a/c"))
+        );
+        assert!(safe_id(&workspace_id(Path::new("/x"))).is_some());
+        assert!(safe_id(&empty_workspace_id()).is_some());
+        assert_ne!(empty_workspace_id(), empty_workspace_id());
+        assert!(safe_id("../etc").is_none());
+        assert!(safe_id("").is_none());
+    }
+
+    #[test]
+    fn backups_round_trip() {
+        let dir = tempfile::tempdir().unwrap();
+        let backups = dir.path().join("backups").join("abc");
+        let one = Backup {
+            key: "file:///a.txt".into(),
+            meta: json!({ "path": "/a.txt", "eol": "\n" }),
+            content: "line one\nline two\n\u{1F600}".into(),
+        };
+        let two = Backup {
+            key: "untitled:Untitled-1".into(),
+            meta: json!({ "untitled": "Untitled-1" }),
+            content: String::new(),
+        };
+        write_backup(&backups, &one).unwrap();
+        write_backup(&backups, &two).unwrap();
+        // A newer backup of the same editor replaces the older.
+        let one = Backup {
+            content: "changed".into(),
+            ..one
+        };
+        write_backup(&backups, &one).unwrap();
+        assert_eq!(read_backups(&backups), vec![one, two]);
+        assert!(has_backups(dir.path(), "abc"));
+
+        delete_backup(&backups, "file:///a.txt").unwrap();
+        delete_backup(&backups, "file:///a.txt").unwrap();
+        assert_eq!(read_backups(&backups).len(), 1);
+        delete_backup(&backups, "untitled:Untitled-1").unwrap();
+        assert!(!has_backups(dir.path(), "abc"));
+        assert!(!backups.exists());
+    }
+
+    #[test]
+    fn jsonc_reads_as_json() {
+        let text = r#"{
+            // a comment with "quotes" and a , comma
+            "window.restoreWindows": "none", /* block
+            comment */
+            "a": "// not a comment, \"really\"",
+            "list": [1, 2,],
+        }"#;
+        let value: Value = serde_json::from_str(&strip_jsonc(text)).unwrap();
+        assert_eq!(value["window.restoreWindows"], "none");
+        assert_eq!(value["a"], "// not a comment, \"really\"");
+        assert_eq!(value["list"], json!([1, 2]));
+    }
+
+    #[test]
+    fn user_settings_flat_or_nested() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = AppPaths {
+            user_dir: dir.path().to_path_buf(),
+            data_dir: dir.path().to_path_buf(),
+            log_dir: dir.path().to_path_buf(),
+            home_dir: None,
+        };
+        assert_eq!(user_setting(&paths, "window.restoreWindows"), None);
+        std::fs::write(
+            dir.path().join("settings.json"),
+            r#"{ "window": { "restoreWindows": "one" } }"#,
+        )
+        .unwrap();
+        assert_eq!(
+            user_setting(&paths, "window.restoreWindows"),
+            Some(json!("one"))
+        );
+        std::fs::write(
+            dir.path().join("settings.json"),
+            "{\n  // mine\n  \"window.restoreWindows\": \"folders\",\n}",
+        )
+        .unwrap();
+        assert_eq!(
+            user_setting(&paths, "window.restoreWindows"),
+            Some(json!("folders"))
+        );
+    }
+}

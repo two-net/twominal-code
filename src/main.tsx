@@ -35,6 +35,7 @@ import { startEditorsQuickAccess } from "./workbench/quickinput/editorsQuickAcce
 import { startFileIndex } from "./workbench/quickinput/fileIndex";
 import { startSearch } from "./workbench/search/searchContribution";
 import { startPreferences, startUserPreferences } from "./workbench/preferences/preferencesContribution";
+import { loadWorkspaceState, restoreEditors, restoreLayout, restoreSearchInputs, startSession } from "./workbench/session/session";
 import { openStartupFiles } from "./workbench/window/windowContribution";
 import { error as logError } from "@tauri-apps/plugin-log";
 
@@ -56,6 +57,7 @@ async function start(): Promise<void> {
     .catch((err) => notifications.error(`Cannot read your settings: ${err?.message ?? err}`));
   await startWorkspace();
   startMonaco(() => editors.activeCodeEditor() ?? null);
+  const saved = await loadWorkspaceState();
 
   startLayout();
   startCommandsQuickAccess();
@@ -64,6 +66,7 @@ async function start(): Promise<void> {
   startEditors();
   startEditorStatus();
   startExplorer();
+  restoreSearchInputs(saved);
   startSearch();
   startEditorHistory();
   startFileIndex();
@@ -75,8 +78,11 @@ async function start(): Promise<void> {
   await startUserPreferences();
   startKeyboardDispatcher();
 
+  restoreLayout(saved);
   render(h(Workbench, {}), document.getElementById("workbench")!);
   mainLog.info(`Window ${context.label} started`);
+  await restoreEditors(saved);
+  startSession();
   await openStartupFiles(context.filesToOpen);
 }
 

@@ -365,8 +365,11 @@ pub fn delete(path: &Path, use_trash: bool) -> Result<()> {
 /// app's own files, not the user's: the rename replaces links and
 /// permissions.
 pub fn atomic_write(path: &Path, contents: &[u8]) -> Result<()> {
+    // Unique per write, so two writes of one file at once do not share a temp file.
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let mut temp = path.as_os_str().to_owned();
-    temp.push(format!(".tmp-{}", std::process::id()));
+    temp.push(format!(".tmp-{}-{n}", std::process::id()));
     let temp = PathBuf::from(temp);
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;

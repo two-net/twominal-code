@@ -49,6 +49,8 @@ const DESCRIPTION: &str = "A local-first code editor with AI agents over ACP and
 const NEW_WINDOW: &str = "workbench.action.newWindow";
 const OPEN_FOLDER: &str = "workbench.action.files.openFolder";
 const OPEN_FILE_FOLDER: &str = "workbench.action.files.openFileFolder";
+/// Quit: every window saves first (the predefined item would exit at once).
+const QUIT: &str = "app:quit";
 /// The workbench command that opens a recent entry in the focused window.
 const OPEN_RECENT_ENTRY: &str = "_workbench.openRecent";
 
@@ -245,7 +247,7 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
             &PredefinedMenuItem::hide_others(app, None)?,
             &PredefinedMenuItem::show_all(app, None)?,
             &separator()?,
-            &PredefinedMenuItem::quit(app, None)?,
+            &MenuItem::with_id(app, QUIT, format!("Quit {name}"), true, Some("Cmd+Q"))?,
         ],
     )?;
 
@@ -281,7 +283,7 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
             #[cfg(not(target_os = "macos"))]
             &separator()?,
             #[cfg(not(target_os = "macos"))]
-            &PredefinedMenuItem::quit(app, Some("Exit"))?,
+            &MenuItem::with_id(app, QUIT, "Exit", true, None::<&str>)?,
         ],
     )?;
 
@@ -465,6 +467,7 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
 
 pub fn handle_event<R: Runtime>(app: &AppHandle<R>, event: MenuEvent) {
     match event.id().as_ref() {
+        QUIT => crate::platform::session::request_quit(app),
         INSTALL_SHELL_COMMAND => shell_command::install(app.clone()),
         UNINSTALL_SHELL_COMMAND => shell_command::uninstall(app.clone()),
         CLEAR_RECENT => {

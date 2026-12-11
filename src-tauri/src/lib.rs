@@ -4,11 +4,12 @@ mod platform;
 mod shell_command;
 mod workspace_windows;
 
-use tauri::{Manager, WindowEvent};
+use tauri::{Manager, RunEvent, WindowEvent};
 
 use platform::file_index::FileIndexes;
 use platform::paths::AppPaths;
 use platform::search::Searches;
+use platform::session::Quit;
 use platform::state::StateStore;
 use platform::watch::Watchers;
 use workspace_windows::WindowRegistry;
@@ -44,14 +45,21 @@ pub fn run() {
         .manage(FileIndexes::default())
         .manage(Searches::default())
         .manage(menu::MenuAccelerators::default())
+        .manage(Quit::default())
         .menu(menu::build)
         .on_menu_event(menu::handle_event)
         .on_window_event(|window, event| {
             let registry = window.state::<WindowRegistry>();
             match event {
-                WindowEvent::Focused(true) => registry.focused(window.label()),
+                WindowEvent::Focused(true) => {
+                    registry.focused(window.label());
+                    workspace_windows::persist_session(window.app_handle());
+                }
+                WindowEvent::Moved(_) | WindowEvent::Resized(_) => {
+                    workspace_windows::frame_changed(window)
+                }
                 WindowEvent::Destroyed => {
-                    registry.destroyed(window.label());
+                    workspace_windows::window_destroyed(window.app_handle(), window.label());
                     window.state::<Watchers>().window_destroyed(window.label());
                     window
                         .state::<FileIndexes>()
@@ -90,6 +98,14 @@ pub fn run() {
             platform::state::recent_add,
             platform::state::recent_remove,
             platform::state::recent_clear,
+            platform::session::workspace_state_read,
+            platform::session::workspace_state_write,
+            platform::session::backup_write,
+            platform::session::backup_delete,
+            platform::session::backup_list,
+            platform::session::app_quit,
+            platform::session::quit_ack,
+            platform::session::quit_reply,
         ])
         .setup(|app| {
             let paths = AppPaths::resolve(app.handle())?;
@@ -103,9 +119,18 @@ pub fn run() {
                 .map(|arg| arg.to_string_lossy().into_owned())
                 .collect();
             let cwd = std::env::current_dir().unwrap_or_default();
-            workspace_windows::open(app.handle(), launch::parse(&argv, &cwd))?;
+            workspace_windows::start(app.handle(), launch::parse(&argv, &cwd))?;
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while building tauri application")
+        .run(|app, event| match event {
+            // macOS keeps running with no window open, as VS Code does.
+            RunEvent::ExitRequested {
+                code: None, api, ..
+            } if cfg!(target_os = "macos") => api.prevent_exit(),
+            // Windows closing from here on are part of quitting, not of the session.
+            RunEvent::ExitRequested { .. } | RunEvent::Exit => app.state::<Quit>().set_exiting(),
+            _ => {}
+        });
 }

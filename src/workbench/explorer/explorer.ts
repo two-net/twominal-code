@@ -49,6 +49,39 @@ class Explorer {
     void this.model.load(this.model.root);
   }
 
+  /** Expanded folders relative to the root, parents first: for the saved state. */
+  expandedFolders(): string[] {
+    const model = this.model;
+    if (!model) return [];
+    const result: string[] = [];
+    const walk = (item: ExplorerItem) => {
+      for (const child of item.children ?? []) {
+        if (!child.expanded) continue;
+        const rel = relative(model.root.path, child.path);
+        if (rel) result.push(rel);
+        walk(child);
+      }
+    };
+    walk(model.root);
+    return result;
+  }
+
+  /** Expands saved folders again; ones gone since are skipped. */
+  async restoreExpanded(folders: readonly string[]): Promise<void> {
+    const model = this.model;
+    if (!model) return;
+    await model.load(model.root);
+    for (const rel of folders) {
+      const item = model.find(join(model.root.path, rel));
+      if (item?.isDirectory) await model.expand(item).catch(() => undefined);
+    }
+  }
+
+  /** Bumped whenever the tree changes. */
+  treeVersion(): number {
+    return this.model?.version.value ?? 0;
+  }
+
   private matcher() {
     return excludeMatcher(configuration.get<GlobExpression>("files.exclude", { resource: product.target?.path }));
   }

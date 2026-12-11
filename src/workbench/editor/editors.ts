@@ -8,6 +8,7 @@ import type { monaco } from "../../editor-core/monaco";
 import { textFiles } from "../../editor-core/textFiles";
 import { BinaryFileError, type TextFile } from "../../editor-core/textFile";
 import { basename, extname } from "../../base/paths";
+import { stat } from "../../platform/ipc";
 import {
   evenSizes,
   fromSpec,
@@ -21,6 +22,7 @@ import {
   type Direction,
   type GridNode,
   type LayoutSpec,
+  type Orientation,
 } from "./grid";
 import { settingValue } from "../config/settingValue";
 
@@ -481,6 +483,128 @@ class Editors {
     });
   }
 
+  /** The layout and its editors, for the workspace's saved state. */
+  serialize(): SerializedEditors {
+    for (const group of this.groups.peek()) group.view?.saveViewState();
+    const toEditor = (entry: EditorEntry): SerializedEditor | undefined => {
+      const input = entry.input;
+      const preview = entry.preview || undefined;
+      switch (input.kind) {
+        case "text":
+          return { kind: "text", resource: input.id, path: input.file.path, preview, viewState: entry.viewState ?? undefined };
+        case "image":
+        case "binary":
+          return { kind: input.kind, path: input.path, preview };
+        case "custom":
+          return customEditors.has(input.id) ? { kind: "custom", id: input.id, preview } : undefined;
+        default:
+          // A diff belongs to the view that opened it.
+          return undefined;
+      }
+    };
+    const toGroup = (group: EditorGroup): SerializedGroup => {
+      const kept = group.editors.peek().flatMap((entry) => {
+        const editor = toEditor(entry);
+        return editor ? [{ entry, editor }] : [];
+      });
+      const entries = kept.map((k) => k.entry);
+      const active = entries.indexOf(group.active.peek()!);
+      return {
+        editors: kept.map((k) => k.editor),
+        active: active >= 0 ? active : undefined,
+        mru: group.mru.map((e) => entries.indexOf(e)).filter((i) => i >= 0),
+      };
+    };
+    const toNode = (node: GridNode<EditorGroup>): SerializedNode =>
+      node.type === "leaf"
+        ? { type: "leaf", group: toGroup(node.group) }
+        : { type: "branch", orientation: node.orientation, children: node.children.map((c) => ({ size: c.size, node: toNode(c.node) })) };
+    return { root: toNode(this.root.peek()), activeGroup: Math.max(0, this.groups.peek().indexOf(this.activeGroup.peek())) };
+  }
+
+  /**
+   * Puts back a saved layout. Files gone since are left out; `unsaved`
+   * (restored backups, by resource) supplies untitled files, and any of them
+   * the layout does not show opens in the active group.
+   */
+  async restore(state: SerializedEditors | undefined, unsaved: ReadonlyMap<string, TextFile>): Promise<void> {
+    const shown = new Set<string>();
+    const resolve = async (editor: SerializedEditor): Promise<EditorEntry | undefined> => {
+      let input: EditorInput;
+      try {
+        if (editor.kind === "text") {
+          const file = unsaved.get(editor.resource) ?? (editor.path ? await textFiles.open(editor.path) : undefined);
+          // An untitled file with no backup was empty.
+          if (!file) return undefined;
+          input = { kind: "text", id: file.resource.toString(), file };
+        } else if (editor.kind === "image" || editor.kind === "binary") {
+          await stat(editor.path);
+          input = { kind: editor.kind, id: `${editor.kind}:${editor.path}`, path: editor.path } as EditorInput;
+        } else if (editor.kind === "custom") {
+          const create = customEditors.get(editor.id);
+          if (!create) return undefined;
+          input = create();
+        } else return undefined;
+      } catch {
+        // Deleted or unreadable since.
+        return undefined;
+      }
+      shown.add(input.id);
+      retain(input);
+      const viewState = editor.kind === "text" ? (editor.viewState as EditorEntry["viewState"]) : undefined;
+      return { input, preview: !!editor.preview, viewState };
+    };
+    const toGroup = async (saved: SerializedGroup): Promise<EditorGroup> => {
+      const group = new EditorGroup();
+      const resolved = await Promise.all(saved.editors.map(resolve));
+      const entries: EditorEntry[] = [];
+      const byIndex = new Map<number, EditorEntry>();
+      resolved.forEach((entry, i) => {
+        if (!entry) return;
+        if (entries.some((e) => e.input.id === entry.input.id)) {
+          releaseInput(entry.input);
+          return;
+        }
+        entries.push(entry);
+        byIndex.set(i, entry);
+      });
+      group.editors.value = entries;
+      const mru = (saved.mru ?? []).map((i) => byIndex.get(i)).filter((e): e is EditorEntry => !!e);
+      group.mru = [...mru, ...entries.filter((e) => !mru.includes(e))];
+      group.active.value = (saved.active !== undefined ? byIndex.get(saved.active) : undefined) ?? group.mru[0];
+      return group;
+    };
+    const toNode = async (node: SerializedNode): Promise<GridNode<EditorGroup>> => {
+      if (node.type === "leaf") return leaf(await toGroup(node.group));
+      const children = await Promise.all(node.children.map(async (c) => ({ size: c.size, node: await toNode(c.node) })));
+      return children.length === 1 ? children[0].node : { type: "branch", orientation: node.orientation, children };
+    };
+    let root: GridNode<EditorGroup> | undefined;
+    try {
+      root = state?.root ? await toNode(state.root) : undefined;
+    } catch (err) {
+      console.error("Cannot restore the editor layout", err);
+    }
+    batch(() => {
+      if (root) {
+        // The start-up group is empty and has no view yet.
+        this.root.value = root;
+        const groups = groupsOf(root);
+        this.activeGroup.value = groups[state?.activeGroup ?? 0] ?? groups[0];
+      }
+      const group = this.activeGroup.value;
+      for (const [id, file] of unsaved) {
+        if (shown.has(id)) continue;
+        const input: EditorInput = { kind: "text", id, file };
+        retain(input);
+        const entry: EditorEntry = { input, preview: false };
+        group.insert(entry);
+        group.activate(entry);
+      }
+    });
+    if (root || unsaved.size > 0) this.focusGroup(this.activeGroup.peek());
+  }
+
   /** Every entry for a path, in every group. */
   entriesFor(path: string): { group: EditorGroup; entry: EditorEntry }[] {
     const result: { group: EditorGroup; entry: EditorEntry }[] = [];
@@ -507,3 +631,33 @@ function replaceEntry(group: EditorGroup, old: EditorEntry, entry: EditorEntry):
 }
 
 export const editors = new Editors();
+
+// ---- Saved layouts (SRS WB-16) ----
+
+export type SerializedEditor =
+  | { kind: "text"; resource: string; path?: string; preview?: boolean; viewState?: unknown }
+  | { kind: "image" | "binary"; path: string; preview?: boolean }
+  | { kind: "custom"; id: string; preview?: boolean };
+
+export interface SerializedGroup {
+  editors: SerializedEditor[];
+  active?: number;
+  /** Indexes into `editors`, most recently active first. */
+  mru?: number[];
+}
+
+export type SerializedNode =
+  | { type: "leaf"; group: SerializedGroup }
+  | { type: "branch"; orientation: Orientation; children: { size: number; node: SerializedNode }[] };
+
+export interface SerializedEditors {
+  root: SerializedNode;
+  activeGroup: number;
+}
+
+const customEditors = new Map<string, () => CustomInput>();
+
+/** A custom editor (Settings, say) that a saved layout can bring back. */
+export function registerCustomEditor(id: string, create: () => CustomInput): void {
+  customEditors.set(id, create);
+}

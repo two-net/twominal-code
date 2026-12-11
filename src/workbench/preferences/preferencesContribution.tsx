@@ -13,7 +13,7 @@ import { commandLabel, executeCommand, registerCommand, titledCommands } from ".
 import { configuration, type ConfigTarget } from "../config/configuration";
 import { allSettings, onDidRegisterSettings, registerSettings, settingSchema } from "../config/schema";
 import { settingValue } from "../config/settingValue";
-import { editors } from "../editor/editors";
+import { editors, registerCustomEditor, type CustomInput } from "../editor/editors";
 import { KeybindingsEditor, keybindingsEditor } from "../keybindings/KeybindingsEditor";
 import { EMPTY_KEYBINDINGS_FILE } from "../keybindings/keybindingsFile";
 import { keybindingsFilePath, loadUserKeybindings, userKeybindingsText, applyUserKeybindings } from "../keybindings/userKeybindings";
@@ -45,21 +45,26 @@ registerSettings([
   },
 ]);
 
+const settingsInput = (): CustomInput => ({ kind: "custom", id: SETTINGS_EDITOR_ID, title: "Settings", icon: "settings", render: () => h(SettingsEditor, {}) });
+const keybindingsInput = (): CustomInput => ({
+  kind: "custom",
+  id: KEYBINDINGS_EDITOR_ID,
+  title: "Keyboard Shortcuts",
+  icon: "keyboard",
+  render: () => h(KeybindingsEditor, {}),
+});
+registerCustomEditor(SETTINGS_EDITOR_ID, settingsInput);
+registerCustomEditor(KEYBINDINGS_EDITOR_ID, keybindingsInput);
+
 function openSettingsEditor(options: { query?: string; target?: ConfigTarget } = {}): void {
   if (options.target) settingsTarget.value = options.target;
   if (options.query !== undefined) settingsQuery.value = options.query;
-  editors.openInput(
-    { kind: "custom", id: SETTINGS_EDITOR_ID, title: "Settings", icon: "settings", render: () => h(SettingsEditor, {}) },
-    { preview: false },
-  );
+  editors.openInput(settingsInput(), { preview: false });
   focusSettingsSearch();
 }
 
 function openKeybindingsEditor(query?: string): void {
-  editors.openInput(
-    { kind: "custom", id: KEYBINDINGS_EDITOR_ID, title: "Keyboard Shortcuts", icon: "keyboard", render: () => h(KeybindingsEditor, {}) },
-    { preview: false },
-  );
+  editors.openInput(keybindingsInput(), { preview: false });
   keybindingsEditor.search(query);
 }
 

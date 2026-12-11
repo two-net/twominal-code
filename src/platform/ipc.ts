@@ -24,6 +24,8 @@ export interface WindowContext {
   label: string;
   target: WindowTarget | null;
   paths: AppPaths;
+  /** Names this window's saved state and backups. */
+  workspaceId: string | null;
   /** Files to open as the workbench starts. */
   filesToOpen: string[];
 }
@@ -160,6 +162,29 @@ export async function watch(
   await invoke<void>("watch_start", { id, path, excludes, channel });
   return () => void invoke<void>("watch_stop", { id });
 }
+
+// ---- Session (state and hot-exit backups of this window's workspace) ----
+
+export const workspaceStateRead = () => invoke<unknown>("workspace_state_read");
+export const workspaceStateWrite = (state: unknown) => invoke<void>("workspace_state_write", { state });
+
+export interface Backup<M = Record<string, unknown>> {
+  /** The editor's resource, e.g. "file:///a.ts" or "untitled:Untitled-1". */
+  key: string;
+  meta: M;
+  content: string;
+}
+
+export const backupWrite = (key: string, meta: unknown, content: string) => invoke<void>("backup_write", { key, meta, content });
+export const backupDelete = (key: string) => invoke<void>("backup_delete", { key });
+export const backupList = <M = Record<string, unknown>>() => invoke<Backup<M>[]>("backup_list");
+
+/** Quits the app; every window saves first. */
+export const appQuit = () => invoke<void>("app_quit");
+/** This window got the quit request and is saving. */
+export const quitAck = () => invoke<void>("quit_ack");
+/** This window is ready for the app to quit, or (false) the user cancelled. */
+export const quitReply = (proceed: boolean) => invoke<void>("quit_reply", { proceed });
 
 // ---- Menu ----
 

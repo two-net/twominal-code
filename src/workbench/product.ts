@@ -7,6 +7,8 @@ export const product = {
   version: "",
   label: "",
   target: null as WindowTarget | null,
+  /** Names this window's saved state and backups. */
+  workspaceId: null as string | null,
   paths: { userDir: "", dataDir: "", logDir: "", homeDir: null } as AppPaths,
 };
 
@@ -15,5 +17,6 @@ export function setProduct(context: WindowContext): void {
   product.version = context.version;
   product.label = context.label;
   product.target = context.target;
+  product.workspaceId = context.workspaceId;
   product.paths = context.paths;
 }

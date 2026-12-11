@@ -26,12 +26,13 @@ import { notifications } from "../notifications/notifications";
 import { product } from "../product";
 import { quickInput, type QuickPickItem } from "../quickinput/quickinput";
 import { tildify } from "../ui/paths";
+import { confirmLeaveWorkspace, flushSession } from "../session/session";
 import { startActions } from "../welcome/Welcome";
 
 /** Switches this window to `folder` (or to none), after asking about unsaved files. */
 async function openFolderHere(folder: string | null): Promise<void> {
   if (folder && folder === product.target?.path) return;
-  if (!(await confirmSave(textFiles.dirtyFiles.value))) return;
+  if (!(await confirmLeaveWorkspace())) return;
   const result = await setWindowFolder(folder);
   if (result === "reload") location.reload();
 }
@@ -103,8 +104,10 @@ export function startWindowCommands(): void {
     id: "workbench.action.reloadWindow",
     title: "Reload Window",
     category: "Developer",
+    // Unsaved files come back from their backups, as after a quit.
     run: async () => {
-      if (await confirmSave(textFiles.dirtyFiles.value)) location.reload();
+      await flushSession();
+      location.reload();
     },
   });
   registerCommand({ id: "workbench.action.closeWindow", title: "Close Window", run: () => closeWindow() });

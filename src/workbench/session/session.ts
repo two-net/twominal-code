@@ -1,0 +1,272 @@
+// The window's session (SRS WB-16): its workspace's saved state (layout,
+// editors, explorer, search inputs), hot-exit backups, and what closing the
+// window or quitting the app does with unsaved files.
+//
+// `files.hotExit`:
+// - "onExit" (default): quitting keeps unsaved files without asking; closing
+//   one window asks.
+// - "onExitAndWindowClose": closing a window keeps them too, for the next
+//   time its folder opens.
+// - "off": both ask.
+
+import { effect } from "@preact/signals";
+import { listen } from "@tauri-apps/api/event";
+import { getCurrentWindow } from "@tauri-apps/api/window";
+import { backups } from "../../editor-core/backups";
+import { textFiles } from "../../editor-core/textFiles";
+import { appQuit, errorMessage, quitAck, quitReply, workspaceStateRead, workspaceStateWrite } from "../../platform/ipc";
+import { registerCommand } from "../commands";
+import { registerSettings } from "../config/schema";
+import { settingValue } from "../config/settingValue";
+import { activeEditorTick } from "../editor/activeEditor";
+import { confirmSave } from "../editor/editorActions";
+import { editors, type SerializedEditors } from "../editor/editors";
+import { explorer } from "../explorer/explorer";
+import { layout } from "../layout/layout";
+import { mainLog } from "../output/output";
+import { product } from "../product";
+import { searchModel } from "../search/searchModel";
+import { panelViews, viewContainers } from "../views/views";
+
+const SAVE_DELAY = 1000;
+const STATE_VERSION = 1;
+
+interface LayoutState {
+  sideBarVisible: boolean;
+  panelVisible: boolean;
+  panelMaximized: boolean;
+  sideBarWidth: number;
+  panelHeight: number;
+  activeViewContainer: string;
+  activePanel?: string;
+}
+
+const SEARCH_INPUTS = [
+  "pattern",
+  "isRegExp",
+  "isCaseSensitive",
+  "isWordMatch",
+  "replaceActive",
+  "replaceText",
+  "preserveCase",
+  "includes",
+  "excludes",
+  "useExcludeSettings",
+  "onlyOpenEditors",
+  "showDetails",
+] as const;
+type SearchState = { [K in (typeof SEARCH_INPUTS)[number]]?: (typeof searchModel)[K]["value"] };
+
+export interface WorkspaceState {
+  version: number;
+  layout?: LayoutState;
+  editors?: SerializedEditors;
+  explorer?: { expanded: string[] };
+  search?: SearchState;
+}
+
+registerSettings([
+  {
+    key: "files.hotExit",
+    type: "string",
+    enum: ["off", "onExit", "onExitAndWindowClose"],
+    enumDescriptions: [
+      "Disable hot exit. A prompt will show when attempting to close a window with editors that have unsaved changes.",
+      "Hot exit will be triggered when the last window is closed on Windows/Linux or when the `workbench.action.quit` command is triggered (command palette, keybinding, menu). All windows without folders opened will be restored upon next launch.",
+      "Hot exit will be triggered when the last window is closed on Windows/Linux or when the `workbench.action.quit` command is triggered (command palette, keybinding, menu), and also for any window with a folder opened regardless of whether it's the last window.",
+    ],
+    default: "onExit",
+    description: "Controls whether unsaved files are remembered between sessions, allowing the save prompt when exiting the editor to be skipped.",
+    category: "Text Editor › Files",
+  },
+  {
+    key: "window.restoreWindows",
+    type: "string",
+    enum: ["preserve", "all", "folders", "one", "none"],
+    enumDescriptions: [
+      "Always reopen all windows. If a folder or workspace is opened (e.g. from the command line) it opens as a new window unless it was opened before. If files are opened they will open in one of the restored windows.",
+      "Reopen all windows unless a folder, workspace or file is opened (e.g. from the command line).",
+      "Reopen all windows that had folders or workspaces opened unless a folder, workspace or file is opened (e.g. from the command line).",
+      "Reopen the last active window unless a folder, workspace or file is opened (e.g. from the command line).",
+      "Never reopen a window. Unless a folder or workspace is opened (e.g. from the command line), an empty window will appear.",
+    ],
+    default: "all",
+    description: "Controls how windows are being reopened after starting for the first time. This setting has no effect when the application is already running.",
+    category: "Window",
+  },
+]);
+
+/** Reads this workspace's saved state; none for a first start. */
+export async function loadWorkspaceState(): Promise<WorkspaceState | undefined> {
+  if (!product.workspaceId) return undefined;
+  try {
+    const state = (await workspaceStateRead()) as WorkspaceState | null;
+    return state && state.version === STATE_VERSION ? state : undefined;
+  } catch (err) {
+    mainLog.error(`Cannot read the workspace state: ${errorMessage(err)}`);
+    return undefined;
+  }
+}
+
+/** The search inputs; before the search view starts, so they do not run a search. */
+export function restoreSearchInputs(state: WorkspaceState | undefined): void {
+  const saved = state?.search;
+  if (!saved) return;
+  for (const key of SEARCH_INPUTS) {
+    const value = saved[key];
+    if (value !== undefined && typeof value === typeof searchModel[key].peek()) (searchModel[key] as { value: unknown }).value = value;
+  }
+}
+
+/** Parts and sizes; once every view is registered, before the workbench renders. */
+export function restoreLayout(state: WorkspaceState | undefined): void {
+  const saved = state?.layout;
+  if (!saved) return;
+  const num = (value: unknown, fallback: number) => (typeof value === "number" && Number.isFinite(value) && value > 0 ? value : fallback);
+  layout.sideBarVisible.value = saved.sideBarVisible !== false;
+  layout.sideBarWidth.value = num(saved.sideBarWidth, layout.sideBarWidth.peek());
+  layout.panelHeight.value = num(saved.panelHeight, layout.panelHeight.peek());
+  if (viewContainers.peek().some((c) => c.id === saved.activeViewContainer)) layout.activeViewContainer.value = saved.activeViewContainer;
+  if (saved.activePanel && panelViews.peek().some((v) => v.id === saved.activePanel)) layout.activePanel.value = saved.activePanel;
+  layout.panelVisible.value = saved.panelVisible === true && panelViews.peek().length > 0;
+  layout.panelMaximized.value = layout.panelVisible.peek() && saved.panelMaximized === true;
+}
+
+/** Unsaved editors, then the editor layout and the explorer's folders. */
+export async function restoreEditors(state: WorkspaceState | undefined): Promise<void> {
+  const unsaved = await backups.restore();
+  await editors.restore(state?.editors, unsaved);
+  if (state?.explorer?.expanded.length) void explorer.restoreExpanded(state.explorer.expanded).catch(() => undefined);
+}
+
+function currentState(): WorkspaceState {
+  const search: SearchState = {};
+  for (const key of SEARCH_INPUTS) (search as Record<string, unknown>)[key] = searchModel[key].peek();
+  return {
+    version: STATE_VERSION,
+    layout: {
+      sideBarVisible: layout.sideBarVisible.peek(),
+      panelVisible: layout.panelVisible.peek(),
+      panelMaximized: layout.panelMaximized.peek(),
+      sideBarWidth: layout.sideBarWidth.peek(),
+      panelHeight: layout.panelHeight.peek(),
+      activeViewContainer: layout.activeViewContainer.peek(),
+      activePanel: layout.activePanel.peek(),
+    },
+    editors: editors.serialize(),
+    explorer: { expanded: explorer.expandedFolders() },
+    search,
+  };
+}
+
+let saveTimer: ReturnType<typeof setTimeout> | undefined;
+let lastSaved = "";
+
+async function saveState(): Promise<void> {
+  clearTimeout(saveTimer);
+  saveTimer = undefined;
+  if (!product.workspaceId) return;
+  const text = JSON.stringify(currentState());
+  if (text === lastSaved) return;
+  try {
+    await workspaceStateWrite(JSON.parse(text));
+    lastSaved = text;
+  } catch (err) {
+    mainLog.error(`Cannot save the workspace state: ${errorMessage(err)}`);
+  }
+}
+
+function scheduleSave(): void {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => void saveState(), SAVE_DELAY);
+}
+
+/** Everything written now: the state and every pending backup. */
+export async function flushSession(): Promise<void> {
+  await Promise.all([saveState(), backups.flush()]);
+}
+
+const hotExit = () => settingValue<string>("files.hotExit", "onExit");
+
+/**
+ * Closing this window: with unsaved files (and hot exit not keeping them
+ * across a window close), asks Save, Don't Save or Cancel. False to stay open.
+ */
+async function beforeClose(): Promise<boolean> {
+  await flushSession();
+  const dirty = textFiles.dirtyFiles.peek();
+  if (dirty.length === 0 || hotExit() === "onExitAndWindowClose") return true;
+  if (!(await confirmSave(dirty))) return false;
+  // Don't Save: the changes, and so their backups, go.
+  await backups.discard(textFiles.dirtyFiles.peek());
+  return true;
+}
+
+/**
+ * This window is about to show another folder (or none): saves, asks about
+ * unsaved files, and drops the backups of those not saved. False to stay.
+ */
+export async function confirmLeaveWorkspace(): Promise<boolean> {
+  await flushSession();
+  const dirty = textFiles.dirtyFiles.peek();
+  if (!(await confirmSave(dirty))) return false;
+  await backups.discard(textFiles.dirtyFiles.peek());
+  return true;
+}
+
+/** The app is quitting: save, and with hot exit off, ask about unsaved files. */
+async function beforeQuit(): Promise<boolean> {
+  await flushSession();
+  const dirty = textFiles.dirtyFiles.peek();
+  if (dirty.length === 0 || hotExit() !== "off") return true;
+  if (!(await confirmSave(dirty))) return false;
+  await backups.discard(textFiles.dirtyFiles.peek());
+  return true;
+}
+
+export function startSession(): void {
+  backups.start((message) => mainLog.error(message));
+  // Save a moment after anything worth keeping changes.
+  let first = true;
+  effect(() => {
+    for (const key of SEARCH_INPUTS) void searchModel[key].value;
+    void [layout.sideBarVisible.value, layout.panelVisible.value, layout.panelMaximized.value, layout.sideBarWidth.value, layout.panelHeight.value, layout.activeViewContainer.value, layout.activePanel.value];
+    void editors.root.value;
+    void editors.activeGroup.value;
+    for (const group of editors.groups.value) void [group.editors.value, group.active.value];
+    void activeEditorTick.value;
+    void explorer.treeVersion();
+    if (first) {
+      first = false;
+      return;
+    }
+    scheduleSave();
+  });
+
+  const window = getCurrentWindow();
+  let closing = false;
+  void window.onCloseRequested(async (event) => {
+    if (closing) return;
+    closing = true;
+    try {
+      if (!(await beforeClose())) event.preventDefault();
+    } catch (err) {
+      mainLog.error(`Closing the window: ${errorMessage(err)}`);
+    } finally {
+      closing = false;
+    }
+  });
+
+  void listen("before-quit", async () => {
+    await quitAck().catch(() => undefined);
+    let proceed = true;
+    try {
+      proceed = await beforeQuit();
+    } catch (err) {
+      mainLog.error(`Preparing to quit: ${errorMessage(err)}`);
+    }
+    await quitReply(proceed);
+  });
+
+  registerCommand({ id: "workbench.action.quit", title: "Quit", run: () => appQuit() });
+}

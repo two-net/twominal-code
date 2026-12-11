@@ -72,6 +72,15 @@ class TextFiles {
     return file;
   }
 
+  /** The untitled file `name`, made with `text` if there is none (restoring a backup). */
+  restoreUntitled(name: string, text: string, language?: string): TextFile {
+    const existing = this.files.value.find((f) => f.isUntitled && f.name.value === name);
+    if (existing) return existing;
+    const file = TextFile.untitled(name, text, language);
+    this.add(file);
+    return file;
+  }
+
   private add(file: TextFile): void {
     this.byResource.set(file.resource.toString(), file);
     this.files.value = [...this.files.value, file];

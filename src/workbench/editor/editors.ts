@@ -37,7 +37,12 @@ export interface DiffInput {
   label: string;
   original: monaco.editor.ITextModel;
   modified: TextFile;
-  /** Disposes the original model, which belongs to this input. */
+  /**
+   * Shown on the right in place of `modified`'s text, read-only, such as
+   * a replace preview; `modified` still names the file.
+   */
+  modifiedModel?: monaco.editor.ITextModel;
+  /** Disposes the models that belong to this input. */
   dispose(): void;
 }
 
@@ -116,6 +121,8 @@ export class EditorGroup {
     focus(): void;
     codeEditor(): monaco.editor.ICodeEditor | undefined;
     saveViewState(): void;
+    /** Applies the shown entry's `pendingSelection`, if it has one. */
+    applyPendingSelection(): void;
   };
 
   get isEmpty(): boolean {
@@ -283,7 +290,10 @@ class Editors {
         }
       }
       if (options.selection) entry.pendingSelection = options.selection;
+      const wasActive = group.active.peek() === entry;
       group.activate(entry);
+      // Showing it already: nothing else will apply the selection.
+      if (wasActive && options.selection) group.view?.applyPendingSelection();
       // A new tab, a changed preview flag: re-render the tabs.
       group.editors.value = [...group.editors.value];
       this.setActiveGroup(group);

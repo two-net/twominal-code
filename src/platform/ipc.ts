@@ -191,6 +191,64 @@ export const fileIndexChanges = (root: string, changes: FileChange[]) => invoke<
 export const fileIndexQuery = (root: string, query: string, limit: number) =>
   invoke<{ matches: FileMatch[]; incomplete: boolean }>("file_index_query", { root, query, limit });
 
+// ---- Text search ----
+
+export interface TextSearchQuery {
+  pattern: string;
+  isRegExp: boolean;
+  isCaseSensitive: boolean;
+  isWordMatch: boolean;
+}
+
+export interface TextSearchOptions extends FileIndexOptions {
+  /** Globs relative to the folder; a file must match one, if any. */
+  includes: string[];
+  /** Files searched elsewhere, such as those open in editors. */
+  skip: string[];
+  maxResults: number;
+  /** `files.encoding`, for files without a byte order mark. */
+  encoding?: string;
+}
+
+/** Lines count from 0; columns are UTF-16 offsets. */
+export interface TextSearchMatch {
+  line: number;
+  column: number;
+  endLine: number;
+  endColumn: number;
+  /** The first line of the match, shortened around it if long. */
+  preview: string;
+  /** The column of `line` where `preview` starts. */
+  previewColumn: number;
+}
+
+export interface TextSearchFile {
+  path: string;
+  matches: TextSearchMatch[];
+}
+
+export interface TextSearchSummary {
+  limitHit: boolean;
+  cancelled: boolean;
+  filesSearched: number;
+}
+
+let nextSearchId = 1;
+
+/** Searches `folder`; `onFiles` receives results as they come. */
+export function searchText(
+  folder: string,
+  query: TextSearchQuery,
+  options: TextSearchOptions,
+  onFiles: (files: TextSearchFile[]) => void,
+): { done: Promise<TextSearchSummary>; cancel(): void } {
+  const id = nextSearchId++;
+  const channel = new Channel<{ kind: "files"; files: TextSearchFile[] }>();
+  channel.onmessage = (event) => onFiles(event.files);
+  const done = invoke<TextSearchSummary>("search_text_start", { id, folder, query, options, onEvent: channel });
+  return { done, cancel: () => void invoke<void>("search_text_cancel", { id }) };
+}
+
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 

@@ -39,7 +39,9 @@ function itemMenu(item: ExplorerItem | undefined): ContextMenuItem[] {
     { label: "New Folder...", command: "explorer.newFolder" },
     { label: reveal, command: "revealFileInOS", args: [item?.path ?? root?.path] },
     "-",
-    ...(isFile ? ([{ label: "Open to the Side", command: "explorer.openToSide" }, "-"] as ContextMenuItem[]) : []),
+    ...(isFile
+      ? ([{ label: "Open to the Side", command: "explorer.openToSide" }, "-"] as ContextMenuItem[])
+      : ([{ label: "Find in Folder...", command: "filesExplorer.findInFolder", args: [item?.path ?? root?.path] }, "-"] as ContextMenuItem[])),
     { label: "Cut", command: "filesExplorer.cut", enabled: !isRoot },
     { label: "Copy", command: "filesExplorer.copy", enabled: !isRoot },
     { label: "Paste", command: "filesExplorer.paste", enabled: !!explorer.clipboard.value },

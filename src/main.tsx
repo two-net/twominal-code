@@ -33,7 +33,7 @@ import { startFilesQuickAccess } from "./workbench/quickinput/filesQuickAccess";
 import { startEditorQuickAccess } from "./workbench/quickinput/editorQuickAccess";
 import { startEditorsQuickAccess } from "./workbench/quickinput/editorsQuickAccess";
 import { startFileIndex } from "./workbench/quickinput/fileIndex";
-import { registerSearchSettings } from "./workbench/search/searchSettings";
+import { startSearch } from "./workbench/search/searchContribution";
 import { openStartupFiles } from "./workbench/window/windowContribution";
 import { error as logError } from "@tauri-apps/plugin-log";
 
@@ -50,7 +50,6 @@ async function start(): Promise<void> {
   startGlobalContextKeys();
   await startMainLog().catch((err) => console.error(err));
   setEditorSettings(configuration);
-  registerSearchSettings();
   await configuration
     .loadUser(join(context.paths.userDir, "settings.json"))
     .catch((err) => notifications.error(`Cannot read your settings: ${err?.message ?? err}`));
@@ -64,6 +63,7 @@ async function start(): Promise<void> {
   startEditors();
   startEditorStatus();
   startExplorer();
+  startSearch();
   startEditorHistory();
   startFileIndex();
   startFilesQuickAccess();

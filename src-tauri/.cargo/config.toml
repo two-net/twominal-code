@@ -1,0 +1,4 @@
+# Build PCRE2 from source and link it in, so the app never depends on a
+# PCRE2 library that happens to be installed on the build machine.
+[env]
+PCRE2_SYS_STATIC = "1"

@@ -217,3 +217,23 @@ declare module "monaco-editor/editor/common/services/languageFeatures" {
   }
   export const ILanguageFeaturesService: ServiceIdentifier<ILanguageFeaturesService>;
 }
+
+declare module "monaco-editor/editor/contrib/find/browser/replacePattern" {
+  export interface ReplacePattern {
+    readonly hasReplacementPatterns: boolean;
+    /** `matches`: the whole match first, then the groups. */
+    buildReplaceString(matches: string[] | null, preserveCase?: boolean): string;
+  }
+  /** VS Code's replace strings: `$1`, `$&`, `\n`, `\t` and `\u` `\U` `\l` `\L`. */
+  export function parseReplaceString(replaceString: string): ReplacePattern;
+}
+
+declare module "monaco-editor/editor/common/core/wordHelper" {
+  /** The characters that separate words for "Match Whole Word". */
+  export const USUAL_WORD_SEPARATORS: string;
+}
+
+declare module "monaco-editor/base/common/search" {
+  /** `pattern` with the case of `matches[0]` (all upper, all lower, capitalised). */
+  export function buildReplaceStringWithCasePreserved(matches: string[] | null, pattern: string): string;
+}

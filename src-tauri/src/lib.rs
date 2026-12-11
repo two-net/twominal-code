@@ -8,6 +8,7 @@ use tauri::{Manager, WindowEvent};
 
 use platform::file_index::FileIndexes;
 use platform::paths::AppPaths;
+use platform::search::Searches;
 use platform::state::StateStore;
 use platform::watch::Watchers;
 use workspace_windows::WindowRegistry;
@@ -41,6 +42,7 @@ pub fn run() {
         .manage(WindowRegistry::default())
         .manage(Watchers::default())
         .manage(FileIndexes::default())
+        .manage(Searches::default())
         .menu(menu::build)
         .on_menu_event(menu::handle_event)
         .on_window_event(|window, event| {
@@ -53,6 +55,7 @@ pub fn run() {
                     window
                         .state::<FileIndexes>()
                         .window_destroyed(window.label());
+                    window.state::<Searches>().window_destroyed(window.label());
                 }
                 _ => {}
             }
@@ -68,6 +71,8 @@ pub fn run() {
             platform::file_index::file_index_close,
             platform::file_index::file_index_changes,
             platform::file_index::file_index_query,
+            platform::search::search_text_start,
+            platform::search::search_text_cancel,
             platform::fs::fs_stat,
             platform::fs::fs_read,
             platform::fs::fs_write,

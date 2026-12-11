@@ -9,12 +9,13 @@
 //! background to apply ignore files to them.
 
 use super::error::{Error, Result};
-use super::globs::{relative, ExcludeSpec, Excludes};
+use super::globs::{relative, Excludes};
+use super::walk::{self, WalkOptions};
 use super::watch::{Change, ChangeKind};
-use ignore::{WalkBuilder, WalkState};
+use ignore::WalkState;
 use nucleo_matcher::pattern::{CaseMatching, Normalization, Pattern};
 use nucleo_matcher::{Config, Matcher, Utf32Str};
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use std::cmp::Reverse;
 use std::collections::{BinaryHeap, HashMap};
 use std::path::{Path, PathBuf};
@@ -27,28 +28,8 @@ const MAX_FILES: usize = 500_000;
 /// How long a query waits for a first build before answering with what there is.
 const FIRST_BUILD_WAIT: Duration = Duration::from_secs(3);
 
-#[derive(Debug, Clone, Default, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct IndexOptions {
-    #[serde(default)]
-    pub excludes: Vec<ExcludeSpec>,
-    /// `search.useIgnoreFiles`: `.gitignore` and `.ignore`.
-    #[serde(default = "yes")]
-    pub use_ignore_files: bool,
-    /// `search.useGlobalIgnoreFiles`.
-    #[serde(default)]
-    pub use_global_ignore_files: bool,
-    /// `search.useParentIgnoreFiles`.
-    #[serde(default)]
-    pub use_parent_ignore_files: bool,
-    /// `search.followSymlinks`.
-    #[serde(default = "yes")]
-    pub follow_symlinks: bool,
-}
-
-fn yes() -> bool {
-    true
-}
+/// What the index lists: the same files as text search.
+pub type IndexOptions = WalkOptions;
 
 #[derive(Default)]
 struct Files {
@@ -149,28 +130,7 @@ impl Index {
 /// Lists the files under `root`. Returns them and whether the list stopped
 /// at `MAX_FILES`.
 fn walk(root: &Path, options: &IndexOptions) -> (Vec<String>, bool) {
-    let excludes = Arc::new(Excludes::new(&options.excludes));
-    let mut builder = WalkBuilder::new(root);
-    builder
-        .hidden(false)
-        .require_git(false)
-        .git_ignore(options.use_ignore_files)
-        .git_exclude(options.use_ignore_files)
-        .ignore(options.use_ignore_files)
-        .git_global(options.use_ignore_files && options.use_global_ignore_files)
-        .parents(options.use_ignore_files && options.use_parent_ignore_files)
-        .follow_links(options.follow_symlinks);
-    let filter_root = root.to_path_buf();
-    let filter_excludes = excludes.clone();
-    builder.filter_entry(move |entry| {
-        if entry.depth() == 0 {
-            return true;
-        }
-        match relative(entry.path(), &filter_root) {
-            Some(rel) => !filter_excludes.is_excluded(&rel, entry.path()),
-            None => true,
-        }
-    });
+    let builder = walk::builder(root, options);
     let found = Mutex::new(Vec::new());
     let truncated = std::sync::atomic::AtomicBool::new(false);
     builder.build_parallel().run(|| {
@@ -400,6 +360,7 @@ pub async fn file_index_query<R: Runtime>(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::platform::globs::ExcludeSpec;
     use std::fs;
 
     fn files(paths: &[&str]) -> Vec<String> {

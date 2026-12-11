@@ -97,6 +97,7 @@ export function EditorGroupView({ group }: { group: EditorGroup }) {
         return undefined;
       },
       saveViewState,
+      applyPendingSelection: () => applyPendingSelection(shown.current, true),
     };
     group.viewVersion.value++;
     // Asked to take focus before it was on screen.
@@ -120,6 +121,19 @@ export function EditorGroupView({ group }: { group: EditorGroup }) {
     untracked(() => show(entry));
   });
 
+  function applyPendingSelection(entry: EditorEntry | undefined, smooth = false) {
+    const selection = entry?.pendingSelection;
+    if (!entry || !selection || shown.current !== entry) return;
+    let target: monaco.editor.ICodeEditor | undefined;
+    if (entry.input.kind === "text") target = editorRef.current;
+    // A preview's selection is in the file, which is on the left.
+    else if (entry.input.kind === "diff") target = entry.input.modifiedModel ? diffRef.current?.getOriginalEditor() : diffRef.current?.getModifiedEditor();
+    if (!target?.getModel()) return;
+    entry.pendingSelection = undefined;
+    target.setSelection(selection);
+    target.revealRangeInCenterIfOutsideViewport(selection, smooth ? monaco.editor.ScrollType.Smooth : monaco.editor.ScrollType.Immediate);
+  }
+
   function show(entry: EditorEntry | undefined) {
     const editor = editorRef.current;
     if (!editor) return;
@@ -136,11 +150,7 @@ export function EditorGroupView({ group }: { group: EditorGroup }) {
       if (editor.getModel() !== model) editor.setModel(model);
       editor.updateOptions(optionsFor(entry));
       if (entry.viewState) editor.restoreViewState(entry.viewState as monaco.editor.ICodeEditorViewState);
-      if (entry.pendingSelection) {
-        editor.setSelection(entry.pendingSelection);
-        editor.revealRangeInCenterIfOutsideViewport(entry.pendingSelection, monaco.editor.ScrollType.Immediate);
-        entry.pendingSelection = undefined;
-      }
+      applyPendingSelection(entry);
       // The container may just have become visible.
       requestAnimationFrame(() => editor.layout());
     } else {
@@ -155,8 +165,10 @@ export function EditorGroupView({ group }: { group: EditorGroup }) {
         });
         diffRef.current.getModifiedEditor().onDidFocusEditorWidget(() => editors.setActiveGroup(group));
       }
-      diffRef.current.setModel({ original: entry.input.original, modified: entry.input.modified.model });
+      diffRef.current.setModel({ original: entry.input.original, modified: entry.input.modifiedModel ?? entry.input.modified.model });
+      diffRef.current.updateOptions({ readOnly: !!entry.input.modifiedModel || entry.input.modified.readonly.value });
       if (entry.viewState) diffRef.current.restoreViewState(entry.viewState as monaco.editor.IDiffEditorViewState);
+      applyPendingSelection(entry);
       requestAnimationFrame(() => diffRef.current?.layout());
     } else if (diffRef.current) {
       diffRef.current.setModel(null);

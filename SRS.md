@@ -1,0 +1,442 @@
+# Twominal Code: Software Requirements Specification
+
+| | |
+|---|---|
+| Document | SRS.md |
+| Version | 0.1 (draft for review) |
+| Date | 11 December 2026 |
+
+## 1. Introduction
+
+### 1.1 Purpose
+
+This document states what Twominal Code must do and how well it must do it. It is the reference for design, implementation and acceptance testing.
+
+### 1.2 Scope
+
+Twominal Code is a desktop code editor in the style of Visual Studio Code. It has three defining traits:
+
+- a familiar editing workbench that runs existing VS Code extensions,
+- AI coding agents from several vendors, working side by side through one open protocol,
+- a keyboard-first experience with Vim editing built in.
+
+**This document specifies no technology stack.** It does not name programming languages, frameworks, runtimes or UI toolkits. It names protocols and formats only where the product must interoperate with something outside itself: the Agent Client Protocol, the VS Code extension format and API, and the extension registry. How the product is built is a design decision.
+
+### 1.3 Definitions
+
+| Term | Meaning |
+|---|---|
+| ACP | Agent Client Protocol. An open protocol through which an editor (the client) starts and drives a coding agent. |
+| Agent | An external program that speaks ACP, such as Claude, Gemini, GPT (Codex) or Grok. |
+| Session | One conversation with one agent on one project. It appears as a *thread* in the Agent Panel and as a *lane* in the Harness. |
+| Agent Panel | A docked panel for working with one session beside the code, modeled on Zed. |
+| Harness | A view that shows several sessions side by side with one prompt composer, modeled on Krypton. |
+| Extension | A VS Code extension: a package with a VS Code manifest. |
+| VSIX | The packaged file format of a VS Code extension. |
+| Tool server | A program that offers tools to an agent through the Model Context Protocol (MCP). |
+| Workbench | The main window: editors, side bar, panels and status bar. |
+
+### 1.4 Conventions
+
+- Requirements use "shall" and carry an ID such as `TH-2`.
+- Priority: **M** = must have for 1.0, **S** = should have for 1.0 (may slip), **C** = could have later.
+- Time limits and similar numbers are targets, to be confirmed on the reference hardware (Q2).
+
+### 1.5 References
+
+1. Agent Client Protocol: https://agentclientprotocol.com
+2. ACP Registry: https://cdn.agentclientprotocol.com/registry/v1/latest/registry.json
+3. VS Code Extension API: https://code.visualstudio.com/api
+4. VS Code extension manifest: https://code.visualstudio.com/api/references/extension-manifest
+5. Open VSX Registry: https://open-vsx.org
+6. Visual Studio Code: https://github.com/microsoft/vscode
+7. Zed: https://github.com/zed-industries/zed (external agents: https://zed.dev/docs/ai/external-agents)
+8. Krypton: https://github.com/wk-j/krypton
+
+## 2. Overall description
+
+### 2.1 Product perspective
+
+Twominal Code is a standalone, local-first desktop application. It needs no account and no backend service of its own. It depends on two outside ecosystems that it does not control:
+
+- **Agents.** AI comes from external agent programs that the user installs and signs in to. Twominal Code starts them and talks to them over ACP.
+- **Extensions.** Language support and most add-on features come from VS Code extensions.
+
+### 2.2 Users
+
+| User | Needs |
+|---|---|
+| Developer moving from VS Code | Extensions, settings, keybindings and projects keep working. |
+| Keyboard-first developer | Vim editing and full keyboard control, with no mouse required. |
+| Developer delegating to AI | Several agents at once, clear permissions and easy review of their changes. |
+
+### 2.3 Requested features and where they are specified
+
+| Requested | Specified in |
+|---|---|
+| Application like Visual Studio Code | 3.2 Workbench |
+| Named Twominal Code | 3.1 Product identity |
+| AI like Krypton | 3.10 Harness |
+| AI like Zed | 3.9 Agent Panel |
+| Animation | 3.5 Animation |
+| Claude, Gemini, GPT and Grok over ACP | 3.8 Agents and ACP, 4.2 Agents |
+| Dark / light / system, system as default | 3.3 Appearance |
+| Font ligatures | 3.4 Typography |
+| Simple architecture | 5.5 Architecture |
+| Splash screen | 3.6 Splash screen |
+| Vim | 3.7 Vim mode |
+| VS Code extensions compatible | 3.11 Extension compatibility |
+
+### 2.4 Assumptions
+
+These fill gaps in the request. Each can change without restructuring the document.
+
+| ID | Assumption |
+|---|---|
+| A1 | Twominal Code is a desktop application for macOS, Windows and Linux. |
+| A2 | All AI features go through ACP agents. The product ships no model access of its own. |
+| A3 | Vim mode is built in and off by default. First-run setup offers it. |
+| A4 | Font ligatures are on by default. |
+| A5 | The Gemini profile defaults to Google Antigravity, because Gemini CLI stopped serving consumer Google sign-ins on 18 June 2026. |
+| A6 | Extensions come from an Open VSX-compatible registry and from VSIX files. |
+
+### 2.5 Constraints
+
+| ID | Constraint |
+|---|---|
+| C1 | The terms of Microsoft's Visual Studio Marketplace limit its use to Microsoft products. Twominal Code cannot use it as an extension source. |
+| C2 | Some Microsoft-published extensions (for example C/C++ and Pylance) are licensed or built to run only in Microsoft products and cannot be supported. |
+| C3 | "Visual Studio Code" is Microsoft's name. Twominal Code may state compatibility with it but needs its own name, icon and look. |
+| C4 | Agent vendors set terms for third-party clients. A recurring rule is that account credentials stay inside the vendor's own agent (ACP-8). |
+| C5 | VS Code extensions are programs written against the VS Code API, and they expect its runtime environment. Providing that environment is part of section 3.11, even though this document names no stack. |
+
+## 3. Functional requirements
+
+### 3.1 Product identity
+
+| ID | Requirement | P |
+|---|---|---|
+| ID-1 | The product shall be named "Twominal Code" in the window title, About dialog, splash screen, installer and documentation. | M |
+| ID-2 | The product shall have its own icon and visual identity and shall not present Microsoft's product name or logo as its own. | M |
+| ID-3 | The product shall provide a command-line launcher that opens files and folders (name: Q4). | S |
+
+### 3.2 Workbench
+
+| ID | Requirement | P |
+|---|---|---|
+| WB-1 | The main window shall provide an activity bar, side bar, editor area, bottom panel and status bar. Each shall be showable, hideable and resizable. | M |
+| WB-2 | The user shall be able to open a folder as a workspace. | M |
+| WB-3 | A workspace shall support several root folders. | S |
+| WB-4 | The editor shall support tabs, side-by-side and stacked split groups, multiple cursors, find and replace with regular expressions, code folding, bracket matching, auto-indent and unlimited undo and redo. | M |
+| WB-5 | The file explorer shall create, rename, move and delete files and folders, and shall reflect changes made outside the product. | M |
+| WB-6 | Quick open shall find files by name, the command palette shall list every command, and go-to shall jump to a line or symbol. | M |
+| WB-7 | Search shall find and replace across the workspace with include and exclude patterns, and shall respect ignore files. | M |
+| WB-8 | The integrated terminal shall support several terminals, splits and the user's default shell. | M |
+| WB-9 | The source control view shall show Git status and diffs, and shall stage, commit and switch branches. | M |
+| WB-10 | Settings shall exist at user and workspace level, editable through a settings screen and as text. Changes shall apply without restart unless a setting states otherwise. | M |
+| WB-11 | Default keybindings shall match VS Code's defaults, and the user shall be able to change any of them. | M |
+| WB-12 | The product shall open an existing VS Code project unchanged and honor its `.vscode` settings, tasks, launch configurations and extension recommendations. | M |
+| WB-13 | A run-and-debug view shall provide breakpoints, call stack, variables and a debug console, driven by debugger extensions. | S |
+| WB-14 | Problems and Output panels shall collect diagnostics and logs. | S |
+| WB-15 | First-run setup shall offer to import settings, keybindings and snippets from an installed VS Code. | S |
+| WB-16 | On restart the product shall restore windows, open editors and unsaved changes. | M |
+
+### 3.3 Appearance
+
+| ID | Requirement | P |
+|---|---|---|
+| TH-1 | The product shall offer three appearance modes: Dark, Light and System. | M |
+| TH-2 | System shall be the default on first launch. | M |
+| TH-3 | In System mode the product shall follow the operating system's appearance and shall switch within one second of a change, without restart. | M |
+| TH-4 | The active mode shall apply to every surface: workbench, editor, terminal, Agent Panel, Harness, dialogs, splash screen and views contributed by extensions. | M |
+| TH-5 | The product shall ship one dark and one light theme. Body text in both shall meet a contrast ratio of at least 4.5:1. | M |
+| TH-6 | The user shall be able to choose which installed theme is used for Dark and which for Light, including themes from extensions. | S |
+| TH-7 | The chosen mode and themes shall persist across restarts. | M |
+
+### 3.4 Typography
+
+| ID | Requirement | P |
+|---|---|---|
+| FNT-1 | The editor shall render programming ligatures when the selected font provides them. | M |
+| FNT-2 | Ligatures shall also render in the terminal and in code shown in agent transcripts and diffs. | M |
+| FNT-3 | Ligatures shall be switchable separately for the editor and the terminal, and shall be on by default. | M |
+| FNT-4 | Ligatures shall not change column alignment, cursor movement or selection. Every source character shall stay individually addressable. | M |
+| FNT-5 | The product shall ship a default monospaced font that includes ligatures. | S |
+| FNT-6 | The user shall be able to turn individual font features (such as stylistic sets) on or off per font. | S |
+
+### 3.5 Animation
+
+| ID | Requirement | P |
+|---|---|---|
+| ANI-1 | State changes shall be animated: opening and closing the side bar and panels, switching and reordering tabs, creating and closing splits, opening palettes, showing notifications and switching appearance mode. | M |
+| ANI-2 | Caret movement and scrolling shall have smooth variants, each switchable. | S |
+| ANI-3 | Agent activity shall be animated. Streamed text shall appear progressively, and the busy, waiting and needs-permission states shall each have a distinct indicator that does not rely on color alone. | M |
+| ANI-4 | A motion setting shall offer Full, Reduced and Off. Its default shall follow the operating system's reduced-motion preference. | M |
+| ANI-5 | Animation shall never delay input. Keystrokes and commands shall take effect while an animation runs, and any animation shall be interruptible. | M |
+| ANI-6 | Interface transitions shall last at most 200 ms. | M |
+| ANI-7 | Nothing shall flash more than three times per second. | M |
+| ANI-8 | No animation shall run continuously while the product is idle. | S |
+
+### 3.6 Splash screen
+
+| ID | Requirement | P |
+|---|---|---|
+| SPL-1 | A splash screen shall appear within 300 ms of launch and stay until the workbench accepts input. | M |
+| SPL-2 | It shall show the product name, logo and version. | M |
+| SPL-3 | It shall match the active appearance mode, so that a dark setup never shows a light flash. | M |
+| SPL-4 | It shall show the current startup stage, such as restoring the session or loading extensions. | S |
+| SPL-5 | It shall never lengthen startup. It shall close as soon as the workbench is ready, with an exit transition of at most 200 ms. | M |
+| SPL-6 | It shall be animated under the Full motion setting and static under Reduced and Off. | M |
+| SPL-7 | If startup takes longer than 15 seconds or fails, it shall name the stage involved and offer to open the logs or restart in safe mode (EXT-14). | M |
+| SPL-8 | It shall appear only when the application starts, not for additional windows. | M |
+| SPL-9 | A setting shall turn it off. | S |
+
+### 3.7 Vim mode
+
+| ID | Requirement | P |
+|---|---|---|
+| VIM-1 | Vim mode shall be built in and shall need no extension. A setting and a command shall turn it on and off. | M |
+| VIM-2 | It shall provide Normal, Insert, Replace, Visual (character, line and block), Operator-pending and Command-line modes. | M |
+| VIM-3 | It shall support counts and the standard motions: character, word, line, paragraph, screen, matching bracket, find-in-line and search (`/`, `?`, `n`, `N`, `*`, `#`). | M |
+| VIM-4 | It shall support the operators delete, change, yank, put, indent, format and case change, combined with motions and text objects (word, quotes, brackets, tag, paragraph), and repeat with `.`. | M |
+| VIM-5 | It shall support registers (unnamed, named and system clipboard), marks and macros. | M |
+| VIM-6 | The command line shall support at least `:w`, `:q`, `:wq`, `:x`, `:e`, `:{line}`, `:s` with ranges and flags, `:noh`, `:sp`, `:vs`, `:bn` and `:bp`. | M |
+| VIM-7 | The status bar and the cursor shape shall show the current mode, and pending keys shall be visible. | M |
+| VIM-8 | Editor features from extensions (completion, code actions, rename, go to definition, hover) shall work in Vim mode and have default Vim-style keys. | M |
+| VIM-9 | The user shall be able to define key mappings per mode and a leader key in settings. | S |
+| VIM-10 | Lists, the file explorer, palettes, agent transcripts and the Harness shall accept Vim-style navigation keys. | S |
+| VIM-11 | When a third-party Vim extension is enabled, built-in Vim mode shall switch off and say so. | S |
+| VIM-12 | Comment and surround operators shall be available. | C |
+
+### 3.8 Agents and ACP
+
+| ID | Requirement | P |
+|---|---|---|
+| ACP-1 | The product shall act as an ACP client. Every AI feature shall reach its agent through ACP and through no vendor-specific protocol. | M |
+| ACP-2 | The product shall implement ACP protocol version 1: capability negotiation, authentication, session creation, prompt turns with streamed updates (messages, thoughts, tool calls, plans, usage), cancellation, permission requests, client-side file access and terminal output. | M |
+| ACP-3 | It shall load and resume earlier sessions with agents that support it. | M |
+| ACP-4 | Protocol handling shall be separated so that ACP version 2 (in Preview as of December 2026) can be added without changing the features built on top, and so that agents on either version can run side by side. | S |
+| ACP-5 | Four agent profiles shall be ready to use: Claude, Gemini, GPT and Grok (routes in 4.2). | M |
+| ACP-6 | Agents shall be installed, updated and removed through the public ACP Registry. The four profiles shall be registry entries, not fixed commands. | M |
+| ACP-7 | The user shall be able to add any ACP agent by giving a name, launch command, arguments and environment variables. | M |
+| ACP-8 | The product shall not collect, store, proxy or share agent account credentials. Sign-in shall happen in the agent's own flow. The product may start that flow and pass environment variables the user has set. | M |
+| ACP-9 | Each agent shall run as a separate process started in the project folder. If it exits or crashes, its session shall report it, and other sessions and the editor shall be unaffected. | M |
+| ACP-10 | When an agent is missing, outdated or signed out, the session shall say what to install or run. | M |
+| ACP-11 | Model and reasoning-effort choices shall be exactly those the agent advertises. The product shall keep no model list of its own. | M |
+| ACP-12 | A permission request shall show the operation, its target and, for edits, a diff. The user shall be able to allow once, allow for the rest of the turn, or reject. | M |
+| ACP-13 | Each session shall have a permission mode: Ask (default), Accept edits, or Bypass. Any mode other than Ask shall be visibly marked. | M |
+| ACP-14 | Agent file access shall be limited to the workspace. Access outside it shall always ask, in every permission mode. | M |
+| ACP-15 | Tool servers the user has configured shall be passed to agents that accept them. | S |
+| ACP-16 | Token, context and cost figures shall be shown when the agent reports them. | S |
+| ACP-17 | Transcripts shall be stored locally and stay readable after restart, including for agents that cannot resume. | M |
+| ACP-18 | Unknown vendor extensions to the protocol shall be ignored without breaking the session. | M |
+
+### 3.9 Agent Panel
+
+The Agent Panel is the place to work with one session beside the code. It is modeled on Zed.
+
+| ID | Requirement | P |
+|---|---|---|
+| AP-1 | A dockable panel shall hold a conversation with one session at a time, with a list of threads to switch between, rename and delete. | M |
+| AP-2 | A new thread shall start with any installed agent. Several threads, including threads of different agents, shall be able to run at once. | M |
+| AP-3 | The user shall be able to add context by mention, attachment or drag: files, folders, selections, symbols, terminal output and images. | M |
+| AP-4 | Changes made by an agent shall appear in the editor as diffs that the user accepts or rejects per hunk, per file or all at once, with one view that lists every changed file. | M |
+| AP-5 | All file changes of one agent turn shall be reversible as a unit. | S |
+| AP-6 | Follow mode shall move the editor to the file and position the agent is working on. The user shall be able to leave and rejoin it. | S |
+| AP-7 | A thread shall run either in the current working copy or in its own Git worktree, which the user can merge back or discard. | S |
+| AP-8 | Inline assist shall take an instruction for the selection or cursor position and show the result as an inline diff to accept or reject. It shall be served by an ACP agent the user chooses. | M |
+| AP-9 | Plans and to-do lists reported by an agent shall be shown and updated live. Tool calls shall be collapsible and show their output. | M |
+| AP-10 | Commands that an agent advertises shall be available in the composer. | S |
+| AP-11 | The product shall notify the user when a background thread finishes or needs permission. | S |
+
+### 3.10 Harness
+
+The Harness shows several sessions of one project side by side. It is modeled on Krypton's ACP Harness.
+
+| ID | Requirement | P |
+|---|---|---|
+| HAR-1 | A dedicated view shall show several sessions (lanes) of the same project side by side, each with live status and transcript. | M |
+| HAR-2 | The Harness shall start empty. A lane picker shall add a lane for any installed agent, more than one lane per agent shall be allowed, and each lane shall get a unique name such as Claude-1. | M |
+| HAR-3 | There shall be one composer. A prompt shall go to exactly one lane, the active one. | M |
+| HAR-4 | Each lane shall always show one status: starting, idle, busy, needs permission, waiting for another lane, error or stopped. | M |
+| HAR-5 | Everything in the Harness shall be operable from the keyboard: switching lanes, sending, cancelling, answering permissions, adding and closing lanes, scrolling transcripts and opening pickers. | M |
+| HAR-6 | A prompt sent to a busy lane shall steer the running turn if the agent supports that, and shall otherwise wait in a visible queue that the user can edit. | M |
+| HAR-7 | Lanes and Agent Panel threads shall be the same sessions. Any lane shall open as a thread and any thread as a lane. | M |
+| HAR-8 | An agent shall be able to list the other lanes and send a message to one. The message shall arrive as a prompt marked with its sender, the sending lane shall show that it is waiting, and the user shall be able to cancel the wait. | S |
+| HAR-9 | The user shall be able to ask one lane to review another lane's uncommitted changes and get the findings back in the requesting lane. | S |
+| HAR-10 | A lane shall be able to save a handoff summary, and any lane of any agent shall be able to resume from it. | S |
+| HAR-11 | The Harness shall warn when more than one lane can write to the same working copy, and shall mark a permission request that touches a file another lane has changed. | S |
+| HAR-12 | Each lane shall show elapsed time, tool-call count and context usage. | S |
+
+### 3.11 Extension compatibility
+
+| ID | Requirement | P |
+|---|---|---|
+| EXT-1 | VS Code extensions shall install and run without changes by their authors. | M |
+| EXT-2 | Extensions shall install from a VSIX file and from an Open VSX-compatible registry whose address is configurable. The product shall search, install, update, enable, disable (globally and per workspace) and uninstall them. | M |
+| EXT-3 | The product shall not use Microsoft's Visual Studio Marketplace as a source (C1). | M |
+| EXT-4 | The product shall declare the VS Code API version it is compatible with and check each extension's declared engine version against it. An incompatible extension shall be refused with an explanation. | M |
+| EXT-5 | Declarative contributions shall work: color, file-icon and product-icon themes, grammars, snippets, language configuration, keybindings, commands, menus, settings, views and view containers, tasks, debuggers and problem matchers. | M |
+| EXT-6 | The stable programmatic API shall work: commands, window (editors, messages, pickers, status bar, terminals, tree views), workspace (files, configuration, virtual file systems, events), language features (completion, hover, diagnostics, navigation, rename, formatting, code actions, semantic highlighting, inlay hints), debugging, tasks, source control, testing, authentication and environment. | M |
+| EXT-7 | Activation events, lazy activation, extension dependencies and extension packs shall work. | M |
+| EXT-8 | Extensions shall run isolated from the interface. A slow or crashed extension shall not block typing, the extension environment shall restart by itself, and the user shall be able to see which extension is slow. | M |
+| EXT-9 | Webview panels and custom editors shall work. | S |
+| EXT-10 | An untrusted folder shall open in a restricted mode that disables extensions which do not declare support for it. | M |
+| EXT-11 | Themes from extensions shall be usable in the Dark and Light slots (TH-6). | S |
+| EXT-12 | Proposed (unstable) APIs and extensions restricted to Microsoft products (C2) are not supported. The product documentation shall list known incompatible extensions. | M |
+| EXT-13 | Each release shall publish a compatibility result: the 100 most-downloaded extensions on Open VSX are installed, activated and smoke-tested. The 1.0 target is 95 passing. | M |
+| EXT-14 | A safe mode shall start the product with every extension disabled. | M |
+| EXT-15 | Notebook support and the AI-related extension APIs (chat participants, language-model access, tool contributions) shall work. | C |
+
+## 4. External interfaces
+
+### 4.1 User interface
+
+Every command shall be reachable from the command palette and assignable to a key. No feature shall require a mouse.
+
+### 4.2 Agents
+
+All four profiles use ACP. The table records the route each takes as of December 2026. These routes changed several times during 2026, so the ACP Registry is the source of truth (ACP-6) and this table is informative.
+
+| Profile | Agent behind it | How it speaks ACP | Registry ID | Sign-in handled by |
+|---|---|---|---|---|
+| Claude | Claude Agent (Anthropic) | Adapter over the vendor's agent toolkit | `claude-acp` | The agent: Claude account or API key |
+| Gemini | Google Antigravity by default, Gemini CLI as an alternative | Natively | `antigravity-acp`, `gemini` | The agent: Google account or API key |
+| GPT | Codex (OpenAI) | Adapter over the vendor's own agent interface | `codex-acp` | The agent: ChatGPT account or API key |
+| Grok | Grok Build (xAI) | Natively | `grok-build` | The agent: xAI account or API key |
+
+Usage is billed by each vendor to the user's own account. Twominal Code adds no charge and sees no billing data beyond what an agent reports (ACP-16).
+
+### 4.3 Extensions
+
+- Package format: VSIX.
+- Manifest and API: as documented by VS Code (references 3 and 4).
+- Registry: any service compatible with Open VSX (reference 5).
+
+### 4.4 Operating system
+
+The product shall use these operating system services where they exist: appearance (dark or light), reduced-motion preference, installed fonts, clipboard, default shell, notifications and file associations.
+
+### 4.5 Project files
+
+The product shall read and write standard project files without converting them: the `.vscode` folder, Git repositories and ignore files.
+
+## 5. Quality requirements
+
+### 5.1 Performance
+
+| ID | Requirement | P |
+|---|---|---|
+| PERF-1 | A cold start shall reach an interactive workbench within 2 seconds with no extensions, and within 4 seconds with 20 common extensions installed. | M |
+| PERF-2 | Typing latency in a 10,000-line file shall be at most 16 ms at the median and 50 ms at the 99th percentile. | M |
+| PERF-3 | Scrolling and animations shall hold 60 frames per second. | M |
+| PERF-4 | Idle processor use shall stay below 1% with one window open and no agent busy. | M |
+| PERF-5 | With four busy lanes streaming at once, the interface shall stay above 30 frames per second, and a transcript of 10,000 items shall stay scrollable. | M |
+| PERF-6 | A 50 MB text file shall open within 3 seconds and stay editable. | S |
+
+### 5.2 Reliability
+
+| ID | Requirement | P |
+|---|---|---|
+| REL-1 | Unsaved changes shall survive a crash or power loss and be restored on the next start. | M |
+| REL-2 | A crash of the extension environment or of any agent shall never close a window. Each shall be restartable in place. | M |
+| REL-3 | Editing, terminal, Git and installed extensions shall work without a network. Agent features shall show a clear offline state. | S |
+
+### 5.3 Security and privacy
+
+| ID | Requirement | P |
+|---|---|---|
+| SEC-1 | Agents shall act only within the permissions of ACP-12 to ACP-14. | M |
+| SEC-2 | In an untrusted workspace (EXT-10), sessions shall start in Ask mode and Bypass shall be unavailable. | M |
+| SEC-3 | The product shall send no telemetry unless the user opts in, and shall work fully with telemetry off. | M |
+| SEC-4 | The product itself shall never send code or prompts anywhere. Only agents and extensions that the user installed may do so. | M |
+| SEC-5 | Extension and agent downloads shall be verified against the checksum or signature that the registry publishes, and the product shall warn when none exists. | M |
+| SEC-6 | Every action an agent takes shall be recorded in its transcript. | M |
+
+### 5.4 Usability and accessibility
+
+| ID | Requirement | P |
+|---|---|---|
+| ACC-1 | Every feature shall be operable by keyboard alone. | M |
+| ACC-2 | Status shall never be conveyed by color alone. | M |
+| ACC-3 | The editor, lists and dialogs shall work with screen readers. | S |
+| ACC-4 | Interface zoom and font sizes shall be adjustable. | S |
+| ACC-5 | The interface shall be ready for translation. English is the only language required for 1.0. | S |
+
+### 5.5 Architecture
+
+"Simple architecture" is treated as a requirement that can be checked.
+
+| ID | Requirement | P |
+|---|---|---|
+| ARC-1 | The product shall consist of at most six top-level components, each with one stated responsibility: workbench interface, editor core, agent host, extension host, terminal service and platform services. | M |
+| ARC-2 | Dependencies between components shall point one way, as in the diagram below, with no cycles. | M |
+| ARC-3 | There shall be one integration path per kind of add-on: agents only through ACP, third-party features only through the extension API. Vendor differences shall live in agent profile data, not in separate code paths. | M |
+| ARC-4 | Agent edits and extension edits shall reach files through the same editor-core interface, so that undo, review and permissions behave alike. | M |
+| ARC-5 | The Agent Panel and the Harness shall be two views of one session model (HAR-7). | M |
+| ARC-6 | The product shall be local-first: no required account, no required backend, and settings and state kept in documented, human-readable local files. | M |
+| ARC-7 | The architecture overview shall fit on one page and be kept current with each release. | S |
+
+```mermaid
+flowchart LR
+  UI[Workbench interface] --> AG[Agent host]
+  UI --> EX[Extension host]
+  UI --> TS[Terminal service]
+  UI --> EC[Editor core]
+  AG --> EC
+  EX --> EC
+  EC --> PS[Platform services]
+  TS --> PS
+  AG -. ACP .-> AGENTS[(External agents)]
+  EX -. extension API .-> EXTS[(VS Code extensions)]
+```
+
+### 5.6 Portability
+
+| ID | Requirement | P |
+|---|---|---|
+| PORT-1 | The product shall run on current versions of macOS, Windows and Linux (A1). | M |
+| PORT-2 | Features, settings and file formats shall be the same on every platform. | M |
+
+## 6. Out of scope for 1.0
+
+- Remote development over SSH, in containers or in virtual machines.
+- A browser or mobile version.
+- Real-time collaborative editing.
+- Accounts and settings sync.
+- Built-in model hosting, model access or billing (A2).
+- AI completion as you type, other than through an installed extension.
+- Controlling the Harness from outside the application (command line, web or chat).
+- Extensions restricted to Microsoft products (C2).
+
+## 7. Acceptance
+
+Version 1.0 is accepted when all of the following hold on every platform in A1:
+
+1. Every **M** requirement passes its test, and a traceability matrix shows no **M** requirement without a test.
+2. The extension compatibility result meets the EXT-13 target.
+3. Each of the four agent profiles completes this scenario: install from the registry, sign in, send a prompt, approve an edit, review it and accept it.
+4. Two lanes of different agents run at once in the Harness and exchange one message (HAR-8), if HAR-8 is in the release.
+5. The performance targets in 5.1 are met on the reference hardware.
+
+## 8. Risks and open questions
+
+### 8.1 Risks
+
+| ID | Risk | Response |
+|---|---|---|
+| R1 | Extension compatibility is by far the largest requirement and pulls against a simple architecture. The VS Code API is broad and moves monthly. | Keep it behind one component (ARC-3), measure it with EXT-13 and settle Q1 before design starts. |
+| R2 | The agent ecosystem changes quickly. Packages were renamed, one agent was retired for consumers and a new protocol version entered Preview during 2026. | Resolve agents from the registry (ACP-6) and keep vendor details in profile data (ARC-3). |
+| R3 | Vendors may tighten their terms for third-party clients. | Never handle credentials (ACP-8) and use only each vendor's official agent. |
+| R4 | Two AI surfaces could turn into two implementations. | One session model for both (ARC-5). |
+
+### 8.2 Open questions
+
+| ID | Question |
+|---|---|
+| Q1 | Will extension compatibility be reached by building on the open-source VS Code codebase, as other compatible editors do, or by an independent implementation of its API? This document is neutral, but the answer decides how realistic section 3.11 and section 5.5 are together. |
+| Q2 | What is the reference hardware for the targets in 5.1? |
+| Q3 | Do all three platforms in A1 ship together, or one first? |
+| Q4 | What is the command-line launcher called? |
+| Q5 | Is the product open source, and under which license? |
+| Q6 | Should Vim mode be on by default (A3), given the keyboard-first goal? |

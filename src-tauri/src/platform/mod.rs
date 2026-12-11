@@ -4,7 +4,9 @@
 
 pub mod dialog;
 pub mod error;
+pub mod file_index;
 pub mod fs;
+pub mod globs;
 pub mod paths;
 pub mod state;
 pub mod watch;

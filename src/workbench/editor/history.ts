@@ -1,0 +1,134 @@
+// Editor history: the files opened most recently (Quick Open lists them
+// first) and the locations Go Back and Go Forward move between.
+//
+// A location is recorded when another editor becomes active and when the
+// cursor jumps (more than a few lines, or by a command such as Go to Line);
+// moving the cursor a little updates the current location instead.
+
+import { effect, signal } from "@preact/signals";
+import { registerCommand } from "../commands";
+import { createContextKey } from "../context";
+import type { monaco } from "../../editor-core/monaco";
+import { onDidChangeActiveCursor, trackActiveEditor } from "./activeEditor";
+import { editors, inputPath, type EditorGroup, type EditorInput } from "./editors";
+
+/** Paths of files shown in editors here, most recent first. */
+export const recentlyOpened = signal<readonly string[]>([]);
+const RECENT_LIMIT = 200;
+
+interface Location {
+  group: EditorGroup;
+  input: EditorInput;
+  selection?: monaco.IRange;
+}
+
+const NAVIGATION_LIMIT = 50;
+/** A cursor move of more lines than this is a jump. */
+const JUMP_LINES = 10;
+
+const stack: Location[] = [];
+let index = -1;
+let navigating = false;
+const canBack = signal(false);
+const canForward = signal(false);
+
+function updateKeys(): void {
+  canBack.value = index > 0;
+  canForward.value = index < stack.length - 1;
+}
+
+function sameInput(a: Location | undefined, b: Location): boolean {
+  return !!a && a.group === b.group && a.input.id === b.input.id;
+}
+
+function record(location: Location, replace: boolean): void {
+  if (navigating) return;
+  const current = stack[index];
+  if (replace && sameInput(current, location)) {
+    stack[index] = location;
+    return;
+  }
+  stack.splice(index + 1);
+  stack.push(location);
+  if (stack.length > NAVIGATION_LIMIT) stack.shift();
+  index = stack.length - 1;
+  updateKeys();
+}
+
+async function go(step: -1 | 1): Promise<void> {
+  // Skip locations whose group or editor is gone.
+  let target = index + step;
+  while (target >= 0 && target < stack.length && !editors.groups.value.includes(stack[target].group)) target += step;
+  const location = stack[target];
+  if (!location) return;
+  index = target;
+  updateKeys();
+  navigating = true;
+  try {
+    const path = inputPath(location.input);
+    const open = location.group.find(location.input.id);
+    if (open) editors.openInput(open.input, { group: location.group, selection: location.selection, preview: open.preview });
+    else if (path && location.input.kind !== "diff") await editors.openFile(path, { group: location.group, selection: location.selection });
+    else editors.openInput(location.input, { group: location.group, selection: location.selection });
+  } finally {
+    // The editor reports the cursor it was given a moment later.
+    setTimeout(() => (navigating = false), 50);
+  }
+}
+
+function startRecent(): void {
+  effect(() => {
+    const entry = editors.activeEntry.value;
+    const path = entry && entry.input.kind !== "diff" ? inputPath(entry.input) : undefined;
+    if (!path) return;
+    const list = recentlyOpened.peek();
+    if (list[0] === path) return;
+    recentlyOpened.value = [path, ...list.filter((p) => p !== path)].slice(0, RECENT_LIMIT);
+  });
+}
+
+function startNavigation(): void {
+  trackActiveEditor();
+  effect(() => {
+    const group = editors.activeGroup.value;
+    const entry = group.active.value;
+    if (!entry) return;
+    record({ group, input: entry.input }, false);
+  });
+  onDidChangeActiveCursor(({ editor, event }) => {
+    const group = editors.activeGroup.peek();
+    const entry = group.active.peek();
+    if (!entry || editor !== editors.activeCodeEditor()) return;
+    const position = event.position;
+    const selection = { startLineNumber: position.lineNumber, startColumn: position.column, endLineNumber: position.lineNumber, endColumn: position.column };
+    const current = stack[index];
+    const previous = current?.selection?.startLineNumber;
+    // Reason 3 is an explicit move (Monaco's CursorChangeReason.Explicit), e.g. Go to Line.
+    const jump = previous === undefined || Math.abs(position.lineNumber - previous) > JUMP_LINES || (event.reason === 3 && event.source !== "keyboard" && event.source !== "mouse");
+    record({ group, input: entry.input, selection }, !(jump && previous !== undefined));
+  });
+}
+
+export function startEditorHistory(): void {
+  startRecent();
+  startNavigation();
+  const back = createContextKey("canNavigateBack", false);
+  const forward = createContextKey("canNavigateForward", false);
+  effect(() => {
+    back.set(canBack.value);
+    forward.set(canForward.value);
+  });
+  registerCommand({ id: "workbench.action.navigateBack", title: "Go Back", category: "Go", run: () => go(-1) });
+  registerCommand({ id: "workbench.action.navigateForward", title: "Go Forward", category: "Go", run: () => go(1) });
+  registerCommand({
+    id: "workbench.action.clearEditorHistory",
+    title: "Clear Editor History",
+    category: "View",
+    run: () => {
+      recentlyOpened.value = [];
+      stack.length = 0;
+      index = -1;
+      updateKeys();
+    },
+  });
+}

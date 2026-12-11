@@ -10,11 +10,12 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::Duration;
 
-use globset::{Glob, GlobSet, GlobSetBuilder};
+use super::globs::glob_set;
+use globset::GlobSet;
 use notify_debouncer_full::notify::event::{ModifyKind, RenameMode};
 use notify_debouncer_full::notify::{Event, EventKind, RecommendedWatcher, RecursiveMode};
 use notify_debouncer_full::{new_debouncer, DebounceEventResult, Debouncer, RecommendedCache};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tauri::ipc::Channel;
 use tauri::{Runtime, State, WebviewWindow};
 
@@ -22,7 +23,7 @@ use super::error::{Error, Result};
 
 const DEBOUNCE: Duration = Duration::from_millis(100);
 
-#[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 pub enum ChangeKind {
     Added,
@@ -30,7 +31,7 @@ pub enum ChangeKind {
     Deleted,
 }
 
-#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct Change {
     pub kind: ChangeKind,
     pub path: String,
@@ -102,21 +103,6 @@ pub fn watch_start<R: Runtime>(
 #[tauri::command]
 pub fn watch_stop<R: Runtime>(window: WebviewWindow<R>, watchers: State<'_, Watchers>, id: u32) {
     watchers.lock().remove(&(window.label().to_owned(), id));
-}
-
-/// VS Code's patterns are globs on paths relative to the folder, with `/`.
-/// A pattern that is not a valid glob is ignored.
-fn glob_set(patterns: &[String]) -> GlobSet {
-    let mut builder = GlobSetBuilder::new();
-    for pattern in patterns {
-        match Glob::new(pattern) {
-            Ok(glob) => {
-                builder.add(glob);
-            }
-            Err(err) => log::warn!("ignoring watcher exclude {pattern:?}: {err}"),
-        }
-    }
-    builder.build().unwrap_or_else(|_| GlobSet::empty())
 }
 
 fn excluded(path: &Path, root: &Path, exclude: &GlobSet) -> bool {

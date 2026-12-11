@@ -161,6 +161,36 @@ export async function watch(
   return () => void invoke<void>("watch_stop", { id });
 }
 
+// ---- File index (Quick Open) ----
+
+export interface ExcludeSpec {
+  pattern: string;
+  /** A sibling, with `$(basename)`, that must exist for the pattern to apply. */
+  when?: string;
+}
+
+export interface FileIndexOptions {
+  excludes: ExcludeSpec[];
+  useIgnoreFiles: boolean;
+  useGlobalIgnoreFiles: boolean;
+  useParentIgnoreFiles: boolean;
+  followSymlinks: boolean;
+}
+
+export interface FileMatch {
+  /** Relative to the root, with `/`. */
+  path: string;
+  score: number;
+  /** Matched `[start, end)` ranges of `path`. */
+  ranges: [number, number][];
+}
+
+export const fileIndexOpen = (root: string, options: FileIndexOptions) => invoke<void>("file_index_open", { root, options });
+export const fileIndexClose = (root: string) => invoke<void>("file_index_close", { root });
+export const fileIndexChanges = (root: string, changes: FileChange[]) => invoke<void>("file_index_changes", { root, changes });
+export const fileIndexQuery = (root: string, query: string, limit: number) =>
+  invoke<{ matches: FileMatch[]; incomplete: boolean }>("file_index_query", { root, query, limit });
+
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 

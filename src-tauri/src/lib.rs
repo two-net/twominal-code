@@ -6,6 +6,7 @@ mod workspace_windows;
 
 use tauri::{Manager, WindowEvent};
 
+use platform::file_index::FileIndexes;
 use platform::paths::AppPaths;
 use platform::state::StateStore;
 use platform::watch::Watchers;
@@ -39,6 +40,7 @@ pub fn run() {
         .plugin(tauri_plugin_clipboard_manager::init())
         .manage(WindowRegistry::default())
         .manage(Watchers::default())
+        .manage(FileIndexes::default())
         .menu(menu::build)
         .on_menu_event(menu::handle_event)
         .on_window_event(|window, event| {
@@ -48,6 +50,9 @@ pub fn run() {
                 WindowEvent::Destroyed => {
                     registry.destroyed(window.label());
                     window.state::<Watchers>().window_destroyed(window.label());
+                    window
+                        .state::<FileIndexes>()
+                        .window_destroyed(window.label());
                 }
                 _ => {}
             }
@@ -59,6 +64,10 @@ pub fn run() {
             workspace_windows::close_window,
             workspace_windows::set_window_folder,
             platform::dialog::pick_open_paths,
+            platform::file_index::file_index_open,
+            platform::file_index::file_index_close,
+            platform::file_index::file_index_changes,
+            platform::file_index::file_index_query,
             platform::fs::fs_stat,
             platform::fs::fs_read,
             platform::fs::fs_write,

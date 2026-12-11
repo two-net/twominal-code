@@ -4,6 +4,7 @@ import { commandLabel, executeCommand, paletteCommands, registerCommand } from "
 import { keybindingLabel } from "../keybindings/defaults";
 import { fuzzyMatch } from "../../base/filters";
 import {
+  hideQuickInput,
   quickAccessProviders,
   quickInput,
   registerQuickAccessProvider,
@@ -22,15 +23,38 @@ export function registerCommandSource(source: CommandSource): void {
   sources.push(source);
 }
 
-/** Most recent first. Kept for the session; saved with the window state. */
+/** Most recent first; shared by every window and kept across launches. */
 export const recentCommands: string[] = [];
 const RECENT_LIMIT = 50;
+const RECENT_KEY = "commandPalette.history";
+
+function loadRecentCommands(): void {
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(RECENT_KEY) ?? "[]");
+    if (Array.isArray(saved)) recentCommands.splice(0, recentCommands.length, ...saved.filter((id) => typeof id === "string").slice(0, RECENT_LIMIT));
+  } catch {
+    // A damaged history is dropped.
+  }
+}
 
 function rememberCommand(id: string): void {
+  // Another window may have run commands since.
+  loadRecentCommands();
   const index = recentCommands.indexOf(id);
   if (index >= 0) recentCommands.splice(index, 1);
   recentCommands.unshift(id);
   recentCommands.length = Math.min(recentCommands.length, RECENT_LIMIT);
+  try {
+    localStorage.setItem(RECENT_KEY, JSON.stringify(recentCommands));
+  } catch {
+    // Storage full or off: the history stays for this window only.
+  }
+}
+
+/** Clears the palette's history ("Clear Command History"). */
+function clearRecentCommands(): void {
+  recentCommands.length = 0;
+  localStorage.removeItem(RECENT_KEY);
 }
 
 function allCommands(): { id: string; label: string }[] {
@@ -88,6 +112,7 @@ export function provideCommandItems(filter: string): CommandItem[] {
 }
 
 export function startCommandsQuickAccess(): void {
+  loadRecentCommands();
   registerQuickAccessProvider({
     prefix: ">",
     placeholder: "Type the name of a command to run.",
@@ -116,4 +141,6 @@ export function startCommandsQuickAccess(): void {
     title: "Show All Commands",
     run: () => quickInput.show(">"),
   });
+  registerCommand({ id: "workbench.action.clearCommandHistory", title: "Clear Command History", run: clearRecentCommands });
+  registerCommand({ id: "workbench.action.closeQuickOpen", title: "Close Quick Open", f1: false, run: () => hideQuickInput() });
 }

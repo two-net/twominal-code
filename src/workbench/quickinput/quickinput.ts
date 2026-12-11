@@ -41,6 +41,8 @@ export interface QuickInputSession {
   onActiveChange(item: QuickPickItem | undefined): void;
   onAccept(item: QuickPickItem | undefined, options: { sideways: boolean }): void;
   onHide(): void;
+  /** For quick access: the prefix of the provider showing. */
+  accessPrefix?: () => string | undefined;
 }
 
 export interface QuickAccessProvider {
@@ -243,9 +245,16 @@ export const quickInput = {
     });
   },
 
-  /** Opens quick access with `value`; its prefix chooses the provider. */
-  show(value = ""): void {
+  /**
+   * Opens quick access with `value`; its prefix chooses the provider.
+   * `activeIndex` picks the first active item (negative counts from the
+   * end); `quickNavigate` accepts it when Ctrl or Cmd is released, for
+   * pickers held open by a modifier such as ⌃Tab.
+   */
+  show(value = "", options: { activeIndex?: number; quickNavigate?: boolean } = {}): void {
     let provider: QuickAccessProvider | undefined;
+    let firstItems = true;
+    let stopQuickNavigate: (() => void) | undefined;
     let generation = 0;
     let token = { cancelled: false };
     let accepted = false;
@@ -278,8 +287,14 @@ export const quickInput = {
           if (run !== generation) return;
           session.busy.value = false;
           session.items.value = items;
-          session.active.value = 0;
-          provider?.onActive?.(items[0]);
+          let active = 0;
+          if (firstItems && options.activeIndex !== undefined && items.length > 0) {
+            active = (options.activeIndex + items.length) % items.length;
+            if (options.activeIndex >= items.length) active = items.length - 1;
+          }
+          firstItems = false;
+          session.active.value = active;
+          provider?.onActive?.(items[active]);
         };
         if (result instanceof Promise) {
           session.busy.value = true;
@@ -301,12 +316,31 @@ export const quickInput = {
         hideQuickInput();
         chosen.accept(originalItem(item), options);
       },
+      accessPrefix: () => provider?.prefix,
       onHide: () => {
         token.cancelled = true;
+        stopQuickNavigate?.();
         if (!accepted) provider?.onCancel?.();
       },
     };
     open(session);
+    if (options.quickNavigate) {
+      const onKeyUp = (e: KeyboardEvent) => {
+        if (e.key !== "Control" && e.key !== "Meta") return;
+        stopQuickNavigate?.();
+        if (currentQuickInput.value === session) session.onAccept(session.items.value[session.active.value], { sideways: false });
+      };
+      window.addEventListener("keyup", onKeyUp, true);
+      stopQuickNavigate = () => window.removeEventListener("keyup", onKeyUp, true);
+    }
     session.onValueChange(value);
+  },
+
+  /** Moves the active item of the open quick input, wrapping around. */
+  navigate(step: number): void {
+    const session = currentQuickInput.value;
+    const count = session?.items.value.length ?? 0;
+    if (!session || count === 0) return;
+    session.active.value = (((session.active.value + step) % count) + count) % count;
   },
 };

@@ -1,7 +1,8 @@
 // The active editor's status bar entries (cursor position and selection,
 // indentation, encoding, line endings, language) and the pickers behind them.
 
-import { effect, signal } from "@preact/signals";
+import { effect } from "@preact/signals";
+import { activeEditorTick, trackActiveEditor } from "./activeEditor";
 import { ENCODINGS, encodingInfo } from "../../editor-core/encoding";
 import { languageName, monaco } from "../../editor-core/monaco";
 import { extname, basename } from "../../base/paths";
@@ -14,9 +15,6 @@ import { editors, inputFile } from "./editors";
 import { errorMessage } from "../../platform/ipc";
 
 const IDS = ["status.editor.selection", "status.editor.indentation", "status.editor.encoding", "status.editor.eol", "status.editor.mode"];
-
-/** Bumped when the active editor's cursor, model or options change. */
-const editorTick = signal(0);
 
 function visibleColumn(line: string, column: number, tabSize: number): number {
   let visible = 0;
@@ -40,38 +38,9 @@ function selectionText(editor: monaco.editor.ICodeEditor, model: monaco.editor.I
   return `Ln ${line}, Col ${col}${chars ? ` (${chars} selected)` : ""}`;
 }
 
-function startTracking(): void {
-  let attached: monaco.editor.ICodeEditor | undefined;
-  let listeners: monaco.IDisposable[] = [];
-  const attach = (editor: monaco.editor.ICodeEditor | undefined) => {
-    if (editor === attached) return;
-    for (const l of listeners) l.dispose();
-    attached = editor;
-    listeners = editor
-      ? [
-          editor.onDidChangeCursorSelection(() => editorTick.value++),
-          editor.onDidChangeModel(() => editorTick.value++),
-          editor.onDidChangeModelOptions(() => editorTick.value++),
-          editor.onDidChangeModelLanguage(() => editorTick.value++),
-          editor.onDidChangeModelContent((e) => {
-            if (e.eol) editorTick.value++;
-          }),
-          editor.onDidDispose(() => attach(undefined)),
-        ]
-      : [];
-    editorTick.value++;
-  };
-  effect(() => {
-    void editors.activeEntry.value;
-    void editors.activeGroup.value.viewVersion.value;
-    // The group's view sets its editor's model in its own effect: look after it.
-    queueMicrotask(() => attach(editors.activeCodeEditor()));
-  });
-}
-
 function startItems(): void {
   effect(() => {
-    void editorTick.value;
+    void activeEditorTick.value;
     const entry = editors.activeEntry.value;
     const file = entry ? inputFile(entry.input) : undefined;
     const editor = editors.activeCodeEditor();
@@ -240,29 +209,11 @@ async function changeIndentation(): Promise<void> {
   await chosen?.run();
 }
 
-async function gotoLine(): Promise<void> {
-  const active = activeModel();
-  if (!active) return;
-  const { editor, model } = active;
-  const position = editor.getPosition();
-  const value = await quickInput.input({
-    placeholder: `Current Line: ${position?.lineNumber ?? 1}, Character: ${position?.column ?? 1}. Type a line number between 1 and ${model.getLineCount()} to navigate to.`,
-    validate: (v) => (!v || /^\d+(\s*[:,]\s*\d+)?$/.test(v.trim()) ? undefined : "Type a line number, or line:column."),
-  });
-  if (!value) return;
-  const [line, column] = value.split(/[:,]/).map((n) => Number(n.trim()));
-  const target = { lineNumber: Math.min(Math.max(1, line), model.getLineCount()), column: Math.max(1, column || 1) };
-  editor.setPosition(target);
-  editor.revealPositionInCenter(target);
-  editor.focus();
-}
-
 export function startEditorStatus(): void {
   registerCommand({ id: "workbench.action.editor.changeLanguageMode", title: "Change Language Mode", run: changeLanguageMode });
   registerCommand({ id: "workbench.action.editor.changeEOL", title: "Change End of Line Sequence", run: changeEOL });
   registerCommand({ id: "workbench.action.editor.changeEncoding", title: "Change File Encoding", run: changeEncoding });
   registerCommand({ id: "changeEditorIndentation", title: "Change Indentation", run: changeIndentation });
-  registerCommand({ id: "workbench.action.gotoLine", title: "Go to Line/Column...", category: "Go", run: gotoLine });
-  startTracking();
+  trackActiveEditor();
   startItems();
 }

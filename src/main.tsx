@@ -28,6 +28,12 @@ import { startWorkspace } from "./workbench/workspace";
 import { startEditors } from "./workbench/editor/editorContribution";
 import { startEditorStatus } from "./workbench/editor/editorStatus";
 import { editors } from "./workbench/editor/editors";
+import { startEditorHistory } from "./workbench/editor/history";
+import { startFilesQuickAccess } from "./workbench/quickinput/filesQuickAccess";
+import { startEditorQuickAccess } from "./workbench/quickinput/editorQuickAccess";
+import { startEditorsQuickAccess } from "./workbench/quickinput/editorsQuickAccess";
+import { startFileIndex } from "./workbench/quickinput/fileIndex";
+import { registerSearchSettings } from "./workbench/search/searchSettings";
 import { openStartupFiles } from "./workbench/window/windowContribution";
 import { error as logError } from "@tauri-apps/plugin-log";
 
@@ -44,6 +50,7 @@ async function start(): Promise<void> {
   startGlobalContextKeys();
   await startMainLog().catch((err) => console.error(err));
   setEditorSettings(configuration);
+  registerSearchSettings();
   await configuration
     .loadUser(join(context.paths.userDir, "settings.json"))
     .catch((err) => notifications.error(`Cannot read your settings: ${err?.message ?? err}`));
@@ -57,6 +64,11 @@ async function start(): Promise<void> {
   startEditors();
   startEditorStatus();
   startExplorer();
+  startEditorHistory();
+  startFileIndex();
+  startFilesQuickAccess();
+  startEditorQuickAccess();
+  startEditorsQuickAccess();
   registerDefaultKeybindings(defaultKeybindings);
   startKeyboardDispatcher();
 

@@ -106,15 +106,6 @@ const FILES: SettingSchema[] = [
     category: "Text Editor › Files",
   },
   {
-    key: "files.hotExit",
-    type: "string",
-    default: "onExit",
-    enum: ["off", "onExit", "onExitAndWindowClose"],
-    description: "Controls whether unsaved files are remembered between sessions, allowing the save prompt when exiting the editor to be skipped.",
-    scope: "resource",
-    category: "Text Editor › Files",
-  },
-  {
     key: "files.enableTrash",
     type: "boolean",
     default: true,

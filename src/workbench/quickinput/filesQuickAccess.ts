@@ -12,7 +12,7 @@ import { recentlyOpened } from "../editor/history";
 import { fileIcon } from "../ui/fileIcons";
 import { tildify } from "../ui/paths";
 import { product } from "../product";
-import { workspaceFolder, workspaceRelative } from "../workspace";
+import { folderOf, workspaceFolders, workspaceRelative } from "../workspace";
 import { currentQuickInput, quickInput, registerQuickAccessProvider, type QuickPickItem } from "./quickinput";
 
 interface FileItem extends QuickPickItem {
@@ -21,13 +21,28 @@ interface FileItem extends QuickPickItem {
 
 const RESULT_LIMIT = 100;
 
+/** The folder a file is in, as Quick Open shows it: "folder • src/lib" with several folders. */
+function describePrefix(path: string): string {
+  const folder = folderOf(path);
+  if (!folder || workspaceFolders.peek().length <= 1) return "";
+  const rel = workspaceRelative(path) ?? "";
+  return rel.includes("/") ? `${folder.name} • ` : folder.name;
+}
+
 function describe(path: string): string {
   const rel = workspaceRelative(path);
   if (rel !== undefined) {
     const dir = rel.includes("/") ? rel.slice(0, rel.lastIndexOf("/")) : "";
-    return dir;
+    return describePrefix(path) + dir;
   }
   return tildify(dirname(path));
+}
+
+/** Highlights in the description move past the folder's name. */
+function shifted(path: string, ranges: { label?: Range[]; description?: Range[] }) {
+  const offset = describePrefix(path).length;
+  if (!offset || !ranges.description) return ranges;
+  return { ...ranges, description: ranges.description.map(([a, b]) => [a + offset, b + offset] as Range) };
 }
 
 function item(path: string, ranges?: { label?: Range[]; description?: Range[] }): FileItem {
@@ -36,7 +51,7 @@ function item(path: string, ranges?: { label?: Range[]; description?: Range[] })
 
 async function provide(filter: string, token: { cancelled: boolean }): Promise<QuickPickItem[]> {
   const { query } = parseFileQuery(filter.trim());
-  const folder = workspaceFolder();
+  const folders = workspaceFolders.peek();
   const history = recentlyOpened.value;
   if (!query.trim()) {
     const items = history.map((p) => item(p));
@@ -54,7 +69,7 @@ async function provide(filter: string, token: { cancelled: boolean }): Promise<Q
       if (!name && !whole) continue;
       seen.add(path);
       scored.push({
-        item: item(path, name ? { label: name.ranges } : whole ? splitRanges(rel, whole.ranges) : undefined),
+        item: item(path, name ? { label: name.ranges } : whole ? shifted(path, splitRanges(rel, whole.ranges)) : undefined),
         score: (name?.score ?? 0) * 2 + (whole?.score ?? 0),
       });
     }
@@ -72,14 +87,23 @@ async function provide(filter: string, token: { cancelled: boolean }): Promise<Q
       results.push(item(path));
     }
   }
-  if (folder) {
-    const found = await fileIndexQuery(folder, query, RESULT_LIMIT).catch(() => ({ matches: [], incomplete: false }));
+  if (folders.length) {
+    // Every folder's best files, ranked together.
+    const found = await Promise.all(
+      folders.map((f) =>
+        fileIndexQuery(f.path, query, RESULT_LIMIT).then(
+          (r) => r.matches.map((m) => ({ ...m, folder: f.path })),
+          () => [],
+        ),
+      ),
+    );
     if (token.cancelled) return [];
-    for (const match of found.matches) {
-      const path = join(folder, match.path);
+    const matches = found.flat().sort((a, b) => b.score - a.score || a.path.length - b.path.length);
+    for (const match of matches.slice(0, RESULT_LIMIT)) {
+      const path = join(match.folder, match.path);
       if (seen.has(path)) continue;
       seen.add(path);
-      results.push(item(path, splitRanges(match.path, match.ranges)));
+      results.push(item(path, shifted(path, splitRanges(match.path, match.ranges))));
     }
   }
   if (recent[0]) recent[0] = { ...recent[0], separator: "recently opened" };

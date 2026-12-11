@@ -25,7 +25,8 @@ export function isObject(value: unknown): value is Record<string, unknown> {
 }
 
 /** Parses settings JSONC text. Invalid text yields empty values and errors. */
-export function parseSettings(text: string): SettingsContents {
+/** Parses a settings file; `keep` leaves out the keys this layer may not set. */
+export function parseSettings(text: string, keep: (key: string) => boolean = () => true): SettingsContents {
   const errors: ParseError[] = [];
   const raw = text.trim() ? parse(text, errors, { allowTrailingComma: true, disallowComments: false }) : {};
   const values: ValueTree = {};
@@ -36,10 +37,10 @@ export function parseSettings(text: string): SettingsContents {
         if (!isObject(value)) continue;
         for (const language of key.slice(1, -1).split("][")) {
           const tree = overrides.get(language) ?? {};
-          for (const [k, v] of Object.entries(value)) addToTree(tree, k, v);
+          for (const [k, v] of Object.entries(value)) if (keep(k)) addToTree(tree, k, v);
           overrides.set(language, tree);
         }
-      } else {
+      } else if (keep(key)) {
         addToTree(values, key, value);
       }
     }

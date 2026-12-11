@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { basename, dirname, extname, isEqualOrParent, join, relative } from "./paths";
+import { basename, dirname, extname, isEqualOrParent, join, relative, relativePath, resolvePath } from "./paths";
 
 describe("paths", () => {
   it("knows parents on POSIX", () => {
@@ -30,5 +30,25 @@ describe("paths", () => {
     expect(relative("/a", "/a/b/c")).toBe("b/c");
     expect(relative("C:\\a", "C:\\a\\b\\c")).toBe("b/c");
     expect(relative("/a", "/b")).toBeUndefined();
+  });
+});
+
+describe("resolvePath and relativePath", () => {
+  it("resolves dots against a base", () => {
+    expect(resolvePath("/work/ws", "../app")).toBe("/work/app");
+    expect(resolvePath("/work/ws", "./src/./x")).toBe("/work/ws/src/x");
+    expect(resolvePath("/work/ws", "/abs/../other")).toBe("/other");
+    expect(resolvePath("/work", ".")).toBe("/work");
+    expect(resolvePath("C:\\work\\ws", "..\\app")).toBe("C:\\work\\app");
+    expect(resolvePath("C:\\work", "D:/data/./x")).toBe("D:\\data\\x");
+  });
+
+  it("finds relative paths, going up where needed", () => {
+    expect(relativePath("/work/ws", "/work/ws/app")).toBe("app");
+    expect(relativePath("/work/ws", "/work/app")).toBe("../app");
+    expect(relativePath("/work/ws", "/work/ws")).toBe("");
+    expect(relativePath("/a/b/c", "/x")).toBe("../../../x");
+    expect(relativePath("C:\\work\\ws", "c:\\work\\app")).toBe("../app");
+    expect(relativePath("C:\\work", "D:\\app")).toBeUndefined();
   });
 });

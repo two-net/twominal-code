@@ -13,7 +13,7 @@ import { settingValue } from "../config/settingValue";
 import { editors } from "../editor/editors";
 import { notifications } from "../notifications/notifications";
 import { product } from "../product";
-import { ExplorerItem, ExplorerModel, incrementName, type SortOrder } from "./explorerModel";
+import { ExplorerItem, ExplorerModel, incrementName, type ExplorerRoot, type SortOrder } from "./explorerModel";
 
 export type EditState =
   | { kind: "new"; parent: ExplorerItem; isDirectory: boolean }
@@ -33,23 +33,35 @@ class Explorer {
   /** Set by the view while mounted. */
   view?: { focus(): void; reveal(item: ExplorerItem): void };
 
-  start(folder: string): void {
-    let matcher = this.matcher();
+  /** Shows the workspace folders; each has its own `files.exclude`. */
+  start(roots: readonly ExplorerRoot[]): void {
+    // One matcher per folder, made when first needed.
+    let matchers = new Map<string, ReturnType<typeof excludeMatcher>>();
+    const matcher = (root: string) => {
+      let m = matchers.get(root);
+      if (!m) matchers.set(root, (m = excludeMatcher(configuration.get<GlobExpression>("files.exclude", { resource: root }))));
+      return m;
+    };
     configuration.onDidChange((e) => {
       if (e.affects("files.exclude") || e.affects("explorer.sortOrder")) {
-        matcher = this.matcher();
+        matchers = new Map();
         void this.model?.refreshAll();
       }
     });
-    this.model = new ExplorerModel(folder, {
+    this.model = new ExplorerModel(roots.length === 1 ? roots[0]!.path : roots, {
       list: listDir,
-      excluded: (rel, siblings) => matcher(rel, siblings),
+      excluded: (rel, siblings, root) => matcher(root)(rel, siblings),
       sortOrder: () => settingValue<SortOrder>("explorer.sortOrder", "default"),
     });
     void this.model.load(this.model.root);
+    // As VS Code: up to five folders start expanded.
+    if (this.model.multiRoot) for (const root of this.model.roots().slice(0, 5)) void this.model.expand(root);
   }
 
-  /** Expanded folders relative to the root, parents first: for the saved state. */
+  /**
+   * Expanded folders, parents first, for the saved state: relative to the
+   * folder, or absolute (folders included) in a multi-root workspace.
+   */
   expandedFolders(): string[] {
     const model = this.model;
     if (!model) return [];
@@ -57,8 +69,11 @@ class Explorer {
     const walk = (item: ExplorerItem) => {
       for (const child of item.children ?? []) {
         if (!child.expanded) continue;
-        const rel = relative(model.root.path, child.path);
-        if (rel) result.push(rel);
+        if (model.multiRoot) result.push(child.path);
+        else {
+          const rel = relative(model.root.path, child.path);
+          if (rel) result.push(rel);
+        }
         walk(child);
       }
     };
@@ -71,8 +86,13 @@ class Explorer {
     const model = this.model;
     if (!model) return;
     await model.load(model.root);
-    for (const rel of folders) {
-      const item = model.find(join(model.root.path, rel));
+    if (model.multiRoot) {
+      // The saved state says which folders are open, not the default.
+      const saved = new Set(folders);
+      for (const root of model.roots()) if (!saved.has(root.path)) model.collapse(root);
+    }
+    for (const saved of folders) {
+      const item = model.find(model.multiRoot ? saved : join(model.root.path, saved));
       if (item?.isDirectory) await model.expand(item).catch(() => undefined);
     }
   }
@@ -80,10 +100,6 @@ class Explorer {
   /** Bumped whenever the tree changes. */
   treeVersion(): number {
     return this.model?.version.value ?? 0;
-  }
-
-  private matcher() {
-    return excludeMatcher(configuration.get<GlobExpression>("files.exclude", { resource: product.target?.path }));
   }
 
   // ---- Selection ----
@@ -107,7 +123,7 @@ class Explorer {
   /** The folder new entries and pastes go to: the focus if a folder, else its parent. */
   targetFolder(): ExplorerItem | undefined {
     const item = this.focused.value;
-    if (!item) return this.model?.root;
+    if (!item) return this.model?.defaultFolder();
     return item.isDirectory ? item : item.parent;
   }
 
@@ -120,7 +136,7 @@ class Explorer {
   }
 
   startRename(item = this.focused.value): void {
-    if (!item || item === this.model?.root) return;
+    if (!item || this.model?.isRoot(item)) return;
     this.edit.value = { kind: "rename", item };
   }
 
@@ -241,7 +257,7 @@ class Explorer {
   }
 
   setClipboard(cut: boolean): void {
-    const items = this.targets().filter((i) => i !== this.model?.root);
+    const items = this.targets().filter((i) => !this.model?.isRoot(i));
     if (items.length) this.clipboard.value = { paths: items.map((i) => i.path), cut };
   }
 
@@ -258,7 +274,7 @@ class Explorer {
   // ---- Delete ----
 
   async delete(useTrash: boolean): Promise<void> {
-    const items = this.targets().filter((i) => i !== this.model?.root);
+    const items = this.targets().filter((i) => !this.model?.isRoot(i));
     if (items.length === 0) return;
     const trash = useTrash && settingValue("files.enableTrash", true);
     const what = items.length === 1 ? `'${items[0].name}'` : `the following ${items.length} files/folders`;
@@ -298,9 +314,9 @@ class Explorer {
 
   /** Expands to and selects `path`, if it is inside the folder. */
   async revealPath(path: string): Promise<void> {
-    if (!this.model || relative(this.model.root.path, path) === undefined) return;
+    if (!this.model) return;
     const item = await this.model.reveal(path);
-    if (item && item !== this.model.root) this.select([item]);
+    if (item && item !== this.model.root && (this.model.multiRoot || item !== this.model.defaultFolder())) this.select([item]);
   }
 }
 

@@ -48,6 +48,7 @@ const DESCRIPTION: &str = "A local-first code editor with AI agents over ACP and
 /// Commands that work with no window open: Rust handles them itself.
 const NEW_WINDOW: &str = "workbench.action.newWindow";
 const OPEN_FOLDER: &str = "workbench.action.files.openFolder";
+const OPEN_WORKSPACE: &str = "workbench.action.openWorkspace";
 const OPEN_FILE_FOLDER: &str = "workbench.action.files.openFileFolder";
 /// Quit: every window saves first (the predefined item would exit at once).
 const QUIT: &str = "app:quit";
@@ -108,6 +109,21 @@ fn tildify(path: &str, home: Option<&Path>) -> String {
     }
 }
 
+/// "~/code/app", or "~/code/app (Workspace)" for `app.code-workspace`.
+fn recent_label(recent: &Recent, home: Option<&Path>) -> String {
+    let label = tildify(&recent.path, home);
+    match recent.kind {
+        RecentKind::Workspace => {
+            let suffix = format!(".{}", workspace_windows::WORKSPACE_EXTENSION);
+            format!(
+                "{} (Workspace)",
+                label.strip_suffix(&suffix).unwrap_or(&label)
+            )
+        }
+        _ => label,
+    }
+}
+
 fn recent_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Submenu<R>> {
     let recent: Vec<Recent> = app
         .try_state::<StateStore>()
@@ -118,16 +134,20 @@ fn recent_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Submenu<R>> {
         MenuItem::with_id(
             app,
             format!("{RECENT_PREFIX}{}", r.path),
-            tildify(&r.path, home.as_deref()),
+            recent_label(r, home.as_deref()),
             true,
             None::<&str>,
         )
     };
     let mut items: Vec<Box<dyn IsMenuItem<R>>> = Vec::new();
-    for kind in [RecentKind::Folder, RecentKind::File] {
+    // Folders and workspaces together, then files, as in VS Code.
+    for kinds in [
+        &[RecentKind::Folder, RecentKind::Workspace][..],
+        &[RecentKind::File][..],
+    ] {
         let group: Vec<_> = recent
             .iter()
-            .filter(|r| r.kind == kind)
+            .filter(|r| kinds.contains(&r.kind))
             .take(MENU_RECENT)
             .collect();
         if group.is_empty() {
@@ -264,7 +284,11 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
             #[cfg(not(target_os = "macos"))]
             &item("workbench.action.files.openFile", "Open File…")?,
             &item(OPEN_FOLDER, "Open Folder…")?,
+            &item(OPEN_WORKSPACE, "Open Workspace from File…")?,
             &recent_menu(app)?,
+            &separator()?,
+            &item("workbench.action.addRootFolder", "Add Folder to Workspace…")?,
+            &item("workbench.action.saveWorkspaceAs", "Save Workspace As…")?,
             &separator()?,
             &item("workbench.action.files.save", "Save")?,
             &item("workbench.action.files.saveAs", "Save As…")?,
@@ -532,7 +556,10 @@ fn dispatch<R: Runtime>(app: &AppHandle<R>, command: &str, args: Vec<Value>) {
             },
         ),
         // macOS keeps running with no window open.
-        None if command == OPEN_FOLDER || command == OPEN_FILE_FOLDER => {
+        None if command == OPEN_FOLDER
+            || command == OPEN_FILE_FOLDER
+            || command == OPEN_WORKSPACE =>
+        {
             let handle = app.clone();
             let open = move |paths: Vec<PathBuf>| {
                 if paths.is_empty() {
@@ -546,6 +573,14 @@ fn dispatch<R: Runtime>(app: &AppHandle<R>, command: &str, args: Vec<Value>) {
                 app.dialog().file().pick_folder(move |f| {
                     open(f.and_then(|f| f.into_path().ok()).into_iter().collect())
                 });
+                Ok(())
+            } else if command == OPEN_WORKSPACE {
+                app.dialog()
+                    .file()
+                    .add_filter("Code Workspace", &[workspace_windows::WORKSPACE_EXTENSION])
+                    .pick_file(move |f| {
+                        open(f.and_then(|f| f.into_path().ok()).into_iter().collect())
+                    });
                 Ok(())
             } else {
                 crate::platform::dialog::pick_files_or_folders(app, open)
@@ -576,5 +611,28 @@ mod tests {
         assert_eq!(tildify("/Users/me", Some(home)), "/Users/me");
         assert_eq!(tildify("/opt/x", Some(home)), "/opt/x");
         assert_eq!(tildify("/Users/meow/x", Some(home)), "/Users/meow/x");
+    }
+
+    #[test]
+    fn workspaces_are_labelled() {
+        let home = Path::new("/Users/me");
+        let recent = |path: &str, kind| Recent {
+            path: path.into(),
+            kind,
+        };
+        assert_eq!(
+            recent_label(
+                &recent("/Users/me/code/app.code-workspace", RecentKind::Workspace),
+                Some(home)
+            ),
+            "~/code/app (Workspace)"
+        );
+        assert_eq!(
+            recent_label(
+                &recent("/Users/me/code/app", RecentKind::Folder),
+                Some(home)
+            ),
+            "~/code/app"
+        );
     }
 }

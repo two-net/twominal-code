@@ -26,12 +26,18 @@ export interface StartAction {
 
 export const startActions: StartAction[] = [];
 
+/** "app", or "team (Workspace)" for `team.code-workspace`. */
+export function recentName(recent: Recent): string {
+  const name = basename(recent.path);
+  return recent.kind === "workspace" ? `${name.replace(/\.code-workspace$/i, "")} (Workspace)` : name;
+}
+
 export function Welcome() {
   const shortcuts = SHORTCUTS.map((s) => ({ ...s, key: keybindingLabel(s.command) })).filter((s) => s.key);
   const [recent, setRecent] = useState<Recent[]>([]);
   useEffect(() => {
     recentList().then(
-      (list) => setRecent(list.filter((r) => r.kind === "folder" && r.path !== product.target?.path).slice(0, 5)),
+      (list) => setRecent(list.filter((r) => (r.kind === "folder" || r.kind === "workspace") && r.path !== product.target?.path).slice(0, 5)),
       () => setRecent([]),
     );
   }, []);
@@ -61,7 +67,7 @@ export function Welcome() {
             {recent.map((r) => (
               <li key={r.path} class="welcome-recent">
                 <button class="link-button" onClick={() => void executeCommand("_workbench.openRecent", { path: r.path })}>
-                  {basename(r.path)}
+                  {recentName(r)}
                 </button>
                 <span class="welcome-recent-path">{tildify(dirname(r.path))}</span>
               </li>

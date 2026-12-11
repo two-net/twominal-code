@@ -77,6 +77,7 @@ registerSettings([
     ],
     default: "onExit",
     description: "Controls whether unsaved files are remembered between sessions, allowing the save prompt when exiting the editor to be skipped.",
+    scope: "application",
     category: "Text Editor › Files",
   },
   {
@@ -189,16 +190,53 @@ export async function flushSession(): Promise<void> {
 const hotExit = () => settingValue<string>("files.hotExit", "onExit");
 
 /**
- * Closing this window: with unsaved files (and hot exit not keeping them
- * across a window close), asks Save, Don't Save or Cancel. False to stay open.
+ * Something to settle before the window closes or shows another workspace
+ * (an untitled workspace to save, say). `confirm` asks, and returns false to
+ * stay, or what to do once every question is answered.
+ */
+export interface LeaveParticipant {
+  confirm(reason: "close" | "switch"): Promise<false | (() => Promise<void>)>;
+}
+
+const leaveParticipants: LeaveParticipant[] = [];
+
+export function registerLeaveParticipant(participant: LeaveParticipant): void {
+  leaveParticipants.push(participant);
+}
+
+/** Asks every participant; false if one says stay, else their actions. */
+async function askParticipants(reason: "close" | "switch"): Promise<false | (() => Promise<void>)[]> {
+  const actions: (() => Promise<void>)[] = [];
+  for (const participant of leaveParticipants) {
+    const action = await participant.confirm(reason);
+    if (action === false) return false;
+    actions.push(action);
+  }
+  return actions;
+}
+
+async function runActions(actions: (() => Promise<void>)[]): Promise<void> {
+  for (const action of actions) {
+    await action().catch((err) => mainLog.error(`Leaving the workspace: ${errorMessage(err)}`));
+  }
+}
+
+/**
+ * Closing this window: the participants' questions, then, with unsaved files
+ * (and hot exit not keeping them across a window close), Save, Don't Save or
+ * Cancel. False to stay open.
  */
 async function beforeClose(): Promise<boolean> {
   await flushSession();
+  const actions = await askParticipants("close");
+  if (!actions) return false;
   const dirty = textFiles.dirtyFiles.peek();
-  if (dirty.length === 0 || hotExit() === "onExitAndWindowClose") return true;
-  if (!(await confirmSave(dirty))) return false;
-  // Don't Save: the changes, and so their backups, go.
-  await backups.discard(textFiles.dirtyFiles.peek());
+  if (dirty.length > 0 && hotExit() !== "onExitAndWindowClose") {
+    if (!(await confirmSave(dirty))) return false;
+    // Don't Save: the changes, and so their backups, go.
+    await backups.discard(textFiles.dirtyFiles.peek());
+  }
+  await runActions(actions);
   return true;
 }
 
@@ -208,9 +246,12 @@ async function beforeClose(): Promise<boolean> {
  */
 export async function confirmLeaveWorkspace(): Promise<boolean> {
   await flushSession();
+  const actions = await askParticipants("switch");
+  if (!actions) return false;
   const dirty = textFiles.dirtyFiles.peek();
   if (!(await confirmSave(dirty))) return false;
   await backups.discard(textFiles.dirtyFiles.peek());
+  await runActions(actions);
   return true;
 }
 

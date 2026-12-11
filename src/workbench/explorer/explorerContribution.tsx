@@ -3,15 +3,13 @@
 import { effect, untracked } from "@preact/signals";
 import { executeCommand, registerCommand } from "../commands";
 import { createContextKey } from "../context";
-import { product } from "../product";
 import { settingValue } from "../config/settingValue";
 import { editors, inputPath } from "../editor/editors";
 import { layout } from "../layout/layout";
 import { openViewContainer, registerViewContainer } from "../views/views";
-import { onDidFilesChange, workspaceFolder, workspaceName } from "../workspace";
+import { folderOf, onDidFilesChange, workbenchState, workspaceFolders, workspaceName } from "../workspace";
 import { explorer } from "./explorer";
 import { ExplorerActions, ExplorerView } from "./ExplorerView";
-import { isEqualOrParent } from "../../base/paths";
 import { Codicon } from "../ui/labels";
 import { signal } from "@preact/signals";
 
@@ -19,6 +17,16 @@ const EXPLORER_ID = "workbench.view.explorer";
 const sectionExpanded = signal(true);
 
 function EmptyExplorer() {
+  if (workbenchState() === "workspace") {
+    return (
+      <div class="view-empty">
+        <p>You have not yet added a folder to the workspace.</p>
+        <button class="button" data-autofocus onClick={() => void executeCommand("workbench.action.addRootFolder")}>
+          Add Folder
+        </button>
+      </div>
+    );
+  }
   return (
     <div class="view-empty">
       <p>You have not yet opened a folder.</p>
@@ -142,7 +150,7 @@ function startContextKeys(): void {
     foldersViewVisible.set(visible && !!explorer.model && sectionExpanded.value);
     const item = explorer.focused.value;
     isFolder.set(!!item?.isDirectory);
-    isRoot.set(!item || item === explorer.model?.root);
+    isRoot.set(!item || !!explorer.model?.isRoot(item));
     readonly.set(false);
     trashable.set(settingValue("files.enableTrash", true));
     cut.set(!!explorer.clipboard.value?.cut);
@@ -157,8 +165,7 @@ function startAutoReveal(): void {
     const path = entry ? inputPath(entry.input) : undefined;
     if (!path || path === last) return;
     last = path;
-    const folder = workspaceFolder();
-    if (!folder || !isEqualOrParent(path, folder) || !settingValue("explorer.autoReveal", true)) return;
+    if (!folderOf(path) || !settingValue("explorer.autoReveal", true)) return;
     // Revealing updates the tree's signals: not something this effect depends on.
     untracked(() => void explorer.revealPath(path));
   });
@@ -174,9 +181,9 @@ export function startExplorer(): void {
   });
   registerExplorerCommands();
   startContextKeys();
-  const folder = product.target?.kind === "folder" ? product.target.path : undefined;
-  if (!folder) return;
-  explorer.start(folder);
+  const folders = workspaceFolders.peek();
+  if (folders.length === 0) return;
+  explorer.start(folders);
   onDidFilesChange((changes) => void explorer.model?.applyChanges(changes));
   startAutoReveal();
 }

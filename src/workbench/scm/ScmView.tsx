@@ -1,5 +1,6 @@
 // The Source Control view: the commit message box and button, then the
 // Merge, Staged and Changes groups, each change with its inline actions.
+// With several repositories (a multi-root workspace), each has a section.
 
 import { signal } from "@preact/signals";
 import { useLayoutEffect, useRef } from "preact/hooks";
@@ -12,7 +13,7 @@ import { keybindingLabel } from "../keybindings/defaults";
 import { showContextMenu, type ContextMenuItem } from "../ui/contextMenu";
 import { fileIcon } from "../ui/fileIcons";
 import { Codicon } from "../ui/labels";
-import { statusColor, statusLetter, statusText, type GitResource, type GroupId } from "./gitModel";
+import { branchLabel, statusColor, statusLetter, statusText, type GitResource, type GroupId } from "./gitModel";
 import type { Repository } from "./repository";
 import { gitColorVar, openChange, openFile, scm } from "./scmService";
 
@@ -24,20 +25,80 @@ const GROUP_TITLES: Record<GroupId, string> = {
 };
 const GROUP_ORDER: GroupId[] = ["merge", "index", "workingTree", "untracked"];
 
-const collapsed = signal<Partial<Record<GroupId, boolean>>>({});
+/** Collapsed groups and repository sections, by "root" or "root:group". */
+const collapsed = signal<Record<string, boolean>>({});
+const toggle = (key: string) => (collapsed.value = { ...collapsed.value, [key]: !collapsed.peek()[key] });
 
 let inputKey: ReturnType<typeof createContextKey<boolean>> | undefined;
 
 export function ScmView() {
   const state = scm.state.value;
-  const repository = scm.repository.value;
+  const repositories = scm.repositories.value;
   if (state === "loading") return <div class="scm-view" />;
-  if (state !== "ready" || !repository) return <EmptyState />;
+  if (state !== "ready" || repositories.length === 0) return <EmptyState />;
+  const busy = repositories.some((r) => r.operations.value > 0);
+  if (repositories.length === 1) {
+    const repository = repositories[0]!;
+    return (
+      <div class="scm-view">
+        {busy && <div class="scm-progress" role="progressbar" aria-label="Running git" />}
+        <CommitBox repository={repository} />
+        <Groups repository={repository} />
+      </div>
+    );
+  }
   return (
     <div class="scm-view">
-      {repository.operations.value > 0 && <div class="scm-progress" role="progressbar" aria-label="Running git" />}
-      <CommitBox repository={repository} />
-      <Groups repository={repository} />
+      {busy && <div class="scm-progress" role="progressbar" aria-label="Running git" />}
+      {repositories.map((repository) => (
+        <RepositorySection key={repository.root} repository={repository} />
+      ))}
+    </div>
+  );
+}
+
+function RepositorySection({ repository }: { repository: Repository }) {
+  const isCollapsed = !!collapsed.value[repository.root];
+  const head = repository.head.value;
+  const label = branchLabel(head, repository.groups.value);
+  const active = scm.repository.value === repository;
+  return (
+    <div class="scm-repository">
+      <div
+        class={`scm-row scm-repository-header${active ? " active" : ""}`}
+        role="treeitem"
+        aria-expanded={!isCollapsed}
+        tabIndex={0}
+        title={repository.root}
+        onClick={() => toggle(repository.root)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            toggle(repository.root);
+          }
+        }}
+      >
+        <Codicon name={isCollapsed ? "chevron-right" : "chevron-down"} class="scm-twistie" />
+        <Codicon name="repo" class="scm-file-icon" />
+        <span class="scm-group-title">{repository.name}</span>
+        {label && (
+          <span class="scm-folder">
+            <Codicon name={head.branch ? "git-branch" : "git-commit"} /> {label}
+          </span>
+        )}
+        <span class="scm-row-actions">
+          {action("check", "Commit", () => executeCommand("git.commit", repository.root))}
+          {action("refresh", "Refresh", () => executeCommand("git.refresh", repository.root))}
+          {action("ellipsis", "More Actions...", () => showContextMenu(repositoryMenu(repository)))}
+        </span>
+        {repository.count.value > 0 && <span class="scm-count">{repository.count.value}</span>}
+      </div>
+      {!isCollapsed && (
+        <div class="scm-repository-body">
+          <CommitBox repository={repository} />
+          <Groups repository={repository} />
+        </div>
+      )}
     </div>
   );
 }
@@ -80,7 +141,7 @@ function CommitBox({ repository }: { repository: Repository }) {
   const head = repository.head.value;
   const branch = head.branch ?? head.commit?.slice(0, 8) ?? "";
   const key = keybindingLabel("scm.acceptInput") ?? "⌘Enter";
-  const value = scm.input.value;
+  const value = repository.input.value;
   // Grows with the message, up to ten lines.
   useLayoutEffect(() => {
     const el = textarea.current;
@@ -100,15 +161,17 @@ function CommitBox({ repository }: { repository: Repository }) {
         aria-label="Source Control Input"
         placeholder={branch ? `Message (${key} to commit on '${branch}')` : `Message (${key} to commit)`}
         value={value}
-        onInput={(e) => (scm.input.value = (e.target as HTMLTextAreaElement).value)}
+        onInput={(e) => (repository.input.value = (e.target as HTMLTextAreaElement).value)}
         onFocus={() => {
           inputKey ??= createContextKey("scmRepository", false);
           inputKey.set(true);
+          // ⌘Enter commits this repository.
+          scm.repository.value = repository;
         }}
         onBlur={() => inputKey?.set(false)}
       />
       <div class="scm-commit-row">
-        <button class="button scm-commit" disabled={!hasChanges} title="Commit" onClick={() => void executeCommand("git.commit")}>
+        <button class="button scm-commit" disabled={!hasChanges} title="Commit" onClick={() => void executeCommand("git.commit", repository.root)}>
           <Codicon name="check" /> Commit
         </button>
         <button
@@ -118,12 +181,12 @@ function CommitBox({ repository }: { repository: Repository }) {
           aria-label="More commit actions"
           onClick={() =>
             void showContextMenu([
-              { label: "Commit", command: "git.commit" },
-              { label: "Commit Staged", command: "git.commitStaged" },
-              { label: "Commit All", command: "git.commitAll" },
+              { label: "Commit", command: "git.commit", args: [repository.root] },
+              { label: "Commit Staged", command: "git.commitStaged", args: [repository.root] },
+              { label: "Commit All", command: "git.commitAll", args: [repository.root] },
               "-",
-              { label: "Commit (Amend)", command: "git.commitAmend", enabled: !!head.commit },
-              { label: "Undo Last Commit", command: "git.undoCommit", enabled: !!head.commit },
+              { label: "Commit (Amend)", command: "git.commitAmend", args: [repository.root], enabled: !!head.commit },
+              { label: "Undo Last Commit", command: "git.undoCommit", args: [repository.root], enabled: !!head.commit },
             ])
           }
         >
@@ -143,7 +206,8 @@ function Groups({ repository }: { repository: Repository }) {
     <div class="scm-groups" role="tree" aria-label="Changes" onKeyDown={onListKey}>
       {shown.map((id) => {
         const resources = groups[id];
-        const isCollapsed = !!collapsed.value[id];
+        const key = `${repository.root}:${id}`;
+        const isCollapsed = !!collapsed.value[key];
         return (
           <div key={id} class="scm-group" role="group">
             <div
@@ -151,18 +215,18 @@ function Groups({ repository }: { repository: Repository }) {
               role="treeitem"
               aria-expanded={!isCollapsed}
               tabIndex={0}
-              onClick={() => (collapsed.value = { ...collapsed.value, [id]: !isCollapsed })}
+              onClick={() => toggle(key)}
               onKeyDown={(e) => {
                 if (e.key === "Enter" || e.key === " ") {
                   e.preventDefault();
-                  collapsed.value = { ...collapsed.value, [id]: !isCollapsed };
+                  toggle(key);
                 }
               }}
             >
               <Codicon name={isCollapsed ? "chevron-right" : "chevron-down"} class="scm-twistie" />
               <span class="scm-group-title">{GROUP_TITLES[id]}</span>
               <span class="scm-row-actions">
-                <GroupActions id={id} />
+                <GroupActions id={id} root={repository.root} />
               </span>
               <span class="scm-count">{resources.length}</span>
             </div>
@@ -190,24 +254,24 @@ function action(icon: string, title: string, run: () => unknown) {
   );
 }
 
-function GroupActions({ id }: { id: GroupId }) {
+function GroupActions({ id, root }: { id: GroupId; root: string }) {
   switch (id) {
     case "merge":
-      return action("add", "Stage All Merge Changes", () => executeCommand("git.stageAllMerge"));
+      return action("add", "Stage All Merge Changes", () => executeCommand("git.stageAllMerge", root));
     case "index":
-      return action("remove", "Unstage All Changes", () => executeCommand("git.unstageAll"));
+      return action("remove", "Unstage All Changes", () => executeCommand("git.unstageAll", root));
     case "workingTree":
       return (
         <>
-          {action("discard", "Discard All Changes", () => executeCommand("git.cleanAll"))}
-          {action("add", "Stage All Changes", () => executeCommand("git.stageAll"))}
+          {action("discard", "Discard All Changes", () => executeCommand("git.cleanAll", root))}
+          {action("add", "Stage All Changes", () => executeCommand("git.stageAll", root))}
         </>
       );
     case "untracked":
       return (
         <>
-          {action("discard", "Discard All Untracked Changes", () => executeCommand("git.cleanAllUntracked"))}
-          {action("add", "Stage All Untracked Changes", () => executeCommand("git.stageAllUntracked"))}
+          {action("discard", "Discard All Untracked Changes", () => executeCommand("git.cleanAllUntracked", root))}
+          {action("add", "Stage All Untracked Changes", () => executeCommand("git.stageAllUntracked", root))}
         </>
       );
   }
@@ -220,7 +284,7 @@ function ResourceRow({ repository, resource }: { repository: Repository; resourc
   const color = gitColorVar(statusColor(resource.type));
   const staged = resource.group === "index";
   const open = (preview: boolean) => {
-    if (settingValue("git.openDiffOnClick", true)) void openChange(repository, resource, { preview, preserveFocus: preview });
+    if (settingValue("git.openDiffOnClick", true, { resource: repository.root })) void openChange(repository, resource, { preview, preserveFocus: preview });
     else void openFile(repository, resource, { preview });
   };
   return (
@@ -285,12 +349,36 @@ function onListKey(e: KeyboardEvent): void {
   }
 }
 
+/** A repository's actions; the commands ask which repository when none is given. */
+function repositoryMenu(repository?: Repository): ContextMenuItem[] {
+  const args = repository ? [repository.root] : undefined;
+  return [
+    { label: "Checkout to...", command: "git.checkout", args },
+    { label: "Create Branch...", command: "git.branch", args },
+    { label: "Create Branch From...", command: "git.branchFrom", args },
+    "-",
+    { label: "Commit", command: "git.commit", args },
+    { label: "Commit Staged", command: "git.commitStaged", args },
+    { label: "Commit All", command: "git.commitAll", args },
+    { label: "Commit (Amend)", command: "git.commitAmend", args },
+    { label: "Undo Last Commit", command: "git.undoCommit", args },
+    "-",
+    { label: "Stage All Changes", command: "git.stageAll", args },
+    { label: "Unstage All Changes", command: "git.unstageAll", args },
+    { label: "Discard All Changes", command: "git.cleanAll", args },
+    "-",
+    { label: "Show Git Output", command: "git.showOutput" },
+  ];
+}
+
 /** The view's title actions: commit, refresh, and the rest in a menu. */
 export function ScmActions() {
   if (scm.state.value !== "ready") return null;
+  const repositories = scm.repositories.value;
+  const only = repositories.length === 1 ? repositories[0] : undefined;
   return (
     <>
-      <button class="action-button" title="Commit" aria-label="Commit" onClick={() => void executeCommand("git.commit")}>
+      <button class="action-button" title="Commit" aria-label="Commit" onClick={() => void executeCommand("git.commit", ...(only ? [only.root] : []))}>
         <Codicon name="check" />
       </button>
       <button class="action-button" title="Refresh" aria-label="Refresh" onClick={() => void executeCommand("git.refresh")}>
@@ -300,25 +388,7 @@ export function ScmActions() {
         class="action-button"
         title="More Actions..."
         aria-label="More Actions"
-        onClick={() =>
-          void showContextMenu([
-            { label: "Checkout to...", command: "git.checkout" },
-            { label: "Create Branch...", command: "git.branch" },
-            { label: "Create Branch From...", command: "git.branchFrom" },
-            "-",
-            { label: "Commit", command: "git.commit" },
-            { label: "Commit Staged", command: "git.commitStaged" },
-            { label: "Commit All", command: "git.commitAll" },
-            { label: "Commit (Amend)", command: "git.commitAmend" },
-            { label: "Undo Last Commit", command: "git.undoCommit" },
-            "-",
-            { label: "Stage All Changes", command: "git.stageAll" },
-            { label: "Unstage All Changes", command: "git.unstageAll" },
-            { label: "Discard All Changes", command: "git.cleanAll" },
-            "-",
-            { label: "Show Git Output", command: "git.showOutput" },
-          ])
-        }
+        onClick={() => void showContextMenu(repositoryMenu(only))}
       >
         <Codicon name="ellipsis" />
       </button>

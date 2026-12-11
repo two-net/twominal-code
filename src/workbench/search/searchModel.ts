@@ -9,7 +9,7 @@ import { computed, signal } from "@preact/signals";
 import { message } from "@tauri-apps/plugin-dialog";
 import { USUAL_WORD_SEPARATORS } from "monaco-editor/editor/common/core/wordHelper";
 import { matchGlob } from "../../base/glob";
-import { basename, extname, isEqualOrParent, relative } from "../../base/paths";
+import { basename, extname, relative } from "../../base/paths";
 import type { monaco } from "../../editor-core/monaco";
 import type { TextFile } from "../../editor-core/textFile";
 import { textFiles } from "../../editor-core/textFiles";
@@ -21,8 +21,9 @@ import { editors, inputFile } from "../editor/editors";
 import { notifications } from "../notifications/notifications";
 import { product } from "../product";
 import { excludeSpecs, type GlobExpression } from "../quickinput/queries";
-import { workspaceFolder } from "../workspace";
-import { buildReplacement, expandSearchPatterns } from "./searchPatterns";
+import { workspaceFolders } from "../workspace";
+import { folderContaining } from "../workspaceFile";
+import { buildReplacement, expandFolderPatterns } from "./searchPatterns";
 
 export interface SearchMatch extends TextSearchMatch {
   id: number;
@@ -39,9 +40,10 @@ export interface SearchQuery {
   isRegExp: boolean;
   isCaseSensitive: boolean;
   isWordMatch: boolean;
-  folder?: string;
-  includes: string[];
-  excludes: string[];
+  /** The folders searched, each with its include and exclude globs. */
+  folders: { path: string; includes: string[]; excludes: string[] }[];
+  /** Why the include or exclude patterns cannot be used. */
+  patternError?: string;
   useExcludeSettings: boolean;
   onlyOpenEditors: boolean;
 }
@@ -128,15 +130,14 @@ class SearchModel {
   }
 
   private currentQuery(): SearchQuery {
-    const folder = workspaceFolder();
+    const expanded = expandFolderPatterns(this.includes.peek(), this.excludes.peek(), workspaceFolders.peek());
     return {
       pattern: this.pattern.peek(),
       isRegExp: this.isRegExp.peek(),
       isCaseSensitive: this.isCaseSensitive.peek() || (settingValue("search.smartCase", false) && /\p{Lu}/u.test(this.pattern.peek())),
       isWordMatch: this.isWordMatch.peek(),
-      folder,
-      includes: expandSearchPatterns(this.includes.peek(), folder),
-      excludes: expandSearchPatterns(this.excludes.peek(), folder),
+      folders: expanded.folders,
+      patternError: expanded.error,
       useExcludeSettings: this.useExcludeSettings.peek(),
       onlyOpenEditors: this.onlyOpenEditors.peek(),
     };
@@ -144,20 +145,22 @@ class SearchModel {
 
   /** Whether `path` is one the query covers, by its patterns (not ignore files). */
   private covers(query: SearchQuery, path: string): boolean {
-    if (!query.folder) return true;
-    if (!isEqualOrParent(path, query.folder) || path === query.folder) return false;
-    const rel = relative(query.folder, path) ?? path;
-    if (query.includes.length && !query.includes.some((g) => matchGlob(g, rel))) return false;
-    if (query.excludes.some((g) => matchGlob(g, rel))) return false;
+    // With no folder open, every open editor is searched.
+    if (workspaceFolders.peek().length === 0) return true;
+    const folder = folderContaining(query.folders, path);
+    if (!folder || path === folder.path) return false;
+    const rel = relative(folder.path, path) ?? path;
+    if (folder.includes.length && !folder.includes.some((g) => matchGlob(g, rel))) return false;
+    if (folder.excludes.some((g) => matchGlob(g, rel))) return false;
     if (query.useExcludeSettings) {
-      const specs = excludeSpecs(this.excludeSettings("files.exclude"), this.excludeSettings("search.exclude")).filter((s) => !s.when);
+      const specs = excludeSpecs(this.excludeSettings("files.exclude", folder.path), this.excludeSettings("search.exclude", folder.path)).filter((s) => !s.when);
       if (underMatch(rel, (p) => specs.some((s) => matchGlob(s.pattern, p)))) return false;
     }
     return true;
   }
 
-  private excludeSettings(key: string): GlobExpression {
-    return configuration.get<GlobExpression>(key, { resource: workspaceFolder() }) ?? {};
+  private excludeSettings(key: string, folder: string): GlobExpression {
+    return configuration.get<GlobExpression>(key, { resource: folder }) ?? {};
   }
 
   /** Text files shown in editors now. */
@@ -206,6 +209,11 @@ class SearchModel {
       return;
     }
     this.query.value = query;
+    if (query.patternError) {
+      this.results.value = [];
+      this.error.value = query.patternError;
+      return;
+    }
     const max = settingValue("search.maxResults", 20000) || Number.MAX_SAFE_INTEGER;
     const byPath = new Map<string, SearchFileResult>();
     let count = 0;
@@ -217,7 +225,7 @@ class SearchModel {
       count += result.matches.length;
     }
     this.results.value = sortResults([...byPath.values()]);
-    if (!query.folder || query.onlyOpenEditors || count >= max) {
+    if (query.folders.length === 0 || query.onlyOpenEditors || count >= max) {
       this.limitHit.value = count >= max;
       return;
     }
@@ -228,37 +236,46 @@ class SearchModel {
       scheduled = false;
       if (run === this.generation) this.results.value = sortResults([...byPath.values()]);
     };
-    const folder = query.folder;
-    const get = <T>(key: string, fallback: T) => configuration.get<T>(key, { resource: folder }) ?? fallback;
-    const settingsExcludes = query.useExcludeSettings ? excludeSpecs(this.excludeSettings("files.exclude"), this.excludeSettings("search.exclude")) : [];
-    const search = searchText(
-      folder,
-      { pattern: query.pattern, isRegExp: query.isRegExp, isCaseSensitive: query.isCaseSensitive, isWordMatch: query.isWordMatch },
-      {
-        excludes: [...settingsExcludes, ...query.excludes.map((pattern) => ({ pattern }))],
-        useIgnoreFiles: query.useExcludeSettings && get("search.useIgnoreFiles", true),
-        useGlobalIgnoreFiles: query.useExcludeSettings && get("search.useGlobalIgnoreFiles", false),
-        useParentIgnoreFiles: query.useExcludeSettings && get("search.useParentIgnoreFiles", false),
-        followSymlinks: get("search.followSymlinks", true),
-        includes: query.includes,
-        skip: open.map((f) => f.path!),
-        maxResults: max - count,
-        encoding: get<string>("files.encoding", "utf8"),
-      },
-      (files) => {
-        if (run !== this.generation) return;
-        for (const file of files) byPath.set(file.path, { path: file.path, matches: withIds(file.matches) });
-        if (!scheduled) {
-          scheduled = true;
-          requestAnimationFrame(update);
-        }
-      },
-    );
-    this.running = search;
     try {
-      const summary = await search.done;
-      if (run !== this.generation) return;
-      this.limitHit.value = summary.limitHit;
+      // One folder after another, sharing the result limit.
+      for (const folder of query.folders) {
+        if (run !== this.generation || count >= max) break;
+        const get = <T>(key: string, fallback: T) => configuration.get<T>(key, { resource: folder.path }) ?? fallback;
+        const settingsExcludes = query.useExcludeSettings ? excludeSpecs(this.excludeSettings("files.exclude", folder.path), this.excludeSettings("search.exclude", folder.path)) : [];
+        const search = searchText(
+          folder.path,
+          { pattern: query.pattern, isRegExp: query.isRegExp, isCaseSensitive: query.isCaseSensitive, isWordMatch: query.isWordMatch },
+          {
+            excludes: [...settingsExcludes, ...folder.excludes.map((pattern) => ({ pattern }))],
+            useIgnoreFiles: query.useExcludeSettings && get("search.useIgnoreFiles", true),
+            useGlobalIgnoreFiles: query.useExcludeSettings && get("search.useGlobalIgnoreFiles", false),
+            useParentIgnoreFiles: query.useExcludeSettings && get("search.useParentIgnoreFiles", false),
+            followSymlinks: get("search.followSymlinks", true),
+            includes: folder.includes,
+            skip: open.map((f) => f.path!),
+            maxResults: max - count,
+            encoding: get<string>("files.encoding", "utf8"),
+          },
+          (files) => {
+            if (run !== this.generation) return;
+            for (const file of files) {
+              // Nested folders: a file found twice counts once.
+              if (byPath.has(file.path)) continue;
+              byPath.set(file.path, { path: file.path, matches: withIds(file.matches) });
+              count += file.matches.length;
+            }
+            if (!scheduled) {
+              scheduled = true;
+              requestAnimationFrame(update);
+            }
+          },
+        );
+        this.running = search;
+        const summary = await search.done;
+        if (run !== this.generation) return;
+        if (summary.limitHit) this.limitHit.value = true;
+      }
+      if (run === this.generation && count >= max) this.limitHit.value = true;
     } catch (err) {
       if (run === this.generation) this.error.value = errorMessage(err);
     } finally {

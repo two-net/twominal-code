@@ -49,23 +49,76 @@ export function sortItems(items: ExplorerItem[], order: SortOrder): ExplorerItem
 
 export interface ExplorerSource {
   list(path: string): Promise<DirEntry[]>;
-  /** Whether a path, relative to the root, is hidden; siblings for `when` clauses. */
-  excluded(relativePath: string, siblings: () => string[]): boolean;
+  /**
+   * Whether a path, relative to its workspace folder `root`, is hidden;
+   * siblings for `when` clauses.
+   */
+  excluded(relativePath: string, siblings: () => string[], root: string): boolean;
   sortOrder(): SortOrder;
 }
 
+export interface ExplorerRoot {
+  path: string;
+  name: string;
+}
+
+/**
+ * One folder's tree, or, for a multi-root workspace, a tree whose top
+ * level is the workspace folders (under an unseen `root`).
+ */
 export class ExplorerModel {
   readonly root: ExplorerItem;
+  /** The workspace folders are the top level of the tree. */
+  readonly multiRoot: boolean;
   /** Bumped on every change to the tree, for rendering. */
   readonly version = signal(0);
   private loading = new Map<ExplorerItem, Promise<void>>();
 
   constructor(
-    rootPath: string,
+    roots: string | readonly ExplorerRoot[],
     private readonly source: ExplorerSource,
   ) {
-    this.root = new ExplorerItem(rootPath, basename(rootPath), true, undefined);
+    const list = typeof roots === "string" ? [{ path: roots, name: basename(roots) }] : roots;
+    this.multiRoot = list.length !== 1;
+    if (this.multiRoot) {
+      this.root = new ExplorerItem("", "", true, undefined);
+      this.root.children = list.map((r) => new ExplorerItem(r.path, r.name, true, this.root));
+    } else {
+      this.root = new ExplorerItem(list[0]!.path, list[0]!.name, true, undefined);
+    }
     this.root.expanded = true;
+  }
+
+  /** The workspace folders' items. */
+  roots(): ExplorerItem[] {
+    return this.multiRoot ? [...(this.root.children ?? [])] : [this.root];
+  }
+
+  /** Whether `item` is a workspace folder (or the tree's unseen root). */
+  isRoot(item: ExplorerItem): boolean {
+    return item === this.root || (this.multiRoot && item.parent === this.root);
+  }
+
+  /** The workspace folder `item` is in. */
+  rootOf(item: ExplorerItem): ExplorerItem {
+    if (!this.multiRoot) return this.root;
+    let current = item;
+    while (current.parent && current.parent !== this.root) current = current.parent;
+    return current;
+  }
+
+  /** Where new files go with nothing selected: the (first) folder. */
+  defaultFolder(): ExplorerItem | undefined {
+    return this.roots()[0];
+  }
+
+  /** The workspace folder item that contains `path` (the innermost). */
+  private rootFor(path: string): ExplorerItem | undefined {
+    let best: ExplorerItem | undefined;
+    for (const root of this.roots()) {
+      if (isEqualOrParent(path, root.path) && (!best || root.path.length > best.path.length)) best = root;
+    }
+    return best;
   }
 
   private changed(): void {
@@ -74,6 +127,8 @@ export class ExplorerModel {
 
   /** Lists a folder, reusing the items it already had so their state stays. */
   load(item: ExplorerItem): Promise<void> {
+    // The unseen root of a multi-root tree holds the folders; nothing to list.
+    if (this.multiRoot && item === this.root) return Promise.resolve();
     const pending = this.loading.get(item);
     if (pending) return pending;
     const run = (async () => {
@@ -87,10 +142,11 @@ export class ExplorerModel {
       const names = entries.map((e) => e.name);
       const previous = new Map((item.children ?? []).map((c) => [`${c.name}\0${c.isDirectory}`, c]));
       const children: ExplorerItem[] = [];
+      const root = this.rootOf(item).path;
       for (const entry of entries) {
         const path = join(item.path, entry.name);
-        const rel = relative(this.root.path, path) ?? entry.name;
-        if (this.source.excluded(rel, () => names)) continue;
+        const rel = relative(root, path) ?? entry.name;
+        if (this.source.excluded(rel, () => names, root)) continue;
         const isDirectory = entry.kind === "directory";
         const existing = previous.get(`${entry.name}\0${isDirectory}`);
         children.push(existing ?? new ExplorerItem(path, entry.name, isDirectory, item, entry.symlink));
@@ -144,10 +200,11 @@ export class ExplorerModel {
 
   /** The loaded item at `path`, if any. */
   find(path: string): ExplorerItem | undefined {
-    if (!isEqualOrParent(path, this.root.path)) return undefined;
-    let item: ExplorerItem | undefined = this.root;
-    const rel = relative(this.root.path, path);
-    if (!rel) return this.root;
+    const root = this.rootFor(path);
+    if (!root) return undefined;
+    let item: ExplorerItem | undefined = root;
+    const rel = relative(root.path, path);
+    if (!rel) return root;
     for (const segment of rel.split("/")) {
       item = item?.children?.find((c) => c.name === segment);
       if (!item) return undefined;
@@ -157,9 +214,10 @@ export class ExplorerModel {
 
   /** Expands the folders down to `path` and returns its item. */
   async reveal(path: string): Promise<ExplorerItem | undefined> {
-    const rel = relative(this.root.path, path);
-    if (rel === undefined) return undefined;
-    let item = this.root;
+    const root = this.rootFor(path);
+    const rel = root ? relative(root.path, path) : undefined;
+    if (!root || rel === undefined) return undefined;
+    let item = root;
     if (!rel) return item;
     const segments = rel.split("/");
     for (let i = 0; i < segments.length; i++) {

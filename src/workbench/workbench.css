@@ -2511,6 +2511,26 @@ ins.search-replacement {
   flex: none;
 }
 
+/* A repository's section, with several repositories. */
+.scm-repository-header {
+  padding-left: 4px;
+  font-weight: 600;
+}
+
+.scm-repository-header .scm-group-title {
+  flex: 0 1 auto;
+}
+
+.scm-repository-header .scm-folder {
+  flex: 1;
+  font-weight: normal;
+}
+
+.scm-repository-body .scm-input,
+.scm-repository-body .scm-groups {
+  padding-left: 12px;
+}
+
 .scm-group-title {
   flex: 1;
   overflow: hidden;

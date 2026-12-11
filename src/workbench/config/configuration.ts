@@ -2,7 +2,7 @@
 // resolved per resource and language, with change events. Writes go through
 // jsonc-parser edits, so comments and formatting in settings files survive.
 
-import { applyEdits, modify } from "jsonc-parser";
+import { applyEdits, findNodeAtLocation, modify, parseTree, type FormattingOptions } from "jsonc-parser";
 import { signal } from "@preact/signals";
 import { Emitter } from "../../base/event";
 import { isEqualOrParent } from "../../base/paths";
@@ -15,9 +15,10 @@ import {
   resolve,
   type SettingsContents,
 } from "./model";
-import { defaultsText, onDidRegisterSettings } from "./schema";
+import { defaultsText, onDidRegisterSettings, settingSchema } from "./schema";
 
-export type ConfigTarget = "user" | "workspace";
+/** "folder": one folder's `.vscode/settings.json` in a multi-root workspace. */
+export type ConfigTarget = "user" | "workspace" | "folder";
 
 /** Writes a settings file; the workbench sends it through an open editor. */
 export type SettingsFileWriter = (path: string, text: string) => Promise<void>;
@@ -38,14 +39,45 @@ interface FolderLayer {
   contents: SettingsContents;
 }
 
+interface SettingsFile {
+  path: string;
+  text: string;
+  /** Settings sit under this key: "settings" in a `.code-workspace` file. */
+  section?: string;
+}
+
+/** The settings in a file's text: all of it, or one key's object. */
+function settingsText(text: string, section: string | undefined): string {
+  if (!section) return text;
+  const tree = parseTree(text, [], { allowTrailingComma: true });
+  const node = tree ? findNodeAtLocation(tree, [section]) : undefined;
+  return node?.type === "object" ? text.slice(node.offset, node.offset + node.length) : "";
+}
+
 const empty = (): SettingsContents => parseSettings("");
+
+/**
+ * The keys a layer may set, as in VS Code: application settings only in the
+ * user's settings, and in a workspace folder's own settings (multi-root) only
+ * those that apply to resources. Unknown keys are kept.
+ */
+function allowedIn(target: ConfigTarget): (key: string) => boolean {
+  if (target === "user") return () => true;
+  return (key) => {
+    const schema = settingSchema(key);
+    if (!schema) return true;
+    const scope = schema.scope ?? "window";
+    return target === "workspace" ? scope !== "application" : scope === "resource" || scope === "language-overridable";
+  };
+}
 
 class Configuration {
   private defaults = empty();
   private user = empty();
   private workspace = empty();
   private folders: FolderLayer[] = [];
-  private files: Partial<Record<ConfigTarget, { path: string; text: string }>> = {};
+  private files: Partial<Record<"user" | "workspace", SettingsFile>> = {};
+  private folderFiles = new Map<string, SettingsFile>();
   private readonly changeEmitter = new Emitter<ConfigurationChangeEvent>();
   readonly onDidChange = this.changeEmitter.event;
   /** Bumped on every change, for components that read settings while rendering. */
@@ -53,7 +85,15 @@ class Configuration {
 
   constructor() {
     this.defaults = parseSettings(defaultsText());
-    onDidRegisterSettings(() => this.replace(() => (this.defaults = parseSettings(defaultsText()))));
+    onDidRegisterSettings(() =>
+      this.replace(() => {
+        this.defaults = parseSettings(defaultsText());
+        // Newly known settings may be ones a layer cannot set.
+        const workspace = this.files.workspace;
+        if (workspace) this.workspace = parseSettings(settingsText(workspace.text, workspace.section), allowedIn("workspace"));
+        this.folders = this.folders.map((f) => ({ folder: f.folder, contents: parseSettings(this.folderFiles.get(f.folder)?.text ?? "", allowedIn("folder")) }));
+      }),
+    );
   }
 
   get<T>(key: string, scope: ConfigScope = {}): T {
@@ -64,21 +104,25 @@ class Configuration {
    * The value in each layer, for the settings editor; with `language`, the
    * values in that language's sections too.
    */
-  inspect(key: string, language?: string) {
-    const inLanguage = (c: SettingsContents) => (language ? getFromTree(c.overrides.get(language) ?? {}, key) : undefined);
+  inspect(key: string, language?: string, folder?: string) {
+    const inLanguage = (c: SettingsContents | undefined) => (language && c ? getFromTree(c.overrides.get(language) ?? {}, key) : undefined);
+    const folderLayer = folder ? this.folders.find((f) => f.folder === folder)?.contents : undefined;
     return {
       default: getFromTree(this.defaults.values, key),
       user: getFromTree(this.user.values, key),
       workspace: getFromTree(this.workspace.values, key),
+      folder: folderLayer ? getFromTree(folderLayer.values, key) : undefined,
       userLanguage: inLanguage(this.user),
       workspaceLanguage: inLanguage(this.workspace),
-      value: this.get(key, { language }),
+      folderLanguage: inLanguage(folderLayer),
+      value: this.get(key, { language, resource: folder }),
     };
   }
 
-  /** Errors of the user or workspace settings file, if it does not parse. */
-  hasErrors(target: ConfigTarget): boolean {
-    return (target === "user" ? this.user : this.workspace).errors.length > 0;
+  /** Errors of a settings file, if it does not parse. */
+  hasErrors(target: ConfigTarget, folder?: string): boolean {
+    const contents = target === "user" ? this.user : target === "workspace" ? this.workspace : this.folders.find((f) => f.folder === folder)?.contents;
+    return (contents?.errors.length ?? 0) > 0;
   }
 
   async loadUser(path: string): Promise<void> {
@@ -87,16 +131,22 @@ class Configuration {
     this.replace(() => (this.user = parseSettings(text)));
   }
 
-  /** Workspace settings: a folder's `.vscode/settings.json` (or none). */
-  async loadWorkspace(path: string | undefined): Promise<void> {
+  /**
+   * Workspace settings: a folder's `.vscode/settings.json`, the `settings`
+   * of a `.code-workspace` file (`section` "settings"), or none.
+   */
+  async loadWorkspace(path: string | undefined, section?: string): Promise<void> {
     const text = path ? ((await readTextFile(path)) ?? "") : "";
-    this.files.workspace = path ? { path, text } : undefined;
-    this.replace(() => (this.workspace = parseSettings(text)));
+    this.files.workspace = path ? { path, text, section } : undefined;
+    this.replace(() => (this.workspace = parseSettings(settingsText(text, section), allowedIn("workspace"))));
   }
 
-  setFolders(folders: { folder: string; text: string }[]): void {
+  /** Each folder's own settings in a multi-root workspace; they apply to files inside it. */
+  async loadFolders(folders: readonly { folder: string; path: string }[]): Promise<void> {
+    const loaded = await Promise.all(folders.map(async (f) => ({ ...f, text: (await readTextFile(f.path).catch(() => null)) ?? "" })));
+    this.folderFiles = new Map(loaded.map((f) => [f.folder, { path: f.path, text: f.text }]));
     this.replace(() => {
-      this.folders = folders.map((f) => ({ folder: f.folder, contents: parseSettings(f.text) }));
+      this.folders = loaded.map((f) => ({ folder: f.folder, contents: parseSettings(f.text, allowedIn("folder")) }));
     });
   }
 
@@ -106,16 +156,31 @@ class Configuration {
     this.writer = writer;
   }
 
-  /** Reads the user or workspace file again, after a change on disk. */
-  async reload(target: ConfigTarget): Promise<void> {
-    const path = this.files[target]?.path;
-    if (!path) return;
-    if (target === "user") await this.loadUser(path);
-    else await this.loadWorkspace(path);
+  /** Reads a settings file again, after a change on disk. */
+  async reload(target: ConfigTarget, folder?: string): Promise<void> {
+    if (target === "folder") {
+      const file = folder ? this.folderFiles.get(folder) : undefined;
+      if (!file || !folder) return;
+      const text = (await readTextFile(file.path).catch(() => null)) ?? "";
+      file.text = text;
+      this.replace(() => {
+        this.folders = this.folders.map((f) => (f.folder === folder ? { folder, contents: parseSettings(text, allowedIn("folder")) } : f));
+      });
+      return;
+    }
+    const file = this.files[target];
+    if (!file) return;
+    if (target === "user") await this.loadUser(file.path);
+    else await this.loadWorkspace(file.path, file.section);
   }
 
-  settingsPath(target: ConfigTarget): string | undefined {
-    return this.files[target]?.path;
+  settingsPath(target: ConfigTarget, folder?: string): string | undefined {
+    return target === "folder" ? (folder ? this.folderFiles.get(folder)?.path : undefined) : this.files[target]?.path;
+  }
+
+  /** The folders that have their own settings layer (multi-root workspaces). */
+  settingsFolders(): string[] {
+    return [...this.folderFiles.keys()];
   }
 
   /**
@@ -123,20 +188,21 @@ class Configuration {
    * comments and formatting. `undefined` removes the key. With `language`,
    * it goes in that language's section ("[python]").
    */
-  async update(key: string, value: unknown, target: ConfigTarget = "user", language?: string): Promise<void> {
-    const file = this.files[target];
+  async update(key: string, value: unknown, target: ConfigTarget = "user", language?: string, folder?: string): Promise<void> {
+    const file = target === "folder" ? (folder ? this.folderFiles.get(folder) : undefined) : this.files[target];
     if (!file) throw new Error(`There are no ${target} settings to change.`);
-    const path = language ? [`[${language}]`, key] : [key];
-    const edits = modify(file.text || "{}", path, value, {
-      formattingOptions: { insertSpaces: true, tabSize: 4, eol: "\n" },
-    });
+    const path = [...(file.section ? [file.section] : []), ...(language ? [`[${language}]`] : []), key];
+    // Workspace files use tabs, as VS Code writes them.
+    const formattingOptions: FormattingOptions = file.section ? { insertSpaces: false, tabSize: 4, eol: "\n" } : { insertSpaces: true, tabSize: 4, eol: "\n" };
+    const edits = modify(file.text || "{}", path, value, { formattingOptions });
     const text = applyEdits(file.text || "{}", edits);
     await (this.writer ?? ((path, t) => writeTextFile(path, t, { mkdirp: true })))(file.path, text);
     file.text = text;
-    const contents = parseSettings(text);
+    const contents = parseSettings(settingsText(text, file.section), allowedIn(target));
     this.replace(() => {
       if (target === "user") this.user = contents;
-      else this.workspace = contents;
+      else if (target === "workspace") this.workspace = contents;
+      else this.folders = this.folders.map((f) => (f.folder === folder ? { folder: f.folder, contents } : f));
     });
   }
 

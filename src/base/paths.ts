@@ -63,3 +63,38 @@ export function extname(path: string): string {
   const index = name.lastIndexOf(".");
   return index > 0 ? name.slice(index) : "";
 }
+
+/** `path` with "." and ".." segments resolved; `base` makes a relative path absolute. */
+export function resolvePath(base: string, path: string): string {
+  const absolute = path.startsWith("/") || isWindowsPath(path) ? path : join(base, path);
+  const windows = isWindowsPath(absolute);
+  const sep = windows ? "\\" : "/";
+  const root = windows ? (absolute.match(/^([a-zA-Z]:|\\\\[^\\/]+[\\/][^\\/]+)/)?.[0] ?? "") : "";
+  const segments: string[] = [];
+  for (const segment of absolute.slice(root.length).split(/[\\/]+/)) {
+    if (!segment || segment === ".") continue;
+    if (segment === "..") segments.pop();
+    else segments.push(segment);
+  }
+  return `${root}${sep}${segments.join(sep)}`;
+}
+
+/**
+ * `to` relative to the folder `from`, with forward slashes, going up with
+ * ".." where needed; undefined when they are on different drives.
+ */
+export function relativePath(from: string, to: string): string | undefined {
+  const a = resolvePath("/", from);
+  const b = resolvePath("/", to);
+  if (isWindowsPath(a) !== isWindowsPath(b)) return undefined;
+  const windows = isWindowsPath(a);
+  const split = (p: string) => p.split(/[\\/]+/).filter(Boolean);
+  const from_ = split(a);
+  const to_ = split(b);
+  const same = (x: string, y: string) => (windows ? x.toLowerCase() === y.toLowerCase() : x === y);
+  if (windows && !same(from_[0] ?? "", to_[0] ?? "")) return undefined;
+  let common = 0;
+  while (common < from_.length && common < to_.length && same(from_[common]!, to_[common]!)) common++;
+  const ups = from_.slice(common).map(() => "..");
+  return [...ups, ...to_.slice(common)].join("/");
+}

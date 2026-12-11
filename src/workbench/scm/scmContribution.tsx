@@ -23,19 +23,20 @@ import { startQuickDiff } from "./quickDiff";
 import type { Repository } from "./repository";
 import { showGitError, showGitLog } from "./repository";
 import { ScmActions, ScmView } from "./ScmView";
-import { initRepository, openChange, openRepository, scm, startScmService } from "./scmService";
+import { initRepository, openChange, openRepositories, pickRepository, repositoryFor, scm, startScmService } from "./scmService";
 
 export const SCM_ID = "workbench.view.scm";
 const SECTION = "Extensions › Git";
 
 function registerScmSettings(): void {
   registerSettings([
-    { key: "git.enabled", type: "boolean", default: true, description: "Whether Git is enabled.", category: SECTION },
+    { key: "git.enabled", type: "boolean", default: true, description: "Whether Git is enabled.", scope: "resource", category: SECTION },
     {
       key: "git.path",
       type: "string",
       default: null,
       description: "Path and filename of the git executable, e.g. `C:\\Program Files\\Git\\bin\\git.exe` (Windows). This can also be an array of string values containing multiple paths to look up.",
+      scope: "application",
       category: SECTION,
     },
     { key: "git.autorefresh", type: "boolean", default: true, description: "Whether auto refreshing is enabled.", category: SECTION },
@@ -60,11 +61,12 @@ function registerScmSettings(): void {
       ],
       default: "mixed",
       description: "Controls how untracked changes behave.",
+      scope: "resource",
       category: SECTION,
     },
-    { key: "git.openDiffOnClick", type: "boolean", default: true, description: "Controls whether the diff editor should be opened when clicking a change. Otherwise the regular editor will be opened.", category: SECTION },
-    { key: "git.enableSmartCommit", type: "boolean", default: false, description: "Commit all changes when there are no staged changes.", category: SECTION },
-    { key: "git.suggestSmartCommit", type: "boolean", default: true, description: "Suggests to enable smart commit (commit all changes when there are no staged changes).", category: SECTION },
+    { key: "git.openDiffOnClick", type: "boolean", default: true, description: "Controls whether the diff editor should be opened when clicking a change. Otherwise the regular editor will be opened.", scope: "resource", category: SECTION },
+    { key: "git.enableSmartCommit", type: "boolean", default: false, description: "Commit all changes when there are no staged changes.", scope: "resource", category: SECTION },
+    { key: "git.suggestSmartCommit", type: "boolean", default: true, description: "Suggests to enable smart commit (commit all changes when there are no staged changes).", scope: "resource", category: SECTION },
     {
       key: "git.smartCommitChanges",
       type: "string",
@@ -72,6 +74,7 @@ function registerScmSettings(): void {
       enumDescriptions: ["Automatically stage all changes.", "Automatically stage tracked changes only."],
       default: "all",
       description: "Control which changes are automatically staged by Smart Commit.",
+      scope: "resource",
       category: SECTION,
     },
     {
@@ -81,9 +84,10 @@ function registerScmSettings(): void {
       enumDescriptions: ["Check for any unsaved files.", "Check only for unsaved staged files.", "Disable this check."],
       default: "always",
       description: "Controls whether Git should check for unsaved files before committing.",
+      scope: "resource",
       category: SECTION,
     },
-    { key: "git.confirmEmptyCommits", type: "boolean", default: true, description: "Always confirm the creation of empty commits for the 'Git: Commit Empty' command.", category: SECTION },
+    { key: "git.confirmEmptyCommits", type: "boolean", default: true, description: "Always confirm the creation of empty commits for the 'Git: Commit Empty' command.", scope: "resource", category: SECTION },
     {
       key: "git.branchWhitespaceChar",
       type: "string",
@@ -170,9 +174,7 @@ async function discard(repository: Repository, resources: GitResource[], confirm
   });
 }
 
-async function commit(options: { amend?: boolean; all?: boolean | "tracked"; stagedOnly?: boolean } = {}): Promise<void> {
-  const repository = scm.repository.peek();
-  if (!repository) return;
+async function commit(repository: Repository, options: { amend?: boolean; all?: boolean | "tracked"; stagedOnly?: boolean } = {}): Promise<void> {
   await repository.refresh().catch(() => undefined);
   const groups = repository.groups.peek();
   if (groups.merge.length && !options.amend) {
@@ -180,7 +182,7 @@ async function commit(options: { amend?: boolean; all?: boolean | "tracked"; sta
     return;
   }
   // Unsaved files would not be in the commit.
-  const promptSave = settingValue<string>("git.promptToSaveFilesBeforeCommit", "always");
+  const promptSave = settingValue<string>("git.promptToSaveFilesBeforeCommit", "always", { resource: repository.root });
   const dirty = textFiles.dirtyFiles.peek().filter((f) => f.path && repository.rel(f.path) !== undefined);
   const relevant = promptSave === "staged" ? dirty.filter((f) => groups.index.some((r) => r.rel === repository.rel(f.path!))) : dirty;
   if (promptSave !== "never" && relevant.length) {
@@ -208,9 +210,9 @@ async function commit(options: { amend?: boolean; all?: boolean | "tracked"; sta
       notifications.info("There are no changes to commit.");
       return;
     }
-    if (settingValue("git.enableSmartCommit", false)) {
-      all = settingValue<string>("git.smartCommitChanges", "all") === "tracked" ? "tracked" : true;
-    } else if (settingValue("git.suggestSmartCommit", true)) {
+    if (settingValue("git.enableSmartCommit", false, { resource: repository.root })) {
+      all = settingValue<string>("git.smartCommitChanges", "all", { resource: repository.root }) === "tracked" ? "tracked" : true;
+    } else if (settingValue("git.suggestSmartCommit", true, { resource: repository.root })) {
       const answer = await message("There are no staged changes to commit.\n\nWould you like to stage all your changes and commit them directly?", {
         title: product.name,
         kind: "warning",
@@ -218,13 +220,13 @@ async function commit(options: { amend?: boolean; all?: boolean | "tracked"; sta
       });
       if (answer === "Cancel") return;
       if (answer === "Always" || answer === "No") await configuration.update("git.enableSmartCommit", true, "user").catch(showGitError);
-      all = settingValue<string>("git.smartCommitChanges", "all") === "tracked" ? "tracked" : true;
+      all = settingValue<string>("git.smartCommitChanges", "all", { resource: repository.root }) === "tracked" ? "tracked" : true;
     } else {
       notifications.info("There are no staged changes to commit.");
       return;
     }
   }
-  let text = scm.input.peek();
+  let text = repository.input.peek();
   if (!text.trim() && !options.amend) {
     const entered = await quickInput.input({ placeholder: "Message", prompt: "Please provide a commit message" });
     if (entered === undefined || !entered.trim()) return;
@@ -236,12 +238,10 @@ async function commit(options: { amend?: boolean; all?: boolean | "tracked"; sta
     if (untracked.length) await repository.stage(untracked.map((r) => r.rel));
   }
   const ok = await repository.commit(text, { amend: options.amend, all: !!all });
-  if (ok) scm.input.value = "";
+  if (ok) repository.input.value = "";
 }
 
-async function pickRef(placeholder: string, options: { actions?: boolean } = {}): Promise<(QuickPickItem & { ref?: GitRef; action?: string }) | undefined> {
-  const repository = scm.repository.peek();
-  if (!repository) return undefined;
+async function pickRef(repository: Repository, placeholder: string, options: { actions?: boolean } = {}): Promise<(QuickPickItem & { ref?: GitRef; action?: string }) | undefined> {
   const refs = repository.refs().catch((err) => {
     showGitError(err);
     return [] as GitRef[];
@@ -272,12 +272,10 @@ function branchNameRules(value: string): string | undefined {
   return undefined;
 }
 
-async function createBranch(from: boolean): Promise<void> {
-  const repository = scm.repository.peek();
-  if (!repository) return;
+async function createBranch(repository: Repository, from: boolean): Promise<void> {
   let base: string | undefined;
   if (from) {
-    const picked = await pickRef("Select a ref to create the branch from");
+    const picked = await pickRef(repository, "Select a ref to create the branch from");
     if (!picked?.ref) return;
     base = picked.ref.name;
   }
@@ -293,14 +291,12 @@ async function createBranch(from: boolean): Promise<void> {
   await repository.createBranch(name, base);
 }
 
-async function checkout(detachedOnly = false): Promise<void> {
-  const repository = scm.repository.peek();
-  if (!repository) return;
-  const picked = await pickRef(detachedOnly ? "Select a ref to checkout in detached mode" : "Select a branch or tag to checkout", { actions: !detachedOnly });
+async function checkout(repository: Repository, detachedOnly = false): Promise<void> {
+  const picked = await pickRef(repository, detachedOnly ? "Select a ref to checkout in detached mode" : "Select a branch or tag to checkout", { actions: !detachedOnly });
   if (!picked) return;
-  if (picked.action === "create") return createBranch(false);
-  if (picked.action === "createFrom") return createBranch(true);
-  if (picked.action === "detached") return checkout(true);
+  if (picked.action === "create") return createBranch(repository, false);
+  if (picked.action === "createFrom") return createBranch(repository, true);
+  if (picked.action === "detached") return checkout(repository, true);
   const ref = picked.ref!;
   if (detachedOnly || ref.kind === "tag") {
     await repository.checkout(ref.name, { detach: true });
@@ -315,37 +311,68 @@ async function checkout(detachedOnly = false): Promise<void> {
   }
 }
 
+/**
+ * The repository a command was given: a change's, or one named by its root
+ * (the status bar, the view's sections pass these).
+ */
+function givenRepository(args: unknown[]): Repository | undefined {
+  for (const arg of args.flat()) {
+    if (isResource(arg) && arg.root) return scm.repositories.peek().find((r) => r.root === arg.root);
+    if (typeof arg === "string") return scm.repositories.peek().find((r) => r.root === arg);
+  }
+  return undefined;
+}
+
 function registerScmCommands(): void {
-  const git = (id: string, title: string, run: (repository: Repository, ...args: unknown[]) => unknown) =>
+  /**
+   * A Git command. Without a repository given, one acting on a file uses the
+   * active editor's; others use the only repository, or ask which.
+   */
+  const git = (id: string, title: string, run: (repository: Repository, ...args: unknown[]) => unknown, options: { file?: boolean } = {}) =>
     registerCommand({
       id,
       title,
       category: "Git",
-      run: (...args: unknown[]) => {
-        const repository = scm.repository.peek();
+      run: async (...args: unknown[]) => {
+        let repository = givenRepository(args);
+        if (!repository && options.file) {
+          const input = editors.activeInput;
+          const path = input ? inputPath(input) : undefined;
+          repository = path ? repositoryFor(path) : undefined;
+        }
+        repository ??= await pickRepository();
         if (!repository) {
-          if (scm.state.peek() === "noRepo") notifications.info("There is no Git repository in this folder.");
+          if (scm.state.peek() === "noRepo") notifications.info("There is no Git repository in this workspace.");
           return;
         }
         return run(repository, ...args);
       },
     });
-  registerCommand({ id: "git.refresh", title: "Refresh", category: "Git", run: () => (scm.repository.peek() ? scm.repository.peek()!.refresh().catch(showGitError) : openRepository()) });
-  registerCommand({ id: "git.init", title: "Initialize Repository", category: "Git", run: () => initRepository() });
+  registerCommand({
+    id: "git.refresh",
+    title: "Refresh",
+    category: "Git",
+    run: (...args: unknown[]) => {
+      const repositories = givenRepository(args) ? [givenRepository(args)!] : scm.repositories.peek();
+      if (repositories.length === 0) return openRepositories();
+      return Promise.all(repositories.map((r) => r.refresh().catch(showGitError)));
+    },
+  });
+  registerCommand({ id: "git.init", title: "Initialize Repository", category: "Git", run: (folder?: unknown) => initRepository(typeof folder === "string" ? folder : undefined) });
   registerCommand({ id: "git.showOutput", title: "Show Git Output", category: "Git", run: () => showGitLog() });
   git("git.openChange", "Open Changes", async (repository, ...args) => {
     const [resource] = targetResources(repository, args, ["workingTree", "untracked", "index", "merge"]);
     if (resource) await openChange(repository, resource, { preview: false });
     else notifications.info("The file has no changes.");
-  });
+  }, { file: true });
   git("git.openFile", "Open File", async (repository, ...args) => {
     const [resource] = targetResources(repository, args, ["workingTree", "untracked", "index", "merge"]);
     if (resource) await editors.openFile(repository.abs(resource.rel), { preview: false });
-  });
+  }, { file: true });
   git("git.stage", "Stage Changes", (repository, ...args) => {
     const resources = targetResources(repository, args, ["workingTree", "untracked", "merge"]);
     if (resources.length) return repository.stage(resources.map((r) => r.rel));
-  });
+  }, { file: true });
   git("git.stageAll", "Stage All Changes", (repository) => {
     const g = repository.groups.peek();
     const rels = [...g.workingTree, ...g.untracked, ...g.merge].map((r) => r.rel);
@@ -367,12 +394,12 @@ function registerScmCommands(): void {
   git("git.unstage", "Unstage Changes", (repository, ...args) => {
     const resources = targetResources(repository, args, ["index"]);
     if (resources.length) return repository.unstage(resources.map((r) => r.rel));
-  });
+  }, { file: true });
   git("git.unstageAll", "Unstage All Changes", (repository) => {
     const rels = repository.groups.peek().index.map((r) => r.rel);
     if (rels.length) return repository.unstage(rels);
   });
-  git("git.clean", "Discard Changes", (repository, ...args) => discard(repository, targetResources(repository, args, ["workingTree", "untracked"])));
+  git("git.clean", "Discard Changes", (repository, ...args) => discard(repository, targetResources(repository, args, ["workingTree", "untracked"])), { file: true });
   git("git.cleanAll", "Discard All Changes", (repository) => {
     const g = repository.groups.peek();
     const resources = [...g.workingTree, ...g.untracked];
@@ -389,29 +416,33 @@ function registerScmCommands(): void {
     const resources = [...g.workingTree, ...g.untracked].filter((r) => r.type === "UNTRACKED");
     if (resources.length) return discard(repository, resources);
   });
-  git("git.commit", "Commit", () => commit());
-  git("git.commitStaged", "Commit Staged", () => commit({ stagedOnly: true }));
-  git("git.commitAll", "Commit All", () => commit({ all: true }));
-  git("git.commitAmend", "Commit (Amend)", () => commit({ amend: true }));
-  git("git.commitStagedAmend", "Commit Staged (Amend)", () => commit({ amend: true }));
+  git("git.commit", "Commit", (repository) => commit(repository));
+  git("git.commitStaged", "Commit Staged", (repository) => commit(repository, { stagedOnly: true }));
+  git("git.commitAll", "Commit All", (repository) => commit(repository, { all: true }));
+  git("git.commitAmend", "Commit (Amend)", (repository) => commit(repository, { amend: true }));
+  git("git.commitStagedAmend", "Commit Staged (Amend)", (repository) => commit(repository, { amend: true }));
   git("git.undoCommit", "Undo Last Commit", async (repository) => {
     if (!repository.head.peek().commit) {
       notifications.info("Can't undo because HEAD doesn't point to any commit.");
       return;
     }
     const undone = await repository.undoCommit();
-    if (undone !== undefined && !scm.input.peek().trim()) scm.input.value = undone;
+    if (undone !== undefined && !repository.input.peek().trim()) repository.input.value = undone;
   });
-  git("git.checkout", "Checkout to...", () => checkout());
-  git("git.checkoutDetached", "Checkout to (Detached)...", () => checkout(true));
-  git("git.branch", "Create Branch...", () => createBranch(false));
-  git("git.branchFrom", "Create Branch From...", () => createBranch(true));
+  git("git.checkout", "Checkout to...", (repository) => checkout(repository));
+  git("git.checkoutDetached", "Checkout to (Detached)...", (repository) => checkout(repository, true));
+  git("git.branch", "Create Branch...", (repository) => createBranch(repository, false));
+  git("git.branchFrom", "Create Branch From...", (repository) => createBranch(repository, true));
   registerCommand({
     id: "scm.acceptInput",
     title: "Commit",
     category: "Source Control",
     f1: false,
-    run: () => commit(),
+    // The message box focused last is the active repository's.
+    run: () => {
+      const repository = scm.repository.peek();
+      if (repository) return commit(repository);
+    },
   });
 }
 
@@ -435,6 +466,7 @@ function startBranchStatus(): void {
       text: `$(${icon}) ${label}${sync}`,
       tooltip: `${repository.name} (Git) - ${head.branch ?? "detached"}${head.upstream ? ` → ${head.upstream}` : ""}, Checkout Branch/Tag...`,
       command: "git.checkout",
+      args: [repository.root],
       alignment: "left",
       priority: 1000,
     });
@@ -446,7 +478,7 @@ export function startScm(): void {
   // VS Code's ⌃⇧G binding tests the SCM view's key.
   createContextKey("workbench.scm.active", true);
   const provider = createContextKey<string | undefined>("scmProvider", undefined);
-  effect(() => provider.set(scm.repository.value ? "git" : undefined));
+  effect(() => provider.set(scm.repositories.value.length ? "git" : undefined));
   registerViewContainer({
     id: SCM_ID,
     title: "Source Control",
@@ -454,7 +486,7 @@ export function startScm(): void {
     order: 2,
     render: () => <ScmView />,
     actions: () => <ScmActions />,
-    badge: () => scm.repository.value?.count.value ?? 0,
+    badge: () => scm.repositories.value.reduce((sum, r) => sum + r.count.value, 0),
   });
   registerScmCommands();
   startScmService();

@@ -1,11 +1,12 @@
-// Keeps the Rust file index of the workspace folder (behind Quick Open)
+// Keeps the Rust file index of each workspace folder (behind Quick Open)
 // open, current with the watcher, and in step with the settings it uses.
 
 import { fileIndexChanges, fileIndexOpen, type FileIndexOptions } from "../../platform/ipc";
 import { excludeSpecs, type GlobExpression } from "./queries";
 import { configuration } from "../config/configuration";
 import { mainLog } from "../output/output";
-import { onDidFilesChange, workspaceFolder } from "../workspace";
+import { isEqualOrParent } from "../../base/paths";
+import { onDidFilesChange, workspaceFolders } from "../workspace";
 
 const SETTINGS = [
   "files.exclude",
@@ -28,15 +29,19 @@ function options(folder: string): FileIndexOptions {
 }
 
 export function startFileIndex(): void {
-  const folder = workspaceFolder();
-  if (!folder) return;
-  const open = () => fileIndexOpen(folder, options(folder)).catch((err) => mainLog.error(`Cannot index ${folder}: ${err?.message ?? err}`));
-  void open();
+  const folders = workspaceFolders.peek().map((f) => f.path);
+  if (folders.length === 0) return;
+  const open = (folder: string) => fileIndexOpen(folder, options(folder)).catch((err) => mainLog.error(`Cannot index ${folder}: ${err?.message ?? err}`));
+  for (const folder of folders) void open(folder);
   configuration.onDidChange((e) => {
-    if (SETTINGS.some((key) => e.affects(key))) void open();
+    if (SETTINGS.some((key) => e.affects(key))) for (const folder of folders) void open(folder);
   });
   onDidFilesChange((changes) => {
     const relevant = changes.filter((c) => c.kind !== "changed");
-    if (relevant.length) void fileIndexChanges(folder, relevant).catch(() => {});
+    // Each folder's index takes the changes inside it (folders may nest).
+    for (const folder of folders) {
+      const inside = relevant.filter((c) => isEqualOrParent(c.path, folder));
+      if (inside.length) void fileIndexChanges(folder, inside).catch(() => {});
+    }
   });
 }

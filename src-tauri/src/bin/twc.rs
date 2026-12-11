@@ -55,7 +55,8 @@ fn usage() -> String {
 
 Usage: twc [options] [paths...]
 
-Opens files and folders in Twominal Code. Starts the app if it is not running.
+Opens files, folders and .code-workspace files in Twominal Code. Starts the
+app if it is not running.
 
 Options:
   -h, --help     Print this help

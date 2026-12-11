@@ -65,6 +65,74 @@ export function expandSearchPatterns(value: string, folder?: string): string[] {
   return [...new Set(globs)];
 }
 
+export interface FolderPatterns {
+  /** The folders to search, with their own include and exclude globs. */
+  folders: { path: string; includes: string[]; excludes: string[] }[];
+  /** Why the patterns cannot be used, e.g. a `./name` naming no folder. */
+  error?: string;
+}
+
+/**
+ * "files to include" and "files to exclude" for each workspace folder. With
+ * one folder this is `expandSearchPatterns`. With several, as in VS Code,
+ * `./name/...` (and an absolute path) applies only to the folder called
+ * `name` (that contains it); an include like that limits the search to
+ * those folders. Other patterns apply in every folder.
+ */
+export function expandFolderPatterns(includes: string, excludes: string, folders: readonly { path: string; name: string }[]): FolderPatterns {
+  if (folders.length === 1) {
+    const folder = folders[0]!.path;
+    return { folders: [{ path: folder, includes: expandSearchPatterns(includes, folder), excludes: expandSearchPatterns(excludes, folder) }] };
+  }
+  let error: string | undefined;
+  // Which folders a pattern belongs to, and the pattern as written for them.
+  const scope = (pattern: string): { folders: string[]; pattern: string } | undefined => {
+    const slashed = pattern.replace(/\\/g, "/");
+    const absolute = folders.filter((f) => slashed === f.path.replace(/\\/g, "/") || slashed.startsWith(`${f.path.replace(/\\/g, "/")}/`));
+    if (absolute.length) return { folders: absolute.map((f) => f.path), pattern: slashed };
+    if (!slashed.startsWith("./")) return undefined;
+    const rest = slashed.slice(2);
+    if (!rest) return { folders: [], pattern: "" };
+    const named = folders.filter((f) => rest === f.name || rest.startsWith(`${f.name}/`));
+    if (named.length === 0) {
+      error ??= `Workspace folder does not exist: ${rest.split("/")[0]}`;
+      return { folders: [], pattern: "" };
+    }
+    return { folders: named.map((f) => f.path), pattern: `./${rest.slice(named[0]!.name.length + 1)}` };
+  };
+  const split = (value: string) => {
+    const general: string[] = [];
+    const scoped = new Map<string, string[]>();
+    for (const pattern of splitGlobList(value)) {
+      const s = scope(pattern);
+      if (!s) {
+        general.push(pattern);
+        continue;
+      }
+      for (const folder of s.folders) scoped.set(folder, [...(scoped.get(folder) ?? []), s.pattern]);
+    }
+    return { general, scoped };
+  };
+  const inc = split(includes);
+  const exc = split(excludes);
+  const limited = inc.scoped.size > 0;
+  const result = folders
+    .filter((f) => !limited || inc.scoped.has(f.path))
+    .map((f) => {
+      const own = (patterns: string[] | undefined) => (patterns ?? []).join(",");
+      const join = (...parts: string[]) => parts.filter(Boolean).join(",");
+      // "./" alone (the whole folder) makes an empty scoped pattern: it includes everything.
+      const scopedIncludes = inc.scoped.get(f.path) ?? [];
+      const whole = scopedIncludes.some((p) => p === "./" || p === "");
+      return {
+        path: f.path,
+        includes: whole ? [] : expandSearchPatterns(join(own(scopedIncludes), inc.general.join(",")), f.path),
+        excludes: expandSearchPatterns(join(own(exc.scoped.get(f.path)), exc.general.join(",")), f.path),
+      };
+    });
+  return { folders: error ? [] : result, error };
+}
+
 /**
  * A match's line split for the results list: the text before it (shortened
  * from the left, with "…"), the match, and the text after it.

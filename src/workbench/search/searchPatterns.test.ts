@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildReplacement, expandSearchPatterns, previewParts, resultsMessage, splitGlobList } from "./searchPatterns";
+import { buildReplacement, expandFolderPatterns, expandSearchPatterns, previewParts, resultsMessage, splitGlobList } from "./searchPatterns";
 
 describe("search patterns", () => {
   it("splits lists outside braces", () => {
@@ -46,5 +46,42 @@ describe("search patterns", () => {
   it("counts results", () => {
     expect(resultsMessage(1, 1)).toBe("1 result in 1 file");
     expect(resultsMessage(12, 3)).toBe("12 results in 3 files");
+  });
+});
+
+describe("patterns in a multi-root workspace", () => {
+  const folders = [
+    { path: "/w/app", name: "app" },
+    { path: "/w/lib", name: "lib" },
+  ];
+
+  it("applies plain patterns in every folder", () => {
+    const { folders: result, error } = expandFolderPatterns("*.ts", "dist", folders);
+    expect(error).toBeUndefined();
+    expect(result.map((f) => f.path)).toEqual(["/w/app", "/w/lib"]);
+    expect(result[1]).toEqual({ path: "/w/lib", includes: ["**/*.ts", "**/*.ts/**"], excludes: ["**/dist", "**/dist/**"] });
+  });
+
+  it("limits ./name patterns to that folder", () => {
+    const { folders: result } = expandFolderPatterns("./app/src, *.md", "./lib/test", folders);
+    expect(result.map((f) => f.path)).toEqual(["/w/app"]);
+    expect(result[0]!.includes).toEqual(["src", "src/**", "**/*.md", "**/*.md/**"]);
+    expect(result[0]!.excludes).toEqual([]);
+    const lib = expandFolderPatterns("", "./lib/test", folders).folders.find((f) => f.path === "/w/lib");
+    expect(lib?.excludes).toEqual(["test", "test/**"]);
+    // The whole folder.
+    expect(expandFolderPatterns("./lib", "", folders).folders).toEqual([{ path: "/w/lib", includes: [], excludes: [] }]);
+    // An absolute path inside a folder.
+    expect(expandFolderPatterns("/w/app/src", "", folders).folders).toEqual([{ path: "/w/app", includes: ["src", "src/**"], excludes: [] }]);
+  });
+
+  it("reports a folder name that does not exist", () => {
+    const { folders: result, error } = expandFolderPatterns("./nope/src", "", folders);
+    expect(error).toBe("Workspace folder does not exist: nope");
+    expect(result).toEqual([]);
+  });
+
+  it("is the single-folder rule with one folder", () => {
+    expect(expandFolderPatterns("./src", "", [folders[0]!]).folders[0]!.includes).toEqual(expandSearchPatterns("./src", "/w/app"));
   });
 });

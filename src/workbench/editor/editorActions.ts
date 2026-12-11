@@ -10,6 +10,7 @@ import { basename, dirname, join } from "../../base/paths";
 import { errorMessage, writeFile } from "../../platform/ipc";
 import { notifications } from "../notifications/notifications";
 import { product } from "../product";
+import { workspaceFolder } from "../workspace";
 import { editors, type DiffInput, type EditorEntry, type EditorGroup } from "./editors";
 
 /** Closes editors, asking about unsaved files. Resolves false if cancelled. */
@@ -86,7 +87,7 @@ export function showSaveError(file: TextFile, err: unknown): void {
 
 /** Asks for a path and saves `file` there. Editors switch to the new file. */
 export async function saveAs(file: TextFile): Promise<TextFile | undefined> {
-  const folder = product.target?.kind === "folder" ? product.target.path : product.paths.homeDir ?? undefined;
+  const folder = workspaceFolder() ?? product.paths.homeDir ?? undefined;
   const defaultPath = file.path ?? (folder ? join(folder, suggestedName(file)) : suggestedName(file));
   const target = await saveDialog({ title: "Save As", defaultPath });
   if (!target) return undefined;
@@ -170,5 +171,5 @@ export function dialogFolder(): string | undefined {
   const active = editors.activeInput;
   const path = active && "path" in active ? (active.path as string) : active?.kind === "text" ? active.file.path : undefined;
   if (path) return dirname(path);
-  return product.target?.kind === "folder" ? product.target.path : (product.paths.homeDir ?? undefined);
+  return workspaceFolder() ?? product.paths.homeDir ?? undefined;
 }

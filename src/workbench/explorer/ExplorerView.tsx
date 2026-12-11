@@ -31,8 +31,10 @@ function openItem(item: ExplorerItem, options: { preview: boolean; sideways?: bo
 }
 
 function itemMenu(item: ExplorerItem | undefined): ContextMenuItem[] {
-  const root = explorer.model?.root;
-  const isRoot = !item || item === root;
+  const model = explorer.model;
+  const root = model?.defaultFolder();
+  const isRoot = !item || !!model?.isRoot(item);
+  const isWorkspaceFolder = !!item && !!model?.multiRoot && model.isRoot(item);
   const isFile = !!item && !item.isDirectory;
   const reveal = isMac() ? "Reveal in Finder" : "Reveal in File Explorer";
   return [
@@ -52,6 +54,9 @@ function itemMenu(item: ExplorerItem | undefined): ContextMenuItem[] {
     "-",
     { label: "Rename...", command: "renameFile", enabled: !isRoot },
     { label: "Delete", command: "moveFileToTrash", enabled: !isRoot },
+    ...(isWorkspaceFolder
+      ? (["-", { label: "Add Folder to Workspace...", command: "workbench.action.addRootFolder" }, { label: "Remove Folder from Workspace", command: "workbench.action.removeRootFolder", args: [item!.path] }] as ContextMenuItem[])
+      : []),
   ];
 }
 
@@ -264,7 +269,11 @@ export function ExplorerView() {
     e.preventDefault();
   };
 
-  const dropFolder = (item: ExplorerItem | undefined) => (item ? (item.isDirectory ? item : item.parent) : model.root) ?? model.root;
+  // Empty space below the rows means the (first) folder.
+  const dropFolder = (item: ExplorerItem | undefined) => {
+    const folder = item ? (item.isDirectory ? item : item.parent) : undefined;
+    return folder && folder !== model.root ? folder : model.defaultFolder();
+  };
   const canDrop = (e: DragEvent) =>
     settingValue("explorer.enableDragAndDrop", true) &&
     !!e.dataTransfer?.types.includes(RESOURCES_DRAG_TYPE) &&
@@ -275,7 +284,7 @@ export function ExplorerView() {
     e.preventDefault();
     e.stopPropagation();
     if (e.dataTransfer) e.dataTransfer.dropEffect = e.altKey ? "copy" : "move";
-    setDropTarget(dropFolder(item).path);
+    setDropTarget(dropFolder(item)?.path);
   };
 
   const onDrop = (e: DragEvent, item: ExplorerItem | undefined) => {
@@ -284,12 +293,13 @@ export function ExplorerView() {
     e.preventDefault();
     e.stopPropagation();
     const paths = JSON.parse(e.dataTransfer!.getData(RESOURCES_DRAG_TYPE)) as string[];
-    void explorer.drop(paths, dropFolder(item), e.altKey);
+    const folder = dropFolder(item);
+    if (folder) void explorer.drop(paths, folder, e.altKey);
   };
 
   return (
     <div
-      class={`explorer-list${dropTarget === model.root.path ? " drop-target" : ""}`}
+      class={`explorer-list${!model.multiRoot && dropTarget === model.root.path ? " drop-target" : ""}`}
       ref={list}
       role="tree"
       aria-label="Files Explorer"
@@ -356,7 +366,7 @@ export function ExplorerView() {
           const decoration = fileDecoration(item.path, item.isDirectory);
           const colors = decoration?.color && settingValue("explorer.decorations.colors", true);
           const badges = settingValue("explorer.decorations.badges", true);
-          const inDropTarget = dropTarget !== undefined && dropTarget !== model.root.path && (item.path === dropTarget || dirname(item.path) === dropTarget);
+          const inDropTarget = dropTarget !== undefined && (model.multiRoot || dropTarget !== model.root.path) && (item.path === dropTarget || dirname(item.path) === dropTarget);
           return (
             <div
               key={item.path}

@@ -1,19 +1,22 @@
-// Source control for this window (SRS WB-9): finds git and the folder's
-// repository, keeps its status current, and opens changes as diffs.
+// Source control for this window (SRS WB-9): finds git and the repository
+// of each workspace folder, keeps their status current, and opens changes
+// as diffs.
 
 import { effect, signal } from "@preact/signals";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { basename } from "../../base/paths";
+import { basename, isEqualOrParent } from "../../base/paths";
 import { monaco, languageFor } from "../../editor-core/monaco";
 import { textFiles } from "../../editor-core/textFiles";
 import { errorMessage, gitFind, gitInit, gitRoot, type GitFound } from "../../platform/ipc";
 import { configuration } from "../config/configuration";
 import { settingValue } from "../config/settingValue";
 import { decorationsChanged, registerDecorationProvider } from "../decorations/decorations";
-import { editors, type DiffInput } from "../editor/editors";
+import { editors, inputPath, type DiffInput } from "../editor/editors";
 import { mainLog } from "../output/output";
-import { onDidFilesChange, workspaceFolder } from "../workspace";
+import { quickInput } from "../quickinput/quickinput";
+import { tildify } from "../ui/paths";
+import { onDidFilesChange, workspaceFolders } from "../workspace";
 import { isIgnored, type GitColor, type GitResource } from "./gitModel";
 import { logGitLine, Repository, showGitError } from "./repository";
 
@@ -22,9 +25,10 @@ export type ScmState = "loading" | "disabled" | "noGit" | "noFolder" | "noRepo" 
 export const scm = {
   state: signal<ScmState>("loading"),
   git: signal<GitFound | null>(null),
+  /** One per workspace folder that is in a repository (folders may share one). */
+  repositories: signal<readonly Repository[]>([]),
+  /** The active repository: the active editor's, else the last one used, else the first. */
   repository: signal<Repository | undefined>(undefined),
-  /** The commit message box. */
-  input: signal(""),
 };
 
 /** The colour variable for a git decoration colour. */
@@ -32,12 +36,37 @@ export function gitColorVar(color: GitColor): string {
   return `var(--wb-git-${color})`;
 }
 
-let refreshTimer: ReturnType<typeof setTimeout> | undefined;
+/** The repository that contains `path` (the innermost, if they nest). */
+export function repositoryFor(path: string): Repository | undefined {
+  let best: Repository | undefined;
+  for (const repository of scm.repositories.peek()) {
+    if (isEqualOrParent(path, repository.root) && (!best || repository.root.length > best.root.length)) best = repository;
+  }
+  return best;
+}
 
-/** Refreshes soon; changes on disk come in bursts. */
-export function scheduleRefresh(delay = 400): void {
-  clearTimeout(refreshTimer);
-  refreshTimer = setTimeout(() => void scm.repository.peek()?.refresh().catch(reportRefreshError), delay);
+/** The repository a command acts on: the only one, or the one picked. */
+export async function pickRepository(placeholder = "Choose a repository"): Promise<Repository | undefined> {
+  const repositories = scm.repositories.peek();
+  if (repositories.length <= 1) return repositories[0];
+  const picked = await quickInput.pick(
+    repositories.map((r) => ({ label: r.name, description: tildify(r.root), icon: "repo", repository: r })),
+    { placeholder, matchOnDescription: true },
+  );
+  return picked?.repository;
+}
+
+const refreshTimers = new Map<Repository, ReturnType<typeof setTimeout>>();
+
+/** Refreshes soon (all repositories, or those given); changes on disk come in bursts. */
+export function scheduleRefresh(delay = 400, repositories: readonly Repository[] = scm.repositories.peek()): void {
+  for (const repository of repositories) {
+    clearTimeout(refreshTimers.get(repository));
+    refreshTimers.set(
+      repository,
+      setTimeout(() => void repository.refresh().catch(reportRefreshError), delay),
+    );
+  }
 }
 
 let lastRefreshError = "";
@@ -51,73 +80,89 @@ function reportRefreshError(err: unknown): void {
 
 let opening = 0;
 
-/** Finds git and the repository; again when the settings that pick them change. */
-export async function openRepository(): Promise<void> {
+function setRepositories(repositories: Repository[], state: ScmState): void {
+  scm.repositories.value = repositories;
+  if (!repositories.includes(scm.repository.peek()!)) scm.repository.value = repositories[0];
+  scm.state.value = state;
+}
+
+/** Finds git and the folders' repositories; again when the settings that pick them change. */
+export async function openRepositories(): Promise<void> {
   // A later call wins over one still running.
   const run = ++opening;
   const stale = () => run !== opening;
-  if (!settingValue("git.enabled", true)) {
-    scm.repository.value = undefined;
-    scm.state.value = "disabled";
-    return;
-  }
+  if (!settingValue("git.enabled", true)) return setRepositories([], "disabled");
   const setting = settingValue<string | string[] | null>("git.path", null);
   const candidates = Array.isArray(setting) ? setting : setting ? [setting] : [];
   const found = await gitFind(candidates).catch(() => null);
   if (stale()) return;
   scm.git.value = found;
   if (!found) {
-    scm.repository.value = undefined;
-    scm.state.value = "noGit";
     mainLog.warn("Git was not found; source control is off. Install Git, or set git.path.");
-    return;
+    return setRepositories([], "noGit");
   }
   logGitLine(`Using git ${found.version} from ${found.path}`);
-  const folder = workspaceFolder();
-  if (!folder) {
-    scm.repository.value = undefined;
-    scm.state.value = "noFolder";
-    return;
-  }
-  const root = await gitRoot(found.path, folder).catch(() => null);
+  const folders = workspaceFolders.peek();
+  if (folders.length === 0) return setRepositories([], "noFolder");
+  // "git.enabled" may be off for some folders.
+  const enabled = folders.filter((f) => settingValue("git.enabled", true, { resource: f.path }));
+  const roots = await Promise.all(enabled.map((f) => gitRoot(found.path, f.path).catch(() => null)));
   if (stale()) return;
-  if (!root) {
-    scm.repository.value = undefined;
-    scm.state.value = "noRepo";
-    return;
-  }
-  const current = scm.repository.peek();
-  const repository = current && current.root === root && current.git === found.path ? current : new Repository(found.path, root);
-  scm.repository.value = repository;
-  scm.state.value = "ready";
-  await repository.refresh().catch(reportRefreshError);
+  const unique = [...new Set(roots.filter((r): r is string => !!r))];
+  const current = scm.repositories.peek();
+  const repositories = unique.map((root) => current.find((r) => r.root === root && r.git === found.path) ?? new Repository(found.path, root));
+  setRepositories(repositories, repositories.length ? "ready" : "noRepo");
+  await Promise.all(repositories.map((r) => r.refresh().catch(reportRefreshError)));
 }
 
-export async function initRepository(): Promise<void> {
+/** `git init` in a folder without a repository (asking which, with several). */
+export async function initRepository(folder?: string): Promise<void> {
   const git = scm.git.peek();
-  const folder = workspaceFolder();
-  if (!git || !folder) return;
+  if (!git) return;
+  if (!folder) {
+    const candidates = workspaceFolders.peek().filter((f) => !repositoryFor(f.path));
+    if (candidates.length === 0) return;
+    if (candidates.length === 1) folder = candidates[0]!.path;
+    else {
+      const picked = await quickInput.pick(
+        candidates.map((f) => ({ label: f.name, description: tildify(f.path), icon: "root-folder", path: f.path })),
+        { placeholder: "Choose Workspace Folder to Initialize a Git Repo" },
+      );
+      folder = picked?.path;
+    }
+  }
+  if (!folder) return;
   try {
     await gitInit(git.path, folder);
   } catch (err) {
     showGitError(err);
     return;
   }
-  await openRepository();
+  await openRepositories();
 }
 
 export function startScmService(): void {
   void listen<string>("git-log", (event) => logGitLine(event.payload));
-  void openRepository();
+  void openRepositories();
   configuration.onDidChange((e) => {
-    if (e.affects("git.enabled") || e.affects("git.path")) void openRepository();
+    if (e.affects("git.enabled") || e.affects("git.path")) void openRepositories();
     else if (e.affects("git.untrackedChanges")) scheduleRefresh(0);
   });
-  onDidFilesChange(() => {
-    if (scm.repository.peek() && settingValue("git.autorefresh", true)) scheduleRefresh();
+  onDidFilesChange((changes) => {
+    if (!settingValue("git.autorefresh", true)) return;
+    const touched = scm.repositories.peek().filter((r) => changes.some((c) => isEqualOrParent(c.path, r.root)));
+    if (touched.length) scheduleRefresh(400, touched);
   });
   void getCurrentWindow().onFocusChanged(({ payload: focused }) => {
-    if (focused && scm.repository.peek()) scheduleRefresh(0);
+    if (focused) scheduleRefresh(0);
+  });
+  // The active repository follows the active editor.
+  effect(() => {
+    const entry = editors.activeEntry.value;
+    void scm.repositories.value;
+    const path = entry ? inputPath(entry.input) : undefined;
+    const repository = path ? repositoryFor(path) : undefined;
+    if (repository) scm.repository.value = repository;
   });
   startDecorations();
   startDiffRefresh();
@@ -125,7 +170,8 @@ export function startScmService(): void {
 
 function startDecorations(): void {
   registerDecorationProvider((path, isFolder) => {
-    const repository = scm.repository.value;
+    void scm.repositories.value;
+    const repository = repositoryFor(path);
     if (!repository || !settingValue("git.decorations.enabled", true)) return undefined;
     const rel = repository.rel(path);
     if (rel === undefined) return undefined;
@@ -142,7 +188,7 @@ function startDecorations(): void {
   });
   // The provider reads signals the decorations' readers do not see.
   effect(() => {
-    void scm.repository.value?.decorations.value;
+    for (const repository of scm.repositories.value) void repository.decorations.value;
     decorationsChanged();
   });
 }
@@ -151,6 +197,7 @@ function startDecorations(): void {
 
 interface OpenDiff {
   input: DiffInput;
+  repository: Repository;
   resource: GitResource;
   original: monaco.editor.ITextModel;
   /** The index version, shown read-only for staged changes. */
@@ -223,7 +270,7 @@ export async function openChange(repository: Repository, resource: GitResource, 
       if (openDiffs.get(id)?.input === input) openDiffs.delete(id);
     },
   };
-  openDiffs.set(id, { input, resource, original, modified });
+  openDiffs.set(id, { input, repository, resource, original, modified });
   editors.openInput(input, { preview: options.preview ?? true, preserveFocus: options.preserveFocus });
 }
 
@@ -232,23 +279,22 @@ export async function openFile(repository: Repository, resource: GitResource, op
   await editors.openFile(repository.abs(resource.rel), { preview: options.preview ?? false, preserveFocus: options.preserveFocus });
 }
 
-/** Open diffs follow the repository: what they compare changes with staging and commits. */
+/** Open diffs follow their repository: what they compare changes with staging and commits. */
 function startDiffRefresh(): void {
-  let unsubscribe: (() => void) | undefined;
+  let subscriptions: { dispose(): void }[] = [];
   effect(() => {
-    const repository = scm.repository.value;
-    unsubscribe?.();
-    unsubscribe = undefined;
-    if (!repository) return;
-    const disposable = repository.onDidRefresh(() => {
-      for (const diff of openDiffs.values()) {
-        if (diff.original.isDisposed()) continue;
-        void diffTexts(repository, diff.resource).then((texts) => {
-          if (!diff.original.isDisposed() && diff.original.getValue() !== texts.original) diff.original.setValue(texts.original);
-          if (diff.modified && !diff.modified.isDisposed() && texts.modified !== undefined && diff.modified.getValue() !== texts.modified) diff.modified.setValue(texts.modified);
-        });
-      }
-    });
-    unsubscribe = () => disposable.dispose();
+    const repositories = scm.repositories.value;
+    for (const s of subscriptions) s.dispose();
+    subscriptions = repositories.map((repository) =>
+      repository.onDidRefresh(() => {
+        for (const diff of openDiffs.values()) {
+          if (diff.repository !== repository || diff.original.isDisposed()) continue;
+          void diffTexts(repository, diff.resource).then((texts) => {
+            if (!diff.original.isDisposed() && diff.original.getValue() !== texts.original) diff.original.setValue(texts.original);
+            if (diff.modified && !diff.modified.isDisposed() && texts.modified !== undefined && diff.modified.getValue() !== texts.modified) diff.modified.setValue(texts.modified);
+          });
+        }
+      }),
+    );
   });
 }

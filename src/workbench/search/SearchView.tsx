@@ -9,7 +9,7 @@ import { executeCommand } from "../commands";
 import { keybindingLabel } from "../keybindings/defaults";
 import { fileIcon } from "../ui/fileIcons";
 import { Codicon } from "../ui/labels";
-import { relativeLabel, workspaceFolder } from "../workspace";
+import { folderOf, relativeLabel, workspaceFolders } from "../workspace";
 import { settingValue } from "../config/settingValue";
 import { searchModel } from "./searchModel";
 import { previewParts, resultsMessage } from "./searchPatterns";
@@ -241,7 +241,7 @@ function Message() {
       text = `No results found ${where}.`;
     }
     if (query.useExcludeSettings && !query.onlyOpenEditors) text += " Review your settings for configured exclusions and check your gitignore files.";
-    if (!workspaceFolder() && !query.onlyOpenEditors) text = "No results found in open editors. Open a folder to search in its files.";
+    if (workspaceFolders.peek().length === 0 && !query.onlyOpenEditors) text = "No results found in open editors. Open a folder to search in its files.";
     return <div class="search-message">{text}</div>;
   }
   return (
@@ -262,7 +262,8 @@ function Row({ row, focused }: { row: ResultRow; focused: boolean }) {
   if (row.kind === "file") {
     const path = row.result.path;
     const dir = relativeLabel(dirname(path));
-    const folder = workspaceFolder();
+    // A file at the top of the folder shows no folder, unless there are several to tell apart.
+    const folder = workspaceFolders.peek().length > 1 ? undefined : folderOf(path)?.path;
     return (
       <div
         class={`search-row file${focused ? " focused" : ""}`}

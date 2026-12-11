@@ -18,6 +18,42 @@ const dir = (name: string): DirEntry => ({ name, kind: "directory", symlink: fal
 const file = (name: string): DirEntry => ({ name, kind: "file", symlink: false });
 
 describe("explorer model", () => {
+  it("shows a multi-root workspace's folders at the top level", async () => {
+    const tree: Record<string, DirEntry[]> = {
+      "/a": [dir("src"), file("x.txt"), file("skip.log")],
+      "/a/src": [file("main.ts")],
+      "/b/lib": [file("y.txt"), file("skip.log")],
+    };
+    const excluded: string[] = [];
+    const source: ExplorerSource = {
+      ...fakeSource(tree),
+      // Each folder has its own files.exclude.
+      excluded: (rel, _siblings, root) => {
+        excluded.push(`${root}:${rel}`);
+        return root === "/a" && rel === "skip.log";
+      },
+    };
+    const model = new ExplorerModel([{ path: "/a", name: "App" }, { path: "/b/lib", name: "lib" }], source);
+    expect(model.multiRoot).toBe(true);
+    expect(model.rows().map((r) => `${r.name}@${r.depth}`)).toEqual(["App@0", "lib@0"]);
+    const [app, lib] = model.roots();
+    expect(model.isRoot(app!) && model.isRoot(lib!)).toBe(true);
+    await model.expand(app!);
+    await model.expand(lib!);
+    expect(model.rows().map((r) => `${r.name}@${r.depth}`)).toEqual(["App@0", "src@1", "x.txt@1", "lib@0", "skip.log@1", "y.txt@1"]);
+    expect(excluded).toContain("/b/lib:skip.log");
+    const main = await model.reveal("/a/src/main.ts");
+    expect(main?.depth).toBe(2);
+    expect(model.rootOf(main!)).toBe(app);
+    expect(model.find("/b/lib/y.txt")?.name).toBe("y.txt");
+    expect(model.find("/b/lib")).toBe(lib);
+    expect(model.find("/elsewhere")).toBeUndefined();
+    expect(model.isRoot(model.find("/a/src")!)).toBe(false);
+    model.collapse(app!);
+    expect(model.rows().map((r) => r.name)).toEqual(["App", "lib", "skip.log", "y.txt"]);
+    expect(model.defaultFolder()).toBe(app);
+  });
+
   it("sorts folders first with natural order and hides excluded entries", async () => {
     const model = new ExplorerModel("/w", fakeSource({ "/w": [file("b10.txt"), file("b2.txt"), dir("src"), dir(".git"), file("A.md")] }, [".git"]));
     await model.load(model.root);

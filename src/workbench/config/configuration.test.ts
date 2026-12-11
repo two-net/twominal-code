@@ -1,0 +1,70 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const files = new Map<string, string>();
+vi.mock("../../platform/ipc", () => ({
+  readTextFile: async (path: string) => files.get(path) ?? null,
+  writeTextFile: async (path: string, text: string) => void files.set(path, text),
+}));
+
+const { configuration } = await import("./configuration");
+const { registerSettings } = await import("./schema");
+
+const WS = "/work/team.code-workspace";
+
+describe("configuration layers", () => {
+  beforeEach(() => files.clear());
+
+  it("reads a workspace file's settings and writes them back in place", async () => {
+    files.set(WS, '{\n\t// folders\n\t"folders": [{ "path": "app" }],\n\t"settings": {\n\t\t"editor.tabSize": 2\n\t}\n}\n');
+    await configuration.loadWorkspace(WS, "settings");
+    expect(configuration.get("editor.tabSize")).toBe(2);
+    await configuration.update("editor.insertSpaces", false, "workspace");
+    const text = files.get(WS)!;
+    expect(text).toContain("// folders");
+    expect(text).toContain('\t\t"editor.insertSpaces": false');
+    expect(configuration.get("editor.insertSpaces")).toBe(false);
+    await configuration.update("editor.tabSize", 8, "workspace", "python");
+    expect(files.get(WS)).toContain('"[python]"');
+    expect(configuration.get("editor.tabSize", { language: "python" })).toBe(8);
+    expect(configuration.settingsPath("workspace")).toBe(WS);
+  });
+
+  it("applies a folder's settings to files inside it", async () => {
+    files.set(WS, '{ "settings": { "files.eol": "\\n" } }');
+    await configuration.loadWorkspace(WS, "settings");
+    files.set("/work/app/.vscode/settings.json", '{ "files.eol": "\\r\\n" }');
+    await configuration.loadFolders([
+      { folder: "/work/app", path: "/work/app/.vscode/settings.json" },
+      { folder: "/work/lib", path: "/work/lib/.vscode/settings.json" },
+    ]);
+    expect(configuration.get("files.eol", { resource: "/work/app/src/x.ts" })).toBe("\r\n");
+    expect(configuration.get("files.eol", { resource: "/work/lib/x.ts" })).toBe("\n");
+    expect(configuration.inspect("files.eol", undefined, "/work/app").folder).toBe("\r\n");
+
+    await configuration.update("files.eol", "\r\n", "folder", undefined, "/work/lib");
+    expect(files.get("/work/lib/.vscode/settings.json")).toContain('"files.eol": "\\r\\n"');
+    expect(configuration.get("files.eol", { resource: "/work/lib/x.ts" })).toBe("\r\n");
+    expect(configuration.settingsFolders()).toEqual(["/work/app", "/work/lib"]);
+    await expect(configuration.update("files.eol", "\n", "folder", undefined, "/elsewhere")).rejects.toThrow();
+  });
+
+  it("leaves out settings a layer cannot set", async () => {
+    registerSettings([
+      { key: "test.app", type: "boolean", default: false, description: "", category: "Test", scope: "application" },
+      { key: "test.win", type: "boolean", default: false, description: "", category: "Test" },
+      { key: "test.res", type: "boolean", default: false, description: "", category: "Test", scope: "resource" },
+    ]);
+    files.set(WS, '{ "settings": { "test.app": true, "test.win": true, "test.res": true, "other.key": 1 } }');
+    await configuration.loadWorkspace(WS, "settings");
+    // Application settings are the user's alone.
+    expect(configuration.get("test.app")).toBe(false);
+    expect(configuration.get("test.win")).toBe(true);
+    expect(configuration.get("other.key")).toBe(1);
+    files.set("/work/app/.vscode/settings.json", '{ "test.win": false, "test.res": false, "[python]": { "test.win": false } }');
+    await configuration.loadFolders([{ folder: "/work/app", path: "/work/app/.vscode/settings.json" }]);
+    // A folder's own settings in a workspace: resource settings only.
+    expect(configuration.get("test.win", { resource: "/work/app/x.py" })).toBe(true);
+    expect(configuration.get("test.win", { resource: "/work/app/x.py", language: "python" })).toBe(true);
+    expect(configuration.get("test.res", { resource: "/work/app/x.py" })).toBe(false);
+  });
+});

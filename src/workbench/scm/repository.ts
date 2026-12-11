@@ -47,6 +47,8 @@ export function showGitError(err: unknown): void {
 
 export class Repository {
   readonly name: string;
+  /** The commit message box. */
+  readonly input = signal("");
   readonly groups = signal<ResourceGroups>(EMPTY_GROUPS);
   readonly head = signal<GitHead>({ branch: null, commit: null, upstream: null, ahead: 0, behind: 0 });
   readonly ignored = signal<string[]>([]);
@@ -103,11 +105,14 @@ export class Repository {
 
   private async loadStatus(): Promise<void> {
     const status = await gitStatus(this.git, this.root);
-    const untracked = settingValue<UntrackedChanges>("git.untrackedChanges", "mixed");
+    const untracked = settingValue<UntrackedChanges>("git.untrackedChanges", "mixed", { resource: this.root });
     this.statusKeys = new Map(status.files.map((f) => [f.path, `${f.xy}|${f.indexHash ?? ""}`]));
     batch(() => {
       this.head.value = status.head;
-      this.groups.value = resourceGroups(status.files, untracked);
+      const groups = resourceGroups(status.files, untracked);
+      // Each change knows its repository, for commands given only the change.
+      for (const list of Object.values(groups)) for (const r of list) r.root = this.root;
+      this.groups.value = groups;
       this.ignored.value = status.ignored;
     });
     this.statusEmitter.fire();

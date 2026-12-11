@@ -21,17 +21,14 @@ import { notifications } from "../notifications/notifications";
 import { mainLog } from "../output/output";
 import { product } from "../product";
 import { keybindingService } from "../services";
-import { workspaceFolder } from "../workspace";
-import { focusSettingsSearch, SettingsEditor, settingsQuery, settingsTarget } from "./SettingsEditor";
+import { workbenchState, workspaceFolders } from "../workspace";
+import { pickWorkspaceFolder } from "../workspacePicker";
+import { focusSettingsSearch, SettingsEditor, settingsFolder, settingsQuery, settingsTarget } from "./SettingsEditor";
 
 const SETTINGS_EDITOR_ID = "workbench.editor.settings2";
 const KEYBINDINGS_EDITOR_ID = "workbench.editor.keybindings";
 
 const userSettingsPath = () => join(product.paths.userDir, "settings.json");
-const workspaceSettingsPath = () => {
-  const folder = workspaceFolder();
-  return folder ? join(folder, ".vscode", "settings.json") : undefined;
-};
 
 registerSettings([
   {
@@ -56,7 +53,8 @@ const keybindingsInput = (): CustomInput => ({
 registerCustomEditor(SETTINGS_EDITOR_ID, settingsInput);
 registerCustomEditor(KEYBINDINGS_EDITOR_ID, keybindingsInput);
 
-function openSettingsEditor(options: { query?: string; target?: ConfigTarget } = {}): void {
+function openSettingsEditor(options: { query?: string; target?: ConfigTarget; folder?: string } = {}): void {
+  if (options.folder) settingsFolder.value = options.folder;
   if (options.target) settingsTarget.value = options.target;
   if (options.query !== undefined) settingsQuery.value = options.query;
   editors.openInput(settingsInput(), { preview: false });
@@ -68,25 +66,31 @@ function openKeybindingsEditor(query?: string): void {
   keybindingsEditor.search(query);
 }
 
-/** Opens a settings file, adding `key` (with its current value) if the file lacks it, and selects its value. */
-async function openSettingsFile(target: ConfigTarget, key?: string): Promise<void> {
-  const path = target === "user" ? userSettingsPath() : workspaceSettingsPath();
+/**
+ * Opens a settings file at `key`: the user's, the workspace's (a folder's
+ * `.vscode/settings.json`, or the `.code-workspace` file at its "settings"),
+ * or one workspace folder's.
+ */
+async function openSettingsFile(target: ConfigTarget, key?: string, folder?: string): Promise<void> {
+  const path = target === "user" ? userSettingsPath() : configuration.settingsPath(target, folder);
   if (!path) {
-    notifications.info("Open a folder to have workspace settings.");
+    notifications.info("Open a folder or workspace to have workspace settings.");
     return;
   }
+  // Settings inside a .code-workspace file are under "settings".
+  const section = target === "workspace" && workbenchState() === "workspace" ? ["settings"] : [];
   try {
     if (target === "user" && (await readTextFile(path).catch(() => undefined)) === undefined) {
       await writeTextFile(path, "{\n}\n", { mkdirp: true });
     }
     let selection: monaco.IRange | undefined;
-    if (key) {
-      const find = (text: string) => findNodeAtLocation(parseTree(text) ?? { type: "null", offset: 0, length: 0 }, [key]);
+    if (key || section.length) {
+      const find = (text: string) => findNodeAtLocation(parseTree(text) ?? { type: "null", offset: 0, length: 0 }, [...section, ...(key ? [key] : [])]);
       const before = textFiles.get(path)?.model.getValue() ?? (await readTextFile(path).catch(() => undefined)) ?? "";
-      if (!find(before)) await configuration.update(key, configuration.get(key), target);
+      if (key && !find(before)) await configuration.update(key, configuration.get(key, { resource: folder }), target, undefined, folder);
       const file = await textFiles.open(path, { allowMissing: true });
       const node = find(file.model.getValue());
-      if (node) selection = monaco.Range.fromPositions(file.model.getPositionAt(node.offset), file.model.getPositionAt(node.offset + node.length));
+      if (node) selection = monaco.Range.fromPositions(file.model.getPositionAt(node.offset), file.model.getPositionAt(node.offset + (key ? node.length : 0)));
     }
     await editors.openFile(path, { preview: false, allowMissing: true, selection });
   } catch (err) {
@@ -104,7 +108,7 @@ async function openKeybindingsFile(): Promise<void> {
   }
 }
 
-type SettingsArgs = string | { query?: string; target?: ConfigTarget; key?: string; revealSetting?: { key: string } } | undefined;
+type SettingsArgs = string | { query?: string; target?: ConfigTarget; folder?: string; key?: string; revealSetting?: { key: string } } | undefined;
 const queryOf = (args: SettingsArgs) => (typeof args === "string" ? args : args?.query);
 
 function registerCommands(): void {
@@ -122,7 +126,7 @@ function registerCommands(): void {
     category: "Preferences",
     run: (args?: SettingsArgs) => {
       const options = typeof args === "object" ? args : {};
-      return openSettingsFile(options.target ?? "user", options.key ?? options.revealSetting?.key);
+      return openSettingsFile(options.target ?? "user", options.key ?? options.revealSetting?.key, options.folder);
     },
   });
   registerCommand({ id: "workbench.action.openGlobalSettings", title: "Open User Settings", category: "Preferences", run: () => openSettingsEditor({ target: "user" }) });
@@ -130,9 +134,30 @@ function registerCommands(): void {
     id: "workbench.action.openWorkspaceSettings",
     title: "Open Workspace Settings",
     category: "Preferences",
-    run: () => (workspaceFolder() ? openSettingsEditor({ target: "workspace" }) : notifications.info("Open a folder to have workspace settings.")),
+    run: () => (configuration.settingsPath("workspace") ? openSettingsEditor({ target: "workspace" }) : notifications.info("Open a folder or workspace to have workspace settings.")),
   });
   registerCommand({ id: "workbench.action.openWorkspaceSettingsFile", title: "Open Workspace Settings (JSON)", category: "Preferences", run: () => openSettingsFile("workspace") });
+  // A workspace folder's own settings, in a multi-root workspace.
+  registerCommand({
+    id: "workbench.action.openFolderSettings",
+    title: "Open Folder Settings",
+    category: "Preferences",
+    precondition: "workbenchState == 'workspace'",
+    run: async () => {
+      const folder = await pickWorkspaceFolder("Select workspace folder");
+      if (folder) openSettingsEditor({ target: "folder", folder: folder.path });
+    },
+  });
+  registerCommand({
+    id: "workbench.action.openFolderSettingsFile",
+    title: "Open Folder Settings (JSON)",
+    category: "Preferences",
+    precondition: "workbenchState == 'workspace'",
+    run: async () => {
+      const folder = await pickWorkspaceFolder("Select workspace folder");
+      if (folder) await openSettingsFile("folder", undefined, folder.path);
+    },
+  });
   registerCommand({ id: "workbench.action.openGlobalKeybindings", title: "Open Keyboard Shortcuts", category: "Preferences", run: (query?: string) => openKeybindingsEditor(typeof query === "string" ? query : undefined) });
   registerCommand({ id: "workbench.action.openGlobalKeybindingsFile", title: "Open Keyboard Shortcuts (JSON)", category: "Preferences", run: () => openKeybindingsFile() });
 }
@@ -203,9 +228,8 @@ async function watchUserFolder(): Promise<void> {
   await mkdir(dir, true).catch(() => undefined);
   try {
     await watch(dir, [], (changes) => {
-      // The workspace's watcher already tells open editors about files inside it.
-      const folder = workspaceFolder();
-      if (!folder || !isEqualOrParent(dir, folder)) textFiles.diskChanged(changes);
+      // The workspace's watchers already tell open editors about files inside its folders.
+      if (!workspaceFolders.peek().some((f) => isEqualOrParent(dir, f.path))) textFiles.diskChanged(changes);
       if (changes.some((c) => c.path === userSettingsPath())) {
         void configuration.reload("user").catch((err) => mainLog.error(`Cannot read your settings: ${errorMessage(err)}`));
       }

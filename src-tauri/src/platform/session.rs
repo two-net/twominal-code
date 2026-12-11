@@ -147,6 +147,35 @@ pub fn has_backups(data_dir: &Path, id: &str) -> bool {
         .is_some_and(|mut entries| entries.next().is_some())
 }
 
+/// Moves a window's storage and backups to another id, when it turns into a
+/// workspace (Add Folder, Save Workspace As): its layout, editors and unsaved
+/// changes go with it. Nothing already stored under `to` is replaced.
+pub fn migrate(data_dir: &Path, from: &str, to: &str) -> std::io::Result<()> {
+    if from == to {
+        return Ok(());
+    }
+    let pairs = [
+        (
+            storage_file(data_dir, from).and_then(|f| f.parent().map(Path::to_path_buf)),
+            storage_file(data_dir, to).and_then(|f| f.parent().map(Path::to_path_buf)),
+        ),
+        (backup_dir(data_dir, from), backup_dir(data_dir, to)),
+    ];
+    for (source, target) in pairs {
+        let (Some(source), Some(target)) = (source, target) else {
+            continue;
+        };
+        if !source.exists() || target.exists() {
+            continue;
+        }
+        if let Some(parent) = target.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        std::fs::rename(&source, &target)?;
+    }
+    Ok(())
+}
+
 // ---- Commands for the calling window's workspace ----
 
 fn window_paths<R: Runtime>(
@@ -427,6 +456,40 @@ pub fn quit_reply<R: Runtime>(window: WebviewWindow<R>, quit: State<'_, Quit>, p
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn migrate_moves_storage_and_backups() {
+        let dir = tempfile::tempdir().unwrap();
+        let data = dir.path();
+        let state = storage_file(data, "old").unwrap();
+        std::fs::create_dir_all(state.parent().unwrap()).unwrap();
+        std::fs::write(&state, "{}").unwrap();
+        let backups = backup_dir(data, "old").unwrap();
+        std::fs::create_dir_all(&backups).unwrap();
+        std::fs::write(backups.join("x.json"), "1").unwrap();
+        // Something already stored for the new id stays as it is.
+        let kept = storage_file(data, "kept").unwrap();
+        std::fs::create_dir_all(kept.parent().unwrap()).unwrap();
+        std::fs::write(&kept, "kept").unwrap();
+
+        migrate(data, "old", "new").unwrap();
+        assert_eq!(
+            std::fs::read_to_string(storage_file(data, "new").unwrap()).unwrap(),
+            "{}"
+        );
+        assert!(has_backups(data, "new"));
+        assert!(!state.exists() && !backups.exists());
+
+        let other = storage_file(data, "other").unwrap();
+        std::fs::create_dir_all(other.parent().unwrap()).unwrap();
+        std::fs::write(&other, "other").unwrap();
+        migrate(data, "other", "kept").unwrap();
+        assert_eq!(std::fs::read_to_string(&kept).unwrap(), "kept");
+        assert!(other.exists());
+        // Missing or unsafe ids do nothing.
+        migrate(data, "absent", "new2").unwrap();
+        migrate(data, "../x", "new3").unwrap();
+    }
 
     #[test]
     fn ids_are_stable_and_safe() {

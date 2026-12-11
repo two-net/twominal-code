@@ -12,11 +12,13 @@ import { allSettings, type SettingSchema } from "../config/schema";
 import { notifications } from "../notifications/notifications";
 import { showContextMenu } from "../ui/contextMenu";
 import { Codicon } from "../ui/labels";
-import { workspaceFolder } from "../workspace";
+import { workbenchState, workspaceFolders } from "../workspace";
 import { filterSettings, parseSettingsQuery, settingLabel, tableOfContents, validateNumber } from "./settingsEditorModel";
 
 export const settingsQuery = signal("");
 export const settingsTarget = signal<ConfigTarget>("user");
+/** The workspace folder whose settings the Folder tab shows. */
+export const settingsFolder = signal<string | undefined>(undefined);
 const searchFocusRequest = signal(0);
 const tocSelection = signal<string | undefined>(undefined);
 
@@ -29,11 +31,11 @@ function equal(a: unknown, b: unknown): boolean {
   return JSON.stringify(a) === JSON.stringify(b);
 }
 
-async function write(setting: SettingSchema, value: unknown, target: ConfigTarget, language: string | undefined): Promise<void> {
+async function write(setting: SettingSchema, value: unknown, target: ConfigTarget, language: string | undefined, folder: string | undefined): Promise<void> {
   // In the user's settings, the default value is no setting at all.
   const stored = target === "user" && !language && equal(value, setting.default) ? undefined : value;
   try {
-    await configuration.update(setting.key, stored, target, language);
+    await configuration.update(setting.key, stored, target, language, folder);
   } catch (err) {
     notifications.error(`Cannot change ${setting.key}: ${errorMessage(err)}`);
   }
@@ -54,16 +56,26 @@ interface Values {
   elsewhere: string[];
 }
 
-function valuesFor(setting: SettingSchema, target: ConfigTarget, language: string | undefined): Values {
-  const info = configuration.inspect(setting.key, language);
-  const own = language ? (target === "user" ? info.userLanguage : info.workspaceLanguage) : target === "user" ? info.user : info.workspace;
+function valuesFor(setting: SettingSchema, target: ConfigTarget, language: string | undefined, folder: string | undefined): Values {
+  const info = configuration.inspect(setting.key, language, target === "folder" ? folder : undefined);
+  const layer = { user: [info.user, info.userLanguage], workspace: [info.workspace, info.workspaceLanguage], folder: [info.folder, info.folderLanguage] } as const;
+  const isIn = (t: ConfigTarget) => layer[t][0] !== undefined || (!!language && layer[t][1] !== undefined);
+  const own = language ? layer[target][1] : layer[target][0];
   let value: unknown;
   if (target === "user") value = info.userLanguage !== undefined && language ? info.userLanguage : (info.user ?? info.default);
   else value = info.value;
   const elsewhere: string[] = [];
-  if (target === "user" && (info.workspace !== undefined || (language && info.workspaceLanguage !== undefined))) elsewhere.push("Workspace");
-  if (target === "workspace" && (info.user !== undefined || (language && info.userLanguage !== undefined))) elsewhere.push("User");
+  if (target !== "user" && isIn("user")) elsewhere.push("User");
+  if (target !== "workspace" && isIn("workspace")) elsewhere.push("Workspace");
   return { value, isSet: own !== undefined, elsewhere };
+}
+
+/** Whether a setting can be set in a scope: application settings only for the user, folders only take resource settings. */
+export function appliesIn(setting: SettingSchema, target: ConfigTarget): boolean {
+  const scope = setting.scope ?? "window";
+  if (target === "folder") return scope === "resource" || scope === "language-overridable";
+  if (target === "workspace") return scope !== "application";
+  return true;
 }
 
 function TextControl({ setting, value, onCommit, numeric }: { setting: SettingSchema; value: unknown; onCommit: (v: unknown) => void; numeric: boolean }) {
@@ -155,7 +167,7 @@ function Control({ setting, value, onCommit }: { setting: SettingSchema; value: 
     return <TextControl setting={setting} value={value} onCommit={onCommit} numeric={setting.type !== "string"} />;
   }
   return (
-    <button type="button" class="link-button" onClick={() => void executeCommand("workbench.action.openSettingsJson", { key: setting.key, target: settingsTarget.peek() })}>
+    <button type="button" class="link-button" onClick={() => void executeCommand("workbench.action.openSettingsJson", { key: setting.key, target: settingsTarget.peek(), folder: settingsFolder.peek() })}>
       Edit in settings.json
     </button>
   );
@@ -163,17 +175,18 @@ function Control({ setting, value, onCommit }: { setting: SettingSchema; value: 
 
 function SettingItem({ setting, target, language }: { setting: SettingSchema; target: ConfigTarget; language?: string }) {
   void configuration.version.value;
+  const folder = target === "folder" ? settingsFolder.value : undefined;
   const { category, title } = settingLabel(setting.key);
-  const { value, isSet, elsewhere } = valuesFor(setting, target, language);
-  const commit = (next: unknown) => void write(setting, next, target, language);
+  const { value, isSet, elsewhere } = valuesFor(setting, target, language, folder);
+  const commit = (next: unknown) => void write(setting, next, target, language, folder);
   const menu = () =>
     void showContextMenu([
-      { label: "Reset Setting", enabled: isSet, run: () => void configuration.update(setting.key, undefined, target, language) },
+      { label: "Reset Setting", enabled: isSet, run: () => void configuration.update(setting.key, undefined, target, language, folder) },
       "-",
       { label: "Copy Setting ID", run: () => void writeText(setting.key) },
       { label: "Copy Setting as JSON", run: () => void writeText(`"${setting.key}": ${JSON.stringify(value, null, 2)}`) },
       "-",
-      { label: "Edit in settings.json", run: () => void executeCommand("workbench.action.openSettingsJson", { key: setting.key, target }) },
+      { label: "Edit in settings.json", run: () => void executeCommand("workbench.action.openSettingsJson", { key: setting.key, target, folder }) },
     ]);
   return (
     <div class={`setting-item${isSet ? " modified" : ""}`} data-key={setting.key} data-category={setting.category}>
@@ -203,14 +216,27 @@ export function SettingsEditor() {
   const search = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const query = parseSettingsQuery(settingsQuery.value);
-  const target = settingsTarget.value;
-  const hasWorkspace = !!workspaceFolder();
-  const settings = allSettings();
+  const hasWorkspace = !!configuration.settingsPath("workspace");
+  // The Folder tab: a multi-root workspace's folders.
+  const folders = workbenchState() === "workspace" ? workspaceFolders.value : [];
+  const folder = folders.find((f) => f.path === settingsFolder.value);
+  const target = settingsTarget.value === "folder" && !folder ? (hasWorkspace ? "workspace" : "user") : settingsTarget.value === "workspace" && !hasWorkspace ? "user" : settingsTarget.value;
+  const settings = allSettings().filter((s) => appliesIn(s, target));
   const isModified = (key: string) => {
-    const info = configuration.inspect(key, query.language);
-    return info.user !== undefined || info.workspace !== undefined || info.userLanguage !== undefined || info.workspaceLanguage !== undefined;
+    const info = configuration.inspect(key, query.language, folder?.path);
+    return [info.user, info.workspace, info.folder, info.userLanguage, info.workspaceLanguage, info.folderLanguage].some((v) => v !== undefined);
   };
   const found = filterSettings(settings, query, isModified);
+  const chooseFolder = () =>
+    void showContextMenu(
+      folders.map((f) => ({
+        label: f.name,
+        run: () => {
+          settingsFolder.value = f.path;
+          settingsTarget.value = "folder";
+        },
+      })),
+    );
   const searching = settingsQuery.value.trim() !== "";
   const toc = tableOfContents(found);
 
@@ -258,6 +284,22 @@ export function SettingsEditor() {
               Workspace
             </button>
           )}
+          {folders.length > 0 && (
+            <button
+              type="button"
+              role="tab"
+              class={`settings-tab${target === "folder" ? " active" : ""}`}
+              aria-selected={target === "folder"}
+              aria-haspopup="menu"
+              title="Settings of one workspace folder"
+              onClick={() => {
+                if (folder && target !== "folder") settingsTarget.value = "folder";
+                else chooseFolder();
+              }}
+            >
+              {folder?.name ?? "Folder"} <Codicon name="chevron-down" />
+            </button>
+          )}
           {query.language && <span class="settings-language">Language: {query.language}</span>}
           <span class="settings-tabs-spacer" />
           <button
@@ -265,7 +307,7 @@ export function SettingsEditor() {
             class="action-button"
             title="Open Settings (JSON)"
             aria-label="Open Settings (JSON)"
-            onClick={() => void executeCommand("workbench.action.openSettingsJson", { target })}
+            onClick={() => void executeCommand("workbench.action.openSettingsJson", { target, folder: folder?.path })}
           >
             <Codicon name="go-to-file" />
           </button>
@@ -300,7 +342,7 @@ export function SettingsEditor() {
                 <section key={group} class="settings-group">
                   <h3 class="settings-group-title">{group}</h3>
                   {items.map((s) => (
-                    <SettingItem key={`${target}:${query.language ?? ""}:${s.key}`} setting={s} target={target} language={query.language} />
+                    <SettingItem key={`${target}:${folder?.path ?? ""}:${query.language ?? ""}:${s.key}`} setting={s} target={target} language={query.language} />
                   ))}
                 </section>
               );

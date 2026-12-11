@@ -32,7 +32,8 @@ export function startGlobalContextKeys(): void {
   createContextKey("openFolderWorkspaceSupport", true);
   createContextKey("emptyWorkspaceSupport", true);
   createContextKey("isSessionsWindow", false);
-  createContextKey("workbenchState", product.target?.kind === "folder" ? "folder" : "empty");
+  const kind = product.target?.kind;
+  createContextKey("workbenchState", kind === "workspace" ? "workspace" : kind === "folder" ? "folder" : "empty");
   const inputFocus = createContextKey("inputFocus", false);
   const update = () => inputFocus.set(isEditable(document.activeElement));
   window.addEventListener("focusin", update, true);

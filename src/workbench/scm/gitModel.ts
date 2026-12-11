@@ -34,6 +34,8 @@ export interface GitResource {
   rel: string;
   /** A rename's or copy's source. */
   origRel?: string;
+  /** The repository's root, set by the repository. */
+  root?: string;
 }
 
 export type UntrackedChanges = "mixed" | "separate" | "hidden";

@@ -78,6 +78,7 @@ pub fn run() {
             workspace_windows::open_paths,
             workspace_windows::new_window,
             workspace_windows::close_window,
+            workspace_windows::window_set_roots,
             workspace_windows::set_window_folder,
             platform::dialog::pick_open_paths,
             platform::file_index::file_index_open,

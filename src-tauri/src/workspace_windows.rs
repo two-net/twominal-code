@@ -52,6 +52,9 @@ struct Registry {
     frames: HashMap<String, Frame>,
     /// Windows in the order they opened.
     order: Vec<String>,
+    /// The folders each workspace window shows, as its workbench reported
+    /// them: files inside them open there.
+    roots: HashMap<String, Vec<PathBuf>>,
     /// Bumped by frame changes; a write waits for them to settle.
     frame_generation: u64,
 }
@@ -70,6 +73,9 @@ pub struct Target {
     pub name: String,
     pub kind: TargetKind,
     pub exists: bool,
+    /// A workspace the app keeps for the window (made by Add Folder), not
+    /// one the user saved.
+    pub untitled: bool,
 }
 
 #[derive(Debug, Serialize, Clone, Copy, PartialEq, Eq)]
@@ -77,7 +83,26 @@ pub struct Target {
 pub enum TargetKind {
     Folder,
     File,
+    /// A `.code-workspace` file.
+    Workspace,
 }
+
+impl TargetKind {
+    fn recent(self) -> RecentKind {
+        match self {
+            TargetKind::Folder => RecentKind::Folder,
+            TargetKind::File => RecentKind::File,
+            TargetKind::Workspace => RecentKind::Workspace,
+        }
+    }
+}
+
+/// Whether `path` names a workspace file rather than a file to edit.
+pub fn is_workspace_file(path: &Path) -> bool {
+    !path.is_dir() && path.extension().is_some_and(|e| e == WORKSPACE_EXTENSION)
+}
+
+pub const WORKSPACE_EXTENSION: &str = "code-workspace";
 
 /// Everything a window's workbench needs to start.
 #[derive(Serialize)]
@@ -132,6 +157,7 @@ impl WindowRegistry {
         registry.pending.remove(label);
         registry.workspace_ids.remove(label);
         registry.frames.remove(label);
+        registry.roots.remove(label);
         registry.order.retain(|l| l != label);
         if registry.last_focused.as_deref() == Some(label) {
             registry.last_focused = None;
@@ -154,10 +180,7 @@ impl WindowRegistry {
             workspace_id: registry.workspace_ids.get(label)?.clone(),
             target: registry.targets.get(label).map(|t| Recent {
                 path: t.path.clone(),
-                kind: match t.kind {
-                    TargetKind::Folder => RecentKind::Folder,
-                    TargetKind::File => RecentKind::File,
-                },
+                kind: t.kind.recent(),
             }),
             bounds: frame.bounds,
             maximized: frame.maximized,
@@ -256,19 +279,23 @@ pub fn frame_changed<R: Runtime>(window: &tauri::Window<R>) {
 }
 
 impl WindowRegistry {
-    /// The window whose folder contains `file`.
+    /// The window whose folder, or one of whose workspace folders,
+    /// contains `file`.
     fn folder_window_for(&self, file: &Path) -> Option<String> {
         let registry = self.lock();
-        registry
-            .by_path
+        let folders = registry.by_path.iter().filter(|(_, label)| {
+            registry
+                .targets
+                .get(*label)
+                .is_some_and(|t| t.kind == TargetKind::Folder)
+        });
+        let roots = registry
+            .roots
             .iter()
-            .filter(|(path, label)| {
-                file.starts_with(path)
-                    && registry
-                        .targets
-                        .get(*label)
-                        .is_some_and(|t| t.kind == TargetKind::Folder)
-            })
+            .flat_map(|(label, roots)| roots.iter().map(move |root| (root, label)));
+        folders
+            .chain(roots)
+            .filter(|(path, _)| file.starts_with(path))
             // The innermost folder wins.
             .max_by_key(|(path, _)| path.components().count())
             .map(|(_, label)| label.clone())
@@ -323,6 +350,20 @@ pub fn close_window<R: Runtime>(window: WebviewWindow<R>) -> Result<(), String> 
     window.close().map_err(|e| e.to_string())
 }
 
+/// A workspace window's folders, so that files inside them open there.
+#[tauri::command]
+pub fn window_set_roots<R: Runtime>(
+    window: WebviewWindow<R>,
+    registry: State<'_, WindowRegistry>,
+    roots: Vec<PathBuf>,
+) {
+    let roots = roots.iter().map(|r| canonical(r)).collect();
+    registry
+        .lock()
+        .roots
+        .insert(window.label().to_owned(), roots);
+}
+
 /// What `set_window_folder` did.
 #[derive(Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -333,12 +374,15 @@ pub enum FolderSwitch {
     Focused,
 }
 
-/// Points this window at another folder, or at none (Close Folder).
+/// Points this window at another folder or workspace file, or at none
+/// (Close Folder). With `migrate`, the window keeps its layout, editors and
+/// unsaved changes: for a folder becoming a workspace.
 #[tauri::command]
 pub fn set_window_folder<R: Runtime>(
     app: AppHandle<R>,
     window: WebviewWindow<R>,
     path: Option<PathBuf>,
+    migrate: Option<bool>,
 ) -> Result<FolderSwitch, String> {
     let registry = app.state::<WindowRegistry>();
     let label = window.label().to_owned();
@@ -352,16 +396,25 @@ pub fn set_window_folder<R: Runtime>(
             }
         }
     }
-    let target = path.as_deref().map(describe);
+    let target = path.as_deref().map(|p| target_for(&app, p));
     {
         let mut inner = registry.lock();
         inner.by_path.retain(|_, l| *l != label);
         inner.targets.remove(&label);
         inner.ready.remove(&label);
+        inner.roots.remove(&label);
         let workspace_id = match &key {
             Some(key) => session::workspace_id(key),
             None => session::empty_workspace_id(),
         };
+        if migrate == Some(true) {
+            if let Some(old) = inner.workspace_ids.get(&label) {
+                let data_dir = &app.state::<AppPaths>().data_dir;
+                if let Err(err) = session::migrate(data_dir, old, &workspace_id) {
+                    log::warn!("cannot move the window's state to the workspace: {err}");
+                }
+            }
+        }
         inner.workspace_ids.insert(label.clone(), workspace_id);
         if let (Some(key), Some(target)) = (key, &target) {
             inner.by_path.insert(key, label.clone());
@@ -386,8 +439,10 @@ pub fn open<R: Runtime>(app: &AppHandle<R>, paths: Vec<PathBuf>) -> tauri::Resul
     if paths.is_empty() {
         return focus_or_open_empty(app);
     }
-    // Folders first, so files can land in their windows.
-    let (folders, files): (Vec<_>, Vec<_>) = paths.into_iter().partition(|p| p.is_dir());
+    // Folders and workspaces first, so files can land in their windows.
+    let (folders, files): (Vec<_>, Vec<_>) = paths
+        .into_iter()
+        .partition(|p| p.is_dir() || is_workspace_file(p));
     for path in folders.into_iter().chain(files) {
         open_path(app, path)?;
     }
@@ -434,7 +489,7 @@ fn open_path_with<R: Runtime>(
         return bring_to_front(&window);
     }
 
-    if !path.is_dir() {
+    if !path.is_dir() && !is_workspace_file(&path) {
         if let Some(label) = registry.folder_window_for(&key) {
             if let Some(window) = app.get_webview_window(&label) {
                 remember(app, &describe(&path));
@@ -445,7 +500,7 @@ fn open_path_with<R: Runtime>(
     }
 
     let label = registry.next_label();
-    let target = describe(&path);
+    let target = target_for(app, &path);
     let title = window_title(app, &target);
     remember(app, &target);
     {
@@ -529,7 +584,7 @@ fn windows_to_restore(
         "folders" => windows.retain(|w| {
             w.target
                 .as_ref()
-                .is_some_and(|t| t.kind == RecentKind::Folder)
+                .is_some_and(|t| matches!(t.kind, RecentKind::Folder | RecentKind::Workspace))
         }),
         _ => {}
     }
@@ -593,15 +648,12 @@ fn send_files<R: Runtime>(
 }
 
 fn remember<R: Runtime>(app: &AppHandle<R>, target: &Target) {
-    if !target.exists {
+    // An untitled workspace is the window's own; it has no place in the list.
+    if !target.exists || target.untitled {
         return;
     }
     if let Some(store) = app.try_state::<StateStore>() {
-        let kind = match target.kind {
-            TargetKind::Folder => RecentKind::Folder,
-            TargetKind::File => RecentKind::File,
-        };
-        store.add_recent(Path::new(&target.path), kind);
+        store.add_recent(Path::new(&target.path), target.kind.recent());
         crate::menu::refresh(app);
     }
 }
@@ -653,27 +705,56 @@ fn build_window<R: Runtime>(
 }
 
 fn window_title<R: Runtime>(app: &AppHandle<R>, target: &Target) -> String {
-    format!("{} — {}", target.name, app.package_info().name)
+    let product = &app.package_info().name;
+    match target.kind {
+        TargetKind::Workspace => format!("{} (Workspace) — {product}", target.name),
+        _ => format!("{} — {product}", target.name),
+    }
 }
+
+/// What a window shows for `path`; untitled workspaces live in the app's
+/// `Workspaces` folder.
+fn target_for<R: Runtime>(app: &AppHandle<R>, path: &Path) -> Target {
+    let mut target = describe(path);
+    if target.kind == TargetKind::Workspace {
+        let untitled_dir = app.state::<AppPaths>().data_dir.join(UNTITLED_WORKSPACES);
+        if path.starts_with(&untitled_dir) || canonical(path).starts_with(canonical(&untitled_dir))
+        {
+            target.untitled = true;
+            target.name = "Untitled".to_owned();
+        }
+    }
+    target
+}
+
+/// Where untitled workspaces are kept, under the data folder.
+pub const UNTITLED_WORKSPACES: &str = "Workspaces";
 
 fn canonical(path: &Path) -> PathBuf {
     std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
 }
 
 fn describe(path: &Path) -> Target {
-    let name = path
-        .file_name()
-        .map(|n| n.to_string_lossy().into_owned())
-        .unwrap_or_else(|| path.display().to_string());
+    let workspace = is_workspace_file(path);
+    let name = if workspace {
+        path.file_stem()
+    } else {
+        path.file_name()
+    }
+    .map(|n| n.to_string_lossy().into_owned())
+    .unwrap_or_else(|| path.display().to_string());
     Target {
         path: path.display().to_string(),
         name,
         kind: if path.is_dir() {
             TargetKind::Folder
+        } else if workspace {
+            TargetKind::Workspace
         } else {
             TargetKind::File
         },
         exists: path.exists(),
+        untitled: false,
     }
 }
 
@@ -731,11 +812,52 @@ mod tests {
                         name: String::new(),
                         kind: TargetKind::Folder,
                         exists: true,
+                        untitled: false,
                     },
                 );
             }
         }
         registry
+    }
+
+    #[test]
+    fn a_file_goes_to_a_workspace_window_with_its_folder() {
+        let registry = registry_with(&[("/work", "w1")]);
+        registry.lock().roots.insert(
+            "w9".into(),
+            vec![PathBuf::from("/work/app"), PathBuf::from("/lib")],
+        );
+        assert_eq!(
+            registry.folder_window_for(Path::new("/work/app/main.rs")),
+            Some("w9".into())
+        );
+        assert_eq!(
+            registry.folder_window_for(Path::new("/lib/x.rs")),
+            Some("w9".into())
+        );
+        assert_eq!(
+            registry.folder_window_for(Path::new("/work/b.rs")),
+            Some("w1".into())
+        );
+        registry.destroyed("w9");
+        assert_eq!(registry.folder_window_for(Path::new("/lib/x.rs")), None);
+    }
+
+    #[test]
+    fn workspace_files_are_workspaces() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("team.code-workspace");
+        std::fs::write(&file, "{}").unwrap();
+        let target = describe(&file);
+        assert_eq!(target.kind, TargetKind::Workspace);
+        assert_eq!(target.name, "team");
+        assert!(is_workspace_file(&file));
+        // A folder named like one is still a folder.
+        let folder = dir.path().join("odd.code-workspace");
+        std::fs::create_dir(&folder).unwrap();
+        assert_eq!(describe(&folder).kind, TargetKind::Folder);
+        assert!(!is_workspace_file(&folder));
+        assert_eq!(describe(&dir.path().join("a.txt")).kind, TargetKind::File);
     }
 
     #[test]

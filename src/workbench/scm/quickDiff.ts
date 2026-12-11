@@ -9,7 +9,7 @@ import { configuration } from "../config/configuration";
 import { settingValue } from "../config/settingValue";
 import { dirtyChanges, isIgnored, type DirtyChange } from "./gitModel";
 import type { Repository } from "./repository";
-import { scm } from "./scmService";
+import { repositoryFor, scm } from "./scmService";
 
 /** VS Code's editorGutter.*Background defaults. */
 const COLORS = {
@@ -27,7 +27,7 @@ class TrackedFile {
 
   constructor(
     readonly file: TextFile,
-    private readonly repository: Repository,
+    readonly repository: Repository,
     readonly rel: string,
   ) {
     this.listener = file.model.onDidChangeContent(() => this.schedule());
@@ -103,24 +103,27 @@ function applyGutterStyle(): void {
 
 export function startQuickDiff(): void {
   const tracked = new Map<TextFile, TrackedFile>();
-  const syncAll = () => {
-    for (const t of tracked.values()) void t.sync();
-  };
-  let refreshListener: monaco.IDisposable | undefined;
+  let refreshListeners: monaco.IDisposable[] = [];
   effect(() => {
-    const repository = scm.repository.value;
+    const repositories = scm.repositories.value;
     const files = textFiles.files.value;
-    refreshListener?.dispose();
-    refreshListener = repository?.onDidRefresh(syncAll);
+    for (const l of refreshListeners) l.dispose();
+    // Each repository's refresh updates the files it holds.
+    refreshListeners = repositories.map((repository) =>
+      repository.onDidRefresh(() => {
+        for (const t of tracked.values()) if (t.repository === repository) void t.sync();
+      }),
+    );
     for (const [file, t] of tracked) {
-      if (!files.includes(file) || !repository) {
+      if (!files.includes(file) || !repositories.includes(t.repository) || (file.path && repositoryFor(file.path) !== t.repository)) {
         t.dispose();
         tracked.delete(file);
       }
     }
-    if (!repository) return;
     for (const file of files) {
       if (tracked.has(file) || !file.path) continue;
+      const repository = repositoryFor(file.path);
+      if (!repository) continue;
       const rel = repository.rel(file.path);
       if (rel === undefined || rel === "" || rel.startsWith(".git/")) continue;
       const t = new TrackedFile(file, repository, rel);

@@ -13,8 +13,11 @@ export interface AppPaths {
 export interface WindowTarget {
   path: string;
   name: string;
-  kind: "folder" | "file";
+  /** "workspace": a `.code-workspace` file. */
+  kind: "folder" | "file" | "workspace";
   exists: boolean;
+  /** A workspace the app keeps for the window (Add Folder made it). */
+  untitled: boolean;
 }
 
 export interface WindowContext {
@@ -36,11 +39,14 @@ export const openPaths = (paths: string[]) => invoke<void>("open_paths", { paths
 export const newWindow = () => invoke<void>("new_window");
 export const closeWindow = () => invoke<void>("close_window");
 /**
- * Points this window at a folder, or at none. "reload": start over with it;
- * "focused": another window already shows it and came to the front.
+ * Points this window at a folder or workspace file, or at none. "reload":
+ * start over with it; "focused": another window already shows it and came
+ * to the front. `migrate` keeps the window's layout, editors and backups.
  */
-export const setWindowFolder = (path: string | null) =>
-  invoke<"reload" | "focused">("set_window_folder", { path });
+export const setWindowFolder = (path: string | null, migrate = false) =>
+  invoke<"reload" | "focused">("set_window_folder", { path, migrate });
+/** A workspace window's folders, so that `twc <file>` inside them opens here. */
+export const windowSetRoots = (roots: string[]) => invoke<void>("window_set_roots", { roots });
 
 /** The Open… panel: files and folders together on macOS, files elsewhere. */
 export const pickOpenPaths = () => invoke<string[]>("pick_open_paths");
@@ -49,7 +55,7 @@ export const pickOpenPaths = () => invoke<string[]>("pick_open_paths");
 
 export interface Recent {
   path: string;
-  kind: "folder" | "file";
+  kind: "folder" | "file" | "workspace";
 }
 
 export const recentList = () => invoke<Recent[]>("recent_list");

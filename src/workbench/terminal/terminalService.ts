@@ -15,7 +15,8 @@ import { notifications } from "../notifications/notifications";
 import { product } from "../product";
 import { showContextMenu } from "../ui/contextMenu";
 import { openPanel } from "../views/views";
-import { workspaceFolder } from "../workspace";
+import { workspaceFolders } from "../workspace";
+import { activeWorkspaceFolder, pickWorkspaceFolder } from "../workspacePicker";
 import { TerminalInstance, type TerminalHost, type TerminalLaunch } from "./terminalInstance";
 import {
   commandsToSkipShell,
@@ -126,6 +127,8 @@ export function setActiveTerminal(instance: TerminalInstance): void {
 
 export interface CreateOptions {
   launch?: TerminalLaunch;
+  /** The workspace folder it starts in (`terminal.integrated.cwd` is relative to it); the active one if none. */
+  folder?: string;
   /** A profile by name; the default profile if none. */
   profile?: string;
   /** Split this terminal's pane instead of starting a group. */
@@ -140,7 +143,7 @@ export interface CreateOptions {
 export async function createTerminal(options: CreateOptions = {}): Promise<TerminalInstance> {
   await reset;
   const launch = { ...(options.launch ?? (await profileLaunch(options.profile))) };
-  launch.cwd ??= options.splitFrom ? splitFolder(options.splitFrom) : defaultFolder();
+  launch.cwd ??= options.folder || !options.splitFrom ? defaultFolder(options.folder) : splitFolder(options.splitFrom);
   launch.env = { ...settingValue<Record<string, string | null>>(`terminal.integrated.env.${platformKey(os())}`, {}), ...launch.env };
   const instance = new TerminalInstance(launch, host);
   batch(() => {
@@ -239,8 +242,23 @@ function hasChildProcess(instance: TerminalInstance): boolean {
   return !!name && !!shell && name !== programName(shell) && name !== `-${programName(shell)}`;
 }
 
-function defaultFolder(): string | undefined {
-  return startingFolder(settingValue("terminal.integrated.cwd", ""), workspaceFolder(), product.paths.homeDir ?? undefined);
+function defaultFolder(folder = activeWorkspaceFolder()?.path): string | undefined {
+  return startingFolder(settingValue("terminal.integrated.cwd", ""), folder, product.paths.homeDir ?? undefined);
+}
+
+/**
+ * The folder a new terminal starts in, asked for when the window has several
+ * (as VS Code does); null if the picker was cancelled.
+ */
+export async function chooseTerminalFolder(): Promise<string | undefined | null> {
+  if (workspaceFolders.peek().length <= 1) return undefined;
+  const picked = await pickWorkspaceFolder("Select current working directory for new terminal");
+  return picked ? picked.path : null;
+}
+
+/** Whether a split asks for its folder: `splitCwd` is "workspaceRoot" and there are several. */
+export function splitAsksFolder(): boolean {
+  return settingValue<string>("terminal.integrated.splitCwd", "inherited") === "workspaceRoot" && workspaceFolders.peek().length > 1;
 }
 
 function splitFolder(parent: TerminalInstance): string | undefined {

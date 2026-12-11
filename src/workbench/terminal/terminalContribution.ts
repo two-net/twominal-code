@@ -19,6 +19,7 @@ import {
   activeTerminal,
   allTerminals,
   availableProfiles,
+  chooseTerminalFolder,
   createTerminal,
   defaultShellLabel,
   focusedTerminal,
@@ -28,6 +29,7 @@ import {
   removeTerminal,
   resetWindowTerminals,
   setActiveTerminal,
+  splitAsksFolder,
   startTerminalContextKeys,
   startTerminalSettings,
   TERMINAL_VIEW_ID,
@@ -290,13 +292,18 @@ function registerTerminalCommands(): void {
   const command = (id: string, title: string | undefined, run: (...args: unknown[]) => unknown) =>
     registerCommand({ id, title: title ?? id, category: title ? CATEGORY : undefined, f1: title !== undefined, run });
 
-  command("workbench.action.terminal.new", "Create New Terminal", () => createTerminal());
+  // With several workspace folders, a new terminal asks which to start in.
+  command("workbench.action.terminal.new", "Create New Terminal", async () => {
+    const folder = await chooseTerminalFolder();
+    if (folder !== null) await createTerminal({ folder });
+  });
   command("workbench.action.terminal.newInActiveWorkspace", "Create New Terminal (In Active Workspace)", () => createTerminal());
   command("workbench.action.terminal.newWithProfile", "Create New Terminal (With Profile)", async (args) => {
     const name = (args as { profileName?: string } | undefined)?.profileName;
-    if (name) return createTerminal({ profile: name });
-    const choice = await pickProfile("Select the terminal profile to create");
-    if (choice) await createTerminal({ profile: choice.profile });
+    const choice = name ? { profile: name } : await pickProfile("Select the terminal profile to create");
+    if (!choice) return;
+    const folder = await chooseTerminalFolder();
+    if (folder !== null) await createTerminal({ profile: choice.profile, folder });
   });
   command("workbench.action.terminal.selectDefaultShell", "Select Default Profile", async () => {
     const choice = await pickProfile("Select your default terminal profile");
@@ -309,10 +316,15 @@ function registerTerminalCommands(): void {
     async () => {
       const parent = target();
       if (!parent) return createTerminal();
-      return createTerminal({ splitFrom: parent });
+      // "splitCwd": "workspaceRoot" with several folders asks which.
+      const folder = splitAsksFolder() ? await chooseTerminalFolder() : undefined;
+      if (folder !== null) await createTerminal({ splitFrom: parent, folder });
     },
   );
-  command("workbench.action.terminal.splitInActiveWorkspace", "Split Terminal (In Active Workspace)", () => executeCommand("workbench.action.terminal.split"));
+  command("workbench.action.terminal.splitInActiveWorkspace", "Split Terminal (In Active Workspace)", () => {
+    const parent = target();
+    return parent ? createTerminal({ splitFrom: parent }) : createTerminal();
+  });
   command("workbench.action.terminal.kill", "Kill the Active Terminal Instance", () => {
     const instance = target();
     if (instance) return killTerminal(instance);

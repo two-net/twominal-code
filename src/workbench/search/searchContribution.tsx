@@ -1,7 +1,7 @@
 // The Search view container, its commands, context keys and settings.
 
 import { effect } from "@preact/signals";
-import { isEqualOrParent, relative } from "../../base/paths";
+import { relative } from "../../base/paths";
 import { registerCommand } from "../commands";
 import { createContextKey } from "../context";
 import { settingValue } from "../config/settingValue";
@@ -9,7 +9,7 @@ import { editors } from "../editor/editors";
 import { explorer } from "../explorer/explorer";
 import { layout } from "../layout/layout";
 import { openViewContainer, registerViewContainer } from "../views/views";
-import { workspaceFolder } from "../workspace";
+import { folderOf, workspaceFolders } from "../workspace";
 import { searchModel } from "./searchModel";
 import { registerSearchSettings } from "./searchSettings";
 import { rememberSearch, SearchActions, SearchView } from "./SearchView";
@@ -145,10 +145,12 @@ function registerSearchCommands(): void {
     f1: false,
     run: (path?: string) => {
       const target = typeof path === "string" ? path : explorer.focused.peek()?.path;
-      const folder = workspaceFolder();
-      if (!target || !folder || !isEqualOrParent(target, folder)) return;
-      const rel = relative(folder, target);
-      showSearch(false, { filesToInclude: rel ? `./${rel}` : "", showIncludesExcludes: true });
+      const folder = target ? folderOf(target) : undefined;
+      if (!target || !folder) return;
+      const rel = relative(folder.path, target) ?? "";
+      // With several folders, "./name/..." says which one.
+      const include = workspaceFolders.peek().length > 1 ? `./${[folder.name, rel].filter(Boolean).join("/")}` : rel ? `./${rel}` : "";
+      showSearch(false, { filesToInclude: include, showIncludesExcludes: true });
     },
   });
   registerCommand({ id: "search.action.focusNextSearchResult", title: "Focus Next Search Result", category: "Search", precondition: "hasSearchResult", run: () => searchView.focusNextMatch(1) });

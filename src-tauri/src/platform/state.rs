@@ -21,6 +21,8 @@ const MAX_RECENT: usize = 500;
 pub enum RecentKind {
     Folder,
     File,
+    /// A `.code-workspace` file.
+    Workspace,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]

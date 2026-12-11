@@ -1,5 +1,111 @@
+/* Twominal Code brand tokens. Values and usage: branding/README.md.
+   Light and dark follow the OS for now; the appearance setting is issue #3. */
+:root {
+  color-scheme: light dark;
+
+  /* Palette */
+  --tc-ink-900: #151229;
+  --tc-ink-800: #2e2650;
+  --tc-ember-400: #ff9a5a;
+  --tc-ember-500: #ff6b3d;
+  --tc-ember-700: #b8441c;
+  --tc-amber-300: #ffd27a;
+  --tc-amber-500: #ffb547;
+  --tc-cream: #fff1da;
+  --tc-paper: #fbf8f3;
+
+  /* Roles, light */
+  --tc-bg: var(--tc-paper);
+  --tc-surface: #f1ebe2;
+  --tc-fg: #1b1830;
+  --tc-fg-muted: #5b5470;
+  --tc-accent: var(--tc-ember-700);
+
+  --tc-font-ui: system-ui, -apple-system, "Segoe UI", Ubuntu, Cantarell, "Noto Sans", sans-serif;
+  --tc-font-code: ui-monospace, "SF Mono", "Cascadia Code", "JetBrains Mono", Menlo, Consolas,
+    monospace;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --tc-bg: #17142b;
+    --tc-surface: #231e3d;
+    --tc-fg: #f4eee4;
+    --tc-fg-muted: #b7afc9;
+    --tc-accent: var(--tc-amber-500);
+  }
+}
+
 html,
 body {
   margin: 0;
   height: 100%;
+}
+
+body {
+  background: var(--tc-bg);
+  color: var(--tc-fg);
+  font-family: var(--tc-font-ui);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+code {
+  font-family: var(--tc-font-code);
+  font-size: 0.95em;
+  background: var(--tc-surface);
+  border-radius: 6px;
+  padding: 0.1em 0.4em;
+}
+
+.welcome {
+  box-sizing: border-box;
+  min-height: 100%;
+  padding: 48px 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+
+.welcome-logo {
+  width: 96px;
+  height: 96px;
+}
+
+.welcome-name {
+  margin: 20px 0 0;
+  font-size: 28px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.welcome-version {
+  margin: 4px 0 0;
+  color: var(--tc-fg-muted);
+}
+
+.welcome-target {
+  margin-top: 32px;
+  max-width: min(720px, 100%);
+}
+
+.welcome-label {
+  margin: 0;
+  color: var(--tc-accent);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.welcome-path {
+  margin: 8px 0 0;
+  overflow-wrap: anywhere;
+}
+
+.welcome-hint {
+  margin-top: 32px;
+  color: var(--tc-fg-muted);
 }

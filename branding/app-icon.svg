@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <!-- Twominal Code app icon: a double prompt and a cursor ("»_").
+       Master for every icon size: see branding/README.md.
+       The 824×824 tile with 100 px margins follows the macOS icon grid. -->
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#2E2650"/>
+      <stop offset="1" stop-color="#151229"/>
+    </linearGradient>
+    <linearGradient id="ember" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FF9A5A"/>
+      <stop offset="1" stop-color="#FF6B3D"/>
+    </linearGradient>
+    <linearGradient id="amber" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFD27A"/>
+      <stop offset="1" stop-color="#FFB547"/>
+    </linearGradient>
+  </defs>
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#tile)"/>
+  <rect x="103" y="103" width="818" height="818" rx="182" fill="none" stroke="#FFFFFF" stroke-opacity="0.08" stroke-width="6"/>
+  <g fill="none" stroke-width="72" stroke-linecap="round" stroke-linejoin="round">
+    <polyline points="264,360 412,504 264,648" stroke="url(#ember)"/>
+    <polyline points="432,360 580,504 432,648" stroke="url(#amber)"/>
+  </g>
+  <rect x="654" y="620" width="156" height="64" rx="18" fill="#FFF1DA"/>
+</svg>

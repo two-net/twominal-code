@@ -118,7 +118,7 @@ These fill gaps in the request. Each can change without restructuring the docume
 |---|---|---|
 | ID-1 | The product shall be named "Twominal Code" in the window title, About dialog, splash screen, installer and documentation. | M |
 | ID-2 | The product shall have its own icon and visual identity and shall not present Microsoft's product name or logo as its own. | M |
-| ID-3 | The product shall provide a command-line launcher that opens files and folders (name: Q4). | S |
+| ID-3 | The product shall provide a command-line launcher, `twc`, that opens files and folders (Q4). | S |
 
 ### 3.2 Workbench
 
@@ -437,6 +437,6 @@ Version 1.0 is accepted when all of the following hold on every platform in A1:
 | Q1 | Will extension compatibility be reached by building on the open-source VS Code codebase, as other compatible editors do, or by an independent implementation of its API? This document is neutral, but the answer decides how realistic section 3.11 and section 5.5 are together. |
 | Q2 | What is the reference hardware for the targets in 5.1? |
 | Q3 | Do all three platforms in A1 ship together, or one first? |
-| Q4 | What is the command-line launcher called? |
+| Q4 | What is the command-line launcher called? **Answered:** `twc` ([#23](https://github.com/two-net/twominal-code/issues/23)). |
 | Q5 | Is the product open source, and under which license? |
 | Q6 | Should Vim mode be on by default (A3), given the keyboard-first goal? |

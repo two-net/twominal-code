@@ -1,11 +1,48 @@
 # Twominal Code
 
-Tauri v2 desktop app (Rust backend, plain HTML/CSS frontend in `src/`).
+<img src="branding/app-icon.svg" alt="" width="96" height="96" align="right" />
+
+Twominal Code is a local-first desktop code editor. It runs VS Code extensions, works with AI coding agents from several vendors through the Agent Client Protocol (ACP), and has Vim editing built in.
+
+**Status:** early development. So far the app has its name, icon and the `twc` launcher; the editor itself is still to come. See [SRS.md](SRS.md) for what it will do, and the issues for progress.
+
+## The `twc` command
+
+`twc` opens files and folders in Twominal Code from a terminal, and starts the app if it isn't running:
+
+```sh
+twc .                 # open the current folder
+twc ~/src/project     # open a folder
+twc notes.md          # open a file (it may not exist yet)
+twc                   # bring Twominal Code to the front
+twc --help
+```
+
+Each folder or file opens in its own window. Opening the same path again brings its window to the front.
+
+### Putting `twc` on your PATH
+
+`twc` ships with every installer, next to the app.
+
+- **macOS:** in the app menu, choose **Twominal Code › Install 'twc' Command in PATH**. This links `/usr/local/bin/twc` to the app and asks for your password if that folder needs it.
+- **Linux:** the .deb and .rpm packages install `/usr/bin/twc`. For other installs, choose **Help › Install 'twc' Command in PATH**, which links `~/.local/bin/twc`. AppImage is not supported, because it is mounted at a new place on every start.
+- **Windows:** choose **Help › Install 'twc' Command in PATH**. This adds the install folder to your user PATH. Open a new terminal afterwards.
+
+The **Uninstall 'twc' Command from PATH** item next to it undoes this.
 
 ## Develop
 
+Requires Rust and the [Tauri prerequisites](https://tauri.app/start/prerequisites/).
+
 ```sh
 cargo tauri dev
+```
+
+From `src-tauri/`:
+
+```sh
+cargo test                              # unit tests
+cargo clippy --all-targets -- -D warnings
 ```
 
 ## Build
@@ -13,3 +50,9 @@ cargo tauri dev
 ```sh
 cargo tauri build
 ```
+
+The app's icons are generated from [`branding/app-icon.svg`](branding/app-icon.svg). See the [brand guide](branding/README.md).
+
+## Trademarks
+
+Visual Studio Code is a trademark of Microsoft Corporation. Twominal Code is not affiliated with or endorsed by Microsoft.

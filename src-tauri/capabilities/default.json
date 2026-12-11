@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Capability for the main window",
-  "windows": ["main"],
+  "description": "Capability for every workspace window (labels are created at run time)",
+  "windows": ["*"],
   "permissions": ["core:default"]
 }

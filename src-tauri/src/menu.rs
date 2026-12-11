@@ -417,6 +417,22 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         ],
     )?;
 
+    let terminal_menu = Submenu::with_items(
+        app,
+        "Terminal",
+        true,
+        &[
+            &item("workbench.action.terminal.new", "New Terminal")?,
+            &item("workbench.action.terminal.split", "Split Terminal")?,
+            &separator()?,
+            &item("workbench.action.terminal.runActiveFile", "Run Active File")?,
+            &item(
+                "workbench.action.terminal.runSelectedText",
+                "Run Selected Text",
+            )?,
+        ],
+    )?;
+
     let window_menu = Submenu::with_id_and_items(
         app,
         WINDOW_SUBMENU_ID,
@@ -459,6 +475,7 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
             &edit_menu,
             &selection_menu,
             &view_menu,
+            &terminal_menu,
             &window_menu,
             &help_menu,
         ],

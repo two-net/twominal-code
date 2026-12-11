@@ -37,6 +37,7 @@ import { startSearch } from "./workbench/search/searchContribution";
 import { startPreferences, startUserPreferences } from "./workbench/preferences/preferencesContribution";
 import { loadWorkspaceState, restoreEditors, restoreLayout, restoreSearchInputs, startSession } from "./workbench/session/session";
 import { openStartupFiles } from "./workbench/window/windowContribution";
+import { startTerminal } from "./workbench/terminal/terminalContribution";
 import { error as logError } from "@tauri-apps/plugin-log";
 
 // Uncaught errors go to the app log (stderr and the log file) as well as the console.
@@ -74,6 +75,7 @@ async function start(): Promise<void> {
   startEditorQuickAccess();
   startEditorsQuickAccess();
   startPreferences();
+  startTerminal();
   registerDefaultKeybindings(defaultKeybindings);
   await startUserPreferences();
   startKeyboardDispatcher();

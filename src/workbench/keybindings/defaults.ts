@@ -18,6 +18,12 @@ export interface DefaultKeybinding {
   key: string | { mac?: string | null; win?: string | null; linux?: string | null };
   when?: string | null;
   args?: unknown;
+  /**
+   * VS Code's KeybindingWeight when it is not WorkbenchContrib (200): of two
+   * bindings for a key whose `when` both hold, the heavier wins (Terminal:
+   * Clear's ⌘K, 201, over the ⌘K chords).
+   */
+  weight?: number;
   /** Where VS Code defines it, for reference. */
   source?: string;
 }
@@ -53,7 +59,7 @@ export function registerDefaultKeybindings(entries: readonly DefaultKeybinding[]
       console.warn(`Cannot parse the default keybinding "${key}" of ${entry.command}`);
       continue;
     }
-    const id = JSON.stringify([entry.command, entry.when ?? "", entry.args ?? null]);
+    const id = JSON.stringify([entry.command, entry.when ?? "", entry.args ?? null, entry.weight ?? WORKBENCH_WEIGHT]);
     const rule = rules.get(id);
     if (rule) rule.keys.push(keybinding);
     else rules.set(id, { entry, keys: [keybinding] });
@@ -61,7 +67,7 @@ export function registerDefaultKeybindings(entries: readonly DefaultKeybinding[]
   for (const { entry, keys } of rules.values()) {
     KeybindingsRegistry.registerKeybindingRule({
       id: entry.command,
-      weight: WORKBENCH_WEIGHT,
+      weight: entry.weight ?? WORKBENCH_WEIGHT,
       primary: keys[0],
       secondary: keys.slice(1),
       when: ContextKeyExpr.deserialize(entry.when ?? undefined),

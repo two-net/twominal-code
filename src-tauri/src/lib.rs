@@ -2,6 +2,7 @@ mod launch;
 mod menu;
 mod platform;
 mod shell_command;
+mod terminal;
 mod workspace_windows;
 
 use tauri::{Manager, RunEvent, WindowEvent};
@@ -12,6 +13,7 @@ use platform::search::Searches;
 use platform::session::Quit;
 use platform::state::StateStore;
 use platform::watch::Watchers;
+use terminal::Terminals;
 use workspace_windows::WindowRegistry;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -46,6 +48,7 @@ pub fn run() {
         .manage(Searches::default())
         .manage(menu::MenuAccelerators::default())
         .manage(Quit::default())
+        .manage(Terminals::default())
         .menu(menu::build)
         .on_menu_event(menu::handle_event)
         .on_window_event(|window, event| {
@@ -65,6 +68,7 @@ pub fn run() {
                         .state::<FileIndexes>()
                         .window_destroyed(window.label());
                     window.state::<Searches>().window_destroyed(window.label());
+                    window.state::<Terminals>().window_destroyed(window.label());
                 }
                 _ => {}
             }
@@ -106,8 +110,18 @@ pub fn run() {
             platform::session::app_quit,
             platform::session::quit_ack,
             platform::session::quit_reply,
+            terminal::terminal_spawn,
+            terminal::terminal_write,
+            terminal::terminal_resize,
+            terminal::terminal_kill,
+            terminal::terminal_process,
+            terminal::terminal_kill_window,
+            terminal::terminal_which,
+            terminal::terminal_default_shell,
         ])
         .setup(|app| {
+            // Terminals (and git, tasks) need it; it takes a moment.
+            platform::env::start();
             let paths = AppPaths::resolve(app.handle())?;
             app.manage(StateStore::load(paths.data_dir.join("state.json")));
             app.manage(paths);

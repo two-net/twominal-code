@@ -3,6 +3,7 @@
 //! testable function behind a `#[tauri::command]` wrapper.
 
 pub mod dialog;
+pub mod env;
 pub mod error;
 pub mod file_index;
 pub mod fs;

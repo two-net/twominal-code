@@ -1,0 +1,504 @@
+//! The terminal service (SRS WB-8, ARC-1): a pty per integrated terminal.
+//!
+//! A terminal belongs to the window that made it and ends with it. Output
+//! goes to the webview over a channel as raw bytes (xterm.js decodes UTF-8
+//! across chunks); input is queued to a writer thread so keystrokes stay in
+//! order and a full pty never blocks the app. The shell runs with the login
+//! shell's environment (`platform::env`), `TERM=xterm-256color`,
+//! `COLORTERM=truecolor` and `TERM_PROGRAM`.
+
+use std::collections::HashMap;
+use std::io::{Read, Write};
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::mpsc::{self, Sender};
+use std::sync::Mutex;
+
+use portable_pty::{native_pty_system, ChildKiller, CommandBuilder, MasterPty, PtySize};
+use serde::{Deserialize, Serialize};
+use tauri::ipc::{Channel, InvokeResponseBody};
+use tauri::{AppHandle, Manager, Runtime, State, WebviewWindow};
+
+use crate::platform::env;
+
+/// What TERM_PROGRAM says to programs in the terminal.
+const TERM_PROGRAM: &str = "twominal-code";
+
+struct Session {
+    window: String,
+    /// The shell's process id.
+    pid: Option<u32>,
+    master: Box<dyn MasterPty + Send>,
+    input: Sender<Vec<u8>>,
+    killer: Box<dyn ChildKiller + Send + Sync>,
+}
+
+#[derive(Default)]
+pub struct Terminals {
+    sessions: Mutex<HashMap<u32, Session>>,
+    next_id: AtomicU32,
+}
+
+impl Terminals {
+    fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<u32, Session>> {
+        self.sessions.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn with<T>(&self, id: u32, f: impl FnOnce(&mut Session) -> T) -> Result<T, String> {
+        self.lock()
+            .get_mut(&id)
+            .map(f)
+            .ok_or_else(|| format!("terminal {id} has ended"))
+    }
+
+    /// The window closed: its terminals end.
+    pub fn window_destroyed(&self, label: &str) {
+        let mut sessions = self.lock();
+        let ids: Vec<u32> = sessions
+            .iter()
+            .filter(|(_, s)| s.window == label)
+            .map(|(id, _)| *id)
+            .collect();
+        for id in ids {
+            if let Some(mut session) = sessions.remove(&id) {
+                let _ = session.killer.kill();
+            }
+        }
+    }
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SpawnOptions {
+    /// The shell (a path or a name on the PATH); the user's shell if none.
+    #[serde(default)]
+    pub shell: Option<String>,
+    #[serde(default)]
+    pub args: Option<Vec<String>>,
+    #[serde(default)]
+    pub cwd: Option<PathBuf>,
+    /// Variables to set; `null` removes one.
+    #[serde(default)]
+    pub env: HashMap<String, Option<String>>,
+    pub cols: u16,
+    pub rows: u16,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Spawned {
+    pub id: u32,
+    pub pid: Option<u32>,
+    /// The program that runs, as resolved.
+    pub shell: String,
+    pub args: Vec<String>,
+}
+
+/// The shell to run and its arguments: the user's login shell by default
+/// (with `-l` on macOS, as VS Code does).
+pub fn default_shell() -> (String, Vec<String>) {
+    let shell = env::login_env()
+        .get("SHELL")
+        .cloned()
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(env::user_shell);
+    let args = if cfg!(target_os = "macos") {
+        vec!["-l".to_owned()]
+    } else {
+        Vec::new()
+    };
+    (shell, args)
+}
+
+fn command(options: &SpawnOptions, version: &str) -> (CommandBuilder, String, Vec<String>) {
+    let (shell, args) = match options.shell.as_deref().filter(|s| !s.trim().is_empty()) {
+        Some(shell) => (shell.to_owned(), options.args.clone().unwrap_or_default()),
+        None => default_shell(),
+    };
+    let program = env::which(&shell)
+        .map(|p| p.to_string_lossy().into_owned())
+        .unwrap_or_else(|| shell.clone());
+    let mut cmd = CommandBuilder::new(&program);
+    cmd.args(&args);
+    cmd.env_clear();
+    for (key, value) in env::login_env() {
+        if !matches!(
+            key.as_str(),
+            "TERM" | "COLORTERM" | "TERM_PROGRAM" | "TERM_PROGRAM_VERSION" | "TERM_SESSION_ID"
+        ) {
+            cmd.env(key, value);
+        }
+    }
+    cmd.env("TERM", "xterm-256color");
+    cmd.env("COLORTERM", "truecolor");
+    cmd.env("TERM_PROGRAM", TERM_PROGRAM);
+    cmd.env("TERM_PROGRAM_VERSION", version);
+    // A GUI app often has no locale; shells and tools then fall back to ASCII.
+    if cfg!(target_os = "macos") && !env::login_env().contains_key("LANG") {
+        cmd.env("LANG", "en_US.UTF-8");
+    }
+    for (key, value) in &options.env {
+        match value {
+            Some(value) => {
+                let value = expand_env(value, |name| {
+                    cmd.get_env(name).map(|v| v.to_string_lossy().into_owned())
+                });
+                cmd.env(key, value)
+            }
+            None => cmd.env_remove(key),
+        }
+    }
+    let cwd = options
+        .cwd
+        .clone()
+        .filter(|dir| dir.is_dir())
+        .or_else(|| env::login_env().get("HOME").map(PathBuf::from))
+        .unwrap_or_else(|| PathBuf::from("/"));
+    cmd.cwd(cwd);
+    (cmd, program, args)
+}
+
+/// Replaces `${env:NAME}` with the variable's value (empty if unset), as in
+/// VS Code's `terminal.integrated.env.*` values.
+fn expand_env(value: &str, lookup: impl Fn(&str) -> Option<String>) -> String {
+    let mut out = String::with_capacity(value.len());
+    let mut rest = value;
+    while let Some(start) = rest.find("${env:") {
+        let Some(len) = rest[start..].find('}') else {
+            break;
+        };
+        out.push_str(&rest[..start]);
+        let name = &rest[start + 6..start + len];
+        out.push_str(&lookup(name).unwrap_or_default());
+        rest = &rest[start + len + 1..];
+    }
+    out.push_str(rest);
+    out
+}
+
+/// Starts a terminal; its output comes on `on_data` (raw bytes) and its exit
+/// code on `on_exit`.
+#[tauri::command]
+pub async fn terminal_spawn<R: Runtime>(
+    app: AppHandle<R>,
+    window: WebviewWindow<R>,
+    options: SpawnOptions,
+    on_data: Channel<InvokeResponseBody>,
+    on_exit: Channel<Option<i32>>,
+) -> Result<Spawned, String> {
+    let size = PtySize {
+        rows: options.rows.max(1),
+        cols: options.cols.max(1),
+        pixel_width: 0,
+        pixel_height: 0,
+    };
+    let pair = native_pty_system()
+        .openpty(size)
+        .map_err(|e| format!("cannot open a pty: {e}"))?;
+    let version = app.package_info().version.to_string();
+    let (cmd, program, args) = command(&options, &version);
+    let mut child = pair
+        .slave
+        .spawn_command(cmd)
+        .map_err(|e| format!("cannot start {program}: {e}"))?;
+    // The child has its own copy; holding ours would keep the pty open after it exits.
+    drop(pair.slave);
+    let pid = child.process_id();
+    let killer = child.clone_killer();
+    let mut reader = pair.master.try_clone_reader().map_err(|e| e.to_string())?;
+    let mut writer = pair.master.take_writer().map_err(|e| e.to_string())?;
+
+    let terminals = app.state::<Terminals>();
+    let id = terminals.next_id.fetch_add(1, Ordering::Relaxed) + 1;
+    let (input, queue) = mpsc::channel::<Vec<u8>>();
+    terminals.lock().insert(
+        id,
+        Session {
+            window: window.label().to_owned(),
+            pid,
+            master: pair.master,
+            input,
+            killer,
+        },
+    );
+
+    std::thread::spawn(move || {
+        for bytes in queue {
+            if writer
+                .write_all(&bytes)
+                .and_then(|_| writer.flush())
+                .is_err()
+            {
+                break;
+            }
+        }
+    });
+
+    let app_handle = app.clone();
+    std::thread::spawn(move || {
+        let mut buffer = vec![0u8; 64 * 1024];
+        loop {
+            match reader.read(&mut buffer) {
+                Ok(0) => break,
+                Ok(n) => {
+                    if on_data
+                        .send(InvokeResponseBody::Raw(buffer[..n].to_vec()))
+                        .is_err()
+                    {
+                        break;
+                    }
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+                // EIO once the child has gone.
+                Err(_) => break,
+            }
+        }
+        let code = child.wait().ok().map(|status| status.exit_code() as i32);
+        app_handle.state::<Terminals>().lock().remove(&id);
+        let _ = on_exit.send(code);
+    });
+
+    Ok(Spawned {
+        id,
+        pid,
+        shell: program,
+        args,
+    })
+}
+
+#[tauri::command]
+pub fn terminal_write(
+    terminals: State<'_, Terminals>,
+    id: u32,
+    data: String,
+) -> Result<(), String> {
+    terminals.with(id, |s| {
+        s.input
+            .send(data.into_bytes())
+            .map_err(|_| "ended".to_owned())
+    })?
+}
+
+#[tauri::command]
+pub fn terminal_resize(
+    terminals: State<'_, Terminals>,
+    id: u32,
+    cols: u16,
+    rows: u16,
+) -> Result<(), String> {
+    terminals.with(id, |s| {
+        s.master
+            .resize(PtySize {
+                rows: rows.max(1),
+                cols: cols.max(1),
+                pixel_width: 0,
+                pixel_height: 0,
+            })
+            .map_err(|e| e.to_string())
+    })?
+}
+
+#[tauri::command]
+pub fn terminal_kill(terminals: State<'_, Terminals>, id: u32) -> Result<(), String> {
+    if let Some(mut session) = terminals.lock().remove(&id) {
+        session.killer.kill().map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+#[derive(Debug, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProcessInfo {
+    /// The program in the foreground ("zsh", "node"), for the tab title.
+    pub name: Option<String>,
+    /// The shell's current folder.
+    pub cwd: Option<String>,
+}
+
+#[tauri::command]
+pub fn terminal_process(terminals: State<'_, Terminals>, id: u32) -> ProcessInfo {
+    #[cfg(unix)]
+    {
+        let Ok((leader, pid)) = terminals.with(id, |s| (s.master.process_group_leader(), s.pid))
+        else {
+            return ProcessInfo::default();
+        };
+        ProcessInfo {
+            name: leader.and_then(process_name),
+            cwd: pid.and_then(|pid| process_cwd(pid as libc::pid_t)),
+        }
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = (terminals, id);
+        ProcessInfo::default()
+    }
+}
+
+/// A page that reloads starts over: the terminals it had end.
+#[tauri::command]
+pub fn terminal_kill_window<R: Runtime>(terminals: State<'_, Terminals>, window: WebviewWindow<R>) {
+    terminals.window_destroyed(window.label());
+}
+
+/// Which of `programs` (names or paths) can run, as paths.
+#[tauri::command]
+pub async fn terminal_which(programs: Vec<String>) -> Vec<Option<String>> {
+    programs
+        .iter()
+        .map(|p| {
+            let p = expand_env(p, |name| env::login_env().get(name).cloned());
+            env::which(&p).map(|path| path.to_string_lossy().into_owned())
+        })
+        .collect()
+}
+
+/// The shell a terminal runs when no profile says otherwise.
+#[tauri::command]
+pub async fn terminal_default_shell() -> String {
+    default_shell().0
+}
+
+#[cfg(target_os = "macos")]
+fn process_name(pid: libc::pid_t) -> Option<String> {
+    let mut buffer = vec![0u8; libc::PROC_PIDPATHINFO_MAXSIZE as usize];
+    // SAFETY: the buffer is as large as the size passed.
+    let len = unsafe { libc::proc_name(pid, buffer.as_mut_ptr().cast(), buffer.len() as u32) };
+    if len <= 0 {
+        return None;
+    }
+    buffer.truncate(len as usize);
+    String::from_utf8(buffer).ok()
+}
+
+#[cfg(target_os = "macos")]
+fn process_cwd(pid: libc::pid_t) -> Option<String> {
+    let mut info: libc::proc_vnodepathinfo = unsafe { std::mem::zeroed() };
+    let size = std::mem::size_of::<libc::proc_vnodepathinfo>() as libc::c_int;
+    // SAFETY: `info` is as large as the size passed.
+    let len = unsafe {
+        libc::proc_pidinfo(
+            pid,
+            libc::PROC_PIDVNODEPATHINFO,
+            0,
+            (&mut info as *mut libc::proc_vnodepathinfo).cast(),
+            size,
+        )
+    };
+    if len != size {
+        return None;
+    }
+    let path = &info.pvi_cdir.vip_path;
+    // SAFETY: vip_path is a MAXPATHLEN buffer holding a NUL-terminated path.
+    let bytes: &[u8] =
+        unsafe { std::slice::from_raw_parts(path.as_ptr().cast(), std::mem::size_of_val(path)) };
+    let end = bytes.iter().position(|&b| b == 0)?;
+    String::from_utf8(bytes[..end].to_vec())
+        .ok()
+        .filter(|p| !p.is_empty())
+}
+
+#[cfg(all(unix, not(target_os = "macos")))]
+fn process_name(pid: libc::pid_t) -> Option<String> {
+    std::fs::read_to_string(format!("/proc/{pid}/comm"))
+        .ok()
+        .map(|s| s.trim().to_owned())
+}
+
+#[cfg(all(unix, not(target_os = "macos")))]
+fn process_cwd(pid: libc::pid_t) -> Option<String> {
+    std::fs::read_link(format!("/proc/{pid}/cwd"))
+        .ok()
+        .map(|p| p.to_string_lossy().into_owned())
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_command_has_the_terminal_variables() {
+        let mut env = HashMap::new();
+        env.insert("FOO".to_owned(), Some("bar".to_owned()));
+        env.insert("TERM_SESSION_ID".to_owned(), None);
+        let options = SpawnOptions {
+            shell: Some("sh".into()),
+            args: Some(vec!["-c".into(), "true".into()]),
+            cwd: Some(PathBuf::from("/definitely/not/here")),
+            env,
+            cols: 80,
+            rows: 24,
+        };
+        let (cmd, program, args) = command(&options, "1.2.3");
+        assert_eq!(args, ["-c", "true"]);
+        assert!(program.ends_with("/sh"));
+        assert_eq!(cmd.get_env("TERM").unwrap(), "xterm-256color");
+        assert_eq!(cmd.get_env("COLORTERM").unwrap(), "truecolor");
+        assert_eq!(cmd.get_env("TERM_PROGRAM").unwrap(), TERM_PROGRAM);
+        assert_eq!(cmd.get_env("TERM_PROGRAM_VERSION").unwrap(), "1.2.3");
+        assert_eq!(cmd.get_env("FOO").unwrap(), "bar");
+        // A folder that is gone falls back to the home folder.
+        assert_ne!(
+            cmd.get_cwd().map(PathBuf::from),
+            Some(PathBuf::from("/definitely/not/here"))
+        );
+    }
+
+    #[test]
+    fn expands_env_references() {
+        let lookup = |name: &str| (name == "PATH").then(|| "/usr/bin".to_owned());
+        assert_eq!(
+            expand_env("/opt/bin:${env:PATH}", lookup),
+            "/opt/bin:/usr/bin"
+        );
+        assert_eq!(expand_env("${env:NOPE}x${env:PATH}", lookup), "x/usr/bin");
+        assert_eq!(expand_env("plain ${env:PATH", lookup), "plain ${env:PATH");
+    }
+
+    #[test]
+    fn reads_a_process_name_and_folder() {
+        let pid = std::process::id() as libc::pid_t;
+        assert!(process_name(pid).is_some_and(|name| !name.is_empty()));
+        let cwd = std::env::current_dir().unwrap().canonicalize().unwrap();
+        let reported = PathBuf::from(process_cwd(pid).unwrap())
+            .canonicalize()
+            .unwrap();
+        assert_eq!(reported, cwd);
+    }
+
+    #[test]
+    fn a_pty_echoes_and_exits() {
+        let pair = native_pty_system()
+            .openpty(PtySize {
+                rows: 24,
+                cols: 80,
+                pixel_width: 0,
+                pixel_height: 0,
+            })
+            .unwrap();
+        let options = SpawnOptions {
+            shell: Some("/bin/sh".into()),
+            args: Some(vec![
+                "-c".into(),
+                "printf 'cols=%s\\n' \"$(tput cols 2>/dev/null || stty size | cut -d' ' -f2)\"; exit 3".into(),
+            ]),
+            cols: 80,
+            rows: 24,
+            ..Default::default()
+        };
+        let (cmd, _, _) = command(&options, "0");
+        let mut child = pair.slave.spawn_command(cmd).unwrap();
+        drop(pair.slave);
+        let mut reader = pair.master.try_clone_reader().unwrap();
+        let mut output = String::new();
+        let mut buffer = [0u8; 1024];
+        while let Ok(n) = reader.read(&mut buffer) {
+            if n == 0 {
+                break;
+            }
+            output.push_str(&String::from_utf8_lossy(&buffer[..n]));
+        }
+        assert!(output.contains("cols=80"), "{output:?}");
+        assert_eq!(child.wait().unwrap().exit_code(), 3);
+    }
+}

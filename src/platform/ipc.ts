@@ -186,6 +186,55 @@ export const quitAck = () => invoke<void>("quit_ack");
 /** This window is ready for the app to quit, or (false) the user cancelled. */
 export const quitReply = (proceed: boolean) => invoke<void>("quit_reply", { proceed });
 
+// ---- Terminals ----
+
+export interface TerminalSpawnOptions {
+  /** A path or a name on the PATH; the user's shell if none. */
+  shell?: string;
+  args?: string[];
+  cwd?: string;
+  /** Variables to set; null removes one. */
+  env?: Record<string, string | null>;
+  cols: number;
+  rows: number;
+}
+
+export interface SpawnedTerminal {
+  id: number;
+  pid: number | null;
+  shell: string;
+  args: string[];
+}
+
+/** Starts a terminal. Output comes to `onData` as bytes; its exit code to `onExit`. */
+export function terminalSpawn(
+  options: TerminalSpawnOptions,
+  onData: (bytes: Uint8Array) => void,
+  onExit: (code: number | null) => void,
+): Promise<SpawnedTerminal> {
+  const data = new Channel<ArrayBuffer>();
+  data.onmessage = (buffer) => onData(new Uint8Array(buffer));
+  const exit = new Channel<number | null>();
+  exit.onmessage = onExit;
+  return invoke<SpawnedTerminal>("terminal_spawn", { options, onData: data, onExit: exit });
+}
+
+export const terminalWrite = (id: number, data: string) => invoke<void>("terminal_write", { id, data });
+export const terminalResize = (id: number, cols: number, rows: number) => invoke<void>("terminal_resize", { id, cols, rows });
+export const terminalKill = (id: number) => invoke<void>("terminal_kill", { id });
+export interface TerminalProcessInfo {
+  /** The foreground program, e.g. "zsh" or "node". */
+  name: string | null;
+  /** The shell's current folder. */
+  cwd: string | null;
+}
+export const terminalProcess = (id: number) => invoke<TerminalProcessInfo>("terminal_process", { id });
+/** Ends the terminals a previous load of this page left. */
+export const terminalKillWindow = () => invoke<void>("terminal_kill_window");
+/** Which programs can run: each as a path, or null. */
+export const terminalWhich = (programs: string[]) => invoke<(string | null)[]>("terminal_which", { programs });
+export const terminalDefaultShell = () => invoke<string>("terminal_default_shell");
+
 // ---- Menu ----
 
 /** The keys menu items show, by command ("Shift+Cmd+P"). */

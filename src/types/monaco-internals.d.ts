@@ -161,6 +161,8 @@ declare module "monaco-editor/platform/keybinding/common/keybinding" {
   export interface IKeybindingService {
     dispatchEvent(e: unknown, target: EventTarget | null): boolean;
     softDispatch(e: unknown, target: EventTarget | null): ResolutionResult;
+    /** True between the chords of a multi-chord keybinding. */
+    readonly inChordMode: boolean;
     lookupKeybinding(commandId: string): ResolvedKeybinding | undefined;
     getKeybindings(): readonly ResolvedKeybindingItem[];
     getDefaultKeybindings(): readonly ResolvedKeybindingItem[];

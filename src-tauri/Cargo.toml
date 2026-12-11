@@ -40,6 +40,11 @@ nucleo-matcher = "0.3.1"
 regex = "1.13.2"
 memchr = "2.8.4"
 pcre2 = "0.2.11"
+portable-pty = "0.9"
+
+# The terminal's foreground process name.
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
 
 [dev-dependencies]
 tempfile = "3"

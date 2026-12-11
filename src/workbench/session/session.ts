@@ -63,6 +63,8 @@ export interface WorkspaceState {
   editors?: SerializedEditors;
   explorer?: { expanded: string[] };
   search?: SearchState;
+  /** Small values other parts keep per workspace; see workspaceMemento. */
+  memento?: Record<string, unknown>;
 }
 
 registerSettings([
@@ -96,6 +98,25 @@ registerSettings([
     category: "Window",
   },
 ]);
+
+const memento = new Map<string, unknown>();
+
+/** Small values kept with this workspace's state: recently run tasks, notices dismissed. */
+export const workspaceMemento = {
+  get<T>(key: string): T | undefined {
+    return memento.get(key) as T | undefined;
+  },
+  set(key: string, value: unknown): void {
+    if (value === undefined) memento.delete(key);
+    else memento.set(key, value);
+    scheduleSave();
+  },
+};
+
+/** The memento from the saved state; before anything reads it. */
+export function restoreMemento(state: WorkspaceState | undefined): void {
+  for (const [key, value] of Object.entries(state?.memento ?? {})) memento.set(key, value);
+}
 
 /** Reads this workspace's saved state; none for a first start. */
 export async function loadWorkspaceState(): Promise<WorkspaceState | undefined> {
@@ -155,6 +176,7 @@ function currentState(): WorkspaceState {
       activePanel: layout.activePanel.peek(),
     },
     editors: editors.serialize(),
+    memento: Object.fromEntries(memento),
     explorer: { expanded: explorer.expandedFolders() },
     search,
   };

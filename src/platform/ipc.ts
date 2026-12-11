@@ -304,6 +304,8 @@ export const terminalKillWindow = () => invoke<void>("terminal_kill_window");
 /** Which programs can run: each as a path, or null. */
 export const terminalWhich = (programs: string[]) => invoke<(string | null)[]>("terminal_which", { programs });
 export const terminalDefaultShell = () => invoke<string>("terminal_default_shell");
+/** The login shell's environment, which terminals and tasks start with. */
+export const loginEnv = () => invoke<Record<string, string>>("env_login");
 
 // ---- Menu ----
 

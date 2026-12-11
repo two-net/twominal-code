@@ -139,12 +139,17 @@ export interface CreateOptions {
   focus?: boolean;
 }
 
+/** `env` over this platform's `terminal.integrated.env.*`, as every terminal starts with. */
+export function withTerminalEnv(env: Record<string, string | null> | undefined): Record<string, string | null> {
+  return { ...settingValue<Record<string, string | null>>(`terminal.integrated.env.${platformKey(os())}`, {}), ...env };
+}
+
 /** Starts a terminal. */
 export async function createTerminal(options: CreateOptions = {}): Promise<TerminalInstance> {
   await reset;
   const launch = { ...(options.launch ?? (await profileLaunch(options.profile))) };
   launch.cwd ??= options.folder || !options.splitFrom ? defaultFolder(options.folder) : splitFolder(options.splitFrom);
-  launch.env = { ...settingValue<Record<string, string | null>>(`terminal.integrated.env.${platformKey(os())}`, {}), ...launch.env };
+  launch.env = withTerminalEnv(launch.env);
   const instance = new TerminalInstance(launch, host);
   batch(() => {
     const parentGroup = options.splitFrom && groupOf(options.splitFrom);
@@ -300,6 +305,22 @@ async function profileLaunch(name?: string): Promise<TerminalLaunch> {
     icon: entry.profile.icon,
     name: entry.profile.overrideName ? entry.name : undefined,
   };
+}
+
+/**
+ * The shell tasks run in: `terminal.integrated.automationProfile`, else the
+ * default profile, else the user's login shell (with -l on macOS).
+ */
+export async function automationShell(): Promise<{ shell: string; args: string[] }> {
+  const key = platformKey(os());
+  const automation = settingValue<{ path?: string; args?: string[] } | null>(`terminal.integrated.automationProfile.${key}`, null);
+  if (automation?.path) {
+    const found = (await terminalWhich([automation.path]).catch(() => []))[0];
+    return { shell: found ?? automation.path, args: automation.args ?? [] };
+  }
+  const launch = await profileLaunch();
+  if (launch.shell) return { shell: launch.shell, args: launch.args ?? [] };
+  return { shell: await terminalDefaultShell(), args: os() === "macos" ? ["-l"] : [] };
 }
 
 /** The profiles that can start here, for the pickers. */

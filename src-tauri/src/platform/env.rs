@@ -49,6 +49,14 @@ pub fn login_env() -> &'static HashMap<String, String> {
     })
 }
 
+/// The login environment, for `${env:NAME}` in tasks and launch configurations.
+#[tauri::command]
+pub async fn env_login() -> HashMap<String, String> {
+    tauri::async_runtime::spawn_blocking(|| login_env().clone())
+        .await
+        .unwrap_or_default()
+}
+
 /// The user's shell: `$SHELL`, or the platform's usual one.
 pub fn user_shell() -> String {
     #[cfg(windows)]

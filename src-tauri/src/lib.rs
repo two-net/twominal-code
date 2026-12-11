@@ -132,6 +132,7 @@ pub fn run() {
             terminal::terminal_kill_window,
             terminal::terminal_which,
             terminal::terminal_default_shell,
+            platform::env::env_login,
         ])
         .setup(|app| {
             // Terminals (and git, tasks) need it; it takes a moment.

@@ -4,7 +4,20 @@
 
 Twominal Code is a local-first desktop code editor. It runs VS Code extensions, works with AI coding agents from several vendors through the Agent Client Protocol (ACP), and has Vim editing built in.
 
-**Status:** early development. The workbench is being built ([#2](https://github.com/two-net/twominal-code/issues/2)): so far the window layout, the command palette, the editor with split editor groups and tabs, the file explorer, Quick Open with go to file, line and symbol, search and replace across the folder, the Settings and Keyboard Shortcuts editors (with `settings.json` and `keybindings.json`), session restore with hot exit (windows, editors and unsaved changes come back after a quit or a crash), and the integrated terminal: your login shell, several terminals and side-by-side splits, terminal profiles from `terminal.integrated.*` settings, and Git source control: stage, commit and switch branches from the Source Control view, with Git colours in the explorer and change bars in the editor (it uses your installed `git`), and multi-root workspaces: several folders in one window, opened from or saved to a VS Code `.code-workspace` file, with search, Quick Open, Git and terminals covering each folder and settings per folder. See [SRS.md](SRS.md) for what it will do, and the issues for progress.
+**Status:** early development. The workbench is being built ([#2](https://github.com/two-net/twominal-code/issues/2)). So far it has:
+
+- the window layout, the command palette, and the editor with split editor groups and tabs
+- the file explorer, and Quick Open with go to file, line and symbol
+- search and replace across the folder
+- the Settings and Keyboard Shortcuts editors, with `settings.json` and `keybindings.json`
+- session restore with hot exit: windows, editors and unsaved changes come back after a quit or a crash
+- the integrated terminal: your login shell, several terminals and side-by-side splits, and terminal profiles from `terminal.integrated.*` settings
+- Git source control: stage, commit and switch branches from the Source Control view, with Git colours in the explorer and change bars in the editor (it uses your installed `git`)
+- multi-root workspaces: several folders in one window, opened from or saved to a VS Code `.code-workspace` file, with search, Quick Open, Git and terminals covering each folder, and settings per folder
+- tasks from `.vscode/tasks.json`, run in the terminal; their problem matchers (such as `$tsc`) fill the Problems panel
+- snippets from your snippet files and `.vscode/*.code-snippets`, and a list of the extensions a workspace recommends (extensions cannot be installed yet)
+
+See [SRS.md](SRS.md) for what it will do, and the issues for progress.
 
 ## The `twc` command
 

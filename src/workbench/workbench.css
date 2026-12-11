@@ -359,6 +359,118 @@ body.sash-dragging-horizontal * {
   border-bottom-color: var(--wb-accent);
 }
 
+.panel-tab-badge {
+  display: inline-block;
+  min-width: 16px;
+  height: 16px;
+  margin-left: 6px;
+  padding: 0 4px;
+  box-sizing: border-box;
+  border-radius: 8px;
+  background: var(--wb-button-bg);
+  color: var(--wb-button-fg);
+  font-size: 10px;
+  line-height: 16px;
+  text-align: center;
+  text-transform: none;
+  letter-spacing: 0;
+  vertical-align: middle;
+}
+
+/* ---- Problems ---- */
+
+.problems-view {
+  flex: 1 1 auto;
+  overflow: auto;
+  padding: 2px 0;
+  font-size: 13px;
+}
+
+.problems-empty {
+  padding: 8px 20px;
+  color: var(--wb-fg-muted);
+}
+
+.problems-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 22px;
+  padding: 0 8px 0 4px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.problems-row:hover {
+  background: var(--wb-list-hover);
+}
+
+.problems-row:focus {
+  outline: 1px solid var(--wb-focus);
+  outline-offset: -1px;
+  background: var(--wb-list-active);
+}
+
+.problems-marker {
+  padding-left: 40px;
+}
+
+.problems-twistie {
+  width: 16px;
+  flex: none;
+}
+
+.problems-file-icon,
+.problems-severity {
+  flex: none;
+}
+
+.problems-file-name {
+  flex: none;
+}
+
+.problems-file-dir,
+.problems-source,
+.problems-position {
+  color: var(--wb-fg-muted);
+  flex: none;
+}
+
+.problems-file-dir {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 12px;
+}
+
+.problems-message {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.problems-count {
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  box-sizing: border-box;
+  border-radius: 9px;
+  background: var(--wb-button-bg);
+  color: var(--wb-button-fg);
+  font-size: 11px;
+  line-height: 18px;
+  text-align: center;
+}
+
+.problems-filter {
+  width: 260px;
+  height: 22px;
+  margin-right: 4px;
+}
+
+.action-button.checked {
+  color: var(--wb-accent);
+}
+
 .action-button {
   display: inline-flex;
   align-items: center;
@@ -2690,4 +2802,77 @@ ins.search-replacement {
 .monaco-editor .dirty-diff-deleted.top::after {
   bottom: auto;
   top: -4px;
+}
+
+/* ---- Extensions ---- */
+
+.extensions-view {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: auto;
+}
+
+.extensions-note,
+.extensions-empty {
+  margin: 8px 20px;
+  color: var(--wb-fg-muted);
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.extensions-section-title {
+  padding: 4px 12px;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.extensions-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.extensions-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 12px;
+}
+
+.extensions-row:hover {
+  background: var(--wb-list-hover);
+}
+
+.extensions-icon {
+  font-size: 28px;
+  flex: none;
+  color: var(--wb-fg-muted);
+}
+
+.extensions-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.extensions-name {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.extensions-publisher {
+  color: var(--wb-fg-muted);
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.extensions-row .button:disabled {
+  opacity: 0.5;
+  cursor: default;
 }

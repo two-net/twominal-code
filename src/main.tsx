@@ -15,6 +15,10 @@ import { startLayout } from "./workbench/layout/layoutContribution";
 import { startCommandsQuickAccess } from "./workbench/quickinput/commandsQuickAccess";
 import { startWindowCommands } from "./workbench/window/windowContribution";
 import { startOutput } from "./workbench/output/outputContribution";
+import { startProblems } from "./workbench/markers/markersContribution";
+import { startAutomaticTasks, startTasks } from "./workbench/tasks/tasksContribution";
+import { startSnippets } from "./workbench/snippets/snippets";
+import { announceRecommendations, startExtensions } from "./workbench/extensions/extensionsContribution";
 import { mainLog, startMainLog } from "./workbench/output/output";
 import { startExplorer } from "./workbench/explorer/explorerContribution";
 import { registerDefaultKeybindings } from "./workbench/keybindings/defaults";
@@ -35,7 +39,7 @@ import { startEditorsQuickAccess } from "./workbench/quickinput/editorsQuickAcce
 import { startFileIndex } from "./workbench/quickinput/fileIndex";
 import { startSearch } from "./workbench/search/searchContribution";
 import { startPreferences, startUserPreferences } from "./workbench/preferences/preferencesContribution";
-import { loadWorkspaceState, restoreEditors, restoreLayout, restoreSearchInputs, startSession } from "./workbench/session/session";
+import { loadWorkspaceState, restoreEditors, restoreLayout, restoreMemento, restoreSearchInputs, startSession } from "./workbench/session/session";
 import { openStartupFiles } from "./workbench/window/windowContribution";
 import { startTerminal } from "./workbench/terminal/terminalContribution";
 import { startScm } from "./workbench/scm/scmContribution";
@@ -60,11 +64,13 @@ async function start(): Promise<void> {
   await startWorkspace();
   startMonaco(() => editors.activeCodeEditor() ?? null);
   const saved = await loadWorkspaceState();
+  restoreMemento(saved);
 
   startLayout();
   startCommandsQuickAccess();
   startWindowCommands();
   startOutput();
+  startProblems();
   startEditors();
   startEditorStatus();
   startExplorer();
@@ -76,8 +82,11 @@ async function start(): Promise<void> {
   startEditorQuickAccess();
   startEditorsQuickAccess();
   startPreferences();
+  startSnippets();
   startTerminal();
+  startTasks();
   startScm();
+  startExtensions();
   registerDefaultKeybindings(defaultKeybindings);
   await startUserPreferences();
   startKeyboardDispatcher();
@@ -88,6 +97,8 @@ async function start(): Promise<void> {
   await restoreEditors(saved);
   startSession();
   await openStartupFiles(context.filesToOpen);
+  startAutomaticTasks();
+  void announceRecommendations();
 }
 
 start().catch((err) => {

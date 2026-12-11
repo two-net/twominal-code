@@ -2,7 +2,7 @@
 // run workbench commands or their own action; a command's keybinding is
 // shown next to it.
 
-import { Menu, type MenuItemOptions, type PredefinedMenuItemOptions } from "@tauri-apps/api/menu";
+import { Menu, type CheckMenuItemOptions, type MenuItemOptions, type PredefinedMenuItemOptions } from "@tauri-apps/api/menu";
 import { executeCommand } from "../commands";
 import { keybindingService } from "../services";
 
@@ -13,13 +13,15 @@ export type ContextMenuItem =
       args?: unknown[];
       run?: () => unknown;
       enabled?: boolean;
+      /** A check mark: shown as a checkable item. */
+      checked?: boolean;
     }
   | "-";
 
 let open: Menu | undefined;
 
 export async function showContextMenu(items: readonly ContextMenuItem[]): Promise<void> {
-  const options: (MenuItemOptions | PredefinedMenuItemOptions)[] = [];
+  const options: (MenuItemOptions | CheckMenuItemOptions | PredefinedMenuItemOptions)[] = [];
   for (const item of items) {
     if (item === "-") {
       const last = options[options.length - 1];
@@ -33,6 +35,7 @@ export async function showContextMenu(items: readonly ContextMenuItem[]): Promis
       text: item.label,
       enabled: item.enabled ?? true,
       accelerator,
+      ...(item.checked !== undefined ? { checked: item.checked } : {}),
       action: () => {
         if (item.run) void item.run();
         else if (item.command) void executeCommand(item.command, ...(item.args ?? []));

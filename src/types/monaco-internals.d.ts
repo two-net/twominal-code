@@ -247,3 +247,15 @@ declare module "monaco-editor/editor/browser/editorExtensions" {
     function getEditorActions(): readonly { id: string; label: string; alias: string }[];
   }
 }
+
+declare module "monaco-editor/platform/markers/common/markers" {
+  import type { ServiceIdentifier } from "monaco-editor/platform/instantiation/common/instantiation";
+  import type * as monaco from "monaco-editor";
+  export interface IMarkerService {
+    /** Replaces `owner`'s markers of one resource, open in an editor or not. */
+    changeOne(owner: string, resource: monaco.Uri, markers: monaco.editor.IMarkerData[]): void;
+    remove(owner: string, resources: monaco.Uri[]): void;
+    read(filter?: { owner?: string; resource?: monaco.Uri; take?: number }): monaco.editor.IMarker[];
+  }
+  export const IMarkerService: ServiceIdentifier<IMarkerService>;
+}

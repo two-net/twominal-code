@@ -1,0 +1,276 @@
+// Snippets (SRS WB-12): the user's snippet files (User/snippets) and each
+// workspace folder's .vscode/*.code-snippets, offered as completions that
+// insert as snippets, through Insert Snippet, and edited with Configure
+// Snippets, as in VS Code.
+
+import { effect } from "@preact/signals";
+import { join } from "../../base/paths";
+import { languageName, monaco } from "../../editor-core/monaco";
+import { writeFileThroughEditor } from "../../editor-core/workspaceEdit";
+import { errorMessage, listDir, readTextFile } from "../../platform/ipc";
+import { registerCommand } from "../commands";
+import { registerSettings } from "../config/schema";
+import { editors } from "../editor/editors";
+import { notifications } from "../notifications/notifications";
+import { mainLog } from "../output/output";
+import { onUserFilesChange } from "../preferences/preferencesContribution";
+import { product } from "../product";
+import { quickInput, type QuickPickItem } from "../quickinput/quickinput";
+import { onDidFilesChange, workspaceFolders } from "../workspace";
+import { completionStart, fileLanguage, isSnippetFile, parseSnippetFile, snippetsFor, type Snippet, type SnippetSource } from "./snippetFile";
+
+const userSnippetsDir = () => join(product.paths.userDir, "snippets");
+
+let cache: Promise<Snippet[]> | undefined;
+
+interface SnippetFileEntry {
+  path: string;
+  source: SnippetSource;
+  /** The folder's name, for a workspace file. */
+  folder?: string;
+}
+
+async function snippetFiles(): Promise<SnippetFileEntry[]> {
+  const files: SnippetFileEntry[] = [];
+  const list = async (dir: string, accept: (name: string) => boolean, source: SnippetSource, folder?: string) => {
+    const entries = await listDir(dir).catch(() => []);
+    for (const entry of entries) if (entry.kind === "file" && accept(entry.name)) files.push({ path: join(dir, entry.name), source, folder });
+  };
+  await list(userSnippetsDir(), isSnippetFile, "user");
+  for (const folder of workspaceFolders.peek()) await list(join(folder.path, ".vscode"), (name) => name.endsWith(".code-snippets"), "workspace", folder.name);
+  return files.sort((a, b) => a.path.localeCompare(b.path));
+}
+
+async function load(): Promise<Snippet[]> {
+  const result: Snippet[] = [];
+  for (const file of await snippetFiles()) {
+    const text = await readTextFile(file.path).catch(() => undefined);
+    if (text === undefined) continue;
+    const { snippets, errors } = parseSnippetFile(text, file.path, file.source);
+    if (errors.length) mainLog.warn(`${file.path} has syntax errors; the snippets it could be read for are used.`);
+    result.push(...snippets);
+  }
+  return result;
+}
+
+/** Every snippet, read once and again after a snippet file changes. */
+export function allSnippets(): Promise<Snippet[]> {
+  cache ??= load();
+  return cache;
+}
+
+function invalidate(): void {
+  cache = undefined;
+}
+
+const sourceLabel = (s: Snippet) => (s.source === "user" ? "User Snippets" : "Workspace Snippets");
+
+function provider(): monaco.languages.CompletionItemProvider {
+  return {
+    async provideCompletionItems(model, position, context) {
+      const snippets = snippetsFor(await allSnippets(), model.getLanguageId());
+      const lineBefore = model.getLineContent(position.lineNumber).slice(0, position.column - 1);
+      const suggestions: monaco.languages.CompletionItem[] = [];
+      const trigger = context.triggerCharacter?.toLowerCase();
+      for (const snippet of snippets) {
+        for (const prefix of snippet.prefixes) {
+          if (trigger && !prefix.toLowerCase().startsWith(trigger)) continue;
+          const start = completionStart(lineBefore, prefix);
+          if (start === undefined) continue;
+          suggestions.push({
+            label: { label: prefix, description: snippet.name },
+            kind: monaco.languages.CompletionItemKind.Snippet,
+            detail: `${snippet.description ?? snippet.name} (${sourceLabel(snippet)})`,
+            documentation: { value: "```\n" + snippet.body + "\n```" },
+            insertText: snippet.body,
+            insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
+            filterText: prefix,
+            sortText: prefix,
+            range: new monaco.Range(position.lineNumber, start + 1, position.lineNumber, position.column),
+          });
+        }
+      }
+      return { suggestions };
+    },
+  };
+}
+
+interface SnippetController {
+  insert(template: string): void;
+}
+
+function insertIn(editor: monaco.editor.ICodeEditor, body: string): void {
+  editor.getContribution<SnippetController & monaco.editor.IEditorContribution>("snippetController2")?.insert(body);
+  editor.focus();
+}
+
+/** editor.action.insertSnippet: `{ snippet }`, `{ name, langId }`, or a choice of the language's snippets. */
+async function insertSnippet(args?: { snippet?: string; name?: string; langId?: string }): Promise<void> {
+  const editor = editors.activeCodeEditor();
+  const model = editor?.getModel();
+  if (!editor || !model) return;
+  if (typeof args?.snippet === "string") {
+    insertIn(editor, args.snippet);
+    return;
+  }
+  const language = args?.langId ?? model.getLanguageId();
+  const snippets = snippetsFor(await allSnippets(), language);
+  if (typeof args?.name === "string") {
+    const found = snippets.find((s) => s.name === args.name);
+    if (found) insertIn(editor, found.body);
+    else notifications.warn(`There is no snippet named '${args.name}' for ${languageName(language)}.`);
+    return;
+  }
+  if (snippets.length === 0) {
+    notifications.info(`There are no snippets for ${languageName(language)}. Use 'Snippets: Configure Snippets' to add some.`);
+    return;
+  }
+  const user = snippets.filter((s) => s.source === "user");
+  const workspace = snippets.filter((s) => s.source === "workspace");
+  const item = (s: Snippet, i: number, separator: string): QuickPickItem & { snippet: Snippet } => ({
+    label: s.prefixes[0] ?? s.name,
+    description: s.name,
+    detail: s.description,
+    separator: i === 0 ? separator : undefined,
+    snippet: s,
+  });
+  const picked = await quickInput.pick([...user.map((s, i) => item(s, i, "User Snippets")), ...workspace.map((s, i) => item(s, i, "Workspace Snippets"))], {
+    placeholder: "Select a snippet",
+    matchOnDescription: true,
+    keepOrder: true,
+  });
+  if (picked) insertIn(editor, picked.snippet.body);
+}
+
+const COMMENT = `	// Each snippet has a name, a "prefix" that brings it up as you type, the
+	// "body" it inserts and an optional "description". In the body, $1, $2 are
+	// tab stops, $0 is where the cursor ends, and \${1:label} is a placeholder;
+	// placeholders with the same number change together.`;
+
+function languageTemplate(language: string): string {
+  return `{
+	// Snippets for ${languageName(language)}.
+${COMMENT}
+	// Example:
+	// "Print to console": {
+	// 	"prefix": "log",
+	// 	"body": [
+	// 		"console.log('$1');",
+	// 		"$2"
+	// 	],
+	// 	"description": "Log output to console"
+	// }
+}
+`;
+}
+
+function sharedTemplate(where: string): string {
+  return `{
+	// Snippets for ${where}.
+${COMMENT}
+	// "scope" lists the language ids a snippet is for, comma-separated; without
+	// it, a snippet is offered in every language. Example:
+	// "Print to console": {
+	// 	"scope": "javascript,typescript",
+	// 	"prefix": "log",
+	// 	"body": [
+	// 		"console.log('$1');",
+	// 		"$2"
+	// 	],
+	// 	"description": "Log output to console"
+	// }
+}
+`;
+}
+
+async function openOrCreate(path: string, template: string): Promise<void> {
+  try {
+    if ((await readTextFile(path)) === undefined) await writeFileThroughEditor(path, template);
+    await editors.openFile(path, { preview: false });
+  } catch (error) {
+    notifications.error(`Cannot create ${path}: ${errorMessage(error)}`);
+  }
+}
+
+async function askFileName(where: string): Promise<string | undefined> {
+  const name = await quickInput.input({
+    prompt: `Type snippet file name (${where})`,
+    validate: (value) => (!value.trim() ? "Provide a file name" : /[\\/:*?"<>|]/.test(value) ? "The name has characters a file name cannot have" : undefined),
+  });
+  return name?.trim().replace(/\.code-snippets$/, "");
+}
+
+/** workbench.action.openSnippets: existing snippet files, new ones, and a file per language. */
+async function configureSnippets(): Promise<void> {
+  type Item = QuickPickItem & { run: () => Promise<void> };
+  const files = await snippetFiles();
+  const existing: Item[] = files.map((f, i) => {
+    const language = f.source === "user" ? fileLanguage(f.path) : undefined;
+    const name = f.path.slice(f.path.lastIndexOf("/") + 1);
+    return {
+      label: name,
+      description: f.source === "user" ? (language ? `(${languageName(language)})` : "User Snippets") : `${f.folder} Workspace Snippets`,
+      separator: i === 0 ? "existing snippets" : undefined,
+      run: () => editors.openFile(f.path, { preview: false }).then(() => undefined),
+    };
+  });
+  const create: Item[] = [
+    {
+      label: "New Global Snippets file...",
+      separator: "new snippets",
+      run: async () => {
+        const name = await askFileName("global");
+        if (name) await openOrCreate(join(userSnippetsDir(), `${name}.code-snippets`), sharedTemplate("every language and workspace"));
+      },
+    },
+    ...workspaceFolders.peek().map((folder) => ({
+      label: `New Snippets file for '${folder.name}'...`,
+      run: async () => {
+        const name = await askFileName(folder.name);
+        if (name) await openOrCreate(join(folder.path, ".vscode", `${name}.code-snippets`), sharedTemplate(`the '${folder.name}' folder`));
+      },
+    })),
+  ];
+  const have = new Set(files.filter((f) => f.source === "user").map((f) => fileLanguage(f.path)));
+  const languages: Item[] = monaco.languages
+    .getLanguages()
+    .filter((l) => !have.has(l.id))
+    .map((l) => ({ id: l.id, name: languageName(l.id) }))
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .map((l, i) => ({
+      label: l.name,
+      description: `(${l.id})`,
+      separator: i === 0 ? "languages" : undefined,
+      run: () => openOrCreate(join(userSnippetsDir(), `${l.id}.json`), languageTemplate(l.id)),
+    }));
+  const picked = await quickInput.pick([...existing, ...create, ...languages], { placeholder: "Select Snippets File or Create Snippets", matchOnDescription: true, keepOrder: true });
+  await picked?.run();
+}
+
+export function startSnippets(): void {
+  registerSettings([
+    {
+      key: "editor.snippetSuggestions",
+      type: "string",
+      default: "inline",
+      enum: ["top", "bottom", "inline", "none"],
+      enumDescriptions: ["Show snippet suggestions on top of other suggestions.", "Show snippet suggestions below other suggestions.", "Show snippets suggestions with other suggestions.", "Do not show snippet suggestions."],
+      description: "Controls whether snippets are shown with other suggestions and how they are sorted.",
+      scope: "language-overridable",
+      category: "Text Editor › Suggestions",
+    },
+  ]);
+  monaco.languages.registerCompletionItemProvider("*", provider());
+  registerCommand({ id: "editor.action.insertSnippet", title: "Insert Snippet", category: "Snippets", run: (args?: { snippet?: string; name?: string; langId?: string }) => insertSnippet(args) });
+  registerCommand({ id: "workbench.action.openSnippets", title: "Configure Snippets", category: "Snippets", run: () => configureSnippets() });
+  onUserFilesChange((changes) => {
+    if (changes.some((c) => c.path.startsWith(userSnippetsDir()))) invalidate();
+  });
+  onDidFilesChange((changes) => {
+    if (changes.some((c) => c.path.endsWith(".code-snippets") || c.path.endsWith("/.vscode"))) invalidate();
+  });
+  effect(() => {
+    void workspaceFolders.value;
+    invalidate();
+  });
+}

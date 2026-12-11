@@ -21,6 +21,10 @@ export function Panel() {
               onClick={() => (layout.activePanel.value = view.id)}
             >
               {view.title}
+              {(() => {
+                const count = view.badge?.() ?? 0;
+                return count > 0 ? <span class="panel-tab-badge">{count}</span> : null;
+              })()}
             </button>
           ))}
         </div>

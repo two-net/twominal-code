@@ -3,7 +3,7 @@
 // which the panel moves in and out of the page, so switching panels keeps
 // the terminal as it was.
 
-import { computed, signal } from "@preact/signals";
+import { computed, signal, type Signal } from "@preact/signals";
 import { readText, writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { FitAddon } from "@xterm/addon-fit";
@@ -28,7 +28,7 @@ import { configuration } from "../config/configuration";
 import { settingValue } from "../config/settingValue";
 import { editors } from "../editor/editors";
 import { keybindingService } from "../services";
-import { ansiTheme, findPathCandidates, formatTitle, programName, resolveOutputPath } from "./terminalModel";
+import { ansiTheme, findPathCandidates, formatTerminalMessage, formatTitle, programName, resolveOutputPath } from "./terminalModel";
 
 export interface TerminalLaunch {
   /** The program; the user's shell if none. */
@@ -41,8 +41,10 @@ export interface TerminalLaunch {
   icon?: string;
   /** A fixed title (a task's name, say). */
   title?: string;
-  /** Keep the terminal when its program ends: `true`, or the message to show. */
-  waitOnExit?: boolean | string;
+  /** Keep the terminal when its program ends: `true`, the message to show, or one made from the exit code. */
+  waitOnExit?: boolean | string | ((code: number | null) => string | boolean);
+  /** Text written before the program's output (a task's "Executing task" line). */
+  preamble?: string;
 }
 
 /** What an instance needs from the terminal service. */
@@ -82,6 +84,11 @@ export class TerminalInstance {
   private processTimer: ReturnType<typeof setTimeout> | undefined;
   private resizeFrame = 0;
   private readonly observer: ResizeObserver;
+  /** Bumped by relaunch, so the last program's output and exit are ignored. */
+  private generation = 0;
+  private readonly launchState: Signal<TerminalLaunch>;
+  private readonly dataListeners = new Set<(text: string) => void>();
+  private readonly exitListeners = new Set<(code: number | null) => void>();
 
   /** The program that runs, as the service resolved it, and its arguments. */
   readonly shell = signal<string | undefined>(undefined);
@@ -117,9 +124,10 @@ export class TerminalInstance {
   });
 
   constructor(
-    readonly launch: TerminalLaunch,
+    launch: TerminalLaunch,
     private readonly host: TerminalHost,
   ) {
+    this.launchState = signal(launch);
     this.cwd.value = launch.cwd;
     this.element.className = "terminal-host";
     // Keys go to the shell first; see onKey.
@@ -169,6 +177,57 @@ export class TerminalInstance {
     this.element.remove();
   }
 
+  /** How the program was started; a task terminal's changes with each run. */
+  get launch(): TerminalLaunch {
+    return this.launchState.value;
+  }
+
+  /** The program's output, as text, while it runs. */
+  onData(listener: (text: string) => void): () => void {
+    this.dataListeners.add(listener);
+    return () => this.dataListeners.delete(listener);
+  }
+
+  /** The program ended, or the terminal closed while it ran (code null). */
+  onExit(listener: (code: number | null) => void): () => void {
+    this.exitListeners.add(listener);
+    return () => this.exitListeners.delete(listener);
+  }
+
+  /** Whether its program still runs. */
+  get running(): boolean {
+    return this.exitCode.peek() === undefined && !this.disposed;
+  }
+
+  get isDisposed(): boolean {
+    return this.disposed;
+  }
+
+  /** Writes to the view only, as VS Code writes its task notices. */
+  writeNotice(text: string): void {
+    this.xterm.write(text);
+  }
+
+  /** Runs another program in this terminal (a task reusing it), ending the last one if it still runs. */
+  async relaunch(launch: TerminalLaunch): Promise<void> {
+    this.generation++;
+    if (this.ptyId !== undefined) void terminalKill(this.ptyId).catch(() => undefined);
+    this.ptyId = undefined;
+    this.pendingInput = [];
+    this.exitCode.value = undefined;
+    this.processName.value = undefined;
+    this.xterm.options.cursorBlink = settingValue("terminal.integrated.cursorBlinking", false);
+    this.launchState.value = launch;
+    this.cwd.value = launch.cwd;
+    this.starting = this.spawn();
+    await this.starting;
+  }
+
+  /** Ends the program; the terminal stays, as a task's does. */
+  terminate(): void {
+    if (this.ptyId !== undefined) void terminalKill(this.ptyId).catch(() => undefined);
+  }
+
   /** Starts the program, once; text sent before then waits for it. */
   start(): Promise<void> {
     this.starting ??= this.spawn();
@@ -176,14 +235,26 @@ export class TerminalInstance {
   }
 
   private async spawn(): Promise<void> {
-    const { shell, args, cwd, env } = this.launch;
+    const { shell, args, cwd, env, preamble } = this.launch;
+    const generation = this.generation;
+    if (preamble) this.xterm.write(preamble);
+    const decoder = new TextDecoder();
     try {
       const spawned = await terminalSpawn(
         { shell, args, cwd, env, cols: this.xterm.cols, rows: this.xterm.rows },
-        (bytes) => this.output(bytes),
-        (code) => this.onExit(code),
+        (bytes) => {
+          if (generation !== this.generation) return;
+          this.output(bytes);
+          if (this.dataListeners.size) {
+            const text = decoder.decode(bytes, { stream: true });
+            for (const listener of [...this.dataListeners]) listener(text);
+          }
+        },
+        (code) => {
+          if (generation === this.generation) this.exited(code);
+        },
       );
-      if (this.disposed) {
+      if (this.disposed || generation !== this.generation) {
         void terminalKill(spawned.id);
         return;
       }
@@ -197,10 +268,12 @@ export class TerminalInstance {
       for (const data of this.pendingInput.splice(0)) void terminalWrite(spawned.id, data).catch(() => undefined);
       this.pollProcess();
     } catch (err) {
+      if (generation !== this.generation) return;
       const program = shell ?? "the default shell";
       this.xterm.write(`\x1b[31mThe terminal process failed to launch: ${errorMessage(err)} (${program}).\x1b[0m\r\n`);
       this.exitCode.value = -1;
-      this.launch.waitOnExit = true;
+      if (!this.launch.waitOnExit) this.launch.waitOnExit = true;
+      for (const listener of [...this.exitListeners]) listener(-1);
     }
   }
 
@@ -229,14 +302,25 @@ export class TerminalInstance {
       .catch(() => undefined);
   }
 
-  private onExit(code: number | null): void {
+  private exited(code: number | null): void {
     if (this.disposed) return;
     this.ptyId = undefined;
     this.exitCode.value = code;
-    const wait = this.launch.waitOnExit;
+    for (const listener of [...this.exitListeners]) listener(code);
+    const launch = this.launch;
+    const wait = typeof launch.waitOnExit === "function" ? launch.waitOnExit(code) : launch.waitOnExit;
     if (wait) {
-      const message = typeof wait === "string" ? wait : "Press any key to close the terminal.";
-      this.xterm.write(`\r\n\x1b[1m${message}\x1b[0m\r\n`);
+      if (typeof launch.waitOnExit === "function") {
+        // As VS Code's task terminals: the exit code when it failed, then the message.
+        if (code !== null && code !== 0) {
+          const commandLine = `${this.shell.peek() ?? launch.shell ?? ""}${this.args.map((a) => ` '${a}'`).join()}`;
+          this.xterm.write(formatTerminalMessage(`The terminal process "${commandLine}" terminated with exit code: ${code}.`));
+        }
+        if (typeof wait === "string") this.xterm.write(formatTerminalMessage(wait, true));
+      } else {
+        const message = typeof wait === "string" ? wait : "Press any key to close the terminal.";
+        this.xterm.write(`\r\n\x1b[1m${message}\x1b[0m\r\n`);
+      }
       this.xterm.options.cursorBlink = false;
       return;
     }
@@ -456,6 +540,7 @@ export class TerminalInstance {
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    if (this.exitCode.peek() === undefined) for (const listener of [...this.exitListeners]) listener(null);
     clearTimeout(this.processTimer);
     cancelAnimationFrame(this.resizeFrame);
     this.observer.disconnect();

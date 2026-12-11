@@ -3,8 +3,9 @@
 import type { ComponentChildren } from "preact";
 import type { Range } from "../../base/filters";
 
-export function Codicon({ name, class: extra, title }: { name: string; class?: string; title?: string }) {
-  return <span class={`codicon codicon-${name}${extra ? ` ${extra}` : ""}`} title={title} aria-hidden={title ? undefined : true} />;
+export function Codicon({ name, class: extra, title, style, "aria-label": ariaLabel }: { name: string; class?: string; title?: string; style?: Record<string, string>; "aria-label"?: string }) {
+  const labelled = !!(title || ariaLabel);
+  return <span class={`codicon codicon-${name}${extra ? ` ${extra}` : ""}`} title={title} style={style} role={ariaLabel ? "img" : undefined} aria-label={ariaLabel} aria-hidden={labelled ? undefined : true} />;
 }
 
 /** Renders VS Code's "$(icon) text" label syntax. */

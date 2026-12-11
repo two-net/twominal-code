@@ -8,7 +8,7 @@ import { isEqualOrParent, join } from "../../base/paths";
 import { monaco } from "../../editor-core/monaco";
 import { writeFileThroughEditor } from "../../editor-core/workspaceEdit";
 import { textFiles } from "../../editor-core/textFiles";
-import { errorMessage, menuSetAccelerators, mkdir, readTextFile, watch, writeTextFile } from "../../platform/ipc";
+import { errorMessage, menuSetAccelerators, mkdir, readTextFile, watch, writeTextFile, type FileChange } from "../../platform/ipc";
 import { commandLabel, executeCommand, registerCommand, titledCommands } from "../commands";
 import { configuration, type ConfigTarget } from "../config/configuration";
 import { allSettings, onDidRegisterSettings, registerSettings, settingSchema } from "../config/schema";
@@ -223,11 +223,20 @@ function setJsonSchemas(): void {
 
 // ---- Watching the user folder ----
 
+const userFileListeners = new Set<(changes: FileChange[]) => void>();
+
+/** Changes in the user folder (settings, keybindings, snippets). */
+export function onUserFilesChange(listener: (changes: FileChange[]) => void): () => void {
+  userFileListeners.add(listener);
+  return () => userFileListeners.delete(listener);
+}
+
 async function watchUserFolder(): Promise<void> {
   const dir = product.paths.userDir;
   await mkdir(dir, true).catch(() => undefined);
   try {
     await watch(dir, [], (changes) => {
+      for (const listener of [...userFileListeners]) listener(changes);
       // The workspace's watchers already tell open editors about files inside its folders.
       if (!workspaceFolders.peek().some((f) => isEqualOrParent(dir, f.path))) textFiles.diskChanged(changes);
       if (changes.some((c) => c.path === userSettingsPath())) {

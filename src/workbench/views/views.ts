@@ -27,6 +27,8 @@ export interface PanelView {
   order: number;
   render: () => ComponentChildren;
   actions?: () => ComponentChildren;
+  /** A count on the tab (Problems shows its problems). */
+  badge?: () => number;
 }
 
 export const viewContainers = signal<ViewContainer[]>([]);

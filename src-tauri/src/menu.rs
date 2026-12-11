@@ -449,10 +449,28 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
             &item("workbench.action.terminal.new", "New Terminal")?,
             &item("workbench.action.terminal.split", "Split Terminal")?,
             &separator()?,
+            &item("workbench.action.tasks.runTask", "Run Task...")?,
+            &item("workbench.action.tasks.build", "Run Build Task...")?,
             &item("workbench.action.terminal.runActiveFile", "Run Active File")?,
             &item(
                 "workbench.action.terminal.runSelectedText",
                 "Run Selected Text",
+            )?,
+            &separator()?,
+            &item("workbench.action.tasks.showTasks", "Show Running Tasks...")?,
+            &item(
+                "workbench.action.tasks.restartTask",
+                "Restart Running Task...",
+            )?,
+            &item("workbench.action.tasks.terminate", "Terminate Task...")?,
+            &separator()?,
+            &item(
+                "workbench.action.tasks.configureTaskRunner",
+                "Configure Tasks...",
+            )?,
+            &item(
+                "workbench.action.tasks.configureDefaultBuildTask",
+                "Configure Default Build Task...",
             )?,
         ],
     )?;

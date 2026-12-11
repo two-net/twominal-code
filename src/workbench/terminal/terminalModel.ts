@@ -290,3 +290,8 @@ export function resolveOutputPath(path: string, base: string | undefined): strin
   }
   return parts.join("/");
 }
+
+/** A notice in a terminal, formatted as VS Code writes them: " * " in reverse video, then the text. */
+export function formatTerminalMessage(message: string, excludeLeadingNewLine = false): string {
+  return `${excludeLeadingNewLine ? "" : "\r\n"}\x1b[0m\x1b[7m * \x1b[0m ${message} \x1b[0m\n\r`;
+}

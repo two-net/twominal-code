@@ -61,7 +61,17 @@ function registerTerminalSettings(): void {
     description: `Object with environment variables that will be added to the terminal process on ${name}. Set to \`null\` to delete the environment variable. \`\${env:NAME}\` is replaced with the variable's value.`,
     category: SECTION,
   });
+  const automationProfile = (key: string, name: string) => ({
+    key: `terminal.integrated.automationProfile.${key}`,
+    type: "object" as const,
+    default: null,
+    description: `The terminal profile tasks and debugging use on ${name}: an object with a \`path\` and optional \`args\`. When unset, the default profile is used.`,
+    category: SECTION,
+  });
   registerSettings([
+    automationProfile("osx", "macOS"),
+    automationProfile("linux", "Linux"),
+    automationProfile("windows", "Windows"),
     profileSchema("osx", "macOS"),
     profileSchema("linux", "Linux"),
     profileSchema("windows", "Windows"),

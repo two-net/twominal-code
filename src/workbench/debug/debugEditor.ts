@@ -1,0 +1,316 @@
+// Debugging in the editor (SRS WB-13): breakpoints in the glyph margin
+// (click to toggle, a hint where one would go, a menu with conditions and
+// logpoints), the current and focused frames' lines, and the debug hover.
+
+import { effect } from "@preact/signals";
+import { textFiles } from "../../editor-core/textFiles";
+import { monaco } from "../../editor-core/monaco";
+import type { TextFile } from "../../editor-core/textFile";
+import { settingValue } from "../config/settingValue";
+import { editors } from "../editor/editors";
+import { quickInput } from "../quickinput/quickinput";
+import { showContextMenu, type ContextMenuItem } from "../ui/contextMenu";
+import { debuggers } from "./adapters";
+import { breakpointIcon, breakpointMessage, type SourceBreakpoint } from "./breakpoints";
+import { breakpoints, debugState, focusedFrame, focusedSession, focusedThread, runToCursor } from "./debugService";
+import type { DebugSession } from "./debugSession";
+import type { Variable } from "./protocol";
+
+// ---- Where breakpoints can go ----
+
+/** VS Code's canSetBreakpointsIn: a file whose language a debugger handles (or anywhere, by setting). */
+export function canSetBreakpointsIn(model: monaco.editor.ITextModel | null | undefined): boolean {
+  if (!model || model.uri.scheme !== "file") return false;
+  if (settingValue<boolean>("debug.allowBreakpointsEverywhere", false)) return true;
+  const language = model.getLanguageId();
+  return debuggers.peek().some((d) => d.languages.length === 0 || d.languages.includes(language));
+}
+
+const pathOf = (model: monaco.editor.ITextModel) => model.uri.fsPath || model.uri.path;
+
+// ---- Breakpoint and frame decorations ----
+
+interface Decorated {
+  breakpointIds: string[];
+  /** Decoration id → breakpoint id. */
+  byDecoration: Map<string, string>;
+  frameIds: string[];
+  listener?: monaco.IDisposable;
+}
+
+const decorated = new Map<TextFile, Decorated>();
+
+function breakpointDecoration(model: monaco.editor.ITextModel, b: SourceBreakpoint): monaco.editor.IModelDeltaDecoration {
+  const status = breakpoints.status.peek().get(b.id);
+  const activated = breakpoints.activated.peek();
+  const line = Math.min(Math.max(1, b.line), model.getLineCount());
+  const column = Math.min(b.column ?? 1, model.getLineMaxColumn(line));
+  const end = Math.min(column + 1, model.getLineMaxColumn(line));
+  const icon = breakpointIcon(b, status, activated);
+  return {
+    range: new monaco.Range(line, column, line, end),
+    options: {
+      glyphMarginClassName: `codicon codicon-${icon} debug-glyph debug-${icon.includes("disabled") ? "disabled" : icon.includes("unverified") ? "unverified" : "breakpoint"}`,
+      glyphMarginHoverMessage: { value: breakpointMessage(b, status, activated).replace(/[\\`*_{}[\]()#+\-.!<>]/g, "\\$&").replace(/\n/g, "  \n") },
+      stickiness: monaco.editor.TrackedRangeStickiness.NeverGrowsWhenTypingAtEdges,
+      overviewRuler: settingValue<boolean>("debug.showBreakpointsInOverviewRuler", false) ? { color: "rgb(229, 20, 0)", position: monaco.editor.OverviewRulerLane.Left } : undefined,
+      zIndex: 1,
+    },
+  };
+}
+
+function frameDecorations(model: monaco.editor.ITextModel, path: string): monaco.editor.IModelDeltaDecoration[] {
+  const thread = focusedThread.peek();
+  const frame = focusedFrame.peek();
+  if (!thread || !thread.stopped.peek()) return [];
+  const top = thread.frames.peek()[0];
+  const out: monaco.editor.IModelDeltaDecoration[] = [];
+  const add = (line: number, kind: "top" | "focused") => {
+    const l = Math.min(Math.max(1, line), model.getLineCount());
+    out.push({
+      range: new monaco.Range(l, 1, l, 1),
+      options: {
+        isWholeLine: true,
+        className: kind === "top" ? "debug-top-stack-frame-line" : "debug-focused-stack-frame-line",
+        glyphMarginClassName: `codicon codicon-${kind === "top" ? "debug-stackframe" : "debug-stackframe-focused"} debug-glyph debug-${kind}-stack-frame`,
+        stickiness: monaco.editor.TrackedRangeStickiness.NeverGrowsWhenTypingAtEdges,
+        zIndex: 2,
+      },
+    });
+  };
+  if (top?.source?.path === path) add(top.line, "top");
+  if (frame && frame !== top && frame.source?.path === path) add(frame.line, "focused");
+  return out;
+}
+
+function redecorate(): void {
+  const files = textFiles.files.peek();
+  for (const [file, d] of decorated) {
+    if (!files.includes(file) || file.model.isDisposed()) {
+      d.listener?.dispose();
+      decorated.delete(file);
+    }
+  }
+  for (const file of files) {
+    const path = file.path;
+    if (!path || file.model.isDisposed()) continue;
+    const model = file.model;
+    let d = decorated.get(file);
+    const list = breakpoints.forPath(path);
+    const frames = frameDecorations(model, path);
+    if (!d && !list.length && !frames.length) continue;
+    if (!d) {
+      d = { breakpointIds: [], byDecoration: new Map(), frameIds: [] };
+      decorated.set(file, d);
+      const entry = d;
+      // Breakpoints follow the lines they were on.
+      d.listener = model.onDidChangeContent(() => {
+        if (!entry.byDecoration.size) return;
+        const lines = new Map<string, number>();
+        for (const [decoration, id] of entry.byDecoration) {
+          const range = model.getDecorationRange(decoration);
+          if (range) lines.set(id, range.startLineNumber);
+        }
+        queueMicrotask(() => breakpoints.moveLines(path, lines));
+      });
+    }
+    const ids = model.deltaDecorations(d.breakpointIds, list.map((b) => breakpointDecoration(model, b)));
+    d.breakpointIds = ids;
+    d.byDecoration = new Map(ids.map((id, i) => [id, list[i]!.id]));
+    d.frameIds = model.deltaDecorations(d.frameIds, frames);
+  }
+}
+
+// ---- Editing breakpoints ----
+
+const PLACEHOLDERS = {
+  condition: "Break when expression evaluates to true. 'Enter' to accept, 'esc' to cancel.",
+  hitCondition: "Break when hit count condition is met. 'Enter' to accept, 'esc' to cancel.",
+  logMessage: "Message to log when breakpoint is hit. Expressions within {} are interpolated. 'Enter' to accept, 'esc' to cancel.",
+} as const;
+
+type BreakpointField = keyof typeof PLACEHOLDERS;
+
+/** Asks for a condition, hit count or log message; for a new breakpoint, adds it with what was given. */
+export async function editBreakpoint(target: { breakpoint?: SourceBreakpoint; path: string; line: number; column?: number }, field?: BreakpointField): Promise<void> {
+  const existing = target.breakpoint;
+  if (!field) {
+    const items = [
+      { label: "Expression", field: "condition" as const, description: existing?.condition },
+      { label: "Hit Count", field: "hitCondition" as const, description: existing?.hitCondition },
+      { label: "Log Message", field: "logMessage" as const, description: existing?.logMessage },
+    ];
+    const active = items.find((i) => i.description) ?? items[0];
+    const picked = await quickInput.pick(items, { placeholder: "Edit Breakpoint", activeItem: active, keepOrder: true });
+    if (!picked) return;
+    field = picked.field;
+  }
+  const value = await quickInput.input({ placeholder: PLACEHOLDERS[field], value: existing?.[field] ?? "" });
+  if (value === undefined) return;
+  if (existing) breakpoints.update(existing, { [field]: value });
+  else breakpoints.add(target.path, target.line, { ...(target.column ? { column: target.column } : {}), ...(value ? { [field]: value } : {}) });
+}
+
+function glyphMenu(model: monaco.editor.ITextModel, line: number): ContextMenuItem[] {
+  const path = pathOf(model);
+  const here = breakpoints.forPath(path).filter((b) => b.line === line);
+  if (!here.length) {
+    const items: ContextMenuItem[] = [
+      { label: "Add Breakpoint", run: () => breakpoints.add(path, line) },
+      { label: "Add Conditional Breakpoint...", run: () => void editBreakpoint({ path, line }, "condition") },
+      { label: "Add Logpoint...", run: () => void editBreakpoint({ path, line }, "logMessage") },
+    ];
+    if (debugState.peek() === "stopped") items.push("-", { label: "Run to Line", run: () => void runToCursor(path, line) });
+    return items;
+  }
+  const b = here[0]!;
+  const noun = b.logMessage ? "Logpoint" : "Breakpoint";
+  return [
+    { label: `Remove ${noun}`, run: () => breakpoints.remove(here) },
+    { label: `Edit ${noun}...`, run: () => void editBreakpoint({ breakpoint: b, path, line }) },
+    { label: b.enabled ? `Disable ${noun}` : `Enable ${noun}`, run: () => breakpoints.setEnabled(here, !b.enabled) },
+  ];
+}
+
+// ---- Glyph margin mouse ----
+
+function attach(editor: monaco.editor.ICodeEditor): void {
+  const hint = editor.createDecorationsCollection();
+  let hintLine = 0;
+  const clearHint = () => {
+    hintLine = 0;
+    hint.clear();
+  };
+  const disposables = [
+    editor.onMouseMove((e) => {
+      const model = editor.getModel();
+      const line = e.target.position?.lineNumber ?? 0;
+      if (e.target.type !== monaco.editor.MouseTargetType.GUTTER_GLYPH_MARGIN || !canSetBreakpointsIn(model) || !line) return clearHint();
+      if (line === hintLine) return;
+      hintLine = line;
+      if (breakpoints.forPath(pathOf(model!)).some((b) => b.line === line)) return hint.clear();
+      hint.set([{ range: new monaco.Range(line, 1, line, 1), options: { glyphMarginClassName: "codicon codicon-debug-hint debug-glyph debug-hint", stickiness: monaco.editor.TrackedRangeStickiness.NeverGrowsWhenTypingAtEdges } }]);
+    }),
+    editor.onMouseLeave(() => clearHint()),
+    editor.onMouseDown((e) => {
+      const model = editor.getModel();
+      const line = e.target.position?.lineNumber;
+      if (e.target.type !== monaco.editor.MouseTargetType.GUTTER_GLYPH_MARGIN || !line || !canSetBreakpointsIn(model)) return;
+      const path = pathOf(model!);
+      if (e.event.rightButton || (e.event.ctrlKey && e.event.leftButton && navigator.platform.startsWith("Mac"))) {
+        e.event.preventDefault();
+        void showContextMenu(glyphMenu(model!, line));
+        return;
+      }
+      if (!e.event.leftButton) return;
+      const here = breakpoints.forPath(path).filter((b) => b.line === line);
+      // Shift-click disables or enables, as in VS Code.
+      if (here.length && e.event.shiftKey) breakpoints.setEnabled(here, !here[0]!.enabled);
+      else if (here.length) breakpoints.remove(here);
+      else breakpoints.add(path, line);
+      clearHint();
+    }),
+  ];
+  editor.onDidDispose(() => disposables.forEach((d) => d.dispose()));
+}
+
+// ---- Hover ----
+
+/** The expression under the mouse, as VS Code finds it: a.b.c up to the hovered part. */
+export function expressionAt(lineText: string, column: number): { expression: string; start: number; end: number } | undefined {
+  const pattern = /(?:[A-Za-z_$][\w$]*)(?:(?:\.|->|::)[A-Za-z_$][\w$]*|\[[^\]]*\])*/g;
+  for (let match = pattern.exec(lineText); match; match = pattern.exec(lineText)) {
+    const start = match.index + 1;
+    const end = start + match[0].length;
+    if (column < start || column > end) continue;
+    // The hovered identifier's end.
+    let stop = column - 1;
+    while (stop < lineText.length && /[\w$]/.test(lineText[stop]!)) stop++;
+    if (stop === column - 1 && !/[\w$]/.test(lineText[column - 2] ?? "")) return undefined;
+    const expression = lineText.slice(match.index, Math.min(stop, match.index + match[0].length));
+    return { expression, start, end: match.index + expression.length + 1 };
+  }
+  return undefined;
+}
+
+async function lookUp(session: DebugSession, frameId: number, expression: string): Promise<{ value: string; reference: number } | undefined> {
+  const names = expression.split(/\.|->|::/);
+  let candidates: Variable[] = [];
+  for (const scope of await session.scopes(frameId)) {
+    if (scope.expensive) continue;
+    candidates.push(...(await session.variables(scope.variablesReference)));
+  }
+  let found: Variable | undefined;
+  for (const name of names) {
+    found = candidates.find((v) => v.name === name);
+    if (!found) return undefined;
+    candidates = found.variablesReference ? await session.variables(found.variablesReference) : [];
+  }
+  return found && { value: found.value, reference: found.variablesReference };
+}
+
+const MAX_HOVER = 4000;
+
+async function provideHover(model: monaco.editor.ITextModel, position: monaco.Position): Promise<monaco.languages.Hover | null> {
+  const session = focusedSession.peek();
+  const frame = focusedFrame.peek();
+  if (!session || !frame || debugState.peek() !== "stopped" || model.uri.scheme !== "file") return null;
+  const found = expressionAt(model.getLineContent(position.lineNumber), position.column);
+  if (!found) return null;
+  let value: string;
+  let reference = 0;
+  try {
+    if (session.capabilities.supportsEvaluateForHovers) {
+      const result = await session.evaluate(found.expression, frame.id, "hover");
+      value = result.result;
+      reference = result.variablesReference;
+    } else {
+      const result = await lookUp(session, frame.id, found.expression);
+      if (!result) return null;
+      value = result.value;
+      reference = result.reference;
+    }
+  } catch {
+    return null;
+  }
+  let text = value;
+  if (reference) {
+    const children = await session.variables(reference).catch(() => [] as Variable[]);
+    const shown = children.slice(0, 50).map((c) => `${c.name}: ${c.value}`);
+    if (children.length > shown.length) shown.push(`… ${children.length - shown.length} more`);
+    if (shown.length) text += `\n${shown.map((l) => `  ${l}`).join("\n")}`;
+  }
+  if (text.length > MAX_HOVER) text = `${text.slice(0, MAX_HOVER)}…`;
+  const fence = "`".repeat(Math.max(3, ...[...text.matchAll(/`+/g)].map((m) => m[0].length + 1)));
+  return {
+    range: new monaco.Range(position.lineNumber, found.start, position.lineNumber, found.end),
+    contents: [{ value: `${fence}\n${text}\n${fence}` }],
+  };
+}
+
+// ---- Start ----
+
+export function startDebugEditor(): void {
+  for (const editor of monaco.editor.getEditors()) attach(editor);
+  monaco.editor.onDidCreateEditor((editor) => attach(editor));
+  effect(() => {
+    void textFiles.files.value;
+    void breakpoints.source.value;
+    void breakpoints.status.value;
+    void breakpoints.activated.value;
+    void focusedFrame.value;
+    const thread = focusedThread.value;
+    void thread?.frames.value;
+    void thread?.stopped.value;
+    redecorate();
+  });
+  monaco.languages.registerHoverProvider("*", { provideHover: (model, position) => provideHover(model, position) });
+}
+
+/** The active editor's file and cursor, for the editor commands. */
+export function activeLocation(): { path: string; model: monaco.editor.ITextModel; editor: monaco.editor.ICodeEditor; selections: monaco.Selection[] } | undefined {
+  const editor = editors.activeCodeEditor();
+  const model = editor?.getModel();
+  if (!editor || !model || model.uri.scheme !== "file") return undefined;
+  return { path: pathOf(model), model, editor, selections: editor.getSelections() ?? [] };
+}

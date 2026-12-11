@@ -41,6 +41,7 @@ import {
   type InputConfig,
   type Os,
   type Task,
+  type TaskFolder,
   type TaskReference,
 } from "./taskConfig";
 import { resolveString, resolveVariables, VariableCancelled, VariableError, type VariableContext } from "./variables";
@@ -147,13 +148,16 @@ function activeFile(): string | undefined {
 }
 
 function variableContext(task: Task, set: TaskSet, environment: Record<string, string>): VariableContext {
+  return contextFor(task.folder, set.inputs.get(sourceKey(task)) ?? [], set, environment);
+}
+
+function contextFor(folder: TaskFolder | undefined, inputs: readonly InputConfig[], set: TaskSet, environment: Record<string, string>): VariableContext {
   const editor = editors.activeCodeEditor();
   const selection = editor?.getSelection();
   const model = editor?.getModel();
-  const inputs = set.inputs.get(sourceKey(task)) ?? [];
   const build = defaultTask(set.tasks, "build", () => false);
   return {
-    folder: task.folder,
+    folder,
     folders: workspaceFolders.peek().map((f) => ({ path: f.path, name: f.name })),
     file: activeFile(),
     lineNumber: selection?.positionLineNumber,
@@ -191,6 +195,12 @@ async function askInput(id: string, inputs: readonly InputConfig[]): Promise<str
       }
     }
   }
+}
+
+/** The variables of a launch configuration in `folder`, with the inputs of its launch.json. */
+export async function launchVariableContext(folder: TaskFolder | undefined, inputs: readonly InputConfig[]): Promise<VariableContext> {
+  env ??= loginEnv().catch(() => ({}));
+  return contextFor(folder, inputs, await loadTasks(), await env);
 }
 
 // ---- Terminals ----
@@ -237,6 +247,9 @@ function revealTerminal(terminal: TerminalInstance, focus: boolean): void {
 class TaskFailed extends Error {}
 
 let loginEnvironment: Record<string, string> = {};
+/** How each task's program last ended, by task key. */
+const exitCodes = new Map<string, number | null>();
+let lastCancelled = false;
 let lastRun: { key: string; asked: Map<string, string> } | undefined;
 
 function remember(task: Task): void {
@@ -272,7 +285,10 @@ export async function runTask(task: Task, options: { set?: TaskSet; asked?: Map<
   try {
     return await execute(task, set, asked, []);
   } catch (error) {
-    if (error instanceof VariableCancelled) return false;
+    if (error instanceof VariableCancelled) {
+      lastCancelled = true;
+      return false;
+    }
     if (error instanceof VariableError || error instanceof TaskFailed) {
       notifications.error(error.message, { source: "Tasks" });
       channel().appendLine(error.message);
@@ -512,6 +528,7 @@ function watch(task: Task, key: string, terminal: TerminalInstance, matchers: Pr
     void collector.done().then(() => {
       runningTasks.value = runningTasks.peek().filter((r) => r !== entry);
       busy.value = false;
+      exitCodes.set(key, code);
       exited(code);
       ready(code === 0);
       revealProblems(collector.problems);
@@ -520,6 +537,43 @@ function watch(task: Task, key: string, terminal: TerminalInstance, matchers: Pr
     });
   });
   return entry;
+}
+
+/** How a task run for a debug session went; as VS Code's task summary. */
+export interface TaskSummary {
+  /** Undefined when it did not run to an end. */
+  exitCode?: number | null;
+  cancelled?: boolean;
+}
+
+/**
+ * Runs the preLaunchTask or postDebugTask `reference` of a configuration in
+ * `folder` and waits for it: until it exits, or for a background task until
+ * its first cycle ends. Null when the task already runs and is idle. Throws
+ * when there is no such task.
+ */
+export async function runTaskForDebug(reference: TaskReference, folder: string | undefined): Promise<TaskSummary | null> {
+  const set = await loadTasks();
+  const candidates = set.tasks.filter((t) => refersTo(reference, t));
+  const task = candidates.find((t) => t.folder?.path === folder && !t.inWorkspaceFile) ?? candidates.find((t) => t.inWorkspaceFile) ?? candidates[0];
+  if (!task) {
+    throw new Error(typeof reference === "string" ? `Could not find the task '${reference}'.` : "Could not find the specified task.");
+  }
+  const key = taskKey(task);
+  const running = runningTasks.peek().find((r) => r.key === key);
+  if (running) {
+    if (!running.busy.peek()) return null;
+    return (await running.ready) ? { exitCode: 0 } : { exitCode: exitCodes.get(key) };
+  }
+  exitCodes.delete(key);
+  lastCancelled = false;
+  const ok = await runTask(task, { set });
+  if (lastCancelled) return { exitCode: undefined, cancelled: true };
+  if (exitCodes.has(key)) return { exitCode: exitCodes.get(key) };
+  // A background task whose first cycle ended, or one that only groups others.
+  if (ok) return { exitCode: 0 };
+  // It did not start: a dependency failed, or it could not run (already said).
+  return { exitCode: undefined, cancelled: true };
 }
 
 export function terminate(running: RunningTask): void {

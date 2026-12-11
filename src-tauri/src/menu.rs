@@ -441,6 +441,88 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         ],
     )?;
 
+    let go_menu = Submenu::with_items(
+        app,
+        "Go",
+        true,
+        &[
+            &item("workbench.action.navigateBack", "Back")?,
+            &item("workbench.action.navigateForward", "Forward")?,
+            &separator()?,
+            &item("workbench.action.quickOpen", "Go to File...")?,
+            &item(
+                "workbench.action.showAllSymbols",
+                "Go to Symbol in Workspace...",
+            )?,
+            &separator()?,
+            &item("workbench.action.gotoSymbol", "Go to Symbol in Editor...")?,
+            &item("editor.action.revealDefinition", "Go to Definition")?,
+            &item("editor.action.goToReferences", "Go to References")?,
+            &separator()?,
+            &item("workbench.action.gotoLine", "Go to Line/Column...")?,
+            &item("editor.action.jumpToBracket", "Go to Bracket")?,
+            &separator()?,
+            &item("editor.action.marker.nextInFiles", "Next Problem")?,
+            &item("editor.action.marker.prevInFiles", "Previous Problem")?,
+        ],
+    )?;
+
+    let new_breakpoint = Submenu::with_items(
+        app,
+        "New Breakpoint",
+        true,
+        &[
+            &item(
+                "editor.debug.action.conditionalBreakpoint",
+                "Conditional Breakpoint...",
+            )?,
+            &item(
+                "editor.debug.action.toggleInlineBreakpoint",
+                "Inline Breakpoint",
+            )?,
+            &item(
+                "workbench.debug.viewlet.action.addFunctionBreakpointAction",
+                "Function Breakpoint...",
+            )?,
+            &item("editor.debug.action.addLogPoint", "Logpoint...")?,
+        ],
+    )?;
+    let run_menu = Submenu::with_items(
+        app,
+        "Run",
+        true,
+        &[
+            &item("workbench.action.debug.start", "Start Debugging")?,
+            &item("workbench.action.debug.run", "Run Without Debugging")?,
+            &item("workbench.action.debug.stop", "Stop Debugging")?,
+            &item("workbench.action.debug.restart", "Restart Debugging")?,
+            &separator()?,
+            &item("workbench.action.debug.configure", "Open Configurations")?,
+            &item("debug.addConfiguration", "Add Configuration...")?,
+            &separator()?,
+            &item("workbench.action.debug.stepOver", "Step Over")?,
+            &item("workbench.action.debug.stepInto", "Step Into")?,
+            &item("workbench.action.debug.stepOut", "Step Out")?,
+            &item("workbench.action.debug.continue", "Continue")?,
+            &separator()?,
+            &item("editor.debug.action.toggleBreakpoint", "Toggle Breakpoint")?,
+            &new_breakpoint,
+            &separator()?,
+            &item(
+                "workbench.debug.viewlet.action.enableAllBreakpoints",
+                "Enable All Breakpoints",
+            )?,
+            &item(
+                "workbench.debug.viewlet.action.disableAllBreakpoints",
+                "Disable All Breakpoints",
+            )?,
+            &item(
+                "workbench.debug.viewlet.action.removeAllBreakpoints",
+                "Remove All Breakpoints",
+            )?,
+        ],
+    )?;
+
     let terminal_menu = Submenu::with_items(
         app,
         "Terminal",
@@ -517,6 +599,8 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
             &edit_menu,
             &selection_menu,
             &view_menu,
+            &go_menu,
+            &run_menu,
             &terminal_menu,
             &window_menu,
             &help_menu,

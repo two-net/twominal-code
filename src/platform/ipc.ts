@@ -416,3 +416,31 @@ export async function readTextFile(path: string): Promise<string | undefined> {
 export function writeTextFile(path: string, text: string, options: WriteOptions = {}) {
   return writeFile(path, encoder.encode(text), options);
 }
+
+// ---- Debug adapters ----
+
+/** How to reach a debug adapter. */
+export type AdapterLaunch =
+  | { kind: "executable"; command: string; args?: string[]; cwd?: string; env?: Record<string, string> }
+  | { kind: "server"; host?: string; port: number }
+  /** A program that listens on the port put in place of `{port}` in its arguments. */
+  | { kind: "executableServer"; command: string; args?: string[]; cwd?: string; env?: Record<string, string> };
+
+export type DapEvent = { kind: "message"; body: string } | { kind: "log"; text: string } | { kind: "exit"; code: number | null };
+
+/** Starts or connects to a debug adapter; its messages come on `onEvent`. */
+export function dapStart(launch: AdapterLaunch, onEvent: (event: DapEvent) => void): Promise<number> {
+  const events = new Channel<DapEvent>();
+  events.onmessage = onEvent;
+  return invoke<number>("dap_start", { launch, events });
+}
+export const dapSend = (id: number, message: string) => invoke<void>("dap_send", { id, message });
+export const dapStop = (id: number) => invoke<void>("dap_stop", { id });
+/** Ends the adapters a previous load of this page left. */
+export const dapKillWindow = () => invoke<void>("dap_kill_window");
+export interface FoundAdapter {
+  command: string;
+  args: string[];
+}
+/** A built-in adapter on this machine ("lldb-dap", "debugpy" or "dlv"), or null. */
+export const debugFindAdapter = (name: string) => invoke<FoundAdapter | null>("debug_find_adapter", { name });

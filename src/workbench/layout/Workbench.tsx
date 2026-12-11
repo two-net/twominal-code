@@ -2,7 +2,7 @@
 // status bar. Each can be shown, hidden and resized.
 
 import { useRef } from "preact/hooks";
-import type { ComponentChildren } from "preact";
+import { Fragment, type ComponentChildren } from "preact";
 import { signal } from "@preact/signals";
 import { ActivityBar } from "./ActivityBar";
 import { Panel } from "./Panel";
@@ -26,6 +26,9 @@ import { os } from "../../base/os";
 
 /** What the editor area shows; the editor groups set this. */
 export const editorAreaContent = signal<() => ComponentChildren>(() => null);
+
+/** Floating parts over the editor area and panel, such as the debug toolbar. */
+export const mainOverlays = signal<readonly (() => ComponentChildren)[]>([]);
 
 const ACTIVITY_BAR_WIDTH = 48;
 
@@ -73,6 +76,9 @@ export function Workbench() {
         {!right && sideBar}
         {!right && showSideBar && sideBarSash}
         <div class="workbench-main" ref={main}>
+          {mainOverlays.value.map((render, i) => (
+            <Fragment key={i}>{render()}</Fragment>
+          ))}
           {!maximized && (
             <main class="editor-area" data-part="editor">
               {editorAreaContent.value()}

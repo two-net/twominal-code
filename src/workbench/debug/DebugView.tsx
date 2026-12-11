@@ -1,0 +1,726 @@
+// The Run and Debug view (SRS WB-13): the configuration to start, then the
+// Variables, Watch, Call Stack and Breakpoints sections, as in VS Code.
+
+import { signal, type Signal } from "@preact/signals";
+import type { ComponentChildren } from "preact";
+import { useEffect, useRef, useState } from "preact/hooks";
+import { basename, dirname } from "../../base/paths";
+import { writeText } from "@tauri-apps/plugin-clipboard-manager";
+import { executeCommand } from "../commands";
+import { settingValue } from "../config/settingValue";
+import { DebugToolbar } from "./DebugToolbar";
+import { editors } from "../editor/editors";
+import { keybindingLabel } from "../keybindings/defaults";
+import { quickInput } from "../quickinput/quickinput";
+import { showContextMenu, type ContextMenuItem } from "../ui/contextMenu";
+import { Codicon } from "../ui/labels";
+import { relativeLabel, workspaceFolders } from "../workspace";
+import { breakpointIcon, type FunctionBreakpoint, type SourceBreakpoint } from "./breakpoints";
+import {
+  addWatch,
+  breakpoints,
+  copyValue,
+  debugState,
+  editWatch,
+  focus,
+  focusedFrame,
+  focusedSession,
+  focusedThread,
+  inspectionVersion,
+  launchChoices,
+  openFrame,
+  removeWatch,
+  selectChoice,
+  selectedChoice,
+  sessions,
+  watchExpressions,
+  type WatchExpression,
+} from "./debugService";
+import type { DebugSession, ThreadModel } from "./debugSession";
+import type { Scope, StackFrame, Variable } from "./protocol";
+
+const withKey = (title: string, command: string) => {
+  const key = keybindingLabel(command);
+  return key ? `${title} (${key})` : title;
+};
+
+// ---- The start widget, in the view's title ----
+
+export function DebugActions() {
+  if (sessions.value.length && settingValue<string>("debug.toolBarLocation", "floating") === "docked") return <DebugToolbar docked />;
+  const choices = launchChoices.value;
+  const selected = selectedChoice.value;
+  const index = choices.findIndex((c) => c.name === selected?.name && c.source === selected?.source);
+  const label = (c: (typeof choices)[number]) => (c.where ? `${c.name} (${c.where})` : c.name);
+  return (
+    <div class="debug-start">
+      <button class="action-button debug-start-button" title={withKey("Start Debugging", "workbench.action.debug.start")} aria-label="Start Debugging" onClick={() => void executeCommand("workbench.action.debug.start")}>
+        <Codicon name="debug-start" />
+      </button>
+      <select
+        class="debug-config-select"
+        aria-label="Debug Launch Configurations"
+        title={selected ? label(choices[index] ?? { ...selected, compound: false }) : "No Configurations"}
+        value={String(index)}
+        onChange={(e) => {
+          const value = (e.currentTarget as HTMLSelectElement).value;
+          if (value === "add") {
+            (e.currentTarget as HTMLSelectElement).value = String(index);
+            void executeCommand("debug.addConfiguration");
+            return;
+          }
+          selectChoice(choices[Number(value)]);
+        }}
+      >
+        {!choices.length && <option value="-1">No Configurations</option>}
+        {choices.map((c, i) => (
+          <option key={`${c.source}:${c.name}`} value={String(i)}>
+            {label(c)}
+          </option>
+        ))}
+        <option disabled>──────────</option>
+        <option value="add">Add Configuration...</option>
+      </select>
+      <button class="action-button" title="Open 'launch.json'" aria-label="Open launch.json" onClick={() => void executeCommand("workbench.action.debug.configure")}>
+        <Codicon name="gear" />
+      </button>
+    </div>
+  );
+}
+
+// ---- Sections ----
+
+interface SectionProps {
+  title: string;
+  expanded: Signal<boolean>;
+  actions?: ComponentChildren;
+  children: ComponentChildren;
+  grow?: boolean;
+}
+
+function Section({ title, expanded, actions, children }: SectionProps) {
+  const toggle = () => (expanded.value = !expanded.value);
+  return (
+    <div class={`debug-section${expanded.value ? " expanded" : ""}`}>
+      <div
+        class="pane-header"
+        role="button"
+        tabIndex={0}
+        aria-expanded={expanded.value}
+        onClick={toggle}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            toggle();
+          }
+        }}
+      >
+        <Codicon name={expanded.value ? "chevron-down" : "chevron-right"} />
+        <h3>{title}</h3>
+        {actions && (
+          <div class="pane-actions" onClick={(e) => e.stopPropagation()}>
+            {actions}
+          </div>
+        )}
+      </div>
+      {expanded.value && <div class="debug-section-body">{children}</div>}
+    </div>
+  );
+}
+
+const sectionState = {
+  variables: signal(true),
+  watch: signal(true),
+  callStack: signal(true),
+  breakpoints: signal(true),
+};
+
+function ActionButton({ icon, title, command, onClick, checked }: { icon: string; title: string; command?: string; onClick?: () => void; checked?: boolean }) {
+  return (
+    <button class={`action-button${checked ? " checked" : ""}`} title={title} aria-label={title} aria-pressed={checked} onClick={onClick ?? (() => void executeCommand(command!))}>
+      <Codicon name={icon} />
+    </button>
+  );
+}
+
+export function DebugView() {
+  const hasConfigs = launchChoices.value.length > 0;
+  const active = sessions.value.length > 0;
+  if (!hasConfigs && !active) {
+    return (
+      <div class="debug-view">
+        <div class="view-empty">
+          <p>
+            <button class="button" data-autofocus onClick={() => void executeCommand("workbench.action.debug.start")}>
+              Run and Debug
+            </button>
+          </p>
+          <p>
+            To customize Run and Debug,{" "}
+            <a href="#" onClick={(e) => (e.preventDefault(), void executeCommand("workbench.action.debug.configure"))}>
+              create a launch.json file
+            </a>
+            .
+          </p>
+        </div>
+        <BreakpointsSection />
+      </div>
+    );
+  }
+  return (
+    <div class="debug-view">
+      <Section title="Variables" expanded={sectionState.variables} actions={<ActionButton icon="collapse-all" title="Collapse All" onClick={() => collapseAll("variables")} />}>
+        <VariablesView />
+      </Section>
+      <Section
+        title="Watch"
+        expanded={sectionState.watch}
+        actions={
+          <>
+            <ActionButton icon="add" title="Add Expression" command="workbench.debug.viewlet.action.addWatchExpression" />
+            <ActionButton icon="collapse-all" title="Collapse All" onClick={() => collapseAll("watch")} />
+            <ActionButton icon="close-all" title="Remove All Expressions" command="workbench.debug.viewlet.action.removeAllWatchExpressions" />
+          </>
+        }
+      >
+        <WatchView />
+      </Section>
+      <Section title="Call Stack" expanded={sectionState.callStack}>
+        <CallStackView />
+      </Section>
+      <BreakpointsSection />
+    </div>
+  );
+}
+
+// ---- Variables and their children ----
+
+/** Expanded nodes by path, kept across steps as VS Code keeps them. */
+const expandedPaths = signal<ReadonlySet<string>>(new Set());
+
+function collapseAll(prefix: string): void {
+  expandedPaths.value = new Set([...expandedPaths.value].filter((p) => !p.startsWith(`${prefix}/`)));
+}
+
+function toggleExpanded(path: string): void {
+  const next = new Set(expandedPaths.value);
+  if (next.has(path)) next.delete(path);
+  else next.add(path);
+  expandedPaths.value = next;
+}
+
+/** VS Code colours a value by what it looks like. */
+function valueClass(value: string): string {
+  if (/^(['"`]).*\1$/s.test(value) || /^[uUbBrRfF]?'/.test(value)) return "debug-value-string";
+  if (/^-?(0x[\da-f]+|\d+(\.\d+)?(e[+-]?\d+)?)[a-z]*$/i.test(value)) return "debug-value-number";
+  if (/^(true|false|True|False)$/.test(value)) return "debug-value-boolean";
+  if (/^(null|undefined|nil|None|NULL|nullptr)$/.test(value)) return "debug-value-null";
+  return "";
+}
+
+const CHUNK = 100;
+
+interface TreeItem {
+  key: string;
+  name: string;
+  value?: string;
+  type?: string;
+  reference: number;
+  variable?: Variable;
+  /** The container of `variable`, for Set Value. */
+  parentReference?: number;
+  /** A range of indexed children. */
+  chunk?: { start: number; count: number };
+  indexed?: number;
+  error?: boolean;
+  bold?: boolean;
+}
+
+async function loadChildren(session: DebugSession, item: TreeItem): Promise<TreeItem[]> {
+  const reference = item.reference;
+  const indexed = item.indexed ?? 0;
+  if (!item.chunk && indexed > CHUNK) {
+    const chunks: TreeItem[] = [];
+    for (let start = 0; start < indexed; start += CHUNK) {
+      const count = Math.min(CHUNK, indexed - start);
+      chunks.push({ key: `${item.key}/[${start}]`, name: `[${start}..${start + count - 1}]`, reference, chunk: { start, count } });
+    }
+    // Named children come with the chunks.
+    const named = await session.variables(reference).catch(() => [] as Variable[]);
+    return [...named.filter((v) => !/^\d+$/.test(v.name)).map((v) => fromVariable(item.key, v, reference)), ...chunks];
+  }
+  const variables = item.chunk ? await session.variables(reference, item.chunk.start, item.chunk.count) : await session.variables(reference);
+  return variables.map((v) => fromVariable(item.key, v, reference));
+}
+
+function fromVariable(parent: string, v: Variable, parentReference: number): TreeItem {
+  return { key: `${parent}/${v.name}`, name: v.name, value: v.value, type: v.type, reference: v.variablesReference, variable: v, parentReference, indexed: v.indexedVariables };
+}
+
+export function VariableTree({ session, item, depth, onContext }: { session: DebugSession; item: TreeItem; depth: number; onContext?: (item: TreeItem, e: MouseEvent) => void }) {
+  const expandable = item.reference > 0;
+  const expanded = expandable && expandedPaths.value.has(item.key);
+  const version = inspectionVersion.value;
+  const [children, setChildren] = useState<{ version: number; items: TreeItem[] } | undefined>(undefined);
+  useEffect(() => {
+    if (!expanded || (children && children.version === version)) return;
+    let live = true;
+    void loadChildren(session, item)
+      .catch(() => [] as TreeItem[])
+      .then((items) => live && setChildren({ version, items }));
+    return () => {
+      live = false;
+    };
+  }, [expanded, version, item.reference, item.chunk?.start]);
+  return (
+    <>
+      <div
+        class="debug-row"
+        role="treeitem"
+        tabIndex={0}
+        aria-expanded={expandable ? expanded : undefined}
+        style={{ paddingLeft: `${depth * 12 + 4}px` }}
+        title={item.type ? `${item.name}: ${item.type}` : item.value}
+        onClick={() => expandable && toggleExpanded(item.key)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" || e.key === " " || (e.key === "ArrowRight" && !expanded) || (e.key === "ArrowLeft" && expanded)) {
+            e.preventDefault();
+            if (expandable) toggleExpanded(item.key);
+          }
+        }}
+        onContextMenu={(e) => {
+          if (!onContext) return;
+          e.preventDefault();
+          onContext(item, e);
+        }}
+      >
+        <span class="debug-twistie">{expandable && <Codicon name={expanded ? "chevron-down" : "chevron-right"} />}</span>
+        <span class={item.bold ? "debug-scope" : item.error ? "debug-name debug-error" : "debug-name"}>{item.name}</span>
+        {item.value !== undefined && (
+          <>
+            {item.name && <span class="debug-separator">: </span>}
+            <span class={`debug-value ${item.error ? "debug-error" : valueClass(item.value)}`}>{item.value}</span>
+          </>
+        )}
+      </div>
+      {expanded && children?.items.map((child) => <VariableTree key={child.key} session={session} item={child} depth={depth + 1} onContext={onContext} />)}
+    </>
+  );
+}
+
+function variableMenu(session: DebugSession, item: TreeItem): ContextMenuItem[] {
+  const variable = item.variable;
+  if (!variable) return [];
+  const items: ContextMenuItem[] = [];
+  if (session.capabilities.supportsSetVariable && item.parentReference) {
+    items.push({
+      label: "Set Value",
+      run: async () => {
+        const value = await quickInput.input({ prompt: `Set the value of '${variable.name}'`, value: variable.value });
+        if (value === undefined) return;
+        try {
+          await session.setVariable(item.parentReference!, variable.name, value);
+        } catch (error) {
+          const { notifications } = await import("../notifications/notifications");
+          notifications.error(error instanceof Error ? error.message : String(error), { source: "Debug" });
+        }
+        inspectionVersion.value++;
+      },
+    });
+  }
+  items.push({ label: "Copy Value", run: async () => writeText(await copyValue(session, variable)) });
+  if (variable.evaluateName) {
+    items.push({ label: "Copy as Expression", run: () => writeText(variable.evaluateName!) });
+    items.push("-", { label: "Add to Watch", run: () => addWatch(variable.evaluateName!) });
+  }
+  return items;
+}
+
+function VariablesView() {
+  const session = focusedSession.value;
+  const frame = focusedFrame.value;
+  const version = inspectionVersion.value;
+  const [scopes, setScopes] = useState<{ frame: StackFrame; version: number; scopes: Scope[] } | undefined>(undefined);
+  useEffect(() => {
+    if (!session || !frame || debugState.peek() !== "stopped") {
+      setScopes(undefined);
+      return;
+    }
+    let live = true;
+    void session
+      .scopes(frame.id)
+      .catch(() => [] as Scope[])
+      .then((list) => {
+        if (!live) return;
+        // The first cheap scope opens by itself, as in VS Code.
+        const first = list.find((s) => !s.expensive);
+        if (first && !expandedPaths.peek().has(`variables/${first.name}`) && !scopes) toggleExpanded(`variables/${first.name}`);
+        setScopes({ frame, version, scopes: list });
+      });
+    return () => {
+      live = false;
+    };
+  }, [session, frame, version]);
+  if (!session || !scopes || debugState.value !== "stopped") return null;
+  return (
+    <div class="debug-tree" role="tree" aria-label="Variables">
+      {scopes.scopes.map((scope) => (
+        <VariableTree
+          key={scope.name}
+          session={session}
+          item={{ key: `variables/${scope.name}`, name: scope.name, reference: scope.variablesReference, bold: true }}
+          depth={0}
+          onContext={(item) => void showContextMenu(variableMenu(session, item))}
+        />
+      ))}
+    </div>
+  );
+}
+
+// ---- Watch ----
+
+/** The watch being edited: its id, or "new". */
+export const editingWatch = signal<number | "new" | undefined>(undefined);
+
+function WatchInput({ watch }: { watch?: WatchExpression }) {
+  const input = useRef<HTMLInputElement>(null);
+  useEffect(() => input.current?.focus(), []);
+  const done = (accept: boolean) => {
+    const value = input.current?.value ?? "";
+    editingWatch.value = undefined;
+    if (!accept) return;
+    if (watch) editWatch(watch, value);
+    else addWatch(value);
+  };
+  return (
+    <div class="debug-row editing" style={{ paddingLeft: "20px" }}>
+      <input
+        ref={input}
+        class="debug-inline-input"
+        aria-label="Type watch expression"
+        placeholder="Expression to watch"
+        value={watch?.expression ?? ""}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") done(true);
+          else if (e.key === "Escape") done(false);
+          e.stopPropagation();
+        }}
+        onBlur={() => done(true)}
+      />
+    </div>
+  );
+}
+
+interface WatchValue {
+  value: string;
+  reference: number;
+  error?: boolean;
+}
+
+function WatchView() {
+  const session = focusedSession.value;
+  const frame = focusedFrame.value;
+  const version = inspectionVersion.value;
+  const watches = watchExpressions.value;
+  const editing = editingWatch.value;
+  const [values, setValues] = useState<Map<number, WatchValue>>(new Map());
+  useEffect(() => {
+    let live = true;
+    if (!session || session.ended.peek()) {
+      setValues(new Map());
+      return;
+    }
+    void Promise.all(
+      watches.map(async (w): Promise<[number, WatchValue]> => {
+        try {
+          const result = await session.evaluate(w.expression, frame?.id, "watch");
+          return [w.id, { value: result.result, reference: result.variablesReference }];
+        } catch (error) {
+          return [w.id, { value: error instanceof Error ? error.message : String(error), reference: 0, error: true }];
+        }
+      }),
+    ).then((entries) => live && setValues(new Map(entries)));
+    return () => {
+      live = false;
+    };
+  }, [session, frame, version, watches]);
+  return (
+    <div class="debug-tree" role="tree" aria-label="Watch">
+      {watches.map((w) => {
+        if (editing === w.id) return <WatchInput key={w.id} watch={w} />;
+        const value = values.get(w.id);
+        const item: TreeItem = { key: `watch/${w.id}`, name: w.expression, value: value?.value ?? "not available", reference: value?.reference ?? 0, error: value?.error };
+        const menu = (): ContextMenuItem[] => [
+          { label: "Edit Expression", run: () => (editingWatch.value = w.id) },
+          { label: "Copy Value", run: () => writeText(value?.value ?? "") },
+          "-",
+          { label: "Remove Expression", run: () => removeWatch(w) },
+          { label: "Remove All Expressions", run: () => removeWatch() },
+        ];
+        return (
+          <div key={w.id} onDblClick={() => (editingWatch.value = w.id)}>
+            {session && !session.ended.value ? (
+              <VariableTree session={session} item={item} depth={0} onContext={() => void showContextMenu(menu())} />
+            ) : (
+              <div class="debug-row" tabIndex={0} style={{ paddingLeft: "4px" }} onContextMenu={(e) => (e.preventDefault(), void showContextMenu(menu()))}>
+                <span class="debug-twistie" />
+                <span class="debug-name">{w.expression}</span>
+                <span class="debug-separator">: </span>
+                <span class="debug-value debug-value-null">not available</span>
+              </div>
+            )}
+          </div>
+        );
+      })}
+      {editing === "new" && <WatchInput />}
+    </div>
+  );
+}
+
+// ---- Call stack ----
+
+const stoppedLabel = (reason: string | undefined, description?: string) => description ?? (reason ? `Paused on ${reason}` : "Paused");
+
+function FrameRow({ session, thread, frame, depth }: { session: DebugSession; thread: ThreadModel; frame: StackFrame; depth: number }) {
+  const focused = focusedFrame.value === frame;
+  const source = frame.source;
+  const subtle = frame.presentationHint === "subtle" || source?.presentationHint === "deemphasize";
+  if (frame.presentationHint === "label") {
+    return (
+      <div class="debug-row debug-frame-label" style={{ paddingLeft: `${depth * 12 + 20}px` }}>
+        {frame.name}
+      </div>
+    );
+  }
+  const open = (preserveFocus: boolean) => {
+    focus(session, thread, frame);
+    void openFrame(frame, preserveFocus);
+  };
+  return (
+    <div
+      class={`debug-row debug-frame${focused ? " focused" : ""}${subtle || !source?.path ? " subtle" : ""}`}
+      role="treeitem"
+      tabIndex={0}
+      aria-selected={focused}
+      style={{ paddingLeft: `${depth * 12 + 4}px` }}
+      title={source?.path ? `${frame.name} — ${source.path}:${frame.line}` : frame.name}
+      onClick={() => open(true)}
+      onDblClick={() => open(false)}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") open(false);
+      }}
+      onContextMenu={(e) => {
+        e.preventDefault();
+        void showContextMenu([{ label: "Copy Call Stack", run: () => writeText(thread.frames.peek().map((f) => `${f.name}${f.source?.path ? ` (${f.source.path}:${f.line})` : ""}`).join("\n")) }]);
+      }}
+    >
+      <span class="debug-twistie">{thread.frames.value[0] === frame && <Codicon name="debug-stackframe" class="debug-frame-arrow" />}</span>
+      <span class="debug-frame-name">{frame.name}</span>
+      {source && (
+        <span class="debug-frame-source">
+          {source.name ?? (source.path ? basename(source.path) : "")}
+          {frame.line > 0 && <span class="debug-frame-line">{`${frame.line}:${frame.column}`}</span>}
+        </span>
+      )}
+    </div>
+  );
+}
+
+const expandedThreads = signal<ReadonlySet<string>>(new Set());
+
+function ThreadNode({ thread, depth, showRow }: { thread: ThreadModel; depth: number; showRow: boolean }) {
+  const session = thread.session;
+  const stopped = thread.stopped.value;
+  const frames = thread.frames.value;
+  const key = `${session.id}/${thread.id}`;
+  const expanded = !showRow || focusedThread.value === thread || expandedThreads.value.has(key);
+  useEffect(() => {
+    if (expanded && stopped && !frames.length) void session.fetchFrames(thread, 0, 20);
+  }, [expanded, stopped, frames.length]);
+  const toggle = () => {
+    const next = new Set(expandedThreads.value);
+    if (next.has(key)) next.delete(key);
+    else next.add(key);
+    expandedThreads.value = next;
+    if (!next.has(key) && focusedThread.peek() === thread) return;
+    if (stopped) focus(session, thread);
+  };
+  const frameDepth = showRow ? depth + 1 : depth;
+  return (
+    <>
+      {showRow && (
+        <div class={`debug-row debug-thread${focusedThread.value === thread ? " focused" : ""}`} role="treeitem" tabIndex={0} aria-expanded={!!stopped && expanded} style={{ paddingLeft: `${depth * 12 + 4}px` }} onClick={toggle}>
+          <span class="debug-twistie">{stopped && <Codicon name={expanded ? "chevron-down" : "chevron-right"} />}</span>
+          <span class="debug-thread-name">{thread.name}</span>
+          <span class="debug-state-label">{stopped ? stoppedLabel(stopped.reason, stopped.description) : "Running"}</span>
+        </div>
+      )}
+      {expanded && stopped && frames.map((frame) => <FrameRow key={frame.id} session={session} thread={thread} frame={frame} depth={frameDepth} />)}
+      {expanded && stopped && thread.canLoadMore && (
+        <div class="debug-row debug-load-more" role="button" tabIndex={0} style={{ paddingLeft: `${frameDepth * 12 + 20}px` }} onClick={() => void session.fetchFrames(thread, frames.length, 20)}>
+          Load More Stack Frames
+        </div>
+      )}
+    </>
+  );
+}
+
+function SessionNode({ session, depth, showRow }: { session: DebugSession; depth: number; showRow: boolean }) {
+  const threads = session.threads.value;
+  const state = session.state.value;
+  const children = sessions.value.filter((s) => s.parent === session);
+  return (
+    <>
+      {showRow && (
+        <div class={`debug-row debug-session${focusedSession.value === session ? " focused" : ""}`} role="treeitem" tabIndex={0} style={{ paddingLeft: `${depth * 12 + 4}px` }} onClick={() => focus(session)}>
+          <span class="debug-twistie">
+            <Codicon name="chevron-down" />
+          </span>
+          <span class="debug-thread-name">{session.name}</span>
+          <span class="debug-state-label">{state === "stopped" ? "Paused" : state === "initializing" ? "Initializing" : "Running"}</span>
+        </div>
+      )}
+      {threads.map((t) => (
+        <ThreadNode key={t.id} thread={t} depth={showRow ? depth + 1 : depth} showRow={threads.length > 1 || showRow} />
+      ))}
+      {children.map((child) => (
+        <SessionNode key={child.id} session={child} depth={showRow ? depth + 1 : depth} showRow />
+      ))}
+    </>
+  );
+}
+
+function CallStackView() {
+  const roots = sessions.value.filter((s) => !s.parent);
+  const many = sessions.value.length > 1;
+  return (
+    <div class="debug-tree" role="tree" aria-label="Call Stack">
+      {roots.map((s) => (
+        <SessionNode key={s.id} session={s} depth={0} showRow={many} />
+      ))}
+    </div>
+  );
+}
+
+// ---- Breakpoints ----
+
+function openBreakpoint(b: SourceBreakpoint, preserveFocus: boolean): void {
+  const line = breakpoints.status.peek().get(b.id)?.line ?? b.line;
+  void editors.openFile(b.path, { selection: { startLineNumber: line, startColumn: b.column ?? 1, endLineNumber: line, endColumn: b.column ?? 1 }, preview: preserveFocus, preserveFocus });
+}
+
+function breakpointMenu(b: SourceBreakpoint | FunctionBreakpoint): ContextMenuItem[] {
+  const isSource = "path" in b;
+  const noun = isSource && b.logMessage ? "Logpoint" : "Breakpoint";
+  const edit: ContextMenuItem = isSource
+    ? { label: b.logMessage ? "Edit Logpoint..." : "Edit Condition...", run: async () => (await import("./debugEditor")).editBreakpoint({ breakpoint: b, path: b.path, line: b.line }) }
+    : {
+        label: "Edit Condition...",
+        run: async () => {
+          const value = await quickInput.input({ placeholder: "Break when expression evaluates to true. 'Enter' to accept, 'esc' to cancel.", value: b.condition ?? "" });
+          if (value !== undefined) breakpoints.updateFunction(b, { condition: value });
+        },
+      };
+  const items: ContextMenuItem[] = [];
+  if (!isSource) items.push({ label: "Edit Function Breakpoint...", run: () => void renameFunction(b) });
+  items.push(
+    edit,
+    { label: b.enabled ? `Disable ${noun}` : `Enable ${noun}`, run: () => breakpoints.setEnabled([b], !b.enabled) },
+    "-",
+    { label: `Remove ${noun}`, run: () => breakpoints.remove([b]) },
+    { label: "Remove All Breakpoints", command: "workbench.debug.viewlet.action.removeAllBreakpoints" },
+    "-",
+    { label: "Enable All Breakpoints", command: "workbench.debug.viewlet.action.enableAllBreakpoints" },
+    { label: "Disable All Breakpoints", command: "workbench.debug.viewlet.action.disableAllBreakpoints" },
+  );
+  return items;
+}
+
+async function renameFunction(b: FunctionBreakpoint): Promise<void> {
+  const name = await quickInput.input({ placeholder: "Function to break on", value: b.name });
+  if (name === undefined) return;
+  if (name.trim()) breakpoints.updateFunction(b, { name: name.trim() });
+  else breakpoints.remove([b]);
+}
+
+export async function addFunctionBreakpoint(): Promise<void> {
+  sectionState.breakpoints.value = true;
+  const name = await quickInput.input({ placeholder: "Function to break on" });
+  if (name?.trim()) breakpoints.addFunction(name.trim());
+}
+
+export function addWatchExpression(): void {
+  sectionState.watch.value = true;
+  editingWatch.value = "new";
+}
+
+function Check({ checked, label, onChange }: { checked: boolean; label: string; onChange: (checked: boolean) => void }) {
+  return <input type="checkbox" class="debug-check" checked={checked} aria-label={label} onClick={(e) => e.stopPropagation()} onChange={(e) => onChange((e.currentTarget as HTMLInputElement).checked)} />;
+}
+
+function BreakpointsSection() {
+  const source = breakpoints.source.value;
+  const functions = breakpoints.functions.value;
+  const exceptions = breakpoints.exceptions.value;
+  const status = breakpoints.status.value;
+  const activated = breakpoints.activated.value;
+  const multiRoot = workspaceFolders.value.length > 1;
+  return (
+    <Section
+      title="Breakpoints"
+      expanded={sectionState.breakpoints}
+      actions={
+        <>
+          <ActionButton icon="add" title="Add Function Breakpoint" command="workbench.debug.viewlet.action.addFunctionBreakpointAction" />
+          <ActionButton icon="activate-breakpoints" title="Toggle Activate Breakpoints" command="workbench.debug.viewlet.action.toggleBreakpointsActivatedAction" checked={!activated} />
+          <ActionButton icon="close-all" title="Remove All Breakpoints" command="workbench.debug.viewlet.action.removeAllBreakpoints" />
+        </>
+      }
+    >
+      <div class="debug-tree" role="tree" aria-label="Breakpoints">
+        {exceptions.map((e) => (
+          <div key={e.filter} class="debug-row" role="treeitem" tabIndex={0} title={e.description ?? e.label} onClick={() => breakpoints.setException(e.filter, { enabled: !e.enabled })}>
+            <Check checked={e.enabled} label={e.label} onChange={(checked) => breakpoints.setException(e.filter, { enabled: checked })} />
+            <span class="debug-bp-name">{e.label}</span>
+          </div>
+        ))}
+        {functions.map((b) => (
+          <div key={b.id} class={`debug-row${activated ? "" : " deactivated"}`} role="treeitem" tabIndex={0} title={b.condition ? `Condition: ${b.condition}` : b.name} onDblClick={() => void renameFunction(b)} onContextMenu={(e) => (e.preventDefault(), void showContextMenu(breakpointMenu(b)))}>
+            <Check checked={b.enabled} label={b.name} onChange={(checked) => breakpoints.setEnabled([b], checked)} />
+            <Codicon name={breakpointIcon(b, status.get(b.id), activated, true)} class={`debug-bp-icon ${iconTone(breakpointIcon(b, status.get(b.id), activated, true))}`} />
+            <span class="debug-bp-name">{b.name}</span>
+          </div>
+        ))}
+        {source.map((b) => {
+          const s = status.get(b.id);
+          const icon = breakpointIcon(b, s, activated);
+          const dir = relativeLabel(dirname(b.path));
+          return (
+            <div
+              key={b.id}
+              class={`debug-row${activated ? "" : " deactivated"}`}
+              role="treeitem"
+              tabIndex={0}
+              title={[b.path, b.condition && `Condition: ${b.condition}`, b.hitCondition && `Hit Count: ${b.hitCondition}`, b.logMessage && `Log Message: ${b.logMessage}`, s && !s.verified && (s.message ?? "Unverified Breakpoint")].filter(Boolean).join("\n")}
+              onClick={() => openBreakpoint(b, true)}
+              onDblClick={() => openBreakpoint(b, false)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") openBreakpoint(b, false);
+                if (e.key === "Delete" || e.key === "Backspace") breakpoints.remove([b]);
+              }}
+              onContextMenu={(e) => (e.preventDefault(), void showContextMenu(breakpointMenu(b)))}
+            >
+              <Check checked={b.enabled} label={`${basename(b.path)} ${b.line}`} onChange={(checked) => breakpoints.setEnabled([b], checked)} />
+              <Codicon name={icon} class={`debug-bp-icon ${iconTone(icon)}`} />
+              <span class="debug-bp-name">{basename(b.path)}</span>
+              {(dir || multiRoot) && <span class="debug-bp-dir">{dir}</span>}
+              <span class="debug-bp-line">{s?.line ?? b.line}</span>
+            </div>
+          );
+        })}
+      </div>
+    </Section>
+  );
+}
+
+const iconTone = (icon: string) => (icon.endsWith("disabled") ? "debug-disabled" : icon.endsWith("unverified") ? "debug-unverified" : "debug-breakpoint");

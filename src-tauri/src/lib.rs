@@ -49,6 +49,7 @@ pub fn run() {
         .manage(menu::MenuAccelerators::default())
         .manage(Quit::default())
         .manage(Terminals::default())
+        .manage(platform::dap::DebugAdapters::default())
         .menu(menu::build)
         .on_menu_event(menu::handle_event)
         .on_window_event(|window, event| {
@@ -69,6 +70,9 @@ pub fn run() {
                         .window_destroyed(window.label());
                     window.state::<Searches>().window_destroyed(window.label());
                     window.state::<Terminals>().window_destroyed(window.label());
+                    window
+                        .state::<platform::dap::DebugAdapters>()
+                        .window_destroyed(window.label());
                 }
                 _ => {}
             }
@@ -133,6 +137,11 @@ pub fn run() {
             terminal::terminal_which,
             terminal::terminal_default_shell,
             platform::env::env_login,
+            platform::dap::dap_start,
+            platform::dap::dap_send,
+            platform::dap::dap_stop,
+            platform::dap::dap_kill_window,
+            platform::dap::debug_find_adapter,
         ])
         .setup(|app| {
             // Terminals (and git, tasks) need it; it takes a moment.

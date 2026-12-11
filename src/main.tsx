@@ -43,6 +43,7 @@ import { loadWorkspaceState, restoreEditors, restoreLayout, restoreMemento, rest
 import { openStartupFiles } from "./workbench/window/windowContribution";
 import { startTerminal } from "./workbench/terminal/terminalContribution";
 import { startScm } from "./workbench/scm/scmContribution";
+import { startDebug } from "./workbench/debug/debugContribution";
 import { error as logError } from "@tauri-apps/plugin-log";
 
 // Uncaught errors go to the app log (stderr and the log file) as well as the console.
@@ -85,6 +86,7 @@ async function start(): Promise<void> {
   startSnippets();
   startTerminal();
   startTasks();
+  startDebug();
   startScm();
   startExtensions();
   registerDefaultKeybindings(defaultKeybindings);

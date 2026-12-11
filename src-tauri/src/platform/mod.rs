@@ -2,6 +2,7 @@
 //! workbench and the editor core build on. Every command here is a thin,
 //! testable function behind a `#[tauri::command]` wrapper.
 
+pub mod dap;
 pub mod dialog;
 pub mod env;
 pub mod error;

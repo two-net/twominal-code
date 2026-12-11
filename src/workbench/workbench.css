@@ -43,6 +43,22 @@
   --wb-gutter-modified: #2090d3;
   --wb-gutter-deleted: #e51400;
   --wb-info: #2b5cad;
+  /* Debugging: VS Code's debug icon and stack frame colours. */
+  --wb-debug-breakpoint: #e51400;
+  --wb-debug-breakpoint-disabled: #848484;
+  --wb-debug-stackframe: #be8700;
+  --wb-debug-stackframe-focused: #89d185;
+  --wb-debug-frame-line: rgba(255, 255, 102, 0.45);
+  --wb-debug-focused-line: rgba(206, 231, 206, 0.45);
+  --wb-debug-start: #388a34;
+  --wb-debug-step: #007acc;
+  --wb-debug-stop: #a1260d;
+  --wb-debug-name: #af00db;
+  --wb-debug-string: #a31515;
+  --wb-debug-number: #098658;
+  --wb-debug-boolean: #0000ff;
+  --wb-statusbar-debugging-bg: #cc6633;
+  --wb-statusbar-debugging-fg: #ffffff;
   --wb-tab-bg: #efe9df;
   --wb-tab-active-bg: var(--tc-paper);
   --wb-match-bg: rgba(255, 181, 71, 0.45);
@@ -91,6 +107,16 @@
     --wb-gutter-modified: #1b81a8;
     --wb-gutter-deleted: #f14c4c;
     --wb-info: #8ab4ff;
+    --wb-debug-stackframe: #ffcc00;
+    --wb-debug-frame-line: rgba(255, 255, 0, 0.2);
+    --wb-debug-focused-line: rgba(122, 189, 122, 0.3);
+    --wb-debug-start: #89d185;
+    --wb-debug-step: #75beff;
+    --wb-debug-stop: #f48771;
+    --wb-debug-name: #c586c0;
+    --wb-debug-string: #ce9178;
+    --wb-debug-number: #b5cea8;
+    --wb-debug-boolean: #4e94ce;
     --wb-tab-bg: #1c1834;
     --wb-tab-active-bg: #17142b;
     --wb-match-bg: rgba(255, 181, 71, 0.32);
@@ -118,6 +144,7 @@
 }
 
 .workbench-main {
+  position: relative;
   display: flex;
   flex-direction: column;
   flex: 1 1 auto;
@@ -2875,4 +2902,431 @@ ins.search-replacement {
 .extensions-row .button:disabled {
   opacity: 0.5;
   cursor: default;
+}
+
+/* ---- Run and Debug ---- */
+
+body.debugging .statusbar {
+  background: var(--wb-statusbar-debugging-bg);
+  color: var(--wb-statusbar-debugging-fg);
+}
+
+.debug-view {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.debug-section {
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  min-height: 0;
+  border-top: 1px solid var(--wb-border);
+}
+
+.debug-section:first-child {
+  border-top: none;
+}
+
+.debug-section.expanded {
+  flex: 1 1 0;
+}
+
+.debug-section .pane-actions {
+  visibility: hidden;
+}
+
+.debug-section:hover .pane-actions,
+.debug-section .pane-header:focus-within .pane-actions {
+  visibility: visible;
+}
+
+.debug-section-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+}
+
+.debug-start {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+
+.debug-start-button .codicon,
+.debug-toolbar-start .codicon {
+  color: var(--wb-debug-start);
+}
+
+.debug-config-select {
+  min-width: 0;
+  max-width: 160px;
+  height: 20px;
+  border: 1px solid var(--wb-input-border);
+  border-radius: 2px;
+  background: var(--wb-input-bg);
+  color: var(--wb-fg);
+  font: inherit;
+  font-size: 12px;
+}
+
+.debug-tree {
+  padding-bottom: 4px;
+}
+
+.debug-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding-right: 8px;
+  white-space: nowrap;
+  overflow: hidden;
+  cursor: pointer;
+  outline: none;
+}
+
+.debug-row:hover {
+  background: var(--wb-list-hover);
+}
+
+.debug-row:focus-visible,
+.debug-row:focus {
+  outline: 1px solid var(--wb-focus);
+  outline-offset: -1px;
+}
+
+.debug-row.focused,
+.debug-frame.focused {
+  background: var(--wb-list-active);
+}
+
+.debug-row.editing {
+  cursor: default;
+}
+
+.debug-row.deactivated {
+  opacity: 0.6;
+}
+
+.debug-twistie {
+  display: inline-flex;
+  flex: none;
+  width: 16px;
+}
+
+.debug-name {
+  color: var(--wb-debug-name);
+}
+
+.debug-scope {
+  font-weight: 600;
+}
+
+.debug-name,
+.debug-value,
+.debug-frame-name,
+.debug-bp-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.debug-separator {
+  margin-right: 2px;
+}
+
+.debug-value,
+.repl-text {
+  font-family: var(--wb-font-mono, ui-monospace, Menlo, monospace);
+}
+
+.debug-value-string {
+  color: var(--wb-debug-string);
+}
+
+.debug-value-number {
+  color: var(--wb-debug-number);
+}
+
+.debug-value-boolean {
+  color: var(--wb-debug-boolean);
+}
+
+.debug-value-null {
+  color: var(--wb-fg-muted);
+}
+
+.debug-error {
+  color: var(--wb-error);
+}
+
+.debug-inline-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 20px;
+  border: 1px solid var(--wb-focus);
+  background: var(--wb-input-bg);
+  color: var(--wb-fg);
+  font: inherit;
+  outline: none;
+}
+
+.debug-thread-name {
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.debug-state-label {
+  flex: none;
+  font-size: 10px;
+  text-transform: uppercase;
+  color: var(--wb-fg-muted);
+}
+
+.debug-frame-name {
+  flex: 1 1 auto;
+}
+
+.debug-frame.subtle .debug-frame-name {
+  color: var(--wb-fg-muted);
+}
+
+.debug-frame-source {
+  flex: none;
+  display: flex;
+  gap: 6px;
+  color: var(--wb-fg-muted);
+  font-size: 12px;
+}
+
+.debug-frame-line {
+  padding: 0 4px;
+  border-radius: 3px;
+  background: var(--wb-list-inactive);
+}
+
+.debug-frame-arrow {
+  color: var(--wb-debug-stackframe);
+}
+
+.debug-frame-label,
+.debug-load-more {
+  color: var(--wb-fg-muted);
+  font-style: italic;
+}
+
+.debug-load-more {
+  color: var(--wb-accent);
+  font-style: normal;
+}
+
+.debug-check {
+  flex: none;
+  margin: 0 2px 0 6px;
+}
+
+.debug-bp-icon.debug-breakpoint {
+  color: var(--wb-debug-breakpoint);
+}
+
+.debug-bp-icon.debug-disabled,
+.debug-bp-icon.debug-unverified {
+  color: var(--wb-debug-breakpoint-disabled);
+}
+
+.debug-bp-dir {
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--wb-fg-muted);
+  font-size: 12px;
+}
+
+.debug-bp-name {
+  flex: none;
+  max-width: 60%;
+}
+
+.debug-bp-line {
+  flex: none;
+  margin-left: auto;
+  padding: 0 4px;
+  border-radius: 3px;
+  background: var(--wb-list-inactive);
+  font-size: 12px;
+}
+
+/* Glyphs in the editor's margin. */
+.monaco-editor .debug-glyph {
+  display: flex !important;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px !important;
+}
+
+.monaco-editor .debug-glyph.debug-breakpoint {
+  color: var(--wb-debug-breakpoint);
+}
+
+.monaco-editor .debug-glyph.debug-disabled,
+.monaco-editor .debug-glyph.debug-unverified {
+  color: var(--wb-debug-breakpoint-disabled);
+}
+
+.monaco-editor .debug-glyph.debug-hint {
+  color: var(--wb-debug-breakpoint);
+  opacity: 0.4;
+}
+
+.monaco-editor .debug-glyph.debug-top-stack-frame {
+  color: var(--wb-debug-stackframe);
+}
+
+.monaco-editor .debug-glyph.debug-focused-stack-frame {
+  color: var(--wb-debug-stackframe-focused);
+}
+
+.monaco-editor .debug-top-stack-frame-line {
+  background: var(--wb-debug-frame-line);
+}
+
+.monaco-editor .debug-focused-stack-frame-line {
+  background: var(--wb-debug-focused-line);
+}
+
+/* The floating toolbar. */
+.debug-toolbar {
+  position: absolute;
+  top: 2px;
+  left: 50%;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px 4px;
+  transform: translateX(-50%);
+  border: 1px solid var(--wb-border);
+  border-radius: 5px;
+  background: var(--wb-widget-bg);
+  box-shadow: 0 2px 8px var(--wb-widget-shadow);
+}
+
+.debug-toolbar.docked {
+  position: static;
+  transform: none;
+  padding: 0;
+  border: none;
+  background: none;
+  box-shadow: none;
+}
+
+.debug-toolbar .action-button {
+  width: 24px;
+  height: 22px;
+}
+
+.debug-toolbar .action-button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.debug-toolbar-step .codicon {
+  color: var(--wb-debug-step);
+}
+
+.debug-toolbar-stop .codicon {
+  color: var(--wb-debug-stop);
+}
+
+.debug-toolbar-sessions {
+  max-width: 140px;
+  margin-left: 4px;
+  border: 1px solid var(--wb-input-border);
+  border-radius: 2px;
+  background: var(--wb-input-bg);
+  color: var(--wb-fg);
+  font: inherit;
+  font-size: 12px;
+}
+
+/* The Debug Console. */
+.repl {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.repl-items {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  padding: 4px 0;
+  outline: none;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.repl-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+  min-height: 19px;
+  padding-right: 8px;
+  line-height: 19px;
+}
+
+.repl-item .debug-row {
+  height: 19px;
+  padding-left: 0 !important;
+}
+
+.repl-text {
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+body.repl-nowrap .repl-text {
+  white-space: pre;
+}
+
+.repl-stderr .repl-text,
+.repl-kind-error .repl-text {
+  color: var(--wb-error);
+}
+
+.repl-console .repl-text,
+.repl-important .repl-text {
+  color: var(--wb-info);
+}
+
+.repl-marker {
+  flex: none;
+  width: 16px;
+  color: var(--wb-fg-muted);
+}
+
+.repl-input {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+  flex: none;
+  padding: 2px 8px 4px;
+  border-top: 1px solid var(--wb-border);
+}
+
+.repl-input textarea {
+  flex: 1 1 auto;
+  resize: none;
+  border: none;
+  background: transparent;
+  color: var(--wb-fg);
+  font-family: var(--wb-font-mono, ui-monospace, Menlo, monospace);
+  font-size: inherit;
+  line-height: 19px;
+  outline: none;
 }

@@ -19,6 +19,9 @@ import { defaultsText, onDidRegisterSettings } from "./schema";
 
 export type ConfigTarget = "user" | "workspace";
 
+/** Writes a settings file; the workbench sends it through an open editor. */
+export type SettingsFileWriter = (path: string, text: string) => Promise<void>;
+
 export interface ConfigurationChangeEvent {
   affects(section: string): boolean;
   readonly keys: readonly string[];
@@ -57,13 +60,19 @@ class Configuration {
     return getFromTree(resolve(this.layersFor(scope.resource), scope.language), key) as T;
   }
 
-  /** The value in each layer, for the settings editor. */
-  inspect(key: string) {
+  /**
+   * The value in each layer, for the settings editor; with `language`, the
+   * values in that language's sections too.
+   */
+  inspect(key: string, language?: string) {
+    const inLanguage = (c: SettingsContents) => (language ? getFromTree(c.overrides.get(language) ?? {}, key) : undefined);
     return {
       default: getFromTree(this.defaults.values, key),
       user: getFromTree(this.user.values, key),
       workspace: getFromTree(this.workspace.values, key),
-      value: this.get(key),
+      userLanguage: inLanguage(this.user),
+      workspaceLanguage: inLanguage(this.workspace),
+      value: this.get(key, { language }),
     };
   }
 
@@ -91,22 +100,38 @@ class Configuration {
     });
   }
 
+  private writer: SettingsFileWriter | undefined;
+
+  setWriter(writer: SettingsFileWriter): void {
+    this.writer = writer;
+  }
+
+  /** Reads the user or workspace file again, after a change on disk. */
+  async reload(target: ConfigTarget): Promise<void> {
+    const path = this.files[target]?.path;
+    if (!path) return;
+    if (target === "user") await this.loadUser(path);
+    else await this.loadWorkspace(path);
+  }
+
   settingsPath(target: ConfigTarget): string | undefined {
     return this.files[target]?.path;
   }
 
   /**
    * Writes a value to the user or workspace settings file, keeping its
-   * comments and formatting. `undefined` removes the key.
+   * comments and formatting. `undefined` removes the key. With `language`,
+   * it goes in that language's section ("[python]").
    */
-  async update(key: string, value: unknown, target: ConfigTarget = "user"): Promise<void> {
+  async update(key: string, value: unknown, target: ConfigTarget = "user", language?: string): Promise<void> {
     const file = this.files[target];
     if (!file) throw new Error(`There are no ${target} settings to change.`);
-    const edits = modify(file.text || "{}", [key], value, {
+    const path = language ? [`[${language}]`, key] : [key];
+    const edits = modify(file.text || "{}", path, value, {
       formattingOptions: { insertSpaces: true, tabSize: 4, eol: "\n" },
     });
     const text = applyEdits(file.text || "{}", edits);
-    await writeTextFile(file.path, text, { mkdirp: true });
+    await (this.writer ?? ((path, t) => writeTextFile(path, t, { mkdirp: true })))(file.path, text);
     file.text = text;
     const contents = parseSettings(text);
     this.replace(() => {

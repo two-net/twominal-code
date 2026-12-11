@@ -161,6 +161,11 @@ export async function watch(
   return () => void invoke<void>("watch_stop", { id });
 }
 
+// ---- Menu ----
+
+/** The keys menu items show, by command ("Shift+Cmd+P"). */
+export const menuSetAccelerators = (accelerators: Record<string, string>) => invoke<void>("menu_set_accelerators", { accelerators });
+
 // ---- File index (Quick Open) ----
 
 export interface ExcludeSpec {

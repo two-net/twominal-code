@@ -162,10 +162,11 @@ declare module "monaco-editor/platform/keybinding/common/keybinding" {
     dispatchEvent(e: unknown, target: EventTarget | null): boolean;
     softDispatch(e: unknown, target: EventTarget | null): ResolutionResult;
     lookupKeybinding(commandId: string): ResolvedKeybinding | undefined;
-    lookupKeybindings(commandId: string): ResolvedKeybinding[];
     getKeybindings(): readonly ResolvedKeybindingItem[];
     getDefaultKeybindings(): readonly ResolvedKeybindingItem[];
     onDidUpdateKeybindings(listener: () => void): IDisposable;
+    /** The keybinding a keyboard event (a StandardKeyboardEvent) is. */
+    resolveKeyboardEvent(e: unknown): ResolvedKeybinding;
     /** StandaloneKeybindingService only. */
     updateResolver(): void;
   }
@@ -236,4 +237,11 @@ declare module "monaco-editor/editor/common/core/wordHelper" {
 declare module "monaco-editor/base/common/search" {
   /** `pattern` with the case of `matches[0]` (all upper, all lower, capitalised). */
   export function buildReplaceStringWithCasePreserved(matches: string[] | null, pattern: string): string;
+}
+
+declare module "monaco-editor/editor/browser/editorExtensions" {
+  export namespace EditorExtensionsRegistry {
+    /** Every editor action (Format Document, Fold All, ...), with its label. */
+    function getEditorActions(): readonly { id: string; label: string; alias: string }[];
+  }
 }

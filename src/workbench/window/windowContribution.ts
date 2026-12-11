@@ -99,6 +99,14 @@ async function openRecentEntry(recent: Recent): Promise<void> {
 
 export function startWindowCommands(): void {
   registerCommand({ id: "workbench.action.newWindow", title: "New Window", run: () => newWindow() });
+  registerCommand({
+    id: "workbench.action.reloadWindow",
+    title: "Reload Window",
+    category: "Developer",
+    run: async () => {
+      if (await confirmSave(textFiles.dirtyFiles.value)) location.reload();
+    },
+  });
   registerCommand({ id: "workbench.action.closeWindow", title: "Close Window", run: () => closeWindow() });
   registerCommand({
     id: "workbench.action.files.openFolder",

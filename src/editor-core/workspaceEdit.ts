@@ -3,7 +3,9 @@
 // model, so they are undoable there; files with no unsaved changes before
 // are saved after, and the whole edit can be undone in one step.
 
-import type { monaco } from "./monaco";
+import { basename } from "../base/paths";
+import { writeTextFile } from "../platform/ipc";
+import { monaco } from "./monaco";
 import { textFiles } from "./textFiles";
 import type { TextFile } from "./textFile";
 
@@ -115,4 +117,44 @@ export async function applyWorkspaceEdit(changes: readonly FileEdit[], options: 
       return undone;
     },
   };
+}
+
+/**
+ * Writes `text` to `path`. A file open in an editor is changed through its
+ * model, as one undoable edit, and saved; one with unsaved changes is
+ * refused, as VS Code refuses to write a settings file that is dirty.
+ */
+export async function writeFileThroughEditor(path: string, text: string): Promise<void> {
+  const open = textFiles.get(path);
+  if (!open) {
+    await writeTextFile(path, text, { mkdirp: true });
+    return;
+  }
+  if (open.dirty.peek()) throw new Error(`${basename(path)} has unsaved changes: save or revert it, then try again.`);
+  const model = open.model;
+  const before = model.getValue(monaco.editor.EndOfLinePreference.LF);
+  if (before === text) return;
+  // One edit over the part that differs, so the cursor and folding elsewhere stay.
+  let start = 0;
+  while (start < before.length && start < text.length && before[start] === text[start]) start++;
+  let endBefore = before.length;
+  let endAfter = text.length;
+  while (endBefore > start && endAfter > start && before[endBefore - 1] === text[endAfter - 1]) {
+    endBefore--;
+    endAfter--;
+  }
+  const range = monaco.Range.fromPositions(positionAt(before, start), positionAt(before, endBefore));
+  const result = await applyWorkspaceEdit([{ path, edits: [{ range, text: text.slice(start, endAfter) }] }]);
+  if (result.failures.length) throw result.failures[0].error;
+}
+
+/** A position in `text` (with "\n" line ends), as Monaco counts. */
+function positionAt(text: string, offset: number): monaco.IPosition {
+  let line = 1;
+  let lineStart = 0;
+  for (let i = text.indexOf("\n"); i !== -1 && i < offset; i = text.indexOf("\n", i + 1)) {
+    line++;
+    lineStart = i + 1;
+  }
+  return { lineNumber: line, column: offset - lineStart + 1 };
 }

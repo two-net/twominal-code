@@ -349,7 +349,15 @@ function startContextKeys(): void {
     dirty.set(file?.dirty.value ?? false);
     notPreview.set(!!entry && !entry.preview);
     activeEditor.set(
-      !entry ? "" : entry.input.kind === "diff" ? "workbench.editors.textDiffEditor" : entry.input.kind === "text" ? "workbench.editors.files.textFileEditor" : "workbench.editors.binaryResourceEditor",
+      !entry
+        ? ""
+        : entry.input.kind === "diff"
+          ? "workbench.editors.textDiffEditor"
+          : entry.input.kind === "text"
+            ? "workbench.editors.files.textFileEditor"
+            : entry.input.kind === "custom"
+              ? entry.input.id
+              : "workbench.editors.binaryResourceEditor",
     );
     compareActive.set(entry?.input.kind === "diff");
     const p = entry ? inputPath(entry.input) : undefined;

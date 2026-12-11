@@ -239,7 +239,7 @@ const WORKBENCH_EDITOR: SettingSchema[] = [
 
 const EDITOR: SettingSchema[] = [
   { key: "editor.fontFamily", type: "string", default: isMac ? "Menlo, Monaco, 'Courier New', monospace" : "Consolas, 'Courier New', monospace", description: "Controls the font family.", category: "Text Editor › Font" },
-  { key: "editor.fontSize", type: "number", default: isMac ? 12 : 14, description: "Controls the font size in pixels.", category: "Text Editor › Font" },
+  { key: "editor.fontSize", type: "number", default: isMac ? 12 : 14, minimum: 6, maximum: 100, description: "Controls the font size in pixels.", category: "Text Editor › Font" },
   { key: "editor.fontLigatures", type: "boolean", default: false, description: "Configures font ligatures.", category: "Text Editor › Font" },
   { key: "editor.lineHeight", type: "number", default: 0, description: "Controls the line height. Use 0 to automatically compute the line height from the font size.", category: "Text Editor › Font" },
   { key: "editor.tabSize", type: "number", default: 4, minimum: 1, description: "The number of spaces a tab is equal to. This setting is overridden based on the file contents when `editor.detectIndentation` is on.", scope: "language-overridable", category: "Text Editor" },

@@ -3,16 +3,21 @@
 //! Every workbench item has the id `wb:<command id>`. Choosing it sends a
 //! `menu-command` event (`{ command, args }`) to the focused window, whose
 //! workbench runs the command like a keybinding would. Open Recent lists
-//! the state store's entries and is rebuilt whenever they change. The webview's
-//! keybinding service stays the only place keys are resolved, so menu items
-//! carry no accelerators of their own.
+//! the state store's entries and is rebuilt whenever they change.
+//!
+//! The webview's keybinding service resolves keys. Items show the keys the
+//! workbench sends (`menu_set_accelerators`): only single keys bound with
+//! no `when` and used by nothing else, so a key the menu answers is one the
+//! webview would have run the same command for anyway.
 //!
 //! Predefined items are kept only where the webview needs the native
 //! responder chain: cut, copy, paste and select all (without them WKWebView
 //! ignores ⌘C and ⌘V), and the macOS application items. The predefined Close
 //! Window is not used: its ⌘W would take over VS Code's Close Editor.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -20,7 +25,7 @@ use tauri::menu::{
     AboutMetadata, IsMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem, Submenu,
     HELP_SUBMENU_ID, WINDOW_SUBMENU_ID,
 };
-use tauri::{AppHandle, Emitter, EventTarget, Manager, Runtime};
+use tauri::{AppHandle, Emitter, EventTarget, Manager, Runtime, State};
 use tauri_plugin_dialog::DialogExt;
 
 use crate::platform::state::{Recent, RecentKind, StateStore};
@@ -46,6 +51,34 @@ const OPEN_FOLDER: &str = "workbench.action.files.openFolder";
 const OPEN_FILE_FOLDER: &str = "workbench.action.files.openFileFolder";
 /// The workbench command that opens a recent entry in the focused window.
 const OPEN_RECENT_ENTRY: &str = "_workbench.openRecent";
+
+/// Keys to show next to menu items, by command, in Electron's accelerator
+/// syntax ("Shift+Cmd+P").
+#[derive(Default)]
+pub struct MenuAccelerators(Mutex<HashMap<String, String>>);
+
+impl MenuAccelerators {
+    fn get(&self) -> HashMap<String, String> {
+        self.0.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+}
+
+/// The workbench's keys for menu items changed (keybindings were loaded or edited).
+#[tauri::command]
+pub fn menu_set_accelerators<R: Runtime>(
+    app: AppHandle<R>,
+    state: State<'_, MenuAccelerators>,
+    accelerators: HashMap<String, String>,
+) {
+    {
+        let mut current = state.0.lock().unwrap_or_else(|e| e.into_inner());
+        if *current == accelerators {
+            return;
+        }
+        *current = accelerators;
+    }
+    refresh(&app);
+}
 
 #[derive(Clone, Serialize)]
 struct MenuCommand {
@@ -129,13 +162,17 @@ fn recent_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Submenu<R>> {
 
 pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
     let name = app.package_info().name.clone();
+    let accelerators = app
+        .try_state::<MenuAccelerators>()
+        .map(|state| state.get())
+        .unwrap_or_default();
     let item = |command: &str, label: &str| -> tauri::Result<MenuItem<R>> {
         MenuItem::with_id(
             app,
             format!("{COMMAND_PREFIX}{command}"),
             label,
             true,
-            None::<&str>,
+            accelerators.get(command).map(String::as_str),
         )
     };
     let separator = || PredefinedMenuItem::separator(app);
@@ -171,6 +208,24 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
     )?;
     let close_window = item("workbench.action.closeWindow", "Close Window")?;
 
+    // VS Code's Code › Settings (macOS) and File › Preferences (elsewhere).
+    let preferences = Submenu::with_items(
+        app,
+        if cfg!(target_os = "macos") {
+            "Settings"
+        } else {
+            "Preferences"
+        },
+        true,
+        &[
+            &item("workbench.action.openSettings", "Settings")?,
+            &item(
+                "workbench.action.openGlobalKeybindings",
+                "Keyboard Shortcuts",
+            )?,
+        ],
+    )?;
+
     #[cfg(target_os = "macos")]
     let app_menu = Submenu::with_items(
         app,
@@ -178,6 +233,8 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         true,
         &[
             &about,
+            &separator()?,
+            &preferences,
             &separator()?,
             &install,
             &uninstall,
@@ -212,6 +269,10 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
             &item("workbench.action.files.saveAll", "Save All")?,
             &separator()?,
             &item("workbench.action.toggleAutoSave", "Auto Save")?,
+            &separator()?,
+            #[cfg(not(target_os = "macos"))]
+            &preferences,
+            #[cfg(not(target_os = "macos"))]
             &separator()?,
             &item("workbench.action.files.revert", "Revert File")?,
             &item("workbench.action.closeActiveEditor", "Close Editor")?,

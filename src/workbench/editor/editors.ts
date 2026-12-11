@@ -3,6 +3,7 @@
 // Rendering is in EditorArea.tsx and EditorGroupView.tsx.
 
 import { batch, computed, signal } from "@preact/signals";
+import type { ComponentChildren } from "preact";
 import type { monaco } from "../../editor-core/monaco";
 import { textFiles } from "../../editor-core/textFiles";
 import { BinaryFileError, type TextFile } from "../../editor-core/textFile";
@@ -58,7 +59,18 @@ export interface ImageInput {
   path: string;
 }
 
-export type EditorInput = TextInput | DiffInput | BinaryInput | ImageInput;
+/** A workbench editor drawn by the workbench itself, such as Settings. */
+export interface CustomInput {
+  kind: "custom";
+  /** One tab per id; also the `activeEditor` context key's value. */
+  id: string;
+  title: string;
+  /** Codicon name. */
+  icon: string;
+  render(): ComponentChildren;
+}
+
+export type EditorInput = TextInput | DiffInput | BinaryInput | ImageInput | CustomInput;
 
 export function inputPath(input: EditorInput): string | undefined {
   switch (input.kind) {
@@ -66,6 +78,8 @@ export function inputPath(input: EditorInput): string | undefined {
       return input.file.path;
     case "diff":
       return input.modified.path;
+    case "custom":
+      return undefined;
     default:
       return input.path;
   }
@@ -77,6 +91,8 @@ export function inputName(input: EditorInput): string {
       return input.file.name.value;
     case "diff":
       return input.label;
+    case "custom":
+      return input.title;
     default:
       return basename(input.path);
   }

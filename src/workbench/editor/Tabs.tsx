@@ -160,7 +160,8 @@ export function Tabs({ group }: { group: EditorGroup }) {
           const name = inputName(entry.input);
           const description = labels.get(entry);
           const path = inputPath(entry.input);
-          const icon = entry.input.kind === "diff" ? "diff" : entry.input.kind === "image" ? "file-media" : fileIcon(path ?? name);
+          const icon =
+            entry.input.kind === "diff" ? "diff" : entry.input.kind === "image" ? "file-media" : entry.input.kind === "custom" ? entry.input.icon : fileIcon(path ?? name);
           return (
             <div
               key={entry.input.id}

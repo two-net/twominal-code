@@ -43,6 +43,7 @@ pub fn run() {
         .manage(Watchers::default())
         .manage(FileIndexes::default())
         .manage(Searches::default())
+        .manage(menu::MenuAccelerators::default())
         .menu(menu::build)
         .on_menu_event(menu::handle_event)
         .on_window_event(|window, event| {
@@ -73,6 +74,7 @@ pub fn run() {
             platform::file_index::file_index_query,
             platform::search::search_text_start,
             platform::search::search_text_cancel,
+            menu::menu_set_accelerators,
             platform::fs::fs_stat,
             platform::fs::fs_read,
             platform::fs::fs_write,

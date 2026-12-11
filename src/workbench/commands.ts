@@ -34,6 +34,11 @@ export function registerCommand(descriptor: CommandDescriptor): Disposable {
   });
 }
 
+/** Every command with a title, for the Keyboard Shortcuts editor. */
+export function titledCommands(): CommandDescriptor[] {
+  return [...descriptors.values()];
+}
+
 export function getCommand(id: string): CommandDescriptor | undefined {
   return descriptors.get(id);
 }

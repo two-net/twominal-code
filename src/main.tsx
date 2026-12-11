@@ -34,6 +34,7 @@ import { startEditorQuickAccess } from "./workbench/quickinput/editorQuickAccess
 import { startEditorsQuickAccess } from "./workbench/quickinput/editorsQuickAccess";
 import { startFileIndex } from "./workbench/quickinput/fileIndex";
 import { startSearch } from "./workbench/search/searchContribution";
+import { startPreferences, startUserPreferences } from "./workbench/preferences/preferencesContribution";
 import { openStartupFiles } from "./workbench/window/windowContribution";
 import { error as logError } from "@tauri-apps/plugin-log";
 
@@ -69,7 +70,9 @@ async function start(): Promise<void> {
   startFilesQuickAccess();
   startEditorQuickAccess();
   startEditorsQuickAccess();
+  startPreferences();
   registerDefaultKeybindings(defaultKeybindings);
+  await startUserPreferences();
   startKeyboardDispatcher();
 
   render(h(Workbench, {}), document.getElementById("workbench")!);

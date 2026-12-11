@@ -1658,3 +1658,486 @@ ins.search-replacement {
 .search-row.focused .search-badge {
   display: none;
 }
+
+/* ---- Custom editors (Settings, Keyboard Shortcuts) ---- */
+
+.custom-editor {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--wb-editor-bg);
+  overflow: hidden;
+}
+
+/* ---- Settings editor ---- */
+
+.settings-editor {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.settings-header {
+  padding: 12px 24px 0;
+  max-width: 1000px;
+  width: 100%;
+  box-sizing: border-box;
+  margin: 0 auto;
+}
+
+.settings-search {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.settings-search-icon {
+  position: absolute;
+  left: 8px;
+  color: var(--wb-fg-muted);
+  pointer-events: none;
+}
+
+.settings-search-input {
+  flex: 1 1 auto;
+  font-size: 14px;
+  padding: 6px 140px 6px 30px;
+}
+
+.settings-count {
+  position: absolute;
+  right: 10px;
+  color: var(--wb-fg-muted);
+  font-size: 12px;
+  pointer-events: none;
+}
+
+.settings-tabs {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-top: 10px;
+  border-bottom: 1px solid var(--wb-border);
+}
+
+.settings-tab {
+  border: none;
+  background: none;
+  color: var(--wb-fg-muted);
+  font: inherit;
+  padding: 6px 0;
+  border-bottom: 1px solid transparent;
+  margin-bottom: -1px;
+  cursor: pointer;
+}
+
+.settings-tab.active {
+  color: var(--wb-fg);
+  border-bottom-color: var(--wb-accent);
+}
+
+.settings-language {
+  color: var(--wb-fg-muted);
+  font-size: 12px;
+}
+
+.settings-tabs-spacer {
+  flex: 1 1 auto;
+}
+
+.settings-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  max-width: 1000px;
+  width: 100%;
+  margin: 0 auto;
+  padding: 0 24px;
+  box-sizing: border-box;
+}
+
+.settings-toc {
+  flex: 0 0 180px;
+  overflow-y: auto;
+  padding: 10px 12px 10px 0;
+}
+
+.settings-toc-item {
+  display: block;
+  width: 100%;
+  text-align: left;
+  border: none;
+  background: none;
+  color: var(--wb-fg-muted);
+  font: inherit;
+  padding: 3px 6px;
+  border-radius: 3px;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.settings-toc-item.child {
+  padding-left: 18px;
+}
+
+.settings-toc-item:hover {
+  background: var(--wb-list-hover);
+  color: var(--wb-fg);
+}
+
+.settings-toc-item.active {
+  color: var(--wb-fg);
+  font-weight: 600;
+}
+
+.settings-toc-count {
+  opacity: 0.7;
+}
+
+.settings-list {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-y: auto;
+  padding: 0 0 40px 12px;
+}
+
+.settings-empty {
+  padding: 20px 0;
+  color: var(--wb-fg-muted);
+}
+
+.settings-group-title {
+  font-size: 20px;
+  font-weight: 600;
+  margin: 18px 0 6px;
+}
+
+.setting-item {
+  position: relative;
+  padding: 10px 12px 12px 14px;
+  border-left: 2px solid transparent;
+  border-radius: 2px;
+}
+
+.setting-item:hover {
+  background: var(--wb-list-hover);
+}
+
+.setting-item.modified {
+  border-left-color: var(--wb-accent);
+}
+
+.setting-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 22px;
+}
+
+.setting-title {
+  font-weight: 600;
+}
+
+.setting-category {
+  font-weight: 400;
+  color: var(--wb-fg-muted);
+}
+
+.setting-note {
+  font-size: 12px;
+  color: var(--wb-fg-muted);
+  font-style: italic;
+}
+
+.setting-gear {
+  margin-left: auto;
+  visibility: hidden;
+}
+
+.setting-item:hover .setting-gear,
+.setting-gear:focus-visible {
+  visibility: visible;
+}
+
+.setting-description {
+  color: var(--wb-fg-muted);
+  margin: 2px 0 6px;
+  line-height: 1.4;
+}
+
+.setting-description code,
+.setting-checkbox code,
+.setting-enum-description code {
+  font-family: var(--wb-mono-font, ui-monospace, Menlo, monospace);
+  font-size: 0.92em;
+  background: var(--wb-list-hover);
+  padding: 0 3px;
+  border-radius: 3px;
+}
+
+.setting-checkbox {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 4px;
+  color: var(--wb-fg-muted);
+  line-height: 1.4;
+  cursor: pointer;
+}
+
+.setting-checkbox input {
+  margin: 2px 0 0;
+  flex: 0 0 auto;
+}
+
+.setting-select,
+.setting-input {
+  width: 320px;
+  max-width: 100%;
+}
+
+.setting-input.invalid {
+  border-color: var(--wb-error);
+  outline-color: var(--wb-error);
+}
+
+.setting-error {
+  margin-top: 2px;
+  color: var(--wb-error);
+  font-size: 12px;
+}
+
+.setting-enum-description {
+  margin-top: 4px;
+  color: var(--wb-fg-muted);
+  font-size: 12px;
+}
+
+/* ---- Keyboard Shortcuts editor ---- */
+
+.keybindings-editor {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  position: relative;
+}
+
+.keybindings-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 12px 16px 6px;
+}
+
+.keybindings-search {
+  flex: 1 1 auto;
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.keybindings-search-input {
+  flex: 1 1 auto;
+  font-size: 14px;
+  padding: 6px 110px 6px 8px;
+}
+
+.keybindings-search .search-toggle {
+  position: absolute;
+  right: 6px;
+}
+
+.keybindings-problems {
+  margin: 0 16px 6px;
+  padding: 4px 8px;
+  border-left: 2px solid var(--wb-warning);
+  color: var(--wb-fg);
+}
+
+.keybindings-count {
+  position: absolute;
+  right: 34px;
+  color: var(--wb-fg-muted);
+  font-size: 12px;
+  pointer-events: none;
+}
+
+.keybindings-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  position: relative;
+  outline: none;
+}
+
+.keybindings-spacer {
+  position: relative;
+}
+
+.keybinding-row-slot {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 24px;
+}
+
+.keybinding-row {
+  display: flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 16px;
+  gap: 12px;
+  cursor: default;
+}
+
+.keybinding-row.header {
+  margin-top: 4px;
+  font-weight: 600;
+  border-bottom: 1px solid var(--wb-border);
+  color: var(--wb-fg-muted);
+}
+
+.keybindings-list .keybinding-row:hover {
+  background: var(--wb-list-hover);
+}
+
+.keybindings-list .keybinding-row.focused {
+  background: var(--wb-list-inactive);
+}
+
+.keybindings-list:focus .keybinding-row.focused {
+  background: var(--wb-list-active);
+  outline: 1px solid var(--wb-focus);
+  outline-offset: -1px;
+}
+
+.keybinding-cell {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.keybinding-cell.command {
+  flex: 0 0 40%;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.keybinding-cell.key {
+  flex: 0 0 18%;
+}
+
+.keybinding-cell.when {
+  flex: 1 1 auto;
+  min-width: 0;
+  color: var(--wb-fg-muted);
+}
+
+.keybinding-cell.source {
+  flex: 0 0 64px;
+  color: var(--wb-fg-muted);
+}
+
+.keybinding-row.user .keybinding-cell.source {
+  color: var(--wb-fg);
+}
+
+.keybinding-edit {
+  display: inline-flex;
+  visibility: hidden;
+  cursor: pointer;
+  color: var(--wb-fg-muted);
+}
+
+.keybinding-row:hover .keybinding-edit,
+.keybinding-row.focused .keybinding-edit {
+  visibility: visible;
+}
+
+/* The title keeps its room; the id beside it gives way first. */
+.keybinding-title {
+  flex: 0 1 auto;
+  min-width: 40px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.keybinding-id {
+  flex: 1 1 0;
+  min-width: 0;
+  color: var(--wb-fg-muted);
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.keybinding-keys {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.keybinding-key {
+  font: inherit;
+  font-size: 12px;
+  padding: 0 5px;
+  border: 1px solid var(--wb-border);
+  border-bottom-width: 2px;
+  border-radius: 3px;
+  background: var(--wb-widget-bg);
+}
+
+.keybinding-when-input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 1px 4px;
+}
+
+.keybinding-recorder-backdrop {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding-top: 90px;
+  z-index: 10;
+}
+
+.keybinding-recorder {
+  width: 400px;
+  padding: 12px;
+  background: var(--wb-widget-bg);
+  box-shadow: 0 2px 10px var(--wb-widget-shadow);
+  border: 1px solid var(--wb-border);
+  border-radius: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.keybinding-recorder-message {
+  text-align: center;
+}
+
+.keybinding-recorder-input {
+  font: inherit;
+  font-size: 14px;
+  text-align: center;
+  padding: 6px;
+  color: var(--wb-fg);
+  background: var(--wb-input-bg);
+  border: 1px solid var(--wb-focus);
+  border-radius: 3px;
+  outline: none;
+}
+
+.keybinding-recorder-conflicts {
+  text-align: center;
+  color: var(--wb-warning);
+  font-size: 12px;
+}

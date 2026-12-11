@@ -14,5 +14,6 @@ pub mod paths;
 pub mod search;
 pub mod session;
 pub mod state;
+pub mod vscode_import;
 pub mod walk;
 pub mod watch;

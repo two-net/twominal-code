@@ -44,11 +44,20 @@ import { openStartupFiles } from "./workbench/window/windowContribution";
 import { startTerminal } from "./workbench/terminal/terminalContribution";
 import { startScm } from "./workbench/scm/scmContribution";
 import { startDebug } from "./workbench/debug/debugContribution";
+import { startImport } from "./workbench/import/importContribution";
 import { error as logError } from "@tauri-apps/plugin-log";
 
 // Uncaught errors go to the app log (stderr and the log file) as well as the console.
 window.addEventListener("error", (e) => void logError(`Uncaught: ${e.error?.stack ?? e.message}`));
-window.addEventListener("unhandledrejection", (e) => void logError(`Unhandled rejection: ${e.reason?.stack ?? e.reason}`));
+window.addEventListener("unhandledrejection", (e) => {
+  // A cancellation is not an error, as in VS Code. Monaco's WebKit clipboard
+  // workaround cancels the previous pending write on every click.
+  if (e.reason?.name === "Canceled") {
+    e.preventDefault();
+    return;
+  }
+  void logError(`Unhandled rejection: ${e.reason?.stack ?? e.reason}`);
+});
 
 async function start(): Promise<void> {
   const context = await windowContext();
@@ -101,6 +110,7 @@ async function start(): Promise<void> {
   await openStartupFiles(context.filesToOpen);
   startAutomaticTasks();
   void announceRecommendations();
+  startImport();
 }
 
 start().catch((err) => {

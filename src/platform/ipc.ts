@@ -444,3 +444,22 @@ export interface FoundAdapter {
 }
 /** A built-in adapter on this machine ("lldb-dap", "debugpy" or "dlv"), or null. */
 export const debugFindAdapter = (name: string) => invoke<FoundAdapter | null>("debug_find_adapter", { name });
+
+// ---- First run and VS Code import ----
+
+/** A VS Code (or Insiders, or VSCodium) user folder with something to import. */
+export interface ImportSource {
+  /** "code", "insiders" or "vscodium". */
+  id: string;
+  name: string;
+  userDir: string;
+  settings: string | null;
+  keybindings: string | null;
+  /** Snippet files: `<language>.json` and `*.code-snippets`. */
+  snippets: string[];
+}
+
+export const vscodeImportSources = () => invoke<ImportSource[]>("vscode_import_sources");
+/** True for the one window of this run that should offer the first-run setup. */
+export const firstRunClaim = () => invoke<boolean>("first_run_claim");
+export const firstRunComplete = () => invoke<void>("first_run_complete");

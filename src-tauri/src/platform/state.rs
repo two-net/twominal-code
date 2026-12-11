@@ -1,10 +1,12 @@
 //! The app's own state on disk, `<data>/state.json`: the recently opened
-//! folders and files, and the windows to reopen at the next launch.
+//! folders and files, the windows to reopen at the next launch, and whether
+//! the first-run setup (importing from VS Code) was done.
 //!
 //! Keys this build does not know are kept as they are, so an older build does
 //! not drop what a newer one wrote. Writes are atomic.
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
@@ -69,6 +71,9 @@ struct AppState {
     /// The last window closed when no other was open (VS Code reopens it).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     last_active_window: Option<WindowSession>,
+    /// The first-run setup was finished or set aside.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    first_run_completed: bool,
     #[serde(flatten)]
     other: Map<String, Value>,
 }
@@ -76,6 +81,8 @@ struct AppState {
 pub struct StateStore {
     path: PathBuf,
     state: Mutex<AppState>,
+    /// A window of this run already offered the first-run setup.
+    first_run_claimed: AtomicBool,
 }
 
 impl StateStore {
@@ -93,6 +100,7 @@ impl StateStore {
         Self {
             path,
             state: Mutex::new(state),
+            first_run_claimed: AtomicBool::new(false),
         }
     }
 
@@ -163,11 +171,36 @@ impl StateStore {
         self.save(&state);
     }
 
+    /// Whether this window should offer the first-run setup: only one window
+    /// per run, and only until it is done.
+    pub fn claim_first_run(&self) -> bool {
+        !self.lock().first_run_completed && !self.first_run_claimed.swap(true, Ordering::SeqCst)
+    }
+
+    pub fn complete_first_run(&self) {
+        let mut state = self.lock();
+        if !state.first_run_completed {
+            state.first_run_completed = true;
+            self.save(&state);
+        }
+    }
+
     pub fn clear_recent(&self) {
         let mut state = self.lock();
         state.recently_opened.clear();
         self.save(&state);
     }
+}
+
+/// True for the one window that should offer the first-run setup.
+#[tauri::command]
+pub fn first_run_claim(store: State<'_, StateStore>) -> bool {
+    store.claim_first_run()
+}
+
+#[tauri::command]
+pub fn first_run_complete(store: State<'_, StateStore>) {
+    store.complete_first_run();
 }
 
 #[tauri::command]
@@ -257,6 +290,23 @@ mod tests {
         store.set_windows(vec![], Some(window.clone()));
         let reloaded = StateStore::load(file);
         assert_eq!(reloaded.windows(), (vec![], Some(window)));
+    }
+
+    #[test]
+    fn first_run_is_offered_once_until_completed() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("state.json");
+        let store = StateStore::load(file.clone());
+        assert!(store.claim_first_run());
+        // Another window of the same run does not offer it again.
+        assert!(!store.claim_first_run());
+        // A new run offers it again until it is completed.
+        let store = StateStore::load(file.clone());
+        assert!(store.claim_first_run());
+        store.complete_first_run();
+        let saved: Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+        assert_eq!(saved["firstRunCompleted"], true);
+        assert!(!StateStore::load(file).claim_first_run());
     }
 
     #[test]

@@ -17,6 +17,7 @@ Twominal Code is a local-first desktop code editor. It runs VS Code extensions, 
 - tasks from `.vscode/tasks.json`, run in the terminal; their problem matchers (such as `$tsc`) fill the Problems panel
 - Run and Debug from `.vscode/launch.json`: breakpoints (with conditions, hit counts and logpoints, plus function and exception breakpoints), stepping, variables, watch expressions, the call stack and the Debug Console, with `preLaunchTask` and `postDebugTask`. It uses lldb-dap (C, C++, Rust, Swift), debugpy (Python) or Delve (Go) when they are installed, and any other debug adapter you add to the `twominal.debug.adapters` setting
 - snippets from your snippet files and `.vscode/*.code-snippets`, and a list of the extensions a workspace recommends (extensions cannot be installed yet)
+- importing your settings, keyboard shortcuts and snippets from VS Code (or VS Code Insiders, or VSCodium): offered on the first launch, and later with **Import Settings from VS Code...** in the Command Palette
 
 See [SRS.md](SRS.md) for what it will do, and the issues for progress.
 
@@ -45,28 +46,86 @@ Each folder or workspace opens in its own window; opening it again brings that w
 
 The **Uninstall 'twc' Command from PATH** item next to it undoes this.
 
+## Working with VS Code projects
+
+Twominal Code reads the files VS Code uses, as they are:
+
+- your `settings.json`, `keybindings.json` and snippets, with VS Code's setting names, command ids, `when` clauses and desktop key bindings
+- a folder's `.vscode/settings.json`, `tasks.json`, `launch.json`, `extensions.json` and `*.code-snippets`
+- `.code-workspace` files
+
+It changes one of these files only when you change a setting or a key binding through it, and then it keeps the file's comments and formatting. Settings it does not know are kept as they are.
+
+Known limits, until later work:
+
+- VS Code extensions cannot be installed or run yet ([#11](https://github.com/two-net/twominal-code/issues/11)). Until then:
+  - Language support is what the Monaco editor has built in: syntax colouring for many languages, plus completions and checks for TypeScript, JavaScript, JSON, CSS and HTML. TypeScript and JavaScript type checks are off, because without a project's own language server they would report false errors.
+  - Colour themes and icon themes from extensions do not apply.
+  - Anything only an extension provides is reported as needing one rather than run. That covers task types other than `shell`, `process`, `npm` and `typescript`, debug types other than the built-in ones (such as `node` or `cppdbg`), and `${command:...}` variables that name an extension's command.
+- The app follows the system's light or dark appearance ([#3](https://github.com/two-net/twominal-code/issues/3)).
+- It has been built and tested on macOS only so far ([#18](https://github.com/two-net/twominal-code/issues/18)).
+- On macOS, the first time a debugger starts a program, the system asks for permission to use the developer tools. Until that is allowed, a C, C++, Rust or Swift debug session waits at the start.
+
+## Where Twominal Code keeps its files
+
+Your own files, in the config folder:
+
+| | Folder |
+| --- | --- |
+| macOS | `~/Library/Application Support/com.twominal.code/User` |
+| Linux | `~/.config/com.twominal.code/User` |
+| Windows | `%APPDATA%\com.twominal.code\User` |
+
+It holds `settings.json`, `keybindings.json` and `snippets/`, as VS Code's `User` folder does.
+
+The app's own state, in the data folder (on macOS the same folder as above, on Linux `~/.local/share/com.twominal.code`, on Windows `%APPDATA%\com.twominal.code`):
+
+- `state.json`: recently opened folders and files, the windows to reopen, and whether the first-run setup was done
+- `workspaceStorage/<id>/state.json`: each workspace's layout, open editors and other state
+- `backups/<id>/`: unsaved changes (hot exit), kept until you save or revert
+- `Workspaces/<id>/workspace.code-workspace`: workspaces made by adding a folder to a window, before you save them anywhere
+
+Logs are in `~/Library/Logs/com.twominal.code` on macOS, and in a `logs` folder in the local data folder on Linux and Windows. **Output › Main** in the app shows the current log.
+
+Deleting these folders resets the app. Nothing else on the computer is changed, and VS Code's own folders are only read.
+
 ## Develop
 
-Requires Rust and the [Tauri prerequisites](https://tauri.app/start/prerequisites/).
+Requires Rust, Node.js 22 or later with npm, and the [Tauri prerequisites](https://tauri.app/start/prerequisites/).
 
 ```sh
-cargo tauri dev
+npm install
+npm run tauri dev       # the app, reloading as the code changes
+```
+
+Checks, as for every commit:
+
+```sh
+npm run check           # TypeScript
+npm test                # front-end unit tests (vitest)
 ```
 
 From `src-tauri/`:
 
 ```sh
-cargo test                              # unit tests
+cargo fmt --check
 cargo clippy --all-targets -- -D warnings
+cargo test
 ```
+
+[docs/architecture.md](docs/architecture.md) describes how the code is laid out.
 
 ## Build
 
 ```sh
-cargo tauri build
+npm run tauri build
 ```
 
 The app's icons are generated from [`branding/app-icon.svg`](branding/app-icon.svg). See the [brand guide](branding/README.md).
+
+## Third-party software
+
+Twominal Code includes open-source software, such as the Monaco editor and xterm.js. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 ## Trademarks
 

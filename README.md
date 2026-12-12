@@ -21,6 +21,7 @@ Twominal Code is a local-first desktop code editor. It runs VS Code extensions, 
 - tasks from `.vscode/tasks.json`, run in the terminal; their problem matchers (such as `$tsc`) fill the Problems panel
 - Run and Debug from `.vscode/launch.json`: breakpoints (with conditions, hit counts and logpoints, plus function and exception breakpoints), stepping, variables, watch expressions, the call stack and the Debug Console, with `preLaunchTask` and `postDebugTask`. It uses lldb-dap (C, C++, Rust, Swift), debugpy (Python) or Delve (Go) when they are installed, and any other debug adapter you add to the `twominal.debug.adapters` setting
 - AI coding agents over ACP, such as Claude, Codex, Grok and Google Antigravity: installed from the public registry, each thread with its own process, and asking before they change something. You review what they changed in the editor, undo a whole turn, or let one work in a Git worktree of its own; see [Agents](#agents)
+- the Harness: several agents at work on one project, side by side, with one box to write in. They can ask each other, review each other's changes and hand work over; see [The Harness](#the-harness)
 - Vim mode, built in and off by default: modes, motions, operators, text objects, registers, macros and `:` commands, with Vim keys for the editor's language features and for moving in lists; see [Vim mode](#vim-mode)
 - snippets from your snippet files and `.vscode/*.code-snippets`, and a list of the extensions a workspace recommends (extensions cannot be installed yet)
 - importing your settings, keyboard shortcuts and snippets from VS Code (or VS Code Insiders, or VSCodium): offered on the first launch, and later with **Import Settings from VS Code...** in the Command Palette
@@ -91,6 +92,15 @@ The view is docked in the secondary side bar, opposite the primary one; the sett
 - **Add Selection to Thread**, **Add File to Thread** and **Add Terminal Output to Thread** are in the context menus and the Command Palette.
 
 A file with unsaved changes goes along as you see it, not as it is on disk. An agent that takes no pictures is not sent any, and Twominal Code tells you.
+
+### Writing while an agent works
+
+You can write to an agent that is busy:
+
+- If the agent can take a message into its running turn, as Claude and Codex say they can, <kbd>Enter</kbd> does that. <kbd>Alt+Enter</kbd> (<kbd>⌥Enter</kbd>) lets the message wait for the next turn.
+- For every other agent the message waits. What waits is listed above the box and goes out in that order, one for each turn. Until then you can change it (<kbd>Enter</kbd>), remove it (<kbd>Delete</kbd>) and move it (<kbd>Alt</kbd> and an arrow key).
+
+If you stop a turn, or it fails, what waits stays there until you choose **Send Now** or write again. The list is not kept when you quit.
 
 ### Reviewing what an agent changed
 
@@ -184,6 +194,56 @@ The keys for reviewing apply only where there is something to review; elsewhere 
 { "key": "ctrl+alt+g", "command": "twominal.agents.focusPermission" },
 { "key": "ctrl+alt+e", "command": "twominal.agents.setMode", "args": "acceptEdits" } // or "ask", "bypass"
 ```
+
+## The Harness
+
+The Harness shows several threads of a project side by side, as *lanes*. Each has its own agent, status and transcript. There is one message box, and what you write goes to the active lane, which is marked and named above the box.
+
+Open it with <kbd>⌃⇧⌘I</kbd> (<kbd>Ctrl+Shift+Alt+I</kbd>) or the button in the title of the Agents view. It is an editor tab and starts empty: add a lane for any installed agent, also several for the same one, or bring back the lanes you had last. Lanes are named after their agents, such as Claude-1 and Claude-2.
+
+A lane **is** a thread. Both the Agents view and the Harness can show it, and what you do in one is seen in the other. Closing a lane only takes it out of the Harness: its agent goes on, and the thread stays in the Agents view. Only a lane in which nothing was said is deleted.
+
+Each lane shows its status, the time and the tool calls of its turn, and how full the agent's context is, if the agent says so.
+
+**Lanes work in the same files**, unless you give them [a worktree of their own](#threads-with-a-worktree-of-their-own) before their first message. The Harness warns you while more than one lane does. A permission request says so if another lane has changed the same file.
+
+### Lanes that ask each other
+
+An agent in the Harness has two tools: one lists the other lanes, the other sends a lane a message. Tell Claude-1 to ask GPT-1 something, and it can. The message arrives in GPT-1 marked as from Claude-1. Claude-1 ends its turn and waits, and what GPT-1 says last goes back by itself. **Stop Waiting** ends the wait; GPT-1 finishes all the same, but its answer is not passed on.
+
+- Sending a message asks for your permission like any other tool, except in Bypass. The request shows the message.
+- A turn that comes from another lane has the **stricter** mode of the two. A lane in Ask cannot get something done through one in Bypass.
+- A lane cannot send to one that waits for its answer, directly or through others.
+- One prompt of yours can lead to 20 messages between lanes at most.
+
+The tools are a tool (MCP) server that Twominal Code gives to each agent it starts. The agent runs it as `twominal-code --lane-tools`, which passes messages on to the open app, on this computer only.
+
+### Reviews and handoffs
+
+**Let Another Lane Review the Changes...** sends what a lane has changed since the last commit to another lane, or to a new one of any agent. What it finds comes back to the lane that made the changes. That lane checks each finding and tells you what it thinks of it. Both are told to change nothing, and have to ask you if they want to all the same, whatever their mode.
+
+- It needs a Git repository. In the working copy, only files that the lane itself changed are sent; in a worktree, everything that is not committed.
+- At most 60,000 characters of changes are sent. Files beyond that, and those that are not text, are only named.
+
+**Save Handoff**, in the menu of a lane or a thread, asks the agent to sum up where its work stands. **Resume From a Handoff...** puts that text into the message box of any lane, also of another agent, for you to send. Use it to go on with another agent, or with a fresh context. A handoff is a Markdown file that you can change. It tells the agent when it was written, as things may have changed since.
+
+### Keys in the Harness
+
+They apply while the Harness has the focus, and can be changed like all others.
+
+| | macOS | Windows, Linux |
+| --- | --- | --- |
+| Open the Harness (from anywhere) | <kbd>⌃⇧⌘I</kbd> | <kbd>Ctrl+Shift+Alt+I</kbd> |
+| Previous, next lane | <kbd>⌥⌘←</kbd>, <kbd>⌥⌘→</kbd> | <kbd>Alt+←</kbd>, <kbd>Alt+→</kbd> |
+| Lane 1 to 9 | <kbd>⌃1</kbd> to <kbd>⌃9</kbd> | <kbd>Alt+1</kbd> to <kbd>Alt+9</kbd> |
+| Next lane that waits for you | <kbd>⌥⌘↓</kbd> | <kbd>Alt+↓</kbd> |
+| Add, close a lane | <kbd>⌘N</kbd>, <kbd>⌥⌘W</kbd> | <kbd>Ctrl+N</kbd>, <kbd>Ctrl+Alt+W</kbd> |
+| Stop the turn or the wait | <kbd>⌃Esc</kbd> | <kbd>Alt+Backspace</kbd>, on Linux <kbd>Ctrl+Esc</kbd> |
+| Allow once, for this turn | <kbd>⌘Enter</kbd>, <kbd>⇧⌘Enter</kbd> | <kbd>Ctrl+Enter</kbd>, <kbd>Ctrl+Shift+Enter</kbd> |
+| Reject | <kbd>⌥⌘Enter</kbd> | <kbd>Ctrl+Alt+Enter</kbd> |
+| Scroll the transcript while writing | <kbd>PageUp</kbd>, <kbd>PageDown</kbd> | the same |
+| To the transcript, back to the box | <kbd>⌘↑</kbd> (with the cursor at the start), <kbd>⌘↓</kbd> | <kbd>Ctrl+↑</kbd>, <kbd>Ctrl+↓</kbd> |
+| Permission mode, model and effort | <kbd>⌘.</kbd>, <kbd>⌥⌘.</kbd> | <kbd>Ctrl+.</kbd>, <kbd>Ctrl+Alt+.</kbd> |
 
 ## Vim mode
 
@@ -322,7 +382,7 @@ The app's own state, in the data folder (on macOS the same folder as above, on L
 
 - `state.json`: recently opened folders and files, the windows to reopen, and whether the first-run setup was done
 - `workspaceStorage/<id>/state.json`: each workspace's layout, open editors and other state
-- `workspaceStorage/<id>/agents/`: the workspace's agent threads, for each a `.json` file with its title and a `.jsonl` file with its transcript
+- `workspaceStorage/<id>/agents/`: the workspace's agent threads, for each a `.json` file with its title and a `.jsonl` file with its transcript. Handoffs are in `handoffs/`, each a `.md` file
 - `agents/`: the agents you installed, and the last copy of the registry
 - `backups/<id>/`: unsaved changes (hot exit), kept until you save or revert
 - `Workspaces/<id>/workspace.code-workspace`: workspaces made by adding a folder to a window, before you save them anywhere

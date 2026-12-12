@@ -12,7 +12,7 @@ The SRS allows six components (ARC-1). Five exist so far:
 | Editor core | `src/editor-core/` | Text files and their models. It loads them (decoding), saves them (save participants, conflict checks) and reverts them. It also handles untitled files, hot-exit backups and the Monaco setup. **`workspaceEdit.ts` is the one way to change files programmatically**: search and replace, the settings writers and the VS Code import all use it. Agents use it, and extensions will (ARC-4). |
 | Agent host | `src/agent-host/` | AI coding agents over ACP: the registry and the installed agents, sessions, transcripts, and what an agent may do. It draws nothing; see [Agents](#agents). |
 | Terminal service | `src-tauri/src/terminal.rs` | Pseudo-terminal sessions for the integrated terminal and for tasks. |
-| Platform services | `src-tauri/src/platform/` | `fs`, `watch`, `walk`, `file_index`, `search`, `git`, `env` (the login shell's environment), `dap` (debug adapter transport), `git_snapshot` and `git_worktree`, `agent_process` (agents' processes), `agents/` (the registry; installing and removing agents), `transcripts`, `session` (per-workspace state and backups), `state` (`state.json`), `paths`, `dialog` and `vscode_import`. |
+| Platform services | `src-tauri/src/platform/` | `fs`, `watch`, `walk`, `file_index`, `search`, `git`, `env` (the login shell's environment), `dap` (debug adapter transport), `git_snapshot` and `git_worktree`, `agent_process` (agents' processes), `agents/` (the registry; installing and removing agents), `lane_tools` (the way from an agent to this app's own tools), `transcripts`, `handoffs`, `session` (per-workspace state and backups), `state` (`state.json`), `paths`, `dialog` and `vscode_import`. |
 
 Not built yet: the **extension host** ([#11](https://github.com/two-net/twominal-code/issues/11)), which runs VS Code extensions. It will plug into registries the workbench already has:
 
@@ -77,7 +77,7 @@ Each of these belongs to its window and ends when the window closes:
 
 - pty sessions
 - debug adapters
-- agents
+- agents, and their connections to the lane tools
 - watchers
 
 ## State in the web view
@@ -157,7 +157,7 @@ Two Vim modes must not share an editor. **The extension host ([#11](https://gith
 
 ## Agents
 
-`src/agent-host/` is built around a session (`AgentSession`): one thread, one process of an agent, one transcript. The Agents view in `src/workbench/agents/` only draws it, and the Harness ([#10](https://github.com/two-net/twominal-code/issues/10)) is to use the same sessions (ARC-5). So **what happened belongs in `src/agent-host/`, and only how it looks in the workbench.**
+`src/agent-host/` is built around a session (`AgentSession`): one thread, one process of an agent, one transcript. The Agents view and the Harness in `src/workbench/agents/` only draw it, and both draw the same sessions (ARC-5). So **what happened belongs in `src/agent-host/`, and only how it looks in the workbench.**
 
 **The protocol stays in `protocol/`.** `types.ts` describes a connection without a version, in the shape of ACP 2: a turn ends with an event. `connect.ts` agrees on a version, and `v1.ts` translates. A `v2.ts` goes next to it. Agents send more than the protocol has, so everything that comes in is read leniently (`read.ts`): what is unknown or malformed is left out, never an error. The official SDK is used for its types and in the tests; the app ships without it.
 
@@ -183,6 +183,22 @@ The agent's file and terminal requests go through the same decision. If no reque
 **In the editor**, `review/inlineDiff.ts` draws a diff in a Monaco editor, in either direction: an agent's changes are in the text already, and those that inline assist proposes are not.
 
 **Where a thread works.** `session.home` is the workspace folder a thread belongs to, and `session.folder` is where its agent works: the same folder, or that folder in its worktree (`worktrees.ts`). `roots()` is the boundary for permissions. For a thread with a worktree it is the worktree alone. Paths of the workspace go through `placeOf()` before they are sent.
+
+**What a session is told next** goes through `submit()`, whoever says it: the user, another lane, or this app when it asks for a handoff. It is sent, offered to the running turn (`connection.steer`, if the agent has it) or put into the session's `PromptQueue`. Only one thing is sent at a time, and the next goes out once the turn before has ended and its state is cleared. An offer that the agent did not take goes back to the head of the queue. A steered message is logged when the agent has taken it, not before.
+
+**The Harness** is a list of sessions. `harness.ts` has which threads are lanes, their names, the active one, and which of them share files. It keeps nothing about what a thread does. The page is in `workbench/agents/harness/`. Because one thread can be on screen twice, **nothing of a view may be kept per thread only**: use ids of their own for DOM elements, and say which composer a focus request is for.
+
+**Lanes speak to each other** (HAR-8) in three parts:
+
+1. `platform/lane_tools.rs` moves lines. The agent starts the app's own binary with `--lane-tools`, as a stdio tool server, since every ACP agent must accept that kind. This relay connects to a listener on the loopback interface. Its first line is a random token that only this session's agent was given, so no lane can speak for another.
+2. `laneTools.ts` is the MCP server behind it, with `list_lanes` and `send_message`. Every session gets it, but it offers tools only while the session is a lane.
+3. `laneMessages.ts` has the rules: who waits for whom, whose answer goes where, and what is refused. **Sending never blocks the sender's turn.** The answer is what the other lane says at the end of its turn, so no agent has to remember to reply. Every way in which a turn can end has to end the wait, too: an error, a stop, a deleted thread, a message removed from the queue.
+
+A turn that another lane began has `limit`, a permission mode that it cannot go beyond. `session.rights` is the stricter one of that and the user's choice. **Ask `rights` what a session may do, not `mode`.**
+
+`laneText.ts` has the words that go before such a message, so that an agent knows it is not the user's. The transcript keeps the sender (`from`) and shows the message without those words.
+
+**Reviews** (`laneReview.ts`, HAR-9) and **handoffs** (`handoffs.ts`, HAR-10) are made of the same messages. A review is an exchange with a diff in it, limited to Ask on both sides. A handoff is a question to the session's own agent, and its answer is kept as a file.
 
 **Inline assist** (`assist.ts`) is a conversation of its own, not an `AgentSession`: in no list, with no log and no modes. It answers every request itself. Reading in the workspace is allowed and all else is refused, and the edit in a refused request becomes the proposal. `assistText.ts` has the prompt and reads the answer.
 

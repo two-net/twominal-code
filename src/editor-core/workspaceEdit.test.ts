@@ -31,7 +31,7 @@ vi.mock("../platform/ipc", async (original) => {
 const { setEditorSettings } = await import("./settings");
 setEditorSettings({ get: () => undefined as never, onDidChange: () => ({ dispose() {} }) });
 const { textFiles } = await import("./textFiles");
-const { COMPARED_SIZE_LIMIT, NotComparableError, rereadText, setFileText } = await import("./workspaceEdit");
+const { COMPARED_SIZE_LIMIT, NotComparableError, presentText, rereadText, setFileText } = await import("./workspaceEdit");
 
 let next = 0;
 let path = "";
@@ -78,6 +78,15 @@ describe("giving a file a text", () => {
     expect(file.model.getValue()).toBe("one\ntwo\n");
   });
 
+  it("leaves unsaved changes unsaved", async () => {
+    put(path, "one\ntwo\n");
+    const file = await textFiles.open(path);
+    file.model.setValue("one\ntwo\nmine\n");
+    await setFileText(path, "1\ntwo\nmine\n");
+    expect([onDisk(path), file.model.getValue(), file.dirty.value]).toEqual(["one\ntwo\n", "1\ntwo\nmine\n", true]);
+    expect(await presentText(path)).toBe("1\ntwo\nmine\n");
+  });
+
   it("keeps the line ends of a file, also of one it has to make", async () => {
     put(path, "one\r\ntwo\r\n");
     await setFileText(path, "one\n2\n");
@@ -91,7 +100,7 @@ describe("giving a file a text", () => {
     put(path, "one\n");
     const file = await textFiles.open(path);
     await setFileText(path, null);
-    expect([onDisk(path), file.orphaned.value]).toEqual([null, true]);
+    expect([onDisk(path), file.orphaned.value, await presentText(path)]).toEqual([null, true, null]);
     expect(trash).toContain(path);
     await setFileText(path, null);
     await setFileText(path, "one\n");

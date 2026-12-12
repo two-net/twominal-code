@@ -4,6 +4,7 @@
 // reading one back go through the same `apply`, so they cannot differ.
 
 import { signal, type ReadonlySignal, type Signal } from "@preact/signals";
+import { ChangeLog, type ChangeRecord } from "./changes";
 import type { ContentPart, PlanEntry, SessionEvent, StopReason, TerminalExit, ToolCall, ToolKind, ToolPatch } from "./protocol/types";
 
 /** How much an agent may do without asking (ACP-13). */
@@ -64,6 +65,8 @@ export interface NoticeEntry extends EntryBase {
 export interface TurnEntry extends EntryBase {
   type: "turn";
   stopReason: StopReason | "error";
+  /** The id of the message that began it. */
+  began?: string;
 }
 
 export type Entry = MessageEntry | ToolEntry | PermissionEntry | AccessEntry | NoticeEntry | TurnEntry;
@@ -89,7 +92,8 @@ export type Record_ =
   | { id: string; strayed: string[] }
   | { id: string; unasked: true }
   | { plan: PlanEntry[] }
-  | { terminal: TerminalRecord };
+  | { terminal: TerminalRecord }
+  | ChangeRecord;
 
 /** One entry on screen. It changes in place, so that only it is drawn again. */
 export interface Item {
@@ -116,6 +120,8 @@ export class Transcript {
   private toolItems = new Map<string, string>();
   private messageItems = new Map<string, string>();
   private nextId = 1;
+  /** What the agent changed in files. */
+  readonly changes = new ChangeLog((record) => this.keep(record));
   /** Gets every record that is not read back, to keep it. */
   onRecord: (record: Record_) => void = () => undefined;
 
@@ -230,6 +236,10 @@ export class Transcript {
     }
     if ("terminal" in record) {
       this.terminals.set(record.terminal.id, record.terminal);
+      return;
+    }
+    if ("change" in record || "reviewed" in record || "undone" in record || "redone" in record) {
+      this.changes.apply(record);
       return;
     }
     const item = this.byId.get(record.id);

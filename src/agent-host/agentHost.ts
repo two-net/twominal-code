@@ -6,6 +6,7 @@ import { computed, signal } from "@preact/signals";
 import { agentKillWindow, transcriptDelete, transcriptList } from "../platform/ipc";
 import { Catalog } from "./catalog";
 import { problemOf } from "./problems";
+import { KnownTexts } from "./recorder";
 import type { AgentConnection, AgentStoredSession, AuthMethod } from "./protocol/types";
 import { AgentSession, withAgent, type AgentServices, type ThreadMeta } from "./session";
 
@@ -19,6 +20,7 @@ export class AgentHost {
   /** The threads, the one used last first. */
   readonly threads = computed(() => [...this.all.value].sort((a, b) => b.updated.value - a.updated.value));
   readonly services: AgentServices;
+  private readonly known = new KnownTexts();
 
   constructor(services: Omit<AgentServices, "launchPlan" | "updateOf">) {
     this.services = {
@@ -34,7 +36,7 @@ export class AgentHost {
     await agentKillWindow().catch(() => undefined);
     const [, stored] = await Promise.all([this.catalog.loadInstalled(), transcriptList<Partial<ThreadMeta>>()]);
     const known = new Set(this.all.peek().map((thread) => thread.id));
-    const read = stored.flatMap(({ id, meta }) => (isMeta(meta) && !known.has(id) ? [new AgentSession(id, { ...meta, agentName: meta.agentName ?? meta.agent, title: meta.title ?? "", updated: meta.updated ?? meta.created }, this.services, false)] : []));
+    const read = stored.flatMap(({ id, meta }) => (isMeta(meta) && !known.has(id) ? [new AgentSession(id, { ...meta, agentName: meta.agentName ?? meta.agent, title: meta.title ?? "", updated: meta.updated ?? meta.created }, this.services, false, this.known)] : []));
     this.all.value = [...this.all.peek(), ...read];
   }
 
@@ -56,7 +58,7 @@ export class AgentHost {
       updated: now,
       ...(earlier ? { sessionId: earlier.sessionId, imported: true } : {}),
     };
-    const thread = new AgentSession(id, meta, this.services, true);
+    const thread = new AgentSession(id, meta, this.services, true, this.known);
     this.all.value = [...this.all.peek(), thread];
     return thread;
   }
@@ -112,6 +114,17 @@ export class AgentHost {
 
   /** The threads that are in the middle of something. */
   readonly busy = computed(() => this.all.value.filter((thread) => ["starting", "busy", "permission"].includes(thread.status.value)));
+
+  /** The user saved a file, so this text is not an agent's doing. */
+  saved(path: string, text: string, crlf: boolean): void {
+    this.known.note(path, { text, crlf });
+    this.filesChanged([path]);
+  }
+
+  /** Files have changed, by whomever. If an agent's changes in them are gone, there is nothing to review. */
+  filesChanged(paths: readonly string[]): void {
+    for (const thread of this.all.peek()) thread.filesChanged(paths);
+  }
 
   /** Writes what is not written yet of every thread. */
   async flush(): Promise<void> {

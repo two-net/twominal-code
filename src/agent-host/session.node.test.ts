@@ -1,5 +1,5 @@
 import { spawn, type ChildProcess } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { createInterface } from "node:readline";
@@ -9,6 +9,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const processes = new Map<number, ChildProcess>();
 const stored = new Map<string, { meta?: unknown; log: string }>();
 let nextProcess = 1;
+const snapshots = new Map<string, Map<string, string>>();
+const dropped: string[] = [];
+const { NotComparableError, NotAFileError } = vi.hoisted(() => {
+  class NotComparableError extends Error {}
+  return { NotComparableError, NotAFileError: class extends NotComparableError {} };
+});
 
 vi.mock("../platform/ipc", () => ({
   errorMessage: (error: unknown) => (error as { message?: string })?.message ?? String(error),
@@ -46,8 +52,37 @@ vi.mock("../platform/ipc", () => ({
   transcriptAppend: async (id: string, lines: string) => void stored.set(id, { ...stored.get(id), log: `${stored.get(id)?.log ?? ""}${lines}\n` }),
   transcriptWriteMeta: async (id: string, meta: unknown) => void stored.set(id, { log: "", ...stored.get(id), meta }),
   transcriptDelete: async (id: string) => void stored.delete(id),
+  stat: async (path: string) => ({ size: statSync(path).size, mtime: statSync(path).mtimeMs }),
+  // Snapshots as Git gives them, without Git. The Rust tests have the real ones.
+  gitRoot: async () => work,
+  gitSnapshot: async () => {
+    const id = String(snapshots.size);
+    snapshots.set(id, new Map(readdirSync(work).flatMap((name) => (statSync(join(work, name)).isFile() ? [[name, readFileSync(join(work, name), "utf8")] as const] : []))));
+    return { tree: id, large: {} };
+  },
+  gitSnapshotChanges: async (_git: string, _root: string, _store: string, from: { tree: string }, to: { tree: string }) => {
+    const [a, b] = [snapshots.get(from.tree)!, snapshots.get(to.tree)!];
+    return [...new Set([...a.keys(), ...b.keys()])].flatMap((path) => (a.get(path) === b.get(path) ? [] : [{ path, kind: !a.has(path) ? "added" : b.has(path) ? "changed" : "deleted", kept: true }]));
+  },
+  gitSnapshotShow: async (_git: string, _root: string, _store: string, snapshot: { tree: string }, path: string) => new TextEncoder().encode(snapshots.get(snapshot.tree)!.get(path)),
+  gitSnapshotDrop: async (store: string) => void dropped.push(store),
 }));
+/** Hoisted, for the doubles below. */
+async function read(path: string): Promise<string | null> {
+  return existsSync(path) ? readFileSync(path, "utf8") : null;
+}
 vi.mock("../editor-core/workspaceEdit", () => ({
+  NotComparableError,
+  NotAFileError,
+  comparableText: (bytes: Uint8Array) => ({ text: new TextDecoder().decode(bytes), crlf: false }),
+  rereadText: async (path: string) => {
+    if (existsSync(path) && statSync(path).isDirectory()) throw new NotAFileError();
+    const text = await read(path);
+    if (text?.includes("\0")) throw new NotComparableError();
+    return text === null ? null : { text, crlf: false };
+  },
+  presentText: (path: string) => read(path),
+  setFileText: async (path: string, text: string | null) => (text === null ? rmSync(path) : writeFileSync(path, text)),
   currentText: async (path: string) => {
     if (!existsSync(path)) throw { code: "ENOENT", message: "no such file" };
     return readFileSync(path, "utf8");
@@ -56,6 +91,7 @@ vi.mock("../editor-core/workspaceEdit", () => ({
 }));
 
 import { AgentHost } from "./agentHost";
+import { openChanges } from "./changes";
 import type { AgentSession, PendingRequest, SessionStatus } from "./session";
 import type { Entry } from "./transcript";
 
@@ -63,6 +99,7 @@ const agent = join(__dirname, "testing/scriptedAgent.mjs");
 let base: string;
 let work: string;
 let outside: string;
+let useGit = true;
 let signInCode = 0;
 let signInProgram: { command: string; args: string[] } | undefined;
 
@@ -73,6 +110,7 @@ beforeEach(() => {
   mkdirSync(work);
   mkdirSync(outside);
   stored.clear();
+  useGit = true;
   signInCode = 0;
   signInProgram = undefined;
 });
@@ -96,6 +134,7 @@ function newHost(env: Record<string, string> = {}, askMode: string | null = "ask
       skipped: [],
     }),
     bypassAllowed: () => true,
+    git: async () => (useGit ? "git" : undefined),
     runInTerminal: async ({ command, args, cwd, env: more }, on) => {
       const child = spawn([command, ...args].join(" "), { cwd, env: { ...process.env, ...more }, shell: true });
       child.stdout.on("data", (data) => on.data(String(data)));
@@ -460,5 +499,181 @@ describe("keeping threads", () => {
     thread.flush();
     expect(notices).toBe(1);
     expect([...stored.values()].some((t) => t.log.includes('"user"'))).toBe(false);
+  });
+});
+
+describe("what an agent changed", () => {
+  const at = (name: string) => join(work, name);
+  const put = (name: string, text: string) => writeFileSync(at(name), text);
+  const get = (name: string) => (existsSync(at(name)) ? readFileSync(at(name), "utf8") : null);
+  const lines = (...changed: [number, string][]) => {
+    const all = Array.from({ length: 20 }, (_, i) => `line ${i + 1}`);
+    for (const [line, text] of changed) all[line - 1] = text;
+    return `${all.join("\n")}\n`;
+  };
+  /** A finished turn in which everything that is asked is allowed. */
+  async function turn(thread: AgentSession, text: string): Promise<string> {
+    thread.setMode("bypass");
+    expect(await prompt(thread, text)).toBeUndefined();
+    await thread.flush();
+    return of(thread, "turn").at(-1)!.began!;
+  }
+  const open = (thread: AgentSession) => thread.transcript.changes.files.value.map(({ path, base, last, opaque }) => [basename(path), base, last, ...(opaque ? ["opaque"] : [])]);
+
+  it.each([true, false])("is found whichever way it writes a file (with Git: %s)", async (git) => {
+    useGit = git;
+    put("asked.txt", "one");
+    put("told.txt", "before the change");
+    put("gone.txt", "gone");
+    put("old.txt", "moved");
+    const thread = newHost().create("scripted", work);
+    await turn(thread, "write new.txt new\nedit asked.txt two\nreplace told.txt before=>after\ndelete gone.txt\nmove old.txt to.txt\nsneak-write sneaked.txt s");
+    expect(open(thread).sort()).toEqual([
+      ["asked.txt", "one", "two"],
+      ["gone.txt", "gone", null],
+      ["new.txt", null, "new"],
+      ["old.txt", "moved", null],
+      ["sneaked.txt", null, "s"],
+      ["to.txt", null, "moved"],
+      ["told.txt", "before the change", "after the change"],
+    ]);
+  });
+
+  it("is found for commands by looking at the working copy", async () => {
+    put("a.txt", "one\n");
+    put("gone.txt", "gone\n");
+    const thread = newHost().create("scripted", work);
+    const began = await turn(thread, "write a.txt two\nrun echo three >> a.txt; rm gone.txt; echo new > new.txt\nsneak-run echo last > last.txt\ntold make it");
+    expect(open(thread).sort()).toEqual([
+      ["a.txt", "one\n", "twothree\n"],
+      ["gone.txt", "gone\n", null],
+      ["last.txt", null, "last\n"],
+      ["new.txt", null, "new\n"],
+    ]);
+    // One step for each file: its own, and nothing twice.
+    expect(thread.transcript.changes.turns.value.get(began)?.files.map((file) => file.steps.length)).toEqual([1, 1, 1, 1]);
+  });
+
+  it("is not what the user or another thread did meanwhile", async () => {
+    put("a.txt", lines());
+    put("b.txt", "one\n");
+    const host = newHost();
+    const [thread, other] = [host.create("scripted", work), host.create("scripted", work)];
+    for (const each of [thread, other]) each.setMode("bypass");
+    expect(await thread.prompt([{ type: "text", text: `edit a.txt ${lines([3, "agent"]).replaceAll("\n", "\\n")}\nwait 400\nrun echo c > c.txt` }])).toBe(true);
+    await vi.waitFor(() => expect(open(thread)).toHaveLength(1), { timeout: 5000 });
+    // The user saves both files, and another agent writes one.
+    put("a.txt", lines([3, "agent"], [15, "user"]));
+    host.saved(at("a.txt"), lines([3, "agent"], [15, "user"]), false);
+    put("b.txt", "user\n");
+    host.saved(at("b.txt"), "user\n", false);
+    await turn(other, "write d.txt other");
+    await until(thread, "idle");
+    await thread.flush();
+    expect(open(thread)).toEqual([
+      ["a.txt", lines(), lines([3, "agent"])],
+      ["c.txt", null, "c\n"],
+    ]);
+    expect(open(other)).toEqual([["d.txt", null, "other"]]);
+  });
+
+  it("can be accepted and rejected in parts, and that is kept", async () => {
+    put("a.txt", lines());
+    put("gone.txt", "gone");
+    const host = newHost();
+    const thread = host.create("scripted", work);
+    await turn(thread, `write a.txt ${lines([3, "x"], [10, "y"], [17, "z"]).replaceAll("\n", "\\n")}\nwrite new.txt new\ndelete gone.txt`);
+    const { changes } = thread.transcript;
+    const hunks = () => openChanges(changes.file(at("a.txt"))!, get("a.txt")).hunks;
+    await thread.review.accept(at("a.txt"), hunks()[0]);
+    await thread.review.reject(at("a.txt"), hunks()[0]);
+    expect(get("a.txt")).toBe(lines([3, "x"], [17, "z"]));
+    expect(hunks().map((hunk) => hunk.added)).toEqual([["z"]]);
+
+    await host.flush();
+    const again = newHost();
+    await again.start();
+    const read = again.thread(thread.id)!;
+    await read.load();
+    expect(read.transcript.changes.files.value).toEqual(changes.files.value);
+    expect(await read.review.rejectAll()).toEqual({ done: [at("a.txt"), at("new.txt"), at("gone.txt")], left: [] });
+    expect([get("a.txt"), get("new.txt"), get("gone.txt")]).toEqual([lines([3, "x"]), null, "gone"]);
+    expect(read.transcript.changes.files.value).toEqual([]);
+  });
+
+  it("can be undone as a turn, with what came after left alone, and done again", async () => {
+    put("a.txt", lines());
+    put("b.txt", "one\n");
+    const thread = newHost().create("scripted", work);
+    const first = await turn(thread, `write a.txt ${lines([3, "x"]).replaceAll("\n", "\\n")}\nwrite b.txt two\nwrite new.txt new\nrun echo c > c.txt`);
+    await turn(thread, `write a.txt ${lines([3, "x"], [10, "second"]).replaceAll("\n", "\\n")}`);
+    await thread.review.acceptAll();
+    put("b.txt", "mine");
+    const undone = await thread.review.undoTurn(first);
+    expect(undone.done.map((path) => basename(path)).sort()).toEqual(["a.txt", "c.txt", "new.txt"]);
+    expect(undone.left).toEqual([{ path: at("b.txt"), reason: "The same lines were changed since." }]);
+    expect([get("a.txt"), get("b.txt"), get("new.txt"), get("c.txt")]).toEqual([lines([10, "second"]), "mine", null, null]);
+    // Once is enough.
+    expect(await thread.review.undoTurn(first)).toEqual({ done: [], left: [] });
+    expect((await thread.review.redoTurn(first)).left).toEqual([]);
+    expect([get("a.txt"), get("new.txt"), get("c.txt")]).toEqual([lines([3, "x"], [10, "second"]), "new", "c\n"]);
+    expect(open(thread).map(([name]) => name).sort()).toEqual(["a.txt", "c.txt", "new.txt"]);
+  });
+
+  it("closes by itself when it is gone from the file", async () => {
+    put("a.txt", "one");
+    const host = newHost();
+    const thread = host.create("scripted", work);
+    await turn(thread, "write a.txt two\nwrite b.txt b");
+    put("a.txt", "one");
+    rmSync(at("b.txt"));
+    host.filesChanged([at("a.txt"), at("b.txt")]);
+    await vi.waitFor(() => expect(open(thread)).toEqual([]));
+  });
+
+  it("stays open while the agent is still writing, whoever says that the file changed", async () => {
+    put("a.txt", lines());
+    const host = newHost();
+    const thread = host.create("scripted", work);
+    const timer = setInterval(() => host.filesChanged([at("a.txt")]), 1);
+    const write = (text: string) => `write a.txt ${text.replaceAll("\n", "\\n")}\nwait 20`;
+    await turn(thread, [write(lines([3, "x"])), write(lines([10, "y"])), write(lines([10, "y"], [17, "z"]))].join("\n"));
+    clearInterval(timer);
+    expect(open(thread)).toEqual([["a.txt", lines(), lines([10, "y"], [17, "z"])]]);
+  });
+
+  it("is listed when its text is not kept, and can only be accepted", async () => {
+    put("picture", "a\0b");
+    const thread = newHost().create("scripted", work);
+    await turn(thread, "edit picture text now");
+    expect(open(thread)).toEqual([["picture", null, null, "opaque"]]);
+    await expect(thread.review.reject(at("picture"))).rejects.toThrow("not kept");
+    await thread.review.accept(at("picture"));
+    expect([open(thread), get("picture")]).toEqual([[], "text now"]);
+  });
+
+  it("is recorded also when the turn is stopped, and the snapshots are removed", async () => {
+    const thread = newHost().create("scripted", work);
+    thread.setMode("bypass");
+    await thread.prompt([{ type: "text", text: "write a.txt a\nchanged b.txt b\nwait 5000" }]);
+    await vi.waitFor(() => expect(get("b.txt")).toBe("b"), { timeout: 5000 });
+    thread.stop();
+    await thread.flush();
+    expect(open(thread).sort()).toEqual([["a.txt", null, "a"], ["b.txt", null, "b"]]);
+    expect(of(thread, "turn")).toMatchObject([{ stopReason: "cancelled" }]);
+    expect(dropped).toContain(`${thread.id}-0`);
+  });
+
+  it("never reaches the agent when the turn is stopped before it began", async () => {
+    const thread = newHost().create("scripted", work);
+    await thread.start();
+    const sent = thread.prompt([{ type: "text", text: "say hello" }]);
+    while (thread.status.value !== "busy") await Promise.resolve();
+    thread.cancel();
+    expect(await sent).toBe(true);
+    await until(thread, "idle");
+    expect(said(thread)).toBe("");
+    await prompt(thread, "say again");
+    expect(said(thread)).toBe("again");
   });
 });

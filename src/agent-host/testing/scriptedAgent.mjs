@@ -10,7 +10,8 @@
 //
 // Steps: say TEXT · think TEXT · write PATH TEXT · sneak-write PATH TEXT ·
 // read PATH · run COMMAND · sneak-run COMMAND · told COMMAND (that it ran itself) ·
-// touched PATH · changed PATH TEXT (both without asking) · plan · usage · choose · mode NAME · vendor · flood COUNT · wait MILLISECONDS · deaf · crash ·
+// touched PATH · changed PATH TEXT (both without asking) · replace PATH OLD=>NEW ·
+// edit PATH TEXT · delete PATH · move PATH TO (these three ask, and then use tools of its own) · plan · usage · choose · mode NAME · vendor · flood COUNT · wait MILLISECONDS · deaf · crash ·
 // play FILE (does the steps in a file of the workspace; one digit alone
 // plays the file of that name)
 //
@@ -20,7 +21,7 @@
 
 import * as acp from "@agentclientprotocol/sdk";
 import { once } from "node:events";
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { Readable, Writable } from "node:stream";
 
@@ -135,6 +136,29 @@ async function turn(session, text, client) {
         } catch (error) {
           await say(`refused: ${error.message}\n`);
         }
+        break;
+      }
+      // As Claude and Codex do: they ask, and then write with tools of their own.
+      case "edit":
+      case "delete":
+      case "move": {
+        const to = step === "move" ? resolve(session.cwd, body) : undefined;
+        const answer = await ask({ toolCallId, title: `${step} ${path}`, kind: step, locations: [{ path: at }], rawInput: to ? { old_path: at, new_path: to } : {} });
+        if (answer !== "yes") {
+          await done(toolCallId, "failed");
+          break;
+        }
+        if (step === "edit") writeFileSync(at, body.replaceAll("\\n", "\n"));
+        else if (step === "delete") rmSync(at);
+        else renameSync(at, to);
+        await done(toolCallId);
+        break;
+      }
+      case "replace": {
+        // Without asking, and telling only the part that it replaced, when it is done.
+        const [oldText, newText] = body.split("=>");
+        writeFileSync(at, readFileSync(at, "utf8").replace(oldText, newText));
+        await update({ sessionUpdate: "tool_call", toolCallId, title: `Edit ${path}`, kind: "edit", status: "completed", locations: [{ path: at }], content: [{ type: "diff", path: at, oldText, newText }] });
         break;
       }
       case "changed":

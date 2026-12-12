@@ -3,6 +3,8 @@
 
 import { h } from "preact";
 import { effect } from "@preact/signals";
+import { monaco } from "../../editor-core/monaco";
+import { textFiles } from "../../editor-core/textFiles";
 import { errorMessage, onAgentsChanged } from "../../platform/ipc";
 import { PERMISSION_MODES } from "../../agent-host/permissions";
 import { registerCommand } from "../commands";
@@ -16,6 +18,7 @@ import { mainLog } from "../output/output";
 import { quickInput } from "../quickinput/quickinput";
 import { registerFlushParticipant, registerLeaveParticipant } from "../session/session";
 import { registerViewContainer } from "../views/views";
+import { onDidFilesChange } from "../workspace";
 import { AgentsActions, AgentsView } from "./AgentsView";
 import { AgentsPage } from "./AgentsPage";
 import { addCustomAgent, agentHost, AGENTS_VIEW_ID, confirm, deleteThread, forgetToolServers, newThread, openAgentsPage, resumeFromAgent, SERVERS_SETTING, setAgentsPage, showThread, shownThread, signInToAgent, waitingCount } from "./agentsService";
@@ -118,6 +121,11 @@ export function startAgents(): void {
   const waits = createContextKey("twominal.agents.permissionWaits", false);
   effect(() => shown.set(shownThread.value !== undefined));
   effect(() => waits.set(waitingCount.value > 0));
+
+  textFiles.onDidSave(({ file }) => {
+    if (file.path) agentHost().saved(file.path, file.model.getValue(monaco.editor.EndOfLinePreference.LF), file.model.getEOL() === "\r\n");
+  });
+  onDidFilesChange((changes) => agentHost().filesChanged(changes.map((change) => change.path)));
 
   registerFlushParticipant(() => agentHost().flush());
   registerLeaveParticipant({

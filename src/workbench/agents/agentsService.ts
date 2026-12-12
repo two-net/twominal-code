@@ -2,7 +2,7 @@
 // tool servers, settings, questions), and what the view and the commands do
 // with it. The view is in AgentsView.tsx, the page in AgentsPage.tsx.
 
-import { computed, signal } from "@preact/signals";
+import { computed, effect, signal } from "@preact/signals";
 import { message } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { AgentHost } from "../../agent-host/agentHost";
@@ -20,6 +20,7 @@ import { notifications } from "../notifications/notifications";
 import { getOutputChannel } from "../output/output";
 import { product } from "../product";
 import { quickInput, type QuickPickItem } from "../quickinput/quickinput";
+import { scm } from "../scm/scmService";
 import { workspaceMemento } from "../session/session";
 import type { InputConfig } from "../tasks/taskConfig";
 import { launchVariableContext } from "../tasks/taskService";
@@ -77,6 +78,20 @@ async function signInTerminal(title: string, program: { command: string; args: s
   });
 }
 
+/** The user's Git, once it is known whether there is one. */
+async function gitProgram(): Promise<string | undefined> {
+  if (scm.state.peek() === "loading") {
+    await new Promise<void>((resolve) => {
+      const stop = effect(() => {
+        if (scm.state.value === "loading") return;
+        queueMicrotask(() => stop());
+        resolve();
+      });
+    });
+  }
+  return scm.state.peek() === "disabled" ? undefined : scm.git.peek()?.path;
+}
+
 const APPROVALS = "agents.toolServers";
 type Approvals = Record<string, { fingerprint: string; allowed: boolean }>;
 
@@ -128,6 +143,7 @@ function createHost(): AgentHost {
     toolServers,
     // Every workspace is trusted until there is workspace trust (SRS EXT-10, SEC-2).
     bypassAllowed: () => true,
+    git: gitProgram,
     runInTerminal,
     signInTerminal,
     log: (agent, line) => output(agent).appendLine(line),

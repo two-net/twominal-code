@@ -194,6 +194,8 @@ export const COMPARED_SIZE_LIMIT = 1024 * 1024;
 
 /** The bytes of a file are not a text to compare, or too long for one. */
 export class NotComparableError extends Error {}
+/** There is something at the path, but not a file. */
+export class NotAFileError extends NotComparableError {}
 
 export interface DiskText {
   /** With "\n" line ends. */
@@ -219,7 +221,7 @@ export async function rereadText(path: string): Promise<DiskText | null> {
   await textFiles.get(path)?.diskChanged("changed");
   try {
     const info = await stat(path);
-    if (info.kind !== "file") throw new NotComparableError(`${basename(path)} is not a file.`);
+    if (info.kind !== "file") throw new NotAFileError(`${basename(path)} is not a file.`);
     if (info.size > COMPARED_SIZE_LIMIT) throw new NotComparableError(`${basename(path)} is too large.`);
     return comparableText(await readFile(path), path);
   } catch (error) {
@@ -228,14 +230,27 @@ export async function rereadText(path: string): Promise<DiskText | null> {
   }
 }
 
+/** The text of a file as the user has it: what its editor shows, unsaved changes included, or else what is on disk. */
+export async function presentText(path: string): Promise<FileText> {
+  const open = textFiles.get(path);
+  if (open && !open.orphaned.peek()) return open.model.getValue(monaco.editor.EndOfLinePreference.LF);
+  return (await rereadText(path))?.text ?? null;
+}
+
 /**
  * Makes `path` have this text, as one edit that can be undone in an editor;
  * null puts the file in the trash. `crlf` is for a file that has to be made.
+ * A file with unsaved changes is changed, but left for the user to save.
  */
 export async function setFileText(path: string, text: FileText, options: { crlf?: boolean } = {}): Promise<void> {
   if (text !== null) {
     if (options.crlf && !textFiles.get(path) && (await missing(path))) return void (await writeTextFile(path, text.replace(/\n/g, "\r\n"), { mkdirp: true }));
-    return replaceFileText(path, text);
+    const open = textFiles.get(path);
+    if (!open?.dirty.peek() || open.orphaned.peek()) return replaceFileText(path, text);
+    const edit = minimalLineEdit(open.model.getLinesContent(), text.split("\n"), open.model.getEOL());
+    const result = edit && (await applyWorkspaceEdit([{ path, edits: [edit] }]));
+    if (result?.failures.length) throw result.failures[0].error;
+    return;
   }
   if (await missing(path)) return;
   await deletePath(path, true);

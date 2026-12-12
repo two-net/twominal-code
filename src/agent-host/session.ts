@@ -4,7 +4,7 @@
 
 import { computed, signal } from "@preact/signals";
 import { basename, isEqualOrParent } from "../base/paths";
-import { currentText, replaceFileText } from "../editor-core/workspaceEdit";
+import { currentText, presentText, replaceFileText } from "../editor-core/workspaceEdit";
 import { agentSend, agentStart, agentStop, realPaths, transcriptAppend, transcriptRead, transcriptWriteMeta, errorMessage, isPlatformError } from "../platform/ipc";
 import { operationOf, resolveTargets, type Boundary, type Operation, type Target } from "./operations";
 import { allowedBy, choicesOf, PERMISSION_MODES, turnLabel, turnScope, type Choices } from "./permissions";
@@ -27,9 +27,11 @@ import {
   type ToolServer,
   type Usage,
 } from "./protocol/types";
+import { ChangeRecorder, type KnownTexts, type ToldDiff, type Version } from "./recorder";
+import { Review } from "./review";
 import { RpcPeer } from "./rpc";
 import { AgentTerminals, type RunInTerminal } from "./terminals";
-import { Transcript, TranscriptWriter, type AccessEntry, type PermissionEntry, type PermissionMode } from "./transcript";
+import { Transcript, TranscriptWriter, type AccessEntry, type PermissionEntry, type PermissionMode, type TurnEntry } from "./transcript";
 
 /** What a session needs from the workbench. */
 export interface AgentServices {
@@ -44,6 +46,8 @@ export interface AgentServices {
   toolServers(folder: string): Promise<{ servers: ToolServer[]; skipped: string[] }>;
   /** Whether Bypass may be chosen here (SEC-2; workspace trust will decide, #11). */
   bypassAllowed(): boolean;
+  /** The Git program, for finding what commands change. Undefined if there is none or the user does not want it used. */
+  git(): Promise<string | undefined>;
   runInTerminal: RunInTerminal;
   /** Runs an agent's own sign-in where the user can answer it. Resolves with its exit code. */
   signInTerminal(title: string, program: { command: string; args: string[]; env: Record<string, string>; cwd: string }): Promise<number | null>;
@@ -134,6 +138,8 @@ export class AgentSession {
   readonly pending = signal<readonly PendingRequest[]>([]);
   /** Set if the agent cannot be made to ask, so that it decides what it asks. */
   readonly decidesItself = signal(false);
+  /** Accepting, rejecting and undoing what the agent changed (`transcript.changes`). */
+  readonly review: Review;
   /** The transcript was read from disk, or is new. */
   readonly loaded = signal(false);
   private readonly phase = signal<Exclude<SessionStatus, "permission">>("stopped");
@@ -145,15 +151,20 @@ export class AgentSession {
   private metaTimer: ReturnType<typeof setTimeout> | undefined;
   private writes: Promise<void> = Promise.resolve();
   private readonly terminals: AgentTerminals;
+  private readonly recorder: ChangeRecorder;
   private plan: LaunchPlan | undefined;
 
   // For the turn that runs.
   private turn = 0;
   private cancelTimer: ReturnType<typeof setTimeout> | undefined;
   private readonly turnGrants = new Set<string>();
-  /** What was allowed for a tool call, until it ends: its files and command. */
+  /** The id of the message that began it. */
+  private began: string | undefined;
+  /** The agent did something in it but talk. */
+  private acted = false;
   /** Files that this app wrote for the agent in this turn: each was allowed. */
   private readonly written = new Set<string>();
+  /** What was allowed for a tool call, until it ends: its files and command. */
   private readonly approved = new Map<string, { files: Set<string>; command?: string }>();
   private nextRequest = 1;
   private modeResets = 0;
@@ -165,6 +176,7 @@ export class AgentSession {
     private meta: ThreadMeta,
     private readonly services: AgentServices,
     isNew: boolean,
+    known: KnownTexts,
   ) {
     this.title.value = meta.title;
     this.updated.value = meta.updated;
@@ -173,6 +185,12 @@ export class AgentSession {
     this.writer = new TranscriptWriter((lines) => this.write(() => transcriptAppend(id, lines)));
     this.transcript.onRecord = (record) => this.writer.add(record);
     this.terminals = new AgentTerminals(services.runInTerminal, (record) => this.transcript.keepTerminal(record));
+    this.recorder = new ChangeRecorder(id, this.transcript.changes, known, {
+      git: () => services.git(),
+      roots: () => services.roots(),
+      log: (line) => services.log(this.agentName, line),
+    });
+    this.review = new Review(this.transcript.changes, known, () => this.recorder.settled());
   }
 
   get agentId(): string {
@@ -326,9 +344,13 @@ export class AgentSession {
   stop(): void {
     const run = this.run;
     if (!run) return;
-    this.endRun(run);
+    const wasBusy = this.phase.peek() === "busy";
     this.endTurn();
+    this.recorder.end(this.acted);
+    this.endRun(run);
+    if (wasBusy) this.transcript.add(this.turnEntry("cancelled"));
     this.phase.value = "stopped";
+    this.lookAgain();
   }
 
   async restart(): Promise<void> {
@@ -342,6 +364,7 @@ export class AgentSession {
     if (this.run === run) this.run = undefined;
     closeRun(run);
     this.terminals.killAll();
+    this.recorder.close();
     this.commands.value = [];
     this.options.value = [];
   }
@@ -349,11 +372,13 @@ export class AgentSession {
   private onExit(run: Run, code: number | null, signal: number | null): void {
     if (this.run !== run) return;
     const wasBusy = this.phase.peek() === "busy";
-    this.endRun(run);
     this.endTurn();
+    this.recorder.end(this.acted);
+    this.endRun(run);
     this.problem.value = endedProblem(this.agentName, code, signal, run.log);
     this.phase.value = "error";
-    if (wasBusy) this.transcript.add({ type: "turn", stopReason: "error" });
+    if (wasBusy) this.transcript.add(this.turnEntry("error"));
+    this.lookAgain();
     this.writer.flush();
   }
 
@@ -404,12 +429,22 @@ export class AgentSession {
     await this.start();
     const run = this.run;
     if (!run?.connection || !run.sessionId || !run.opened || this.phase.peek() !== "idle") return false;
-    this.transcript.add({ type: "user", parts: content });
+    this.began = this.transcript.add({ type: "user", parts: content });
+    this.acted = false;
     if (!this.title.peek()) this.setTitle(said.split("\n", 1)[0].slice(0, 80));
     this.touch();
     this.problem.value = undefined;
-    this.turn++;
+    const turn = ++this.turn;
     this.modeResets = 0;
+    this.phase.value = "busy";
+    // How the files are now, before the agent can touch them.
+    await this.recorder.begin(this.began);
+    if (this.run !== run) return true;
+    if (turn !== this.turn) {
+      // Stopped already: the agent never hears of it.
+      this.onTurn(run, { type: "turn", state: "idle", stopReason: "cancelled" });
+      return true;
+    }
     run.connection.prompt(run.sessionId, content);
     return true;
   }
@@ -423,6 +458,21 @@ export class AgentSession {
   private touch(): void {
     this.updated.value = Date.now();
     this.setMeta({ updated: this.updated.peek() });
+  }
+
+  /** Someone changed these files. While the agent works it may be the agent: they are looked at when the turn ends. */
+  filesChanged(paths: readonly string[]): void {
+    if (this.phase.peek() === "busy") return;
+    for (const path of paths) if (this.transcript.changes.file(path)) void this.review.look(path);
+  }
+
+  /** What changed in the open files during the turn. */
+  private lookAgain(): void {
+    this.filesChanged(this.transcript.changes.files.peek().map((file) => file.path));
+  }
+
+  private turnEntry(stopReason: TurnEntry["stopReason"]): Omit<TurnEntry, "id" | "time"> {
+    return { type: "turn", stopReason, ...(this.began === undefined ? {} : { began: this.began }) };
   }
 
   /** Stops the turn. The agent may take a moment to say that it did. */
@@ -462,9 +512,12 @@ export class AgentSession {
         return;
       case "tool":
         this.transcript.tool(event.patch);
+        this.acted = true;
         if (event.patch.status === "completed" || event.patch.status === "failed") {
           this.terminals.toldAll(event.patch.id);
           void this.ended(event.patch.id);
+        } else {
+          this.sighted(event.patch.id);
         }
         return;
       case "output":
@@ -499,16 +552,18 @@ export class AgentSession {
     }
     clearTimeout(this.cancelTimer);
     this.endTurn();
+    this.recorder.end(this.acted);
     if (event.state === "idle") {
       this.phase.value = "idle";
-      this.transcript.add({ type: "turn", stopReason: event.stopReason });
+      this.transcript.add(this.turnEntry(event.stopReason));
     } else {
       // The session itself goes on, unless it needs a sign-in.
-      this.transcript.add({ type: "turn", stopReason: "error" });
+      this.transcript.add(this.turnEntry("error"));
       const signIn = event.error instanceof AuthRequiredError;
       this.problem.value = problemOf(event.error, { name: this.agentName }, run.connection?.authMethods);
       this.phase.value = signIn ? "error" : "idle";
     }
+    this.lookAgain();
     this.touch();
     this.writer.flush();
   }
@@ -668,20 +723,39 @@ export class AgentSession {
     return [...this.approved.values()].some((approval) => approval.files.has(target.real));
   }
 
-  /** A tool call has ended: what it did without asking is shown. */
+  /** The first that is heard of a tool call, if it does not ask: its files may still be as they were. */
+  private sighted(toolCallId: string): void {
+    const call = this.transcript.toolCall(toolCallId);
+    if (call && changesFiles(call)) void this.recorder.before(toolCallId, this.filesOf(operationOf(call, this.boundary())), false).catch(() => undefined);
+  }
+
+  private async filesOf(operation: Promise<Operation>): Promise<string[]> {
+    return [...new Set((await operation).targets.map((target) => target.file))];
+  }
+
+  /** A tool call has ended: what it changed is recorded, and what it did without asking is shown. */
   private async ended(toolCallId: string): Promise<void> {
     const call = this.transcript.toolCall(toolCallId);
     const approval = this.approved.get(toolCallId);
     this.approved.delete(toolCallId);
     if (!call || ["think", "fetch", "switch_mode"].includes(call.kind)) return;
-    const changed = call.status === "completed" && (["edit", "delete", "move"].includes(call.kind) || call.content.some((item) => item.type === "diff"));
+    const changed = call.status === "completed" && changesFiles(call);
     // As they are now: the turn may end meanwhile.
     const [mode, grants, written] = [this.mode.peek(), new Set(this.turnGrants), new Set(this.written)];
-    const operation = await operationOf(call, this.boundary());
+    const working = operationOf(call, this.boundary());
+    if (changed) this.recorder.ended(toolCallId, this.told(call, working));
+    else if (call.kind !== "read" && call.kind !== "search") this.recorder.compare();
+    const operation = await working;
     const unseen = operation.targets.filter((target) => !approval?.files.has(target.real) && !written.has(target.real));
     const strayed = unseen.filter((target) => target.outside).map((target) => target.real);
     if (strayed.length) this.transcript.strayed(toolCallId, [...new Set(strayed)]);
     else if (changed && !approval && (unseen.length || !operation.targets.length) && !allowedBy(operation, mode, grants)) this.transcript.unasked(toolCallId);
+  }
+
+  private async told(call: ToolCall, working: Promise<Operation>): Promise<{ files: string[]; diffs: ToldDiff[] }> {
+    const files = new Map((await working).targets.map((target) => [target.path, target.file]));
+    const diffs = call.content.flatMap((item) => (item.type === "diff" ? [{ ...item, path: files.get(item.path) ?? item.path }] : []));
+    return { files: [...new Set(files.values())], diffs };
   }
 
   // ---- What the agent asks of this app ----
@@ -697,7 +771,11 @@ export class AgentSession {
         // The request may be the first that is heard of the tool call.
         this.transcript.tool(tool);
         const call: ToolCall = this.transcript.toolCall(tool.id)!;
-        const operation = await operationOf(call, this.boundary());
+        this.acted = true;
+        const working = operationOf(call, this.boundary());
+        // The last moment at which the files are sure to be as they were.
+        await (changesFiles(call) ? this.recorder.before(tool.id, this.filesOf(working), true) : this.recorder.ready());
+        const operation = await working;
         if (turn !== this.turn || signal.aborted) return undefined;
         const { decision, option } = await this.decide(operation, call.content, choicesOf(options, call.kind), tool.id, signal);
         if (decision === "allowed") this.approve(tool.id, operation);
@@ -725,12 +803,19 @@ export class AgentSession {
         const [target] = await resolveTargets([path], this.boundary());
         if (!target) throw new Error("The path is empty.");
         if (!this.wasApproved(target)) {
-          const before = await currentText(target.file).catch(() => null);
+          const before = await presentText(target.file).catch(() => null);
           const operation: Operation = { kind: "edit", title: `${before === null ? "Create" : "Edit"} ${basename(target.file)}`, targets: [target] };
           await this.demand(operation, [{ type: "diff", path: target.file, oldText: before, newText: text }], signal);
         }
         this.written.add(target.real);
+        this.acted = true;
+        await this.recorder.settled();
+        const before = await presentText(target.file).then(
+          (known): Version => (known === null ? null : { text: known, crlf: false }),
+          (): Version => ({ mark: "?" }),
+        );
         await this.access("write", target.file, () => replaceFileText(target.file, text));
+        this.recorder.wrote(target.file, before, text.replace(/\r\n?/g, "\n"));
       },
 
       createTerminal: async (request, signal) => {
@@ -742,6 +827,8 @@ export class AgentSession {
         const cwd = request.cwd ?? this.folder;
         const operation = await operationOf({ id: "", title: line, kind: "execute", status: "pending", content: [], locations: [], rawInput: { command, cwd } }, this.boundary(cwd));
         if (!this.commandApproved(line, operation)) await this.demand(operation, [], signal);
+        this.acted = true;
+        await this.recorder.ready();
         return this.access("terminal", command, () => this.terminals.create(request, cwd));
       },
 
@@ -799,19 +886,28 @@ export class AgentSession {
 
   /** Writes what is not written yet, and waits for it: the window closes. */
   async flush(): Promise<void> {
-    this.writer.flush();
-    if (this.metaTimer !== undefined) this.saveMeta(true);
+    const write = () => {
+      this.writer.flush();
+      if (this.metaTimer !== undefined) this.saveMeta(true);
+    };
+    write();
+    // What the last tool calls changed may still be found out.
+    await this.recorder.settled();
+    write();
     await this.writes;
   }
 
   /** Ends the agent and forgets what is not written yet: the thread is deleted. */
   async discard(): Promise<void> {
     this.stop();
+    await this.recorder.settled();
     this.writer.clear();
     clearTimeout(this.metaTimer);
     await this.writes;
   }
 }
+
+const changesFiles = (call: ToolCall): boolean => ["edit", "delete", "move"].includes(call.kind) || call.content.some((item) => item.type === "diff");
 
 function closeRun(run: Run): void {
   run.rpc?.close();

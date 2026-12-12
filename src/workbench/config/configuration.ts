@@ -15,7 +15,7 @@ import {
   resolve,
   type SettingsContents,
 } from "./model";
-import { defaultsText, onDidRegisterSettings, settingSchema } from "./schema";
+import { allSettings, defaultsText, onDidRegisterSettings, type SettingSchema } from "./schema";
 
 /** "folder": one folder's `.vscode/settings.json` in a multi-root workspace. */
 export type ConfigTarget = "user" | "workspace" | "folder";
@@ -56,21 +56,6 @@ function settingsText(text: string, section: string | undefined): string {
 
 const empty = (): SettingsContents => parseSettings("");
 
-/**
- * The keys a layer may set, as in VS Code: application settings only in the
- * user's settings, and in a workspace folder's own settings (multi-root) only
- * those that apply to resources. Unknown keys are kept.
- */
-function allowedIn(target: ConfigTarget): (key: string) => boolean {
-  if (target === "user") return () => true;
-  return (key) => {
-    const schema = settingSchema(key);
-    if (!schema) return true;
-    const scope = schema.scope ?? "window";
-    return target === "workspace" ? scope !== "application" : scope === "resource" || scope === "language-overridable";
-  };
-}
-
 class Configuration {
   private defaults = empty();
   private user = empty();
@@ -83,17 +68,44 @@ class Configuration {
   /** Bumped on every change, for components that read settings while rendering. */
   readonly version = signal(0);
 
+  /** Set while the workspace is not trusted: settings that only the user may set, besides those whose schema says so. */
+  private restricted: ReadonlySet<string> | undefined;
+
   constructor() {
     this.defaults = parseSettings(defaultsText());
     onDidRegisterSettings(() =>
       this.replace(() => {
         this.defaults = parseSettings(defaultsText());
         // Newly known settings may be ones a layer cannot set.
-        const workspace = this.files.workspace;
-        if (workspace) this.workspace = parseSettings(settingsText(workspace.text, workspace.section), allowedIn("workspace"));
-        this.folders = this.folders.map((f) => ({ folder: f.folder, contents: parseSettings(this.folderFiles.get(f.folder)?.text ?? "", allowedIn("folder")) }));
+        this.parseLayers();
       }),
     );
+  }
+
+  private parseLayers(): void {
+    const workspace = this.files.workspace;
+    if (workspace) this.workspace = parseSettings(settingsText(workspace.text, workspace.section), this.forbidden("workspace"));
+    this.folders = this.folders.map((f) => ({ folder: f.folder, contents: parseSettings(this.folderFiles.get(f.folder)?.text ?? "", this.forbidden("folder")) }));
+  }
+
+  /**
+   * The settings a layer may not set, as in VS Code: application settings
+   * belong in the user's settings only, and in a workspace folder's own
+   * settings (multi-root) only those that apply to resources have an effect.
+   * While the workspace is not trusted, restricted ones are the user's alone.
+   */
+  private forbidden(target: ConfigTarget): string[] {
+    if (target === "user") return [];
+    const { restricted } = this;
+    const allowed = ({ scope = "window" }: SettingSchema) => (target === "workspace" ? scope !== "application" : scope === "resource" || scope === "language-overridable");
+    return [...allSettings().filter((schema) => !allowed(schema) || (restricted && schema.restricted)).map(({ key }) => key), ...(restricted ?? [])];
+  }
+
+  /** Ignores what the workspace says about restricted settings, and about `keys`; with undefined, no longer. */
+  restrict(keys: ReadonlySet<string> | undefined): void {
+    if (!keys && !this.restricted) return;
+    this.restricted = keys;
+    this.replace(() => this.parseLayers());
   }
 
   get<T>(key: string, scope: ConfigScope = {}): T {
@@ -138,7 +150,7 @@ class Configuration {
   async loadWorkspace(path: string | undefined, section?: string): Promise<void> {
     const text = path ? ((await readTextFile(path)) ?? "") : "";
     this.files.workspace = path ? { path, text, section } : undefined;
-    this.replace(() => (this.workspace = parseSettings(settingsText(text, section), allowedIn("workspace"))));
+    this.replace(() => (this.workspace = parseSettings(settingsText(text, section), this.forbidden("workspace"))));
   }
 
   /** Each folder's own settings in a multi-root workspace; they apply to files inside it. */
@@ -146,7 +158,7 @@ class Configuration {
     const loaded = await Promise.all(folders.map(async (f) => ({ ...f, text: (await readTextFile(f.path).catch(() => null)) ?? "" })));
     this.folderFiles = new Map(loaded.map((f) => [f.folder, { path: f.path, text: f.text }]));
     this.replace(() => {
-      this.folders = loaded.map((f) => ({ folder: f.folder, contents: parseSettings(f.text, allowedIn("folder")) }));
+      this.folders = loaded.map((f) => ({ folder: f.folder, contents: parseSettings(f.text, this.forbidden("folder")) }));
     });
   }
 
@@ -164,7 +176,7 @@ class Configuration {
       const text = (await readTextFile(file.path).catch(() => null)) ?? "";
       file.text = text;
       this.replace(() => {
-        this.folders = this.folders.map((f) => (f.folder === folder ? { folder, contents: parseSettings(text, allowedIn("folder")) } : f));
+        this.folders = this.folders.map((f) => (f.folder === folder ? { folder, contents: parseSettings(text, this.forbidden("folder")) } : f));
       });
       return;
     }
@@ -200,7 +212,7 @@ class Configuration {
     const text = applyEdits(file.text || "{}", edits);
     await (this.writer ?? ((path, t) => writeTextFile(path, t, { mkdirp: true })))(file.path, text);
     file.text = text;
-    const contents = parseSettings(settingsText(text, file.section), allowedIn(target));
+    const contents = parseSettings(settingsText(text, file.section), this.forbidden(target));
     this.replace(() => {
       if (target === "user") this.user = contents;
       else if (target === "workspace") this.workspace = contents;

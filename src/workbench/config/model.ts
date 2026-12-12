@@ -24,9 +24,13 @@ export function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-/** Parses settings JSONC text. Invalid text yields empty values and errors. */
-/** Parses a settings file; `keep` leaves out the keys this layer may not set. */
-export function parseSettings(text: string, keep: (key: string) => boolean = () => true): SettingsContents {
+/**
+ * Parses settings JSONC text. Invalid text yields empty values and errors.
+ * `forbidden` are the settings that this file may not set. They are taken out
+ * of the result, however they are written: `"git": { "path": … }` is
+ * "git.path", too.
+ */
+export function parseSettings(text: string, forbidden: readonly string[] = []): SettingsContents {
   const errors: ParseError[] = [];
   const raw = text.trim() ? parse(text, errors, { allowTrailingComma: true, disallowComments: false }) : {};
   const values: ValueTree = {};
@@ -37,20 +41,23 @@ export function parseSettings(text: string, keep: (key: string) => boolean = () 
         if (!isObject(value)) continue;
         for (const language of key.slice(1, -1).split("][")) {
           const tree = overrides.get(language) ?? {};
-          for (const [k, v] of Object.entries(value)) if (keep(k)) addToTree(tree, k, v);
+          for (const [k, v] of Object.entries(value)) addToTree(tree, k, v);
           overrides.set(language, tree);
         }
-      } else if (keep(key)) {
+      } else {
         addToTree(values, key, value);
       }
     }
   }
+  for (const tree of [values, ...overrides.values()]) for (const key of forbidden) removeFromTree(tree, key);
   return { values, overrides, errors };
 }
 
 /** Puts `value` at the dotted `key`, merging with what is already there. */
 export function addToTree(tree: ValueTree, key: string, value: unknown): void {
   const segments = key.split(".");
+  // It would be a key of every object there is.
+  if (segments.includes("__proto__")) return;
   let node: ValueTree = tree;
   for (let i = 0; i < segments.length - 1; i++) {
     const existing = node[segments[i]];
@@ -61,6 +68,21 @@ export function addToTree(tree: ValueTree, key: string, value: unknown): void {
   }
   const last = segments[segments.length - 1];
   node[last] = isObject(value) && isObject(node[last]) ? merge(node[last] as ValueTree, value) : clone(value);
+}
+
+/** Takes out the value at a dotted key, and one that stands in the place of an object around it. */
+function removeFromTree(tree: ValueTree, key: string): void {
+  const segments = key.split(".");
+  let node = tree;
+  for (const [i, segment] of segments.entries()) {
+    const value = node[segment];
+    if (value === undefined) return;
+    if (i === segments.length - 1 || !isObject(value)) {
+      delete node[segment];
+      return;
+    }
+    node = value;
+  }
 }
 
 /** Reads the value at a dotted key. */

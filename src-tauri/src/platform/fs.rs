@@ -381,6 +381,69 @@ pub fn atomic_write(path: &Path, contents: &[u8]) -> Result<()> {
     Ok(())
 }
 
+/// Where a path leads once every symbolic link in it is followed, also if the
+/// file, or folders above it, do not exist yet. `..` goes up from where a link
+/// led, as the operating system does it.
+pub fn real_path(path: &Path) -> Result<PathBuf> {
+    fn walk(path: &Path, links: &mut u32) -> Result<PathBuf> {
+        let mut at = PathBuf::new();
+        for component in path.components() {
+            use std::path::Component::*;
+            match component {
+                Prefix(_) | RootDir => at.push(component),
+                CurDir => {}
+                ParentDir => {
+                    at.pop();
+                }
+                Normal(name) => {
+                    let next = at.join(name);
+                    at = match fs::canonicalize(&next) {
+                        Ok(real) => plain(real),
+                        // A link whose target does not exist: writing creates the target.
+                        Err(_) if next.is_symlink() => {
+                            *links += 1;
+                            if *links > 40 {
+                                return Err(Error::new(
+                                    "ELOOP",
+                                    format!("too many links in {}", next.display()),
+                                ));
+                            }
+                            walk(&at.join(fs::read_link(&next)?), links)?
+                        }
+                        Err(_) => next,
+                    };
+                }
+            }
+        }
+        Ok(at)
+    }
+    if !path.is_absolute() {
+        return Err(Error::invalid(format!(
+            "{} is not absolute",
+            path.display()
+        )));
+    }
+    walk(path, &mut 0)
+}
+
+/// Windows gives real paths as `\\?\C:\x`; everything else says `C:\x`.
+fn plain(path: PathBuf) -> PathBuf {
+    if cfg!(windows) {
+        let text = path.to_string_lossy();
+        if let Some(rest) = text.strip_prefix(r"\\?\") {
+            if rest.as_bytes().get(1) == Some(&b':') {
+                return PathBuf::from(rest);
+            }
+        }
+    }
+    path
+}
+
+#[tauri::command]
+pub async fn fs_realpath(paths: Vec<PathBuf>) -> Result<Vec<PathBuf>> {
+    blocking(move || paths.iter().map(|path| real_path(path)).collect()).await
+}
+
 #[tauri::command]
 pub async fn fs_list(path: PathBuf) -> Result<Vec<Entry>> {
     blocking(move || list(&path)).await
@@ -470,6 +533,33 @@ pub fn percent_decode(input: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn real_path_follows_links_and_takes_what_does_not_exist() {
+        use std::os::unix::fs::symlink;
+        let dir = tempfile::tempdir().unwrap();
+        let root = fs::canonicalize(dir.path()).unwrap();
+        fs::create_dir_all(root.join("work/sub")).unwrap();
+        fs::create_dir(root.join("outside")).unwrap();
+        fs::write(root.join("work/file"), "x").unwrap();
+        symlink(root.join("outside"), root.join("work/out")).unwrap();
+        symlink("../../outside/new", root.join("work/sub/dangling")).unwrap();
+        symlink("loop", root.join("work/loop")).unwrap();
+        let real = |path: &str| real_path(&root.join(path)).unwrap();
+        assert_eq!(real("work/file"), root.join("work/file"));
+        assert_eq!(real("work/new/deep/../file"), root.join("work/new/file"));
+        assert_eq!(real("work/out/new.txt"), root.join("outside/new.txt"));
+        // Up from where the link leads, not from where it is.
+        assert_eq!(real("work/out/../x"), root.join("x"));
+        assert_eq!(real("work/sub/dangling"), root.join("outside/new"));
+        assert_eq!(real("work/../../../../../../../../.."), Path::new("/"));
+        assert_eq!(
+            real_path(&root.join("work/loop")).unwrap_err().code,
+            "ELOOP"
+        );
+        assert!(real_path(Path::new("relative")).is_err());
+    }
 
     #[test]
     fn percent_decode_round_trips_unicode_and_reserved_characters() {

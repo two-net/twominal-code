@@ -92,7 +92,8 @@ async function pickSaveTarget(): Promise<string | undefined> {
 const untitledWorkspaceParticipant: LeaveParticipant = {
   async confirm(reason) {
     const current = workspaceFile();
-    if (!current || !isUntitledWorkspace()) return async () => undefined;
+    // Quitting keeps it: it opens again with the app.
+    if (reason === "quit" || !current || !isUntitledWorkspace()) return async () => undefined;
     const answer = await message("Do you want to save your workspace configuration as a file?\n\nSave it if you plan to open it again.", {
       title: product.name,
       kind: "warning",

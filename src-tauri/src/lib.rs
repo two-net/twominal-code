@@ -54,6 +54,8 @@ pub fn run() {
         .manage(Quit::default())
         .manage(Terminals::default())
         .manage(platform::dap::DebugAdapters::default())
+        .manage(platform::agent_process::AgentProcesses::default())
+        .manage(platform::agents::Agents::default())
         .menu(menu::build)
         .on_menu_event(menu::handle_event)
         .on_window_event(|window, event| {
@@ -81,6 +83,9 @@ pub fn run() {
                     window.state::<Terminals>().window_destroyed(window.label());
                     window
                         .state::<platform::dap::DebugAdapters>()
+                        .window_destroyed(window.label());
+                    window
+                        .state::<platform::agent_process::AgentProcesses>()
                         .window_destroyed(window.label());
                 }
                 _ => {}
@@ -112,6 +117,7 @@ pub fn run() {
             platform::fs::fs_rename,
             platform::fs::fs_copy,
             platform::fs::fs_delete,
+            platform::fs::fs_realpath,
             platform::fs::text_encode,
             platform::watch::watch_start,
             platform::watch::watch_stop,
@@ -158,6 +164,19 @@ pub fn run() {
             platform::dap::dap_stop,
             platform::dap::dap_kill_window,
             platform::dap::debug_find_adapter,
+            platform::agent_process::agent_start,
+            platform::agent_process::agent_send,
+            platform::agent_process::agent_stop,
+            platform::agent_process::agent_kill_window,
+            platform::agents::agents_registry,
+            platform::agents::agents_installed,
+            platform::agents::agents_install,
+            platform::agents::agents_remove,
+            platform::transcripts::transcript_list,
+            platform::transcripts::transcript_write_meta,
+            platform::transcripts::transcript_append,
+            platform::transcripts::transcript_read,
+            platform::transcripts::transcript_delete,
         ])
         .setup(|app| {
             // Terminals (and git, tasks) need it; it takes a moment.
@@ -188,7 +207,12 @@ pub fn run() {
                 code: None, api, ..
             } if cfg!(target_os = "macos") => api.prevent_exit(),
             // Windows closing from here on are part of quitting, not of the session.
-            RunEvent::ExitRequested { .. } | RunEvent::Exit => app.state::<Quit>().set_exiting(),
+            RunEvent::ExitRequested { .. } => app.state::<Quit>().set_exiting(),
+            RunEvent::Exit => {
+                app.state::<Quit>().set_exiting();
+                app.state::<platform::agent_process::AgentProcesses>()
+                    .end_all();
+            }
             _ => {}
         });
 }

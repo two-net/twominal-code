@@ -20,6 +20,7 @@ Twominal Code is a local-first desktop code editor. It runs VS Code extensions, 
 - multi-root workspaces: several folders in one window, opened from or saved to a VS Code `.code-workspace` file, with search, Quick Open, Git and terminals covering each folder, and settings per folder
 - tasks from `.vscode/tasks.json`, run in the terminal; their problem matchers (such as `$tsc`) fill the Problems panel
 - Run and Debug from `.vscode/launch.json`: breakpoints (with conditions, hit counts and logpoints, plus function and exception breakpoints), stepping, variables, watch expressions, the call stack and the Debug Console, with `preLaunchTask` and `postDebugTask`. It uses lldb-dap (C, C++, Rust, Swift), debugpy (Python) or Delve (Go) when they are installed, and any other debug adapter you add to the `twominal.debug.adapters` setting
+- AI coding agents over ACP, such as Claude, Codex, Grok and Google Antigravity: installed from the public registry, each thread with its own process, and asking before they change something; see [Agents](#agents)
 - Vim mode, built in and off by default: modes, motions, operators, text objects, registers, macros and `:` commands, with Vim keys for the editor's language features and for moving in lists; see [Vim mode](#vim-mode)
 - snippets from your snippet files and `.vscode/*.code-snippets`, and a list of the extensions a workspace recommends (extensions cannot be installed yet)
 - importing your settings, keyboard shortcuts and snippets from VS Code (or VS Code Insiders, or VSCodium): offered on the first launch, and later with **Import Settings from VS Code...** in the Command Palette
@@ -70,6 +71,69 @@ Known limits, until later work:
 - Files dragged in from Finder are not opened yet; drag and drop works within the app (tabs, the explorer, editor groups).
 - It has been built and tested on macOS only so far ([#18](https://github.com/two-net/twominal-code/issues/18)).
 - On macOS, the first time a debugger starts a program, the system asks for permission to use the developer tools. Until that is allowed, a C, C++, Rust or Swift debug session waits at the start.
+
+## Agents
+
+Twominal Code works with AI coding agents that speak the [Agent Client Protocol](https://agentclientprotocol.com) (ACP). It has no AI of its own. The agents are programs by other companies, and you use them with your own accounts. Twominal Code never sees, asks for or keeps your credentials.
+
+1. Open the **Agents** view in the activity bar and choose **Manage Agents**. The page offers Claude, Gemini, GPT and Grok first, then the rest of the [ACP registry](https://github.com/agentclientprotocol/registry). **Install** puts an agent in Twominal Code's own data folder. Some agents need [Node.js](https://nodejs.org) or [uv](https://docs.astral.sh/uv/); Twominal Code says so if it is missing.
+2. **New Thread** starts the agent in your project's folder. If it is not signed in, **Sign In** runs the agent's own sign-in.
+3. Write what you want done. The pickers below the box show the models and efforts the agent offers.
+
+Every thread has its own process, so a crash ends only that thread. Threads stay readable after a restart, and go on when you write again if the agent can resume them. **Agents: Resume Session From Agent...** lists sessions the agent itself has kept for the folder.
+
+### What an agent may do
+
+The **permission mode** below the box is for one thread. New threads, and threads you open again after a restart, start in Ask.
+
+| Mode | Edits in the workspace | Commands and other tools | Outside the workspace |
+| --- | --- | --- | --- |
+| Ask | asks | asks | asks |
+| Accept Edits | allowed, except files that can run something or change what agents may do, such as those in `.git` and `.vscode` | asks | asks |
+| Bypass | allowed | allowed | asks |
+
+A request shows the operation, its target and, for an edit, the difference. **Allow Once** is for this one, **Allow … for This Turn** for the same kind of operation until the agent is done (outside the workspace: for the same file only), and **Reject** refuses. What was decided stays in the transcript.
+
+**Know the limits.** An agent is an ordinary program that runs with your rights, not in a sandbox. Twominal Code decides about what the agent asks, and about the files and commands it reads, writes and runs through Twominal Code. It also keeps the agent in a mode in which it asks, if it has one. But:
+
+- An agent that uses tools of its own without asking cannot be stopped. If it then reports that it changed a file, or reached outside the workspace, the transcript marks that with a warning.
+- Rules in an agent's own settings that allow something still count, such as `permissions.allow` in Claude Code's. The agent then does not ask. The same goes for commands that an agent takes to be harmless.
+- **Google Antigravity edits files without asking if its own setting `toolPermission` is `always-proceed`**, also in Ask. Twominal Code cannot change that for its threads, and says so under the message box. To be asked, set it to `request-review` in Antigravity.
+- Twominal Code finds the paths in a command's text as well as it can. A script can reach further than its command line shows.
+
+### Your own agents, and tool servers
+
+**Add Custom Agent...** adds any ACP agent by its command. It goes into your user settings:
+
+```jsonc
+"twominal.agents.servers": {
+  "my-agent": {
+    "name": "My Agent",
+    "command": "my-agent",
+    "args": ["--acp"],
+    "env": { "MY_AGENT_HOME": "${env:HOME}/my-agent" },
+    "askMode": "ask"                                // the id of its own mode that asks, if it has modes
+  },
+  "claude-acp": { "env": { "SOME_VARIABLE": "1" } } // adds to an agent from the registry
+}
+```
+
+A workspace's settings cannot define agents, because they name programs to run.
+
+Tool (MCP) servers come from `mcp.json` in your `User` folder and from a folder's `.vscode/mcp.json`, in VS Code's format, and are passed on to each agent. Twominal Code shows you the exact commands of a workspace's servers before it passes them on for the first time, and again when they change.
+
+### Keys
+
+The commands are in the Command Palette under **Agents**. They have no keys by default. These are the most useful ones for `keybindings.json`:
+
+```jsonc
+{ "key": "ctrl+alt+y", "command": "twominal.agents.allowOnce", "when": "twominal.agents.permissionWaits" },
+{ "key": "ctrl+alt+n", "command": "twominal.agents.reject", "when": "twominal.agents.permissionWaits" },
+{ "key": "ctrl+alt+g", "command": "twominal.agents.focusPermission" },
+{ "key": "ctrl+alt+e", "command": "twominal.agents.setMode", "args": "acceptEdits" } // or "ask", "bypass"
+```
+
+Not there yet: mentioning files, reviewing all changes of a turn together, and agents in their own worktrees ([#9](https://github.com/two-net/twominal-code/issues/9)).
 
 ## Vim mode
 
@@ -202,18 +266,22 @@ Your own files, in the config folder:
 | Linux | `~/.config/com.twominal.code/User` |
 | Windows | `%APPDATA%\com.twominal.code\User` |
 
-It holds `settings.json`, `keybindings.json` and `snippets/`, as VS Code's `User` folder does.
+It holds `settings.json`, `keybindings.json`, `mcp.json` (tool servers for agents) and `snippets/`, as VS Code's `User` folder does.
 
 The app's own state, in the data folder (on macOS the same folder as above, on Linux `~/.local/share/com.twominal.code`, on Windows `%APPDATA%\com.twominal.code`):
 
 - `state.json`: recently opened folders and files, the windows to reopen, and whether the first-run setup was done
 - `workspaceStorage/<id>/state.json`: each workspace's layout, open editors and other state
+- `workspaceStorage/<id>/agents/`: the workspace's agent threads, for each a `.json` file with its title and a `.jsonl` file with its transcript
+- `agents/`: the agents you installed, and the last copy of the registry
 - `backups/<id>/`: unsaved changes (hot exit), kept until you save or revert
 - `Workspaces/<id>/workspace.code-workspace`: workspaces made by adding a folder to a window, before you save them anywhere
 
 Logs are in `~/Library/Logs/com.twominal.code` on macOS, and in a `logs` folder in the local data folder on Linux and Windows. **Output › Main** in the app shows the current log.
 
-Deleting these folders resets the app. Nothing else on the computer is changed, and VS Code's own folders are only read.
+Deleting these folders resets the app. Nothing else on the computer is changed, and VS Code's own folders are only read. Agents keep files of their own, such as their sign-in and sessions, where their vendors decide.
+
+Twominal Code contacts the agent registry only when you open the Agents page, at most once a day unless you choose **Refresh**. What an agent sends to its vendor is up to the agent.
 
 ## Develop
 

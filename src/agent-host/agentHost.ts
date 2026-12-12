@@ -1,0 +1,126 @@
+// The agent host (SRS ARC-1): the agents there are, and the threads of this
+// workspace. It knows nothing of the workbench, which gives it what it needs
+// (`AgentServices`) and shows what it has.
+
+import { computed, signal } from "@preact/signals";
+import { agentKillWindow, transcriptDelete, transcriptList } from "../platform/ipc";
+import { Catalog } from "./catalog";
+import { problemOf } from "./problems";
+import type { AgentConnection, AgentStoredSession, AuthMethod } from "./protocol/types";
+import { AgentSession, withAgent, type AgentServices, type ThreadMeta } from "./session";
+
+function isMeta(meta: Partial<ThreadMeta> | null): meta is ThreadMeta {
+  return meta?.version === 1 && typeof meta.agent === "string" && typeof meta.folder === "string" && typeof meta.created === "number";
+}
+
+export class AgentHost {
+  readonly catalog = new Catalog();
+  private readonly all = signal<readonly AgentSession[]>([]);
+  /** The threads, the one used last first. */
+  readonly threads = computed(() => [...this.all.value].sort((a, b) => b.updated.value - a.updated.value));
+  readonly services: AgentServices;
+
+  constructor(services: Omit<AgentServices, "launchPlan" | "updateOf">) {
+    this.services = {
+      ...services,
+      launchPlan: (id) => this.catalog.launchPlan(id),
+      updateOf: (id) => this.catalog.entry(id)?.update,
+    };
+  }
+
+  /** Reads which agents are installed and which threads there are. */
+  async start(): Promise<void> {
+    // Left from before this page was reloaded.
+    await agentKillWindow().catch(() => undefined);
+    const [, stored] = await Promise.all([this.catalog.loadInstalled(), transcriptList<Partial<ThreadMeta>>()]);
+    const known = new Set(this.all.peek().map((thread) => thread.id));
+    const read = stored.flatMap(({ id, meta }) => (isMeta(meta) && !known.has(id) ? [new AgentSession(id, { ...meta, agentName: meta.agentName ?? meta.agent, title: meta.title ?? "", updated: meta.updated ?? meta.created }, this.services, false)] : []));
+    this.all.value = [...this.all.peek(), ...read];
+  }
+
+  thread(id: string): AgentSession | undefined {
+    return this.all.peek().find((thread) => thread.id === id);
+  }
+
+  /** A new thread; `earlier` is a session that the agent has kept itself. */
+  create(agentId: string, folder: string, earlier?: AgentStoredSession): AgentSession {
+    const now = Date.now();
+    const id = `${now.toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+    const meta: ThreadMeta = {
+      version: 1,
+      agent: agentId,
+      agentName: this.catalog.entry(agentId)?.name ?? agentId,
+      title: earlier?.title ?? "",
+      folder: earlier?.cwd ?? folder,
+      created: now,
+      updated: now,
+      ...(earlier ? { sessionId: earlier.sessionId, imported: true } : {}),
+    };
+    const thread = new AgentSession(id, meta, this.services, true);
+    this.all.value = [...this.all.peek(), thread];
+    return thread;
+  }
+
+  /** Ends a thread's agent and deletes its transcript. */
+  async delete(thread: AgentSession): Promise<void> {
+    this.all.value = this.all.peek().filter((other) => other !== thread);
+    await thread.discard();
+    await transcriptDelete(thread.id);
+  }
+
+  /** The sessions an agent itself has for a folder; undefined if it keeps no list. */
+  listSessions(agentId: string, folder: string): Promise<AgentStoredSession[] | undefined> {
+    return this.talk(agentId, folder, async (connection) => (connection.capabilities.list && (connection.capabilities.load || connection.capabilities.resume) ? connection.listSessions(folder) : undefined));
+  }
+
+  /** Runs one of the agent's ways to sign in; `choose` picks it. False if it was not done. */
+  signIn(agentId: string, folder: string, choose: (methods: readonly AuthMethod[]) => Promise<AuthMethod | undefined>): Promise<boolean> {
+    return this.talk(agentId, folder, async (connection, plan) => {
+      const method = await choose(connection.authMethods);
+      if (!method) return false;
+      if (method.type === "agent") {
+        await connection.authenticate(method.id);
+        return true;
+      }
+      const code = await this.services.signInTerminal(`${this.name(agentId)}: ${method.name}`, {
+        command: plan.command,
+        args: [...plan.args, ...method.args],
+        env: { ...plan.env, ...method.env },
+        cwd: folder,
+      });
+      return code === 0;
+    });
+  }
+
+  private name(agentId: string): string {
+    return this.catalog.entry(agentId)?.name ?? agentId;
+  }
+
+  private async talk<T>(agentId: string, folder: string, work: Parameters<typeof withAgent<T>>[3]): Promise<T> {
+    const name = this.name(agentId);
+    let methods: AgentConnection["authMethods"] = [];
+    try {
+      return await withAgent({ id: agentId, name }, folder, this.services, (connection, plan) => {
+        methods = connection.authMethods;
+        return work(connection, plan);
+      });
+    } catch (error) {
+      const { message, advice } = problemOf(error, { name }, methods);
+      throw new Error(advice ? `${message} ${advice}` : message);
+    }
+  }
+
+  /** The threads that are in the middle of something. */
+  readonly busy = computed(() => this.all.value.filter((thread) => ["starting", "busy", "permission"].includes(thread.status.value)));
+
+  /** Writes what is not written yet of every thread. */
+  async flush(): Promise<void> {
+    await Promise.all(this.all.peek().map((thread) => thread.flush()));
+  }
+
+  /** Ends every agent: the window closes. The threads stay. */
+  async stop(): Promise<void> {
+    for (const thread of this.all.peek()) thread.stop();
+    await this.flush();
+  }
+}

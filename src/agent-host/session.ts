@@ -1,0 +1,898 @@
+// A session with an agent: one thread of the Agents view, and later one
+// column of the Harness (SRS ARC-5). It has an agent process of its own while
+// it runs (ACP-9), and a transcript that stays when the process has gone.
+
+import { computed, signal } from "@preact/signals";
+import { basename, isEqualOrParent } from "../base/paths";
+import { currentText, replaceFileText } from "../editor-core/workspaceEdit";
+import { agentSend, agentStart, agentStop, realPaths, transcriptAppend, transcriptRead, transcriptWriteMeta, errorMessage, isPlatformError } from "../platform/ipc";
+import { operationOf, resolveTargets, type Boundary, type Operation, type Target } from "./operations";
+import { allowedBy, choicesOf, PERMISSION_MODES, turnLabel, turnScope, type Choices } from "./permissions";
+import { endedProblem, ProblemError, problemOf, type Problem } from "./problems";
+import type { LaunchPlan } from "./catalog";
+import { connect } from "./protocol/connect";
+import {
+  AuthRequiredError,
+  type AgentCommand,
+  type AgentConnection,
+  type AgentRequests,
+  type AuthMethod,
+  type ConfigOption,
+  type ContentPart,
+  type PermissionOption,
+  type SessionEvent,
+  type SessionSetup,
+  type ToolCall,
+  type ToolContent,
+  type ToolServer,
+  type Usage,
+} from "./protocol/types";
+import { RpcPeer } from "./rpc";
+import { AgentTerminals, type RunInTerminal } from "./terminals";
+import { Transcript, TranscriptWriter, type AccessEntry, type PermissionEntry, type PermissionMode } from "./transcript";
+
+/** What a session needs from the workbench. */
+export interface AgentServices {
+  version: string;
+  home?: string;
+  /** The workspace's folders. */
+  roots(): readonly string[];
+  launchPlan(agentId: string): Promise<LaunchPlan>;
+  /** The version an agent can be updated to, if it is not the newest. */
+  updateOf(agentId: string): string | undefined;
+  /** The user's tool (MCP) servers. `skipped` says which are left out, and why. */
+  toolServers(folder: string): Promise<{ servers: ToolServer[]; skipped: string[] }>;
+  /** Whether Bypass may be chosen here (SEC-2; workspace trust will decide, #11). */
+  bypassAllowed(): boolean;
+  runInTerminal: RunInTerminal;
+  /** Runs an agent's own sign-in where the user can answer it. Resolves with its exit code. */
+  signInTerminal(title: string, program: { command: string; args: string[]; env: Record<string, string>; cwd: string }): Promise<number | null>;
+  log(agent: string, line: string): void;
+}
+
+/** HAR-4 has one more, for lanes that wait for another. */
+export type SessionStatus = "starting" | "idle" | "busy" | "permission" | "error" | "stopped";
+
+/** What is kept of a thread next to its transcript. */
+export interface ThreadMeta {
+  version: 1;
+  agent: string;
+  agentName: string;
+  title: string;
+  folder: string;
+  /** The agent's own id of the session, to resume it. */
+  sessionId?: string;
+  /** The session began outside this app. */
+  imported?: boolean;
+  created: number;
+  updated: number;
+  usage?: Usage;
+}
+
+/** A request that waits for the user. */
+export interface PendingRequest {
+  id: number;
+  toolCallId?: string;
+  operation: Operation;
+  /** What would change, for edits. */
+  content: ToolContent[];
+  /** The words of "allow for this turn"; none if there is no plain Allow. */
+  turnLabel?: string;
+  canReject: boolean;
+  /** The agent's other options, in its words. */
+  more: PermissionOption[];
+  answer(choice: { type: "once" | "turn" | "reject" } | { type: "option"; id: string }): void;
+}
+
+interface Waiting extends PendingRequest {
+  choices: Choices;
+  settle(decision: Decision): void;
+}
+
+interface Decision {
+  decision: PermissionEntry["decision"];
+  by: PermissionEntry["by"];
+  /** The option to answer the agent with. */
+  option?: PermissionOption;
+  /** The user chose one of the agent's own options. */
+  own?: boolean;
+}
+
+/** One agent process and the conversation with it. */
+interface Run {
+  process?: number;
+  rpc?: RpcPeer;
+  connection?: AgentConnection;
+  sessionId?: string;
+  /** The session is open: prompts can be sent. */
+  opened: boolean;
+  log: string[];
+  /** This app ended it. */
+  stopping: boolean;
+}
+
+const HANDSHAKE_LIMIT = 120_000;
+const CANCEL_LIMIT = 15_000;
+
+function within<T>(work: Promise<T>, ms: number, message: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(message)), ms);
+  });
+  return Promise.race([work, late]).finally(() => clearTimeout(timer));
+}
+
+export class AgentSession {
+  readonly transcript = new Transcript();
+  readonly title = signal("");
+  readonly updated = signal(0);
+  readonly mode = signal<PermissionMode>("ask");
+  readonly options = signal<readonly ConfigOption[]>([]);
+  readonly commands = signal<readonly AgentCommand[]>([]);
+  readonly usage = signal<Usage>({});
+  readonly problem = signal<Problem | undefined>(undefined);
+  readonly pending = signal<readonly PendingRequest[]>([]);
+  /** Set if the agent cannot be made to ask, so that it decides what it asks. */
+  readonly decidesItself = signal(false);
+  /** The transcript was read from disk, or is new. */
+  readonly loaded = signal(false);
+  private readonly phase = signal<Exclude<SessionStatus, "permission">>("stopped");
+  readonly status = computed<SessionStatus>(() => (this.pending.value.length ? "permission" : this.phase.value));
+
+  private run: Run | undefined;
+  private starting: Promise<void> | undefined;
+  private readonly writer: TranscriptWriter;
+  private metaTimer: ReturnType<typeof setTimeout> | undefined;
+  private writes: Promise<void> = Promise.resolve();
+  private readonly terminals: AgentTerminals;
+  private plan: LaunchPlan | undefined;
+
+  // For the turn that runs.
+  private turn = 0;
+  private cancelTimer: ReturnType<typeof setTimeout> | undefined;
+  private readonly turnGrants = new Set<string>();
+  /** What was allowed for a tool call, until it ends: its files and command. */
+  /** Files that this app wrote for the agent in this turn: each was allowed. */
+  private readonly written = new Set<string>();
+  private readonly approved = new Map<string, { files: Set<string>; command?: string }>();
+  private nextRequest = 1;
+  private modeResets = 0;
+  /** History the agent tells again is not taken twice. */
+  private muted = false;
+
+  constructor(
+    readonly id: string,
+    private meta: ThreadMeta,
+    private readonly services: AgentServices,
+    isNew: boolean,
+  ) {
+    this.title.value = meta.title;
+    this.updated.value = meta.updated;
+    this.usage.value = meta.usage ?? {};
+    this.loaded.value = isNew;
+    this.writer = new TranscriptWriter((lines) => this.write(() => transcriptAppend(id, lines)));
+    this.transcript.onRecord = (record) => this.writer.add(record);
+    this.terminals = new AgentTerminals(services.runInTerminal, (record) => this.transcript.keepTerminal(record));
+  }
+
+  get agentId(): string {
+    return this.meta.agent;
+  }
+
+  get agentName(): string {
+    return this.meta.agentName;
+  }
+
+  get folder(): string {
+    return this.meta.folder;
+  }
+
+  get created(): number {
+    return this.meta.created;
+  }
+
+  /** The agent has a session that this thread can go on with. */
+  get hasAgentSession(): boolean {
+    return this.meta.sessionId !== undefined;
+  }
+
+  terminal(id: string) {
+    return this.terminals.get(id);
+  }
+
+  /** Reads the transcript, the first time the thread is shown. */
+  async load(): Promise<void> {
+    if (this.loaded.peek()) return;
+    this.transcript.read(await transcriptRead(this.id));
+    this.loaded.value = true;
+  }
+
+  /** One write after the other, so that lines stay in order. */
+  private write(work: () => Promise<void>): void {
+    this.writes = this.writes.then(work).catch((error: unknown) => console.error(`Cannot keep the thread: ${errorMessage(error)}`));
+  }
+
+  private saveMeta(now = false): void {
+    clearTimeout(this.metaTimer);
+    this.metaTimer = undefined;
+    // A thread in which nothing happened is not worth keeping.
+    if (!this.transcript.items.length) return;
+    const save = () => {
+      this.metaTimer = undefined;
+      this.write(() => transcriptWriteMeta(this.id, this.meta));
+    };
+    if (now) save();
+    else this.metaTimer = setTimeout(save, 500);
+  }
+
+  private setMeta(change: Partial<ThreadMeta>): void {
+    this.meta = { ...this.meta, ...change };
+    this.saveMeta();
+  }
+
+  // ---- The process ----
+
+  /** Starts the agent, and its session or the one this thread had. */
+  start(): Promise<void> {
+    this.starting ??= this.doStart().finally(() => (this.starting = undefined));
+    return this.starting;
+  }
+
+  private async doStart(): Promise<void> {
+    if (this.run) return;
+    const run: Run = { log: [], opened: false, stopping: false };
+    this.run = run;
+    this.phase.value = "starting";
+    this.problem.value = undefined;
+    try {
+      await this.load();
+      const plan = await this.services.launchPlan(this.agentId);
+      this.plan = plan;
+      if (this.run !== run) return;
+      const connection = await openConnection(run, plan, this.folder, this.services, this.agentName, this.requests(run), (sessionId, event) => this.onEvent(run, sessionId, event), (code, signal) =>
+        this.onExit(run, code, signal),
+      );
+      if (this.run !== run) return;
+      run.connection = connection;
+      await this.openSession(run, connection);
+      if (this.run !== run) return;
+      await this.holdAskMode(run);
+      if (this.run !== run) return;
+      this.phase.value = "idle";
+      this.saveMeta(true);
+    } catch (error) {
+      // Whoever ended this run has said why, if there is something to say.
+      if (this.run !== run) return;
+      this.fail(run, error);
+    }
+  }
+
+  private fail(run: Run, error: unknown): void {
+    const update = this.services.updateOf(this.agentId);
+    this.problem.value = problemOf(error, { name: this.agentName, ...(update ? { update } : {}) }, run.connection?.authMethods);
+    // To sign in, the agent is needed; otherwise it has nothing more to do.
+    if (!(error instanceof AuthRequiredError)) this.endRun(run);
+    this.phase.value = "error";
+  }
+
+  private async openSession(run: Run, connection: AgentConnection): Promise<void> {
+    const { servers, skipped } = await this.services.toolServers(this.folder);
+    const can = connection.capabilities;
+    const usable = servers.filter((server) => server.type === "stdio" || (server.type === "http" ? can.httpServers : can.sseServers));
+    const refused = servers.filter((server) => !usable.includes(server));
+    const setup: SessionSetup = {
+      cwd: this.folder,
+      additionalDirectories: this.services.roots().filter((root) => root !== this.folder),
+      toolServers: usable,
+    };
+    // An agent does not keep a session in which nothing was said.
+    const begun = this.meta.imported || this.transcript.items.some((item) => item.entry.peek().type === "user");
+    const earlier = begun ? this.meta.sessionId : undefined;
+    this.transcript.startProcess();
+    let opened;
+    if (earlier === undefined) {
+      opened = await connection.newSession(setup);
+    } else {
+      // An imported session has no transcript here yet: the agent tells it.
+      const known = this.transcript.items.length > 0;
+      const how = can.resume && (known || !can.load) ? "resume" : can.load ? "load" : undefined;
+      if (!how) {
+        throw new ProblemError({
+          kind: "cannotResume",
+          message: `${this.agentName} cannot go on with an earlier session.`,
+          advice: "What was said stays here to read. Start a new thread to go on.",
+        });
+      }
+      run.sessionId = earlier;
+      this.muted = known;
+      try {
+        opened = await connection.openSession(earlier, how, setup);
+      } finally {
+        this.muted = false;
+      }
+      if (!known && how === "resume") this.transcript.notice("info", "The agent remembers this session but cannot show what was said before.");
+    }
+    run.sessionId = opened.sessionId;
+    run.opened = true;
+    this.options.value = opened.options;
+    this.meta = { ...this.meta, sessionId: opened.sessionId };
+    for (const reason of skipped) this.transcript.notice("warning", reason);
+    if (refused.length) {
+      this.transcript.notice("warning", `${this.agentName} does not take tool servers of this kind, so it was not given ${refused.map((server) => server.name).join(", ")}.`);
+    }
+  }
+
+  /** Ends the agent, and the turn with it. The thread stays. */
+  stop(): void {
+    const run = this.run;
+    if (!run) return;
+    this.endRun(run);
+    this.endTurn();
+    this.phase.value = "stopped";
+  }
+
+  async restart(): Promise<void> {
+    this.stop();
+    await this.starting?.catch(() => undefined);
+    await this.start();
+  }
+
+  private endRun(run: Run): void {
+    run.stopping = true;
+    if (this.run === run) this.run = undefined;
+    closeRun(run);
+    this.terminals.killAll();
+    this.commands.value = [];
+    this.options.value = [];
+  }
+
+  private onExit(run: Run, code: number | null, signal: number | null): void {
+    if (this.run !== run) return;
+    const wasBusy = this.phase.peek() === "busy";
+    this.endRun(run);
+    this.endTurn();
+    this.problem.value = endedProblem(this.agentName, code, signal, run.log);
+    this.phase.value = "error";
+    if (wasBusy) this.transcript.add({ type: "turn", stopReason: "error" });
+    this.writer.flush();
+  }
+
+  // ---- Signing in ----
+
+  /** Starts one of the agent's own ways to sign in, then goes on. */
+  async signIn(method: AuthMethod): Promise<void> {
+    const run = this.run;
+    const plan = this.plan;
+    if (!plan) return this.start();
+    this.phase.value = "starting";
+    try {
+      if (method.type === "terminal") {
+        const code = await this.services.signInTerminal(`${this.agentName}: ${method.name}`, {
+          command: plan.command,
+          args: [...plan.args, ...method.args],
+          env: { ...plan.env, ...method.env },
+          cwd: this.folder,
+        });
+        if (code !== 0) throw new AuthRequiredError();
+        await this.restart();
+        return;
+      }
+      if (!run?.connection) return await this.restart();
+      await run.connection.authenticate(method.id);
+      if (this.run !== run) return;
+      if (!run.opened) await this.openSession(run, run.connection);
+      await this.holdAskMode(run);
+      this.problem.value = undefined;
+      this.phase.value = "idle";
+      this.saveMeta(true);
+    } catch (error) {
+      if (run && this.run !== run) return;
+      const failed = error instanceof AuthRequiredError ? error : new AuthRequiredError();
+      const problem = problemOf(failed, { name: this.agentName }, run?.connection?.authMethods ?? [method]);
+      const why = error instanceof AuthRequiredError ? "" : ` ${errorMessage(error)}`;
+      this.problem.value = { ...problem, message: `${this.agentName} could not sign in.${why}` };
+      this.phase.value = "error";
+    }
+  }
+
+  // ---- Turns ----
+
+  /** Sends a prompt, starting the agent first if it does not run. */
+  async prompt(content: ContentPart[]): Promise<boolean> {
+    const said = content.flatMap((part) => (part.type === "text" ? [part.text] : [])).join(" ").trim();
+    if (!content.length || this.phase.peek() === "busy") return false;
+    await this.start();
+    const run = this.run;
+    if (!run?.connection || !run.sessionId || !run.opened || this.phase.peek() !== "idle") return false;
+    this.transcript.add({ type: "user", parts: content });
+    if (!this.title.peek()) this.setTitle(said.split("\n", 1)[0].slice(0, 80));
+    this.touch();
+    this.problem.value = undefined;
+    this.turn++;
+    this.modeResets = 0;
+    run.connection.prompt(run.sessionId, content);
+    return true;
+  }
+
+  setTitle(title: string): void {
+    if (!title || title === this.title.peek()) return;
+    this.title.value = title;
+    this.setMeta({ title });
+  }
+
+  private touch(): void {
+    this.updated.value = Date.now();
+    this.setMeta({ updated: this.updated.peek() });
+  }
+
+  /** Stops the turn. The agent may take a moment to say that it did. */
+  cancel(): void {
+    const run = this.run;
+    if (this.phase.peek() === "starting") return this.stop();
+    if (!run?.connection || !run.sessionId || this.phase.peek() !== "busy") return;
+    run.connection.cancel(run.sessionId);
+    this.endTurn();
+    clearTimeout(this.cancelTimer);
+    this.cancelTimer = setTimeout(() => {
+      if (this.run !== run || this.phase.peek() !== "busy") return;
+      this.transcript.notice("warning", `${this.agentName} did not stop, so it was ended. It starts again with your next message.`);
+      this.stop();
+    }, CANCEL_LIMIT);
+  }
+
+  /** What was asked and allowed was for this turn only. */
+  private endTurn(): void {
+    this.turn++;
+    for (const request of this.pending.peek()) (request as Waiting).settle({ decision: "cancelled", by: "user" });
+    for (const call of this.transcript.openCalls()) this.transcript.tool({ id: call.id, status: "cancelled" });
+    this.turnGrants.clear();
+    this.approved.clear();
+    this.written.clear();
+  }
+
+  private onEvent(run: Run, sessionId: string, event: SessionEvent): void {
+    // The first updates of a new session may come before its id is known.
+    if (this.run !== run || (run.sessionId !== undefined && run.sessionId !== sessionId)) return;
+    if (this.muted && (event.type === "message" || event.type === "tool" || event.type === "output" || event.type === "plan")) return;
+    switch (event.type) {
+      case "message":
+        // What the user said in this turn is already there.
+        if (event.role === "user" && this.phase.peek() === "busy") return;
+        this.transcript.message(event);
+        return;
+      case "tool":
+        this.transcript.tool(event.patch);
+        if (event.patch.status === "completed" || event.patch.status === "failed") {
+          this.terminals.toldAll(event.patch.id);
+          void this.ended(event.patch.id);
+        }
+        return;
+      case "output":
+        this.terminals.told(event.terminalId, event);
+        return;
+      case "plan":
+        this.transcript.setPlan(event.entries);
+        return;
+      case "commands":
+        this.commands.value = event.commands;
+        return;
+      case "options":
+        this.options.value = event.options;
+        if (this.phase.peek() !== "starting") void this.holdAskMode(run);
+        return;
+      case "title":
+        this.setTitle(event.title);
+        return;
+      case "usage":
+        this.usage.value = { ...this.usage.peek(), ...event.usage };
+        this.setMeta({ usage: this.usage.peek() });
+        return;
+      case "turn":
+        this.onTurn(run, event);
+    }
+  }
+
+  private onTurn(run: Run, event: Extract<SessionEvent, { type: "turn" }>): void {
+    if (event.state === "running") {
+      this.phase.value = "busy";
+      return;
+    }
+    clearTimeout(this.cancelTimer);
+    this.endTurn();
+    if (event.state === "idle") {
+      this.phase.value = "idle";
+      this.transcript.add({ type: "turn", stopReason: event.stopReason });
+    } else {
+      // The session itself goes on, unless it needs a sign-in.
+      this.transcript.add({ type: "turn", stopReason: "error" });
+      const signIn = event.error instanceof AuthRequiredError;
+      this.problem.value = problemOf(event.error, { name: this.agentName }, run.connection?.authMethods);
+      this.phase.value = signIn ? "error" : "idle";
+    }
+    this.touch();
+    this.writer.flush();
+  }
+
+  // ---- The agent's settings ----
+
+  async setOption(option: ConfigOption, value: string | boolean): Promise<void> {
+    const run = this.run;
+    if (!run?.connection || !run.sessionId) return;
+    await run.connection.setOption(run.sessionId, option, value);
+  }
+
+  /** The options to offer: of the agent's modes, only those that ask. */
+  readonly choices = computed<readonly ConfigOption[]>(() =>
+    this.options.value.flatMap((option): ConfigOption[] => {
+      if (option.category !== "mode" || option.type !== "select" || !this.plan?.askModes.length) return [option];
+      const values = option.values.filter((value) => this.plan!.askModes.includes(value.value));
+      return values.length > 1 ? [{ ...option, values }] : [];
+    }),
+  );
+
+  /** The agent's own setting that has the last word on what it asks, if there is one. */
+  get askSetting(): string | undefined {
+    return this.plan?.setting;
+  }
+
+  /**
+   * Keeps the agent in a mode of its own in which it asks. What then happens
+   * with a request is for this session's mode to say (see `profiles.ts`).
+   */
+  private async holdAskMode(run: Run): Promise<void> {
+    const modes = this.plan?.askModes ?? [];
+    const option = this.options.peek().find((o) => o.category === "mode" && o.type === "select");
+    if (option?.type !== "select" || !modes.length) {
+      this.decidesItself.value = !this.plan?.asks || this.askSetting !== undefined;
+      return;
+    }
+    if (modes.includes(option.value)) {
+      this.decidesItself.value = this.askSetting !== undefined;
+      return;
+    }
+    const target = modes.find((mode) => option.values.some((value) => value.value === mode));
+    const from = option.values.find((value) => value.value === option.value)?.name ?? option.value;
+    if (target === undefined || ++this.modeResets > 5 || !run.connection || !run.sessionId) {
+      this.decidesItself.value = true;
+      return;
+    }
+    try {
+      await run.connection.setOption(run.sessionId, option, target);
+      this.decidesItself.value = this.askSetting !== undefined;
+      if (this.phase.peek() === "busy") {
+        const name = option.values.find((value) => value.value === target)?.name ?? target;
+        this.transcript.notice("info", `${this.agentName} changed to its mode “${from}”. Twominal Code set it back to “${name}”, so that it keeps asking.`);
+      }
+    } catch (error) {
+      this.services.log(this.agentName, `Cannot set the mode "${target}": ${errorMessage(error)}`);
+      this.decidesItself.value = true;
+    }
+  }
+
+  // ---- Permissions ----
+
+  setMode(mode: PermissionMode): void {
+    if (mode === this.mode.peek() || (mode === "bypass" && !this.services.bypassAllowed())) return;
+    this.mode.value = mode;
+    const label = PERMISSION_MODES.find((m) => m.id === mode)?.label ?? mode;
+    if (this.transcript.items.length) this.transcript.notice("info", `Permission mode: ${label}`);
+    // What waits may be allowed now.
+    for (const request of this.pending.peek()) {
+      const { choices, operation, settle } = request as Waiting;
+      const by = choices.allow && allowedBy(operation, mode, this.turnGrants);
+      if (by) settle({ decision: "allowed", by, option: choices.allow! });
+    }
+  }
+
+  private boundary(cwd = this.folder): Boundary {
+    const { home } = this.services;
+    return { roots: this.services.roots(), cwd, ...(home ? { home } : {}), realPaths };
+  }
+
+  /** Decides about an operation, asking the user if need be, and records it. */
+  private async decide(operation: Operation, content: ToolContent[], choices: Choices, toolCallId: string | undefined, signal: AbortSignal): Promise<Decision> {
+    const by = choices.allow && allowedBy(operation, this.mode.peek(), this.turnGrants);
+    const result: Decision = by ? { decision: "allowed", by, option: choices.allow! } : await this.ask(operation, content, choices, toolCallId, signal);
+    const outside = operation.targets.filter((target) => target.outside).map((target) => target.real);
+    this.transcript.add({
+      type: "permission",
+      title: operation.title,
+      kind: operation.kind,
+      paths: operation.targets.map((target) => target.real),
+      outside,
+      decision: result.decision,
+      by: result.by,
+      mode: this.mode.peek(),
+      ...(toolCallId === undefined ? {} : { toolCallId }),
+      ...(operation.command === undefined ? {} : { command: operation.command }),
+      ...(result.own && result.option ? { option: result.option.name } : {}),
+    });
+    return result;
+  }
+
+  private ask(operation: Operation, content: ToolContent[], choices: Choices, toolCallId: string | undefined, signal: AbortSignal): Promise<Decision> {
+    return new Promise((resolve) => {
+      const id = this.nextRequest++;
+      const settle = (decision: Decision) => {
+        if (!this.pending.peek().some((request) => request.id === id)) return;
+        this.pending.value = this.pending.peek().filter((request) => request.id !== id);
+        resolve(decision);
+      };
+      const request: Waiting = {
+        id,
+        operation,
+        content,
+        choices,
+        more: choices.more,
+        canReject: choices.reject !== undefined || choices.allow !== undefined,
+        settle,
+        ...(toolCallId === undefined ? {} : { toolCallId }),
+        ...(choices.allow ? { turnLabel: turnLabel(operation) } : {}),
+        answer: (choice) => {
+          if (choice.type === "option") {
+            const option = choices.more.find((o) => o.id === choice.id);
+            if (option) settle({ decision: option.kind.startsWith("reject") ? "rejected" : "allowed", by: "user", option, own: true });
+          } else if (choice.type === "reject") {
+            settle({ decision: "rejected", by: "user", ...(choices.reject ? { option: choices.reject } : {}) });
+          } else if (choices.allow) {
+            if (choice.type === "turn") this.allowForTurn(operation, id);
+            settle({ decision: "allowed", by: "user", option: choices.allow });
+          }
+        },
+      };
+      if (signal.aborted) return resolve({ decision: "cancelled", by: "user" });
+      signal.addEventListener("abort", () => settle({ decision: "cancelled", by: "user" }), { once: true });
+      this.pending.value = [...this.pending.peek(), request];
+    });
+  }
+
+  /** Also answers the requests that wait beside it, if they are covered. */
+  private allowForTurn(operation: Operation, except: number): void {
+    this.turnGrants.add(turnScope(operation).key);
+    for (const request of this.pending.peek()) {
+      const other = request as Waiting;
+      if (other.id === except || !other.choices.allow) continue;
+      const by = allowedBy(other.operation, this.mode.peek(), this.turnGrants);
+      if (by) other.settle({ decision: "allowed", by, option: other.choices.allow });
+    }
+  }
+
+  private approve(toolCallId: string, operation: Operation): void {
+    const before = this.approved.get(toolCallId);
+    const files = new Set([...(before?.files ?? []), ...operation.targets.map((target) => target.real)]);
+    const command = operation.command ?? before?.command;
+    this.approved.set(toolCallId, { files, ...(command === undefined ? {} : { command }) });
+  }
+
+  private wasApproved(target: Target): boolean {
+    return [...this.approved.values()].some((approval) => approval.files.has(target.real));
+  }
+
+  /** A tool call has ended: what it did without asking is shown. */
+  private async ended(toolCallId: string): Promise<void> {
+    const call = this.transcript.toolCall(toolCallId);
+    const approval = this.approved.get(toolCallId);
+    this.approved.delete(toolCallId);
+    if (!call || ["think", "fetch", "switch_mode"].includes(call.kind)) return;
+    const changed = call.status === "completed" && (["edit", "delete", "move"].includes(call.kind) || call.content.some((item) => item.type === "diff"));
+    // As they are now: the turn may end meanwhile.
+    const [mode, grants, written] = [this.mode.peek(), new Set(this.turnGrants), new Set(this.written)];
+    const operation = await operationOf(call, this.boundary());
+    const unseen = operation.targets.filter((target) => !approval?.files.has(target.real) && !written.has(target.real));
+    const strayed = unseen.filter((target) => target.outside).map((target) => target.real);
+    if (strayed.length) this.transcript.strayed(toolCallId, [...new Set(strayed)]);
+    else if (changed && !approval && (unseen.length || !operation.targets.length) && !allowedBy(operation, mode, grants)) this.transcript.unasked(toolCallId);
+  }
+
+  // ---- What the agent asks of this app ----
+
+  private requests(run: Run): AgentRequests {
+    const guard = () => {
+      if (this.run !== run) throw new Error("The session has ended.");
+    };
+    return {
+      permission: async ({ tool, options }, signal) => {
+        guard();
+        const turn = this.turn;
+        // The request may be the first that is heard of the tool call.
+        this.transcript.tool(tool);
+        const call: ToolCall = this.transcript.toolCall(tool.id)!;
+        const operation = await operationOf(call, this.boundary());
+        if (turn !== this.turn || signal.aborted) return undefined;
+        const { decision, option } = await this.decide(operation, call.content, choicesOf(options, call.kind), tool.id, signal);
+        if (decision === "allowed") this.approve(tool.id, operation);
+        return option?.id;
+      },
+
+      readTextFile: async ({ path, line, limit }) => {
+        guard();
+        const [target] = await resolveTargets([path], this.boundary());
+        if (!target) throw new Error("The path is empty.");
+        if (target.outside && !this.wasApproved(target)) {
+          const operation: Operation = { kind: "read", title: `Read ${basename(target.file)}`, targets: [target] };
+          await this.demand(operation, [], new AbortController().signal);
+        }
+        return this.access("read", target.file, async () => {
+          const text = await currentText(target.file);
+          if (line === undefined && limit === undefined) return text;
+          const start = Math.max(1, line ?? 1) - 1;
+          return text.split("\n").slice(start, limit === undefined ? undefined : start + limit).join("\n");
+        });
+      },
+
+      writeTextFile: async ({ path, text }, signal) => {
+        guard();
+        const [target] = await resolveTargets([path], this.boundary());
+        if (!target) throw new Error("The path is empty.");
+        if (!this.wasApproved(target)) {
+          const before = await currentText(target.file).catch(() => null);
+          const operation: Operation = { kind: "edit", title: `${before === null ? "Create" : "Edit"} ${basename(target.file)}`, targets: [target] };
+          await this.demand(operation, [{ type: "diff", path: target.file, oldText: before, newText: text }], signal);
+        }
+        this.written.add(target.real);
+        await this.access("write", target.file, () => replaceFileText(target.file, text));
+      },
+
+      createTerminal: async (request, signal) => {
+        guard();
+        const line = [request.command, ...request.args].join(" ");
+        // Variables change what a command does, so they are part of it.
+        const variables = Object.entries(request.env).map(([name, value]) => `${name}=${value}`);
+        const command = [...variables, line].join(" ");
+        const cwd = request.cwd ?? this.folder;
+        const operation = await operationOf({ id: "", title: line, kind: "execute", status: "pending", content: [], locations: [], rawInput: { command, cwd } }, this.boundary(cwd));
+        if (!this.commandApproved(line, operation)) await this.demand(operation, [], signal);
+        return this.access("terminal", command, () => this.terminals.create(request, cwd));
+      },
+
+      terminalOutput: (id) => this.terminals.output(id),
+      waitForTerminal: (id) => this.terminals.wait(id),
+      killTerminal: (id) => this.terminals.kill(id),
+      releaseTerminal: (id) => this.terminals.release(id),
+    };
+  }
+
+  /** The user allowed a tool call with this very command. */
+  private commandApproved(line: string, operation: Operation): boolean {
+    const plain = (text: string) => text.replace(/["'\\]/g, "").replace(/\s+/g, " ").trim();
+    return [...this.approved.values()].some(
+      // The approved line may be wrapped in a shell, as in `zsh -c "npm test"`.
+      (approval) =>
+        approval.command !== undefined &&
+        plain(approval.command) !== "" &&
+        (plain(line) === plain(approval.command) || /^\S*sh(\.exe)? -\w*c /.test(plain(line)) && plain(line).endsWith(` ${plain(approval.command)}`)) &&
+        operation.targets.every((target) => !target.outside || approval.files.has(target.real)),
+    );
+  }
+
+  /** Asks on the agent's behalf, when it did something without asking first. */
+  private async demand(operation: Operation, content: ToolContent[], signal: AbortSignal): Promise<void> {
+    const allow: PermissionOption = { id: "allow", name: "Allow", kind: "allow_once" };
+    const reject: PermissionOption = { id: "reject", name: "Reject", kind: "reject_once" };
+    const { decision } = await this.decide(operation, content, { allow, reject, more: [] }, undefined, signal);
+    if (decision !== "allowed") throw new Error(decision === "rejected" ? "The user rejected this." : "The turn was cancelled.");
+  }
+
+  private async access<T>(access: AccessEntry["access"], target: string, work: () => Promise<T>): Promise<T> {
+    try {
+      const result = await work();
+      this.transcript.add({ type: "access", access, target });
+      return result;
+    } catch (error) {
+      // Agents look whether a file is there by reading it. That it is not is an answer, not a problem.
+      if (access !== "read" || !isPlatformError(error, "ENOENT")) this.transcript.add({ type: "access", access, target, error: errorMessage(error) });
+      throw error;
+    }
+  }
+
+  /** A path for showing: relative to its workspace folder if it is in one. */
+  shortPath(path: string): string {
+    const roots = this.services.roots();
+    const root = roots.find((folder) => isEqualOrParent(path, folder));
+    if (root && path.length > root.length) {
+      const rest = path.slice(root.length).replace(/^[\\/]+/, "");
+      return roots.length > 1 ? `${basename(root)}/${rest}` : rest;
+    }
+    const { home } = this.services;
+    return home && isEqualOrParent(path, home) ? `~${path.slice(home.length)}` : path;
+  }
+
+  /** Writes what is not written yet, and waits for it: the window closes. */
+  async flush(): Promise<void> {
+    this.writer.flush();
+    if (this.metaTimer !== undefined) this.saveMeta(true);
+    await this.writes;
+  }
+
+  /** Ends the agent and forgets what is not written yet: the thread is deleted. */
+  async discard(): Promise<void> {
+    this.stop();
+    this.writer.clear();
+    clearTimeout(this.metaTimer);
+    await this.writes;
+  }
+}
+
+function closeRun(run: Run): void {
+  run.rpc?.close();
+  if (run.process !== undefined) void agentStop(run.process).catch(() => undefined);
+}
+
+/** Starts an agent and shakes hands with it. */
+async function openConnection(
+  run: Run,
+  plan: LaunchPlan,
+  cwd: string,
+  services: AgentServices,
+  name: string,
+  requests: AgentRequests,
+  onEvent: (sessionId: string, event: SessionEvent) => void,
+  onExit: (code: number | null, signal: number | null) => void,
+): Promise<AgentConnection> {
+  const onMessage: ((message: string) => void)[] = [];
+  const exited = new Promise<never>((_, reject) => {
+    const process = agentStart({ command: plan.command, args: plan.args, env: plan.env, cwd }, (event) => {
+      if (event.kind === "message") for (const listener of onMessage) listener(event.body);
+      else if (event.kind === "log") {
+        run.log.push(event.text);
+        if (run.log.length > 50) run.log.shift();
+        services.log(name, event.text);
+      } else {
+        run.rpc?.close();
+        reject(new ProblemError(endedProblem(name, event.code, event.signal, run.log)));
+        if (run.connection) onExit(event.code, event.signal);
+      }
+    });
+    process.then((id) => {
+      run.process = id;
+      // Ended while it was starting.
+      if (run.stopping) void agentStop(id).catch(() => undefined);
+    }, reject);
+    run.rpc = new RpcPeer({
+      send: (message) => void process.then((id) => agentSend(id, message)).catch(() => undefined),
+      onMessage: (listener) => onMessage.push(listener),
+      onClose: () => undefined,
+      close: () => undefined,
+    });
+  });
+  // Nobody may be waiting for this any more when it happens.
+  exited.catch(() => undefined);
+  const shaken = connect(run.rpc!, { version: services.version }, requests, onEvent);
+  // The process ending closes the conversation; why it ended says more.
+  shaken.catch(() => undefined);
+  return within(Promise.race([exited, shaken.catch((error: unknown) => Promise.race([exited, later(error)]))]), HANDSHAKE_LIMIT, `${name} did not answer. It may not be an agent that speaks the Agent Client Protocol.`);
+}
+
+/** Rejects a moment later, so that a better reason can come first. */
+const later = (error: unknown) => new Promise<never>((_, reject) => setTimeout(() => reject(error), 200));
+
+/** A short conversation that opens no session: to list sessions, or to sign in. */
+export async function withAgent<T>(
+  agent: { id: string; name: string },
+  cwd: string,
+  services: AgentServices,
+  work: (connection: AgentConnection, plan: LaunchPlan) => Promise<T>,
+): Promise<T> {
+  const run: Run = { log: [], opened: false, stopping: false };
+  const no = () => {
+    throw new Error("There is no session.");
+  };
+  const requests: AgentRequests = {
+    permission: async () => undefined,
+    readTextFile: async () => no(),
+    writeTextFile: async () => no(),
+    createTerminal: async () => no(),
+    terminalOutput: no,
+    waitForTerminal: async () => no(),
+    killTerminal: no,
+    releaseTerminal: no,
+  };
+  try {
+    const plan = await services.launchPlan(agent.id);
+    const connection = await openConnection(run, plan, cwd, services, agent.name, requests, () => undefined, () => undefined);
+    return await work(connection, plan);
+  } finally {
+    run.stopping = true;
+    closeRun(run);
+  }
+}

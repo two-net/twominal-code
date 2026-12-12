@@ -4,10 +4,13 @@
 // are saved after, and the whole edit can be undone in one step.
 
 import { basename } from "../base/paths";
-import { writeTextFile } from "../platform/ipc";
+import { isPlatformError, readFile, stat, writeTextFile } from "../platform/ipc";
+import { decode, encodingFromBOM, sniff } from "./encoding";
 import { monaco } from "./monaco";
+import { settings } from "./settings";
+import { minimalLineEdit } from "./textEdits";
 import { textFiles } from "./textFiles";
-import type { TextFile } from "./textFile";
+import { BinaryFileError, type TextFile } from "./textFile";
 
 export interface TextEdit {
   range: monaco.IRange;
@@ -146,6 +149,50 @@ export async function writeFileThroughEditor(path: string, text: string): Promis
   const range = monaco.Range.fromPositions(positionAt(before, start), positionAt(before, endBefore));
   const result = await applyWorkspaceEdit([{ path, edits: [{ range, text: text.slice(start, endAfter) }] }]);
   if (result.failures.length) throw result.failures[0].error;
+}
+
+/**
+ * The text of a file with "\n" line ends: what its editor shows, unsaved
+ * changes included, or else what is on disk.
+ */
+export async function currentText(path: string): Promise<string> {
+  const open = textFiles.get(path);
+  if (open) return open.model.getValue(monaco.editor.EndOfLinePreference.LF);
+  const bytes = await readFile(path);
+  if (!encodingFromBOM(bytes) && sniff(bytes).binary) throw new BinaryFileError(path);
+  return decode(bytes, settings().get<string>("files.encoding", { resource: path }) ?? "utf8").text.replace(/\r\n?/g, "\n");
+}
+
+/**
+ * Gives a file a new text and saves it, as one edit that can be undone in an
+ * editor; a file that does not exist is made. This is how agents write
+ * (ARC-4). Unlike `writeFileThroughEditor` it takes files with unsaved
+ * changes: an agent reads those too (`currentText`), so its text has them.
+ * If it cannot be saved, the edit is taken back.
+ */
+export async function replaceFileText(path: string, text: string): Promise<void> {
+  const exists = await stat(path).then(
+    () => true,
+    (error: unknown) => {
+      if (isPlatformError(error, "ENOENT")) return false;
+      throw error;
+    },
+  );
+  // Nothing to edit in an empty new file; it only has to be there.
+  if (!exists && text === "" && !textFiles.get(path)) return void (await writeTextFile(path, "", { mkdirp: true }));
+  const file = await textFiles.open(path, { allowMissing: true });
+  const wasDirty = file.dirty.peek();
+  const edit = minimalLineEdit(file.model.getLinesContent(), text.split(/\r\n|\r|\n/), file.model.getEOL());
+  if (!edit) return file.save({ reason: "explicit", skipParticipants: true });
+  const result = await applyWorkspaceEdit([{ path, edits: [edit] }]);
+  let failure: unknown = result.failures[0]?.error;
+  if (!failure && wasDirty) {
+    await file.save({ reason: "explicit", skipParticipants: true }).catch((error: unknown) => (failure = error));
+  }
+  if (failure) {
+    await result.undo();
+    throw failure;
+  }
 }
 
 /** A position in `text` (with "\n" line ends), as Monaco counts. */

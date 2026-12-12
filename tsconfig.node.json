@@ -1,0 +1,8 @@
+{
+  // Tests that start real processes. Only they may use Node.js: the app
+  // itself runs in a web view, where none of it exists.
+  "extends": "./tsconfig.json",
+  "compilerOptions": { "types": ["vite/client", "node"] },
+  "include": ["src/**/*.node.test.ts", "src/types"],
+  "exclude": []
+}

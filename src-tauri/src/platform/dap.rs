@@ -6,7 +6,7 @@
 //! adapter belongs to the window that started it and ends with it.
 
 use std::collections::HashMap;
-use std::io::{BufRead, BufReader, Read, Write};
+use std::io::{Read, Write};
 use std::net::{Shutdown, TcpListener, TcpStream, ToSocketAddrs};
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
@@ -19,7 +19,8 @@ use serde::{Deserialize, Serialize};
 use tauri::ipc::Channel;
 use tauri::{Manager, Runtime, State, WebviewWindow};
 
-use crate::platform::env;
+use super::child::{self, command, exit_code};
+use super::env;
 
 /// How to reach an adapter.
 #[derive(Debug, Deserialize)]
@@ -169,49 +170,14 @@ impl DebugAdapters {
     }
 }
 
-fn command(
-    program: &str,
-    args: &[String],
-    cwd: &Option<PathBuf>,
-    extra: &HashMap<String, String>,
-) -> Command {
-    let resolved = env::which(program)
-        .map(|p| p.to_string_lossy().into_owned())
-        .unwrap_or_else(|| program.to_owned());
-    let mut cmd = Command::new(resolved);
-    cmd.args(args);
-    cmd.env_clear();
-    cmd.envs(env::login_env());
-    cmd.envs(extra);
-    if let Some(dir) = cwd.as_ref().filter(|d| d.is_dir()) {
-        cmd.current_dir(dir);
-    }
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        // No console window for the adapter.
-        cmd.creation_flags(0x0800_0000);
-    }
-    cmd
-}
-
-fn spawn(mut cmd: Command, program: &str) -> Result<Child, String> {
-    cmd.stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .map_err(|e| format!("cannot start the debug adapter {program}: {e}"))
+fn spawn(cmd: Command, program: &str) -> Result<Child, String> {
+    child::spawn(cmd).map_err(|e| format!("cannot start the debug adapter {program}: {e}"))
 }
 
 /// Sends each line of `from` to the webview as a log line.
 fn forward_lines(from: impl Read + Send + 'static, events: Channel<DapEvent>) {
-    std::thread::spawn(move || {
-        for line in BufReader::new(from).lines() {
-            let Ok(text) = line else { break };
-            if events.send(DapEvent::Log { text }).is_err() {
-                break;
-            }
-        }
+    child::forward_lines(from, move |text| {
+        events.send(DapEvent::Log { text }).is_ok()
     });
 }
 
@@ -244,24 +210,6 @@ fn connect(
             ));
         }
         std::thread::sleep(Duration::from_millis(100));
-    }
-}
-
-/// Waits for a started adapter to end after its output closed, killing it if it lingers.
-fn exit_code(child: &Arc<Mutex<Child>>) -> Option<i32> {
-    let deadline = Instant::now() + Duration::from_secs(2);
-    loop {
-        let mut child = child.lock().unwrap_or_else(|e| e.into_inner());
-        match child.try_wait() {
-            Ok(Some(status)) => return status.code(),
-            Ok(None) if Instant::now() < deadline => {}
-            _ => {
-                let _ = child.kill();
-                return child.wait().ok().and_then(|s| s.code());
-            }
-        }
-        drop(child);
-        std::thread::sleep(Duration::from_millis(50));
     }
 }
 

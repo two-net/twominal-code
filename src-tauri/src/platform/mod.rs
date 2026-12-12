@@ -2,6 +2,9 @@
 //! workbench and the editor core build on. Every command here is a thin,
 //! testable function behind a `#[tauri::command]` wrapper.
 
+pub mod agent_process;
+pub mod agents;
+pub mod child;
 pub mod dap;
 pub mod dialog;
 pub mod env;
@@ -15,6 +18,7 @@ pub mod paths;
 pub mod search;
 pub mod session;
 pub mod state;
+pub mod transcripts;
 pub mod vscode_import;
 pub mod walk;
 pub mod watch;

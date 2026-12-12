@@ -204,20 +204,30 @@ function scheduleSave(): void {
   saveTimer = setTimeout(() => void saveState(), SAVE_DELAY);
 }
 
-/** Everything written now: the state and every pending backup. */
+const flushParticipants: (() => Promise<void>)[] = [];
+
+/** Adds something else to write when everything must be written. */
+export function registerFlushParticipant(flush: () => Promise<void>): void {
+  flushParticipants.push(flush);
+}
+
+/** Everything written now: the state, every pending backup and what others keep. */
 export async function flushSession(): Promise<void> {
-  await Promise.all([saveState(), backups.flush()]);
+  await Promise.all([saveState(), backups.flush(), ...flushParticipants.map((flush) => flush().catch((err) => mainLog.error(`Saving: ${errorMessage(err)}`)))]);
 }
 
 const hotExit = () => settingValue<string>("files.hotExit", "onExit");
 
+/** The window closes, shows another workspace, or closes with the whole app and comes back with it. */
+export type LeaveReason = "close" | "switch" | "quit";
+
 /**
- * Something to settle before the window closes or shows another workspace
- * (an untitled workspace to save, say). `confirm` asks, and returns false to
- * stay, or what to do once every question is answered.
+ * Something to settle before this window's workspace goes (an untitled
+ * workspace to save, say). `confirm` asks, and returns false to stay, or what
+ * to do once every question is answered.
  */
 export interface LeaveParticipant {
-  confirm(reason: "close" | "switch"): Promise<false | (() => Promise<void>)>;
+  confirm(reason: LeaveReason): Promise<false | (() => Promise<void>)>;
 }
 
 const leaveParticipants: LeaveParticipant[] = [];
@@ -227,7 +237,7 @@ export function registerLeaveParticipant(participant: LeaveParticipant): void {
 }
 
 /** Asks every participant; false if one says stay, else their actions. */
-async function askParticipants(reason: "close" | "switch"): Promise<false | (() => Promise<void>)[]> {
+async function askParticipants(reason: LeaveReason): Promise<false | (() => Promise<void>)[]> {
   const actions: (() => Promise<void>)[] = [];
   for (const participant of leaveParticipants) {
     const action = await participant.confirm(reason);
@@ -280,10 +290,14 @@ export async function confirmLeaveWorkspace(): Promise<boolean> {
 /** The app is quitting: save, and with hot exit off, ask about unsaved files. */
 async function beforeQuit(): Promise<boolean> {
   await flushSession();
+  const actions = await askParticipants("quit");
+  if (!actions) return false;
   const dirty = textFiles.dirtyFiles.peek();
-  if (dirty.length === 0 || hotExit() !== "off") return true;
-  if (!(await confirmSave(dirty))) return false;
-  await backups.discard(textFiles.dirtyFiles.peek());
+  if (dirty.length > 0 && hotExit() === "off") {
+    if (!(await confirmSave(dirty))) return false;
+    await backups.discard(textFiles.dirtyFiles.peek());
+  }
+  await runActions(actions);
   return true;
 }
 

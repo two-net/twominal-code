@@ -14,7 +14,7 @@ export function ActivityBar() {
           const active = container.id === activeId;
           const badge = container.badge?.() ?? 0;
           const title = key ? `${container.title} (${key})` : container.title;
-          const label = badge ? `${title} - ${badge} pending change${badge === 1 ? "" : "s"}` : title;
+          const label = badge ? `${title} - ${container.badgeLabel?.(badge) ?? `${badge} pending change${badge === 1 ? "" : "s"}`}` : title;
           return (
             <li key={container.id}>
               <button

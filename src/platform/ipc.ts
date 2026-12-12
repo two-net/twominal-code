@@ -2,6 +2,7 @@
 // each function is one command.
 
 import { Channel, invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 
 export interface AppPaths {
   userDir: string;
@@ -135,6 +136,9 @@ export interface DirEntry {
   kind: Stat["kind"];
   symlink: boolean;
 }
+
+/** Where each path leads with every symbolic link followed, also for files that do not exist yet. */
+export const realPaths = (paths: string[]) => invoke<string[]>("fs_realpath", { paths });
 
 export const listDir = (path: string) => invoke<DirEntry[]>("fs_list", { path });
 export const mkdir = (path: string, recursive = false) => invoke<void>("fs_mkdir", { path, recursive });
@@ -455,6 +459,108 @@ export interface FoundAdapter {
 }
 /** A built-in adapter on this machine ("lldb-dap", "debugpy" or "dlv"), or null. */
 export const debugFindAdapter = (name: string) => invoke<FoundAdapter | null>("debug_find_adapter", { name });
+
+// ---- Agents ----
+
+/** The program of an agent, started in the project folder. */
+export interface AgentLaunch {
+  command: string;
+  args?: string[];
+  cwd: string;
+  env?: Record<string, string>;
+}
+
+export type AgentProcessEvent =
+  /** One line of its stdout: a protocol message. */
+  | { kind: "message"; body: string }
+  /** One line of its stderr. */
+  | { kind: "log"; text: string }
+  /** It ended, with its exit code or the signal that ended it. */
+  | { kind: "exit"; code: number | null; signal: number | null };
+
+/** Starts an agent; what it says comes on `onEvent`, "exit" last. */
+export function agentStart(launch: AgentLaunch, onEvent: (event: AgentProcessEvent) => void): Promise<number> {
+  const events = new Channel<AgentProcessEvent>();
+  events.onmessage = onEvent;
+  return invoke<number>("agent_start", { launch, events });
+}
+export const agentSend = (id: number, message: string) => invoke<void>("agent_send", { id, message });
+/** Closes an agent's input, and makes it end if it does not. */
+export const agentStop = (id: number) => invoke<void>("agent_stop", { id });
+/** Ends the agents a previous load of this page left. */
+export const agentKillWindow = () => invoke<void>("agent_kill_window");
+
+/** Where an agent comes from. */
+export type AgentSource =
+  | { kind: "binary"; archive: string; cmd: string; sha256: string | null }
+  | { kind: "npm"; package: string }
+  | { kind: "uv"; package: string };
+
+export interface RegistryAgent {
+  id: string;
+  name: string;
+  version: string;
+  description: string;
+  website: string | null;
+  repository: string | null;
+  authors: string[];
+  license: string | null;
+  /** Null: the registry has nothing for this platform. */
+  source: AgentSource | null;
+  args: string[];
+  env: Record<string, string>;
+}
+
+export interface AgentRegistry {
+  agents: RegistryAgent[];
+  /** When this copy was fetched, in milliseconds since the epoch. */
+  fetchedAt: number | null;
+  /** Why it could not be fetched now. The agents are then the last copy's. */
+  error: string | null;
+}
+
+export interface InstalledAgent {
+  id: string;
+  name: string;
+  version: string;
+  source: AgentSource;
+  launch: { command: string; args: string[]; env: Record<string, string> } | null;
+  /** Why it cannot be started: its files or Node.js are gone. */
+  missing: "files" | "node" | null;
+}
+
+export type InstallProgress =
+  | { kind: "download"; received: number; total: number | null }
+  | { kind: "unpack" }
+  | { kind: "log"; text: string };
+
+/** The public registry: the last copy while it is at most a day old, unless `refresh`. */
+export const agentsRegistry = (refresh: boolean) => invoke<AgentRegistry>("agents_registry", { refresh });
+export const agentsInstalled = () => invoke<InstalledAgent[]>("agents_installed");
+/**
+ * Installs the registry's version of an agent, or updates to it. Fails with
+ * `ENOCHECKSUM` if the registry has no checksum and `allowUnverified` is off.
+ */
+export function agentsInstall(id: string, allowUnverified: boolean, onProgress: (event: InstallProgress) => void): Promise<void> {
+  const progress = new Channel<InstallProgress>();
+  progress.onmessage = onProgress;
+  return invoke<void>("agents_install", { id, allowUnverified, progress });
+}
+export const agentsRemove = (id: string) => invoke<void>("agents_remove", { id });
+/** Calls `listener` when any window installed, updated or removed an agent. */
+export const onAgentsChanged = (listener: () => void): Promise<() => void> => listen("agents-changed", listener);
+
+export interface StoredThread<M = Record<string, unknown>> {
+  id: string;
+  meta: M;
+}
+
+export const transcriptList = <M = Record<string, unknown>>() => invoke<StoredThread<M>[]>("transcript_list");
+export const transcriptWriteMeta = (thread: string, meta: unknown) => invoke<void>("transcript_write_meta", { thread, meta });
+/** Adds lines, each one JSON object. */
+export const transcriptAppend = (thread: string, lines: string) => invoke<void>("transcript_append", { thread, lines });
+export const transcriptRead = (thread: string) => invoke<string>("transcript_read", { thread });
+export const transcriptDelete = (thread: string) => invoke<void>("transcript_delete", { thread });
 
 // ---- First run and VS Code import ----
 

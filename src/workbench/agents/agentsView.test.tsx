@@ -1,0 +1,300 @@
+// @vitest-environment happy-dom
+import { signal } from "@preact/signals";
+import { render } from "preact";
+import { act } from "preact/test-utils";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const service = vi.hoisted(() => ({ openLink: vi.fn(), openPath: vi.fn(), agentHost: vi.fn(), shownThread: { value: undefined }, showThread: vi.fn(), deleteThread: vi.fn(), renameThread: vi.fn() }));
+const menu = vi.hoisted(() => ({ showContextMenu: vi.fn() }));
+const markdown = vi.hoisted(() => ({ renderMarkdown: vi.fn((_text: unknown, _options: unknown, target: HTMLElement) => ({ element: target, dispose: vi.fn() })) }));
+// DOMPurify, which Monaco's renderer uses, does not work in happy-dom. What it
+// removes was checked in the app, with the scripted agent.
+vi.mock("monaco-editor/base/browser/markdownRenderer", () => markdown);
+vi.mock("./agentsService", () => service);
+vi.mock("../ui/contextMenu", () => menu);
+vi.mock("../../editor-core/monaco", () => ({ monaco: { languages: { getLanguages: () => [] }, editor: {} } }));
+vi.mock("@tauri-apps/plugin-clipboard-manager", () => ({ writeText: vi.fn() }));
+vi.mock("../../platform/ipc", () => ({ errorMessage: String }));
+
+import type { Operation, Target } from "../../agent-host/operations";
+import type { AgentSession, PendingRequest } from "../../agent-host/session";
+import { Transcript } from "../../agent-host/transcript";
+import { AgentsView } from "./AgentsView";
+import { Composer } from "./Composer";
+import { usageText, Markdown } from "./parts";
+import { PermissionCard } from "./PermissionCard";
+import { TranscriptView } from "./TranscriptView";
+
+let root: HTMLElement;
+beforeEach(() => {
+  root = document.createElement("div");
+  document.body.append(root);
+  vi.clearAllMocks();
+});
+afterEach(() => {
+  render(null, root);
+  root.remove();
+});
+
+const draw = (what: preact.ComponentChild) => act(() => render(what, root));
+const button = (label: string) => [...root.querySelectorAll("button")].find((b) => b.textContent === label || b.getAttribute("aria-label") === label);
+
+function fakeThread(change: Partial<Record<keyof AgentSession, unknown>> = {}): AgentSession {
+  return {
+    id: `t${Math.random()}`,
+    agentName: "Scripted",
+    transcript: new Transcript(),
+    status: signal("idle"),
+    mode: signal("ask"),
+    commands: signal([]),
+    choices: signal([]),
+    options: signal([]),
+    usage: signal({}),
+    decidesItself: signal(false),
+    terminal: () => undefined,
+    shortPath: (path: string) => path.replace("/work/", ""),
+    prompt: vi.fn(async () => true),
+    cancel: vi.fn(),
+    setMode: vi.fn(),
+    ...change,
+  } as unknown as AgentSession;
+}
+
+describe("the list of threads", () => {
+  it("is worked with the keyboard", () => {
+    const threads = ["One", "Two", "Three"].map((title, i) => fakeThread({ title: signal(title), updated: signal(0), status: signal(["idle", "permission", "stopped"][i]) }));
+    service.agentHost.mockReturnValue({ threads: signal(threads), catalog: { ready: signal([]) } });
+    draw(<AgentsView />);
+    const rows = [...root.querySelectorAll<HTMLElement>(".agent-thread-row")];
+    const press = (key: string, more: KeyboardEventInit = {}) => act(() => void document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...more })));
+    // What a row's colour and icon say is in its name too.
+    expect(rows.map((row) => row.getAttribute("aria-label"))).toEqual(["One, Scripted, Waiting for you", "Two, Scripted, Needs your permission", "Three, Scripted, Not running"]);
+    rows[0].focus();
+    press("ArrowDown");
+    expect(document.activeElement).toBe(rows[1]);
+    press("Enter");
+    press("F2");
+    press("End");
+    press("Delete");
+    press("F10", { shiftKey: true });
+    expect(service.showThread).toHaveBeenCalledWith(threads[1]);
+    expect(service.renameThread).toHaveBeenCalledWith(threads[1]);
+    expect(service.deleteThread).toHaveBeenCalledWith(threads[2]);
+    expect(menu.showContextMenu).toHaveBeenCalledOnce();
+  });
+});
+
+describe("a permission card", () => {
+  const target = (real: string, more: Partial<Target> = {}): Target => ({ path: real, real, file: real, outside: false, guarded: false, ...more });
+  const request = (operation: Operation, more: Partial<PendingRequest> = {}): PendingRequest => ({ id: 1, operation, content: [], turnLabel: "Allow Edits for This Turn", canReject: true, more: [], answer: vi.fn(), ...more });
+
+  it("shows the operation, its target and a diff, and answers", () => {
+    const edit = request({ kind: "edit", title: "Edit a.ts", targets: [target("/work/a.ts")] }, { content: [{ type: "diff", path: "/work/a.ts", oldText: "one\n", newText: "two\n" }] });
+    draw(<PermissionCard request={edit} thread={fakeThread()} waiting={2} />);
+    expect(root.querySelector("h3")?.textContent).toBe("Scripted wants to change a fileand 1 more");
+    expect(root.querySelector(".agent-diff-title")?.textContent).toBe("a.ts+1−1");
+    // Signs, not only colours.
+    expect([...root.querySelectorAll(".agent-diff-line")].map((l) => l.textContent)).toEqual(["-one", "+two"]);
+    expect(root.textContent).not.toContain("outside");
+    button("Allow Once")!.click();
+    button("Allow Edits for This Turn")!.click();
+    button("Reject")!.click();
+    expect(vi.mocked(edit.answer).mock.calls.map(([choice]) => choice.type)).toEqual(["once", "turn", "reject"]);
+  });
+
+  it("says where a command runs only if that is not the project's folder", () => {
+    const run = (cwd: string) => request({ kind: "execute", title: "make", command: "make", targets: [target(cwd)] }, { content: [{ type: "terminal", terminalId: "1" }] });
+    draw(<PermissionCard request={run("/work")} thread={fakeThread({ folder: "/work" })} waiting={1} />);
+    expect(root.querySelector(".agent-permission-body")?.textContent).toBe("make");
+    draw(<PermissionCard request={run("/work/sub")} thread={fakeThread({ folder: "/work" })} waiting={1} />);
+    expect(root.querySelector(".agent-targets")?.textContent).toBe("sub");
+  });
+
+  it("warns of what is outside and shows where it really is, with nothing hidden", () => {
+    const command = request({ kind: "execute", title: "ls", command: "cat link/‮secret", targets: [target("/etc/secret", { path: "link/secret", outside: true })] });
+    draw(<PermissionCard request={command} thread={fakeThread()} waiting={1} />);
+    expect(root.querySelector(".agent-command")?.textContent).toBe("cat link/U+202Esecret");
+    expect(root.textContent).toContain("This reaches outside the workspace.");
+    expect(root.querySelector(".agent-targets")?.textContent).toBe("/etc/secret");
+  });
+
+  it("does not take the second click of a double click for the next card", () => {
+    const next = request({ kind: "edit", title: "Edit", targets: [] });
+    draw(<PermissionCard request={next} thread={fakeThread()} waiting={1} />);
+    const click = () => button("Allow Once")!.dispatchEvent(new MouseEvent("click", { detail: 1, bubbles: true }));
+    click();
+    expect(next.answer).not.toHaveBeenCalled();
+    const now = performance.now();
+    vi.spyOn(performance, "now").mockReturnValue(now + 1000);
+    click();
+    expect(next.answer).toHaveBeenCalledTimes(1);
+    vi.restoreAllMocks();
+  });
+
+  it("puts a question of the agent's own with the agent's answers", () => {
+    const question = request({ kind: "switch_mode", title: "Ready to code?", targets: [] }, { turnLabel: undefined, canReject: false, more: [{ id: "a", name: "Yes, and ask", kind: "allow_once" }, { id: "n", name: "Keep planning", kind: "reject_once" }] });
+    draw(<PermissionCard request={question} thread={fakeThread()} waiting={1} />);
+    expect([...root.querySelectorAll("button")].map((b) => b.textContent)).toEqual(["Yes, and ask", "Keep planning"]);
+    button("Yes, and ask")!.click();
+    expect(question.answer).toHaveBeenCalledWith({ type: "option", id: "a" });
+  });
+});
+
+describe("what an agent writes", () => {
+  type Options = import("monaco-editor/base/browser/markdownRenderer").MarkdownRenderOptions;
+  const thread = fakeThread();
+  const last = () => {
+    const [text, options] = markdown.renderMarkdown.mock.lastCall as unknown as [object, Options];
+    return { text, options };
+  };
+
+  it("is not trusted: no HTML, no pictures from elsewhere, and links go through this app", () => {
+    draw(<Markdown text="hi" streaming={false} thread={thread} />);
+    const { text, options } = last();
+    // Neither `isTrusted` nor `supportHtml`.
+    expect(text).toEqual({ value: "hi" });
+    expect(options.sanitizerConfig?.replaceWithPlaintext).toBe(true);
+    expect(options.sanitizerConfig?.remoteImageIsAllowed?.("https://example.com/p.png")).toBe(false);
+    options.actionHandler!("https://example.com/x");
+    expect(service.openLink).toHaveBeenCalledWith("https://example.com/x", thread);
+  });
+
+  it("keeps code as it is", () => {
+    draw(<Markdown text="x" streaming={false} thread={thread} />);
+    const block = last().options.codeBlockRendererSync!("html", "<img src=x onerror=alert(1)>");
+    expect(block.querySelector("pre")?.textContent).toBe("<img src=x onerror=alert(1)>");
+    expect(block.querySelector("img")).toBeNull();
+  });
+
+  it("is drawn at most every 80 ms while it streams in, and once more at the end", () => {
+    vi.useFakeTimers();
+    draw(<Markdown text="a" streaming thread={thread} />);
+    const before = markdown.renderMarkdown.mock.calls.length;
+    for (const text of ["ab", "abc", "abcd"]) draw(<Markdown text={text} streaming thread={thread} />);
+    expect(markdown.renderMarkdown.mock.calls.length).toBe(before);
+    vi.advanceTimersByTime(100);
+    expect(markdown.renderMarkdown.mock.calls.length).toBe(before + 1);
+    draw(<Markdown text="abcd" streaming={false} thread={thread} />);
+    expect(last()).toMatchObject({ text: { value: "abcd" }, options: { fillInIncompleteTokens: false } });
+    vi.useRealTimers();
+  });
+});
+
+describe("a long transcript", () => {
+  it("draws the newest entries, and earlier ones when asked", () => {
+    const thread = fakeThread();
+    for (let i = 0; i < 10_000; i++) thread.transcript.notice("info", `entry ${i}`);
+    draw(<TranscriptView thread={thread} />);
+    const texts = () => [...root.querySelectorAll(".agent-entry")].map((e) => e.textContent);
+    expect([texts().length, texts()[0], texts().at(-1)]).toEqual([200, "entry 9800", "entry 9999"]);
+    act(() => root.querySelector<HTMLElement>(".agent-earlier")!.click());
+    expect([texts().length, texts()[0]]).toEqual([400, "entry 9600"]);
+    // What the user went back to read stays where it is.
+    act(() => thread.transcript.notice("info", "new"));
+    expect([texts().length, texts()[0], texts().at(-1)]).toEqual([401, "entry 9600", "new"]);
+  });
+
+  it("draws only what is new while the agent works", () => {
+    const thread = fakeThread({ status: signal("busy") });
+    const say = (text: string) => void thread.transcript.add({ type: "agent", parts: [{ type: "text", text }] });
+    for (let i = 0; i < 50; i++) say(`answer ${i}`);
+    draw(<TranscriptView thread={thread} />);
+    const before = markdown.renderMarkdown.mock.calls.length;
+    act(() => say("one more"));
+    // The new one, and the one that was the last until now.
+    expect(markdown.renderMarkdown.mock.calls.length - before).toBeLessThanOrEqual(2);
+  });
+
+  it("shortens a path in the title of a tool call", () => {
+    const thread = fakeThread();
+    thread.transcript.tool({ id: "1", title: "Write `/work/src/a.ts`", kind: "edit" });
+    draw(<TranscriptView thread={thread} />);
+    expect(root.querySelector(".agent-tool-title")?.innerHTML).toBe("Write <code>src/a.ts</code>");
+  });
+
+  it("shows the output of a command, also of one that only read", () => {
+    const thread = fakeThread();
+    thread.transcript.tool({ id: "1", title: "List files", kind: "read", status: "failed" });
+    thread.transcript.keepTerminal({ id: "1", output: "no such file", truncated: false, exit: { code: null, signal: null } });
+    draw(<TranscriptView thread={thread} />);
+    act(() => root.querySelector<HTMLElement>(".agent-disclosure")!.click());
+    expect(root.querySelector(".agent-tool-details")?.textContent).toBe("no such file");
+  });
+
+  it("leaves out of view what a tool call says already, but not a failure", () => {
+    const thread = fakeThread();
+    thread.transcript.tool({ id: "1", title: "Edit a.ts", kind: "edit", status: "completed", locations: [{ path: "/work/a.ts" }] });
+    thread.transcript.add({ type: "access", access: "write", target: "/work/a.ts" });
+    thread.transcript.add({ type: "access", access: "write", target: "/work/a.ts", error: "disk full" });
+    thread.transcript.add({ type: "access", access: "read", target: "/work/b.ts" });
+    draw(<TranscriptView thread={thread} />);
+    expect([...root.querySelectorAll(".agent-record")].map((e) => e.textContent)).toEqual(["Could not write a.ts: disk full", "Read b.ts"]);
+  });
+});
+
+describe("the composer", () => {
+  const type = (text: string) =>
+    act(() => {
+      const area = root.querySelector("textarea")!;
+      area.value = text;
+      area.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+  const press = (key: string, more: KeyboardEventInit = {}) => act(async () => void root.querySelector("textarea")!.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...more })));
+
+  it("sends with Enter, but not while a character is composed or with Shift", async () => {
+    const thread = fakeThread();
+    draw(<Composer thread={thread} />);
+    type("hello");
+    await press("Enter", { isComposing: true });
+    await press("Enter", { shiftKey: true });
+    expect(thread.prompt).not.toHaveBeenCalled();
+    await press("Enter");
+    expect(thread.prompt).toHaveBeenCalledWith([{ type: "text", text: "hello" }]);
+    expect(root.querySelector("textarea")!.value).toBe("");
+  });
+
+  it("gives back what could not be sent, and stops a turn", async () => {
+    const thread = fakeThread({ prompt: vi.fn(async () => false) });
+    draw(<Composer thread={thread} />);
+    type("hello");
+    await press("Enter");
+    expect(root.querySelector("textarea")!.value).toBe("hello");
+    act(() => void ((thread.status as ReturnType<typeof signal<string>>).value = "busy"));
+    button("Stop")!.click();
+    expect(thread.cancel).toHaveBeenCalled();
+  });
+
+  it("completes the agent's commands", async () => {
+    const thread = fakeThread({ commands: signal([{ name: "compact", description: "Shorten" }, { name: "context", description: "Show" }, { name: "init", description: "Begin" }]) });
+    draw(<Composer thread={thread} />);
+    type("/co");
+    expect([...root.querySelectorAll(".agent-command-name")].map((e) => e.textContent)).toEqual(["/compact", "/context"]);
+    await press("ArrowDown");
+    await press("Enter");
+    expect(root.querySelector("textarea")!.value).toBe("/context ");
+    expect(thread.prompt).not.toHaveBeenCalled();
+  });
+
+  it("shows the agent's options only, and marks a mode that is not Ask", () => {
+    const thread = fakeThread({
+      mode: signal("bypass"),
+      usage: signal({ used: 53_000, size: 200_000, cost: { amount: 0.045, currency: "USD" } }),
+      choices: signal([
+        { id: "effort", name: "Effort", category: "thought_level", type: "select", value: "low", values: [{ value: "low", name: "Low", group: "Usual" }] },
+        { id: "model", name: "Model", category: "model", type: "select", value: "b", values: [{ value: "a", name: "A" }, { value: "b", name: "B" }] },
+      ]),
+    });
+    draw(<Composer thread={thread} />);
+    const selects = [...root.querySelectorAll("select")];
+    expect(selects.map((s) => `${s.getAttribute("aria-label")}=${s.value}`)).toEqual(["Permission mode=bypass", "Model=b", "Effort=low"]);
+    expect(root.querySelector(".agent-mode-bypass .codicon-warning")).not.toBeNull();
+    expect(root.querySelector(".agent-usage")?.textContent).toBe("53k of 200k tokens (27%) · $0.045");
+    expect(usageText({ used: 900 })).toBe("900 tokens");
+    expect(root.querySelector(".agent-note")).toBeNull();
+  });
+
+  it("says when the agent may act without asking, and which setting decides", () => {
+    draw(<Composer thread={fakeThread({ decidesItself: signal(true), askSetting: "toolPermission" })} />);
+    expect(root.querySelector(".agent-note")?.textContent).toBe("Scripted decides itself what it asks for, so it may act in the workspace without a question here. Its own setting toolPermission says when it asks.");
+  });
+});

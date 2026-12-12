@@ -1,24 +1,20 @@
 # Architecture
 
-Twominal Code is a [Tauri](https://tauri.app) app. Each window is a web view that runs the workbench, written in TypeScript with Preact and the Monaco editor. The Rust side does the work that needs the operating system: files, search, Git, terminals, debug adapters and app state. This page is the one-page overview that [SRS.md](../SRS.md) asks for (ARC-7). Keep it current as the code changes.
+Twominal Code is a [Tauri](https://tauri.app) app. Each window is a web view that runs the workbench, written in TypeScript with Preact and the Monaco editor. The Rust side does the work that needs the operating system: files, search, Git, terminals, debug adapters, AI agents' processes and app state. This page is the one-page overview that [SRS.md](../SRS.md) asks for (ARC-7). Keep it current as the code changes.
 
 ## Components
 
-The SRS allows six components (ARC-1). Four exist so far:
+The SRS allows six components (ARC-1). Five exist so far:
 
 | Component | Where | What it does |
 | --- | --- | --- |
 | Workbench interface | `src/workbench/` | Everything you see and the services behind it. It covers the layout, commands and context keys, key bindings, quick input, editor groups and tabs, the explorer, search, settings and the Keyboard Shortcuts editor. It also has the panels (terminal, Problems, Output, Debug Console), tasks, debugging and source control. |
-| Editor core | `src/editor-core/` | Text files and their models. It loads them (decoding), saves them (save participants, conflict checks) and reverts them. It also handles untitled files, hot-exit backups and the Monaco setup. **`workspaceEdit.ts` is the one way to change files programmatically**: search and replace, the settings writers and the VS Code import all use it. Agents and extensions will use it too (ARC-4). |
+| Editor core | `src/editor-core/` | Text files and their models. It loads them (decoding), saves them (save participants, conflict checks) and reverts them. It also handles untitled files, hot-exit backups and the Monaco setup. **`workspaceEdit.ts` is the one way to change files programmatically**: search and replace, the settings writers and the VS Code import all use it. Agents use it, and extensions will (ARC-4). |
+| Agent host | `src/agent-host/` | AI coding agents over ACP: the registry and the installed agents, sessions, transcripts, and what an agent may do. It draws nothing; see [Agents](#agents). |
 | Terminal service | `src-tauri/src/terminal.rs` | Pseudo-terminal sessions for the integrated terminal and for tasks. |
-| Platform services | `src-tauri/src/platform/` | `fs`, `watch`, `walk`, `file_index`, `search`, `git`, `env` (the login shell's environment), `dap` (debug adapter transport), `session` (per-workspace state and backups), `state` (`state.json`), `paths`, `dialog` and `vscode_import`. |
+| Platform services | `src-tauri/src/platform/` | `fs`, `watch`, `walk`, `file_index`, `search`, `git`, `env` (the login shell's environment), `dap` (debug adapter transport), `agent_process` (agents' processes), `agents/` (the registry; installing and removing agents), `transcripts`, `session` (per-workspace state and backups), `state` (`state.json`), `paths`, `dialog` and `vscode_import`. |
 
-Not built yet:
-
-- **Agent host** ([#8](https://github.com/two-net/twominal-code/issues/8)): AI coding agents over ACP.
-- **Extension host** ([#11](https://github.com/two-net/twominal-code/issues/11)): runs VS Code extensions.
-
-Both will plug into registries the workbench already has:
+Not built yet: the **extension host** ([#11](https://github.com/two-net/twominal-code/issues/11)), which runs VS Code extensions. It will plug into registries the workbench already has:
 
 - commands, key bindings and context keys;
 - the settings schema;
@@ -56,28 +52,32 @@ If a stage throws, or 15 seconds pass, the same screen names the stage and offer
 ```mermaid
 flowchart LR
   UI[Workbench interface] --> TS[Terminal service]
+  UI --> AH[Agent host]
   UI --> EC[Editor core]
+  AH --> EC
+  AH --> PS
   EC --> PS[Platform services]
   TS --> PS
 ```
 
-The workbench may use the editor core. The editor core never imports from the workbench. Both reach Rust only through `src/platform/ipc.ts`.
+The workbench may use the editor core. The editor core never imports from the workbench, and neither does the agent host: the workbench hands it what it needs as `AgentServices` (terminals, tool servers, questions to the user). `architecture.test.ts` checks this. All of them reach Rust only through `src/platform/ipc.ts`.
 
 ## Talking to Rust
 
 Two ways:
 
 - **A Tauri command** for a single request and answer, such as `fs_stat` or `git_status`.
-- **A `tauri::ipc::Channel`** for anything that streams: file watching, search results, terminal output, debug adapter messages.
+- **A `tauri::ipc::Channel`** for anything that streams: file watching, search results, terminal output, the messages of debug adapters and agents.
 
 File contents travel as raw bytes, not JSON.
 
-Programs the app starts get the login shell's environment (`platform/env.rs`), so they find the same tools as your terminal. This covers Git, terminals, tasks and debug adapters.
+Programs the app starts get the login shell's environment (`platform/env.rs`), so they find the same tools as your terminal. This covers Git, terminals, tasks, debug adapters and agents.
 
 Each of these belongs to its window and ends when the window closes:
 
 - pty sessions
 - debug adapters
+- agents
 - watchers
 
 ## State in the web view
@@ -155,13 +155,36 @@ The engine is version 0.1.0, and the adapter depends on some of its internals, s
 
 Two Vim modes must not share an editor. **The extension host ([#11](https://github.com/two-net/twominal-code/issues/11)) calls `enabledExtensionsChanged` (`conflicts.ts`)** with the enabled extensions, at its start and on every change. The built-in mode then switches off for a Vim extension.
 
+## Agents
+
+`src/agent-host/` is built around a session (`AgentSession`): one thread, one process of an agent, one transcript. The Agents view in `src/workbench/agents/` only draws it. The Agent Panel ([#9](https://github.com/two-net/twominal-code/issues/9)) and the Harness ([#10](https://github.com/two-net/twominal-code/issues/10)) are to use the same sessions (ARC-5).
+
+**The protocol stays in `protocol/`.** `types.ts` describes a connection without a version, in the shape of ACP 2: a turn ends with an event. `connect.ts` agrees on a version, and `v1.ts` translates. A `v2.ts` goes next to it. Agents send more than the protocol has, so everything that comes in is read leniently (`read.ts`): what is unknown or malformed is left out, never an error. The official SDK is used for its types and in the tests; the app ships without it.
+
+**Nothing about one vendor in the code.** What differs is data in `profiles.ts`: which agents of the registry belong to the four profiles, and how each is made to ask. Models, efforts and modes are whatever the agent advertises.
+
+**Who decides.** An agent has permission modes of its own, and some start in one that does not ask. So there are two sides:
+
+1. The session holds the agent in a mode that asks (`holdAskMode`, with `ASKING` from `profiles.ts`), whatever the user's own setup of that agent says. Where a setting of the agent's has the last word all the same, as with Antigravity, the profile names it as `setting`, and the thread says that the agent decides itself. **Check this with the real agent when you add a profile:** look at whether it asks before its first edit, and not only at what its modes are called.
+2. `permissions.ts` says what happens with a request in Ask, Accept Edits and Bypass. `operations.ts` finds out what the request is about: its kind, its command, and its targets with symbolic links resolved. **What lies outside the workspace always asks, in every mode.**
+
+The agent's file and terminal requests go through the same decision. If no request was allowed that covers them, the session asks on the agent's behalf. Files are written with `replaceFileText` of the editor core, so an agent's edit can be undone in an open editor. What an agent does with its own tools and without asking cannot be prevented, only noticed: `ended()` marks the tool call.
+
+**Text from an agent is not trusted.** Markdown goes through Monaco's renderer, which removes HTML, and pictures are not loaded. Paths and commands are drawn with `ExactText`, which shows characters that hide or reorder text.
+
+**Transcripts** are logs of records (`Record_`), one per line, and are read back by applying them again. Adding a kind of record is fine, changing one is not: old logs must stay readable. Never log the protocol's messages: agents send account details in them.
+
+**Installing** (`platform/agents/`): archives are checked against the registry's SHA-256 and unpacked into an empty folder, with nothing outside it. npm and uv packages are installed with their versions pinned, and install scripts get a temporary home folder. `installed.json` names the version in use and is replaced atomically. An old version stays until no process runs from it.
+
+To try things without an account, add `testing/scriptedAgent.mjs` as a custom agent. Its header lists what it can be told to do.
+
 ## Files on disk
 
 All local and human-readable (ARC-6). The README lists them, under "Where Twominal Code keeps its files". Writes are atomic. JSONC files are changed with `jsonc-parser` edits, so their comments survive.
 
 ## Tests
 
-- **Front end:** vitest, next to the code (`*.test.ts`).
+- **Front end:** vitest, next to the code (`*.test.ts`). Tests named `*.node.test.ts` start real programs, such as the scripted agent, and are type-checked with `tsconfig.node.json`.
 - **Rust:** unit tests in each module, run on temporary folders and repositories.
 
 `npm run check`, `npm test`, `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` and `cargo test` must all pass before each commit.

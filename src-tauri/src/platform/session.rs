@@ -3,7 +3,8 @@
 //! every window save before the app quits.
 //!
 //! - `<data>/workspaceStorage/<id>/state.json`: the workbench's state for one
-//!   folder, file or empty window.
+//!   folder, file or empty window. Agent transcripts are next to it, in
+//!   `agents/` (see `transcripts`).
 //! - `<data>/backups/<id>/<hash>`: one unsaved editor; a first line of JSON
 //!   (`{"key", "meta"}`) and then its text.
 //!
@@ -57,7 +58,7 @@ pub fn empty_workspace_id() -> String {
 }
 
 /// Keeps an id to one path segment, whatever the webview or a file says.
-fn safe_id(id: &str) -> Option<&str> {
+pub fn safe_id(id: &str) -> Option<&str> {
     let ok = !id.is_empty()
         && id.len() <= 64
         && id
@@ -66,13 +67,13 @@ fn safe_id(id: &str) -> Option<&str> {
     ok.then_some(id)
 }
 
+/// The folder for what the app keeps about one workspace.
+pub fn storage_dir(data_dir: &Path, id: &str) -> Option<PathBuf> {
+    Some(data_dir.join("workspaceStorage").join(safe_id(id)?))
+}
+
 fn storage_file(data_dir: &Path, id: &str) -> Option<PathBuf> {
-    Some(
-        data_dir
-            .join("workspaceStorage")
-            .join(safe_id(id)?)
-            .join("state.json"),
-    )
+    Some(storage_dir(data_dir, id)?.join("state.json"))
 }
 
 fn backup_dir(data_dir: &Path, id: &str) -> Option<PathBuf> {
@@ -156,10 +157,7 @@ pub fn migrate(data_dir: &Path, from: &str, to: &str) -> std::io::Result<()> {
         return Ok(());
     }
     let pairs = [
-        (
-            storage_file(data_dir, from).and_then(|f| f.parent().map(Path::to_path_buf)),
-            storage_file(data_dir, to).and_then(|f| f.parent().map(Path::to_path_buf)),
-        ),
+        (storage_dir(data_dir, from), storage_dir(data_dir, to)),
         (backup_dir(data_dir, from), backup_dir(data_dir, to)),
     ];
     for (source, target) in pairs {

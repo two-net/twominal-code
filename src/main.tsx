@@ -51,6 +51,7 @@ import { startScm } from "./workbench/scm/scmContribution";
 import { startDebug } from "./workbench/debug/debugContribution";
 import { startImport } from "./workbench/import/importContribution";
 import { startVim, vimReady } from "./workbench/vim/vimContribution";
+import { loadAgents, startAgents } from "./workbench/agents/agentsContribution";
 
 // Files dragged in from Finder are not opened yet. Refuse them where no view
 // accepts them, or WebKit would load the file in place of the workbench.
@@ -110,6 +111,7 @@ export async function start(): Promise<void> {
   startDebug();
   startScm();
   startExtensions();
+  startAgents();
   startVim();
   registerDefaultKeybindings(defaultKeybindings);
   await startUserPreferences();
@@ -137,6 +139,7 @@ export async function start(): Promise<void> {
 /** What the window can be used without. */
 async function afterStart(filesToOpen: readonly string[]): Promise<void> {
   announceSafeMode();
+  void loadAgents();
   await openStartupFiles(filesToOpen);
   startAutomaticTasks();
   void announceRecommendations();

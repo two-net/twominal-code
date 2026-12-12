@@ -277,3 +277,35 @@ declare module "monaco-editor/platform/markers/common/markers" {
   }
   export const IMarkerService: ServiceIdentifier<IMarkerService>;
 }
+
+declare module "monaco-editor/editor/common/diff/linesDiffComputers" {
+  interface LineRange {
+    readonly startLineNumber: number;
+    readonly endLineNumberExclusive: number;
+  }
+  export const linesDiffComputers: {
+    getDefault(): {
+      computeDiff(
+        originalLines: string[],
+        modifiedLines: string[],
+        options: { ignoreTrimWhitespace: boolean; maxComputationTimeMs: number; computeMoves: boolean },
+      ): { readonly changes: readonly { readonly original: LineRange; readonly modified: LineRange }[]; readonly hitTimeout: boolean };
+    };
+  };
+}
+
+declare module "monaco-editor/base/browser/markdownRenderer" {
+  export interface MarkdownRenderOptions {
+    codeBlockRendererSync?: (languageId: string, value: string, raw?: string) => HTMLElement;
+    actionHandler?: (linkContent: string) => void;
+    /** Closes what a message that still streams in has left open. */
+    fillInIncompleteTokens?: boolean;
+    sanitizerConfig?: { replaceWithPlaintext?: boolean; remoteImageIsAllowed?: (uri: unknown) => boolean };
+  }
+  /** Renders, sanitized, into `target`, in place of what was there. */
+  export function renderMarkdown(
+    markdown: { value: string; isTrusted?: boolean; supportHtml?: boolean; supportThemeIcons?: boolean },
+    options?: MarkdownRenderOptions,
+    target?: HTMLElement,
+  ): { element: HTMLElement; dispose(): void };
+}

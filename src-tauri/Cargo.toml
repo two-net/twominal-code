@@ -41,6 +41,12 @@ regex = "1.13.2"
 memchr = "2.8.4"
 pcre2 = "0.2.11"
 portable-pty = "0.9"
+ureq = { version = "3.6", default-features = false, features = ["rustls", "platform-verifier"] }
+zip = { version = "9.9", default-features = false, features = ["deflate-flate2", "bzip2"] }
+flate2 = "1.1"
+tar = "0.4"
+bzip2 = "0.6"
+sha2 = "0.11"
 
 # The terminal's foreground process name.
 [target.'cfg(unix)'.dependencies]

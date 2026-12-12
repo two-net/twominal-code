@@ -1,0 +1,85 @@
+// Who decides whether an agent may do something: the session's mode, what the
+// user allowed for this turn, or the user now (SRS ACP-12 to ACP-14).
+//
+// | Request                            | Ask | Accept edits | Bypass |
+// | Edit inside the workspace          | ask | allow        | allow  |
+// | Edit of a guarded file             | ask | ask          | allow  |
+// | Commands and everything else inside| ask | ask          | allow  |
+// | Anything that names a path outside | ask | ask          | ask    |
+
+import type { Operation } from "./operations";
+import type { PermissionOption, ToolKind } from "./protocol/types";
+import type { PermissionMode } from "./transcript";
+
+export const PERMISSION_MODES: readonly { id: PermissionMode; label: string; description: string }[] = [
+  { id: "ask", label: "Ask", description: "Asks before every change and command" },
+  { id: "acceptEdits", label: "Accept Edits", description: "Edits files in the workspace without asking, and asks for the rest" },
+  { id: "bypass", label: "Bypass", description: "Does everything in the workspace without asking" },
+];
+
+/**
+ * What an "allow for this turn" covers: every operation of the kind, or, for
+ * what is outside the workspace or guarded, only this very operation.
+ */
+export function turnScope(operation: Operation): { key: string; exact: boolean } {
+  const { kind, command, targets, title } = operation;
+  if (targets.some((target) => target.outside || target.guarded)) {
+    return { key: JSON.stringify([kind, command ?? "", targets.map((target) => target.real).sort()]), exact: true };
+  }
+  // Tools of every sort call themselves "other": this one, not all of them.
+  if (kind === "other" || kind === "think") return { key: JSON.stringify([kind, title]), exact: true };
+  return { key: kind, exact: false };
+}
+
+const TURN_LABELS: Partial<Record<ToolKind, string>> = {
+  read: "Allow Reading for This Turn",
+  edit: "Allow Edits for This Turn",
+  delete: "Allow Deleting for This Turn",
+  move: "Allow Moving Files for This Turn",
+  search: "Allow Searching for This Turn",
+  execute: "Allow Commands for This Turn",
+  fetch: "Allow Web Access for This Turn",
+};
+
+export function turnLabel(operation: Operation): string {
+  const { exact } = turnScope(operation);
+  if (!exact) return TURN_LABELS[operation.kind] ?? "Allow This for This Turn";
+  if (operation.command !== undefined) return "Allow This Command for This Turn";
+  if (operation.targets.length) return operation.targets.length === 1 ? "Allow This File for This Turn" : "Allow These Files for This Turn";
+  return "Allow This Tool for This Turn";
+}
+
+/** Who allows an operation; undefined if the user is to be asked. */
+export function allowedBy(operation: Operation, mode: PermissionMode, turn: ReadonlySet<string>): "turn" | "mode" | undefined {
+  // Leaving a plan to carry it out is the user's call.
+  if (operation.kind === "switch_mode") return undefined;
+  if (turn.has(turnScope(operation).key)) return "turn";
+  const { targets } = operation;
+  if (targets.some((target) => target.outside)) return undefined;
+  if (mode === "bypass") return "mode";
+  if (mode === "acceptEdits" && operation.kind === "edit" && targets.length > 0 && !targets.some((target) => target.guarded)) return "mode";
+  return undefined;
+}
+
+/** How a request is put to the user. */
+export interface Choices {
+  /** The agent's "allow once", behind this app's Allow buttons. */
+  allow?: PermissionOption;
+  reject?: PermissionOption;
+  /** The agent's other options, in its own words. */
+  more: PermissionOption[];
+}
+
+/**
+ * Sorts the agent's options. Most requests have one way to allow once, which
+ * also answers "for this turn": this app keeps the turn's scope itself, and
+ * never gives an agent a lasting permission in silence. A request with
+ * several ways is a question of its own, such as how to carry out a plan, and
+ * is asked as the agent put it.
+ */
+export function choicesOf(options: readonly PermissionOption[], kind: ToolKind): Choices {
+  const once = options.filter((option) => option.kind === "allow_once");
+  const reject = options.find((option) => option.kind === "reject_once");
+  if (kind === "switch_mode" || once.length !== 1) return { more: [...options] };
+  return { allow: once[0], ...(reject ? { reject } : {}), more: options.filter((option) => option !== once[0] && option !== reject) };
+}

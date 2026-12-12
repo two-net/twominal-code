@@ -1,0 +1,306 @@
+// What happened in a session, in order: messages, what the agent did, what it
+// was allowed to do. It is kept as a log of records, each one line of JSON in
+// `<thread>.jsonl` (SRS ACP-17, SEC-6). Showing a session as it runs and
+// reading one back go through the same `apply`, so they cannot differ.
+
+import { signal, type ReadonlySignal, type Signal } from "@preact/signals";
+import type { ContentPart, PlanEntry, SessionEvent, StopReason, TerminalExit, ToolCall, ToolKind, ToolPatch } from "./protocol/types";
+
+/** How much an agent may do without asking (ACP-13). */
+export type PermissionMode = "ask" | "acceptEdits" | "bypass";
+
+interface EntryBase {
+  id: string;
+  /** Milliseconds since the epoch. */
+  time: number;
+}
+
+export interface MessageEntry extends EntryBase {
+  type: "user" | "agent" | "thought";
+  parts: ContentPart[];
+}
+
+export interface ToolEntry extends EntryBase {
+  type: "tool";
+  call: ToolCall;
+  /** Paths outside the workspace that it touched without having asked. */
+  strayed?: string[];
+  /** It changed files, which the mode said to ask for, and did not ask. */
+  unasked?: boolean;
+}
+
+/** A decision about what the agent may do, and who made it. */
+export interface PermissionEntry extends EntryBase {
+  type: "permission";
+  toolCallId?: string;
+  title: string;
+  kind: ToolKind;
+  command?: string;
+  paths: string[];
+  /** Those of `paths` that are outside the workspace. */
+  outside: string[];
+  decision: "allowed" | "rejected" | "cancelled";
+  /** The user now, the user earlier in the turn, or the session's mode. */
+  by: "user" | "turn" | "mode";
+  mode: PermissionMode;
+  /** The agent's own option, when the user chose one of those. */
+  option?: string;
+}
+
+/** Something the agent had this app do: read or write a file, run a command. */
+export interface AccessEntry extends EntryBase {
+  type: "access";
+  access: "read" | "write" | "terminal";
+  target: string;
+  error?: string;
+}
+
+export interface NoticeEntry extends EntryBase {
+  type: "notice";
+  level: "info" | "warning" | "error";
+  text: string;
+}
+
+export interface TurnEntry extends EntryBase {
+  type: "turn";
+  stopReason: StopReason | "error";
+}
+
+export type Entry = MessageEntry | ToolEntry | PermissionEntry | AccessEntry | NoticeEntry | TurnEntry;
+
+/** An entry that is not in a transcript yet. */
+export type NewEntry = Entry extends infer E ? (E extends Entry ? Omit<E, "id" | "time"> : never) : never;
+
+/** The output of a command, kept when the command ends. */
+export interface TerminalRecord {
+  id: string;
+  output: string;
+  truncated: boolean;
+  exit?: TerminalExit;
+}
+
+/** One line of the log. */
+export type Record_ =
+  | { entry: Entry }
+  /** More text at the end of a message. */
+  | { id: string; text: string }
+  | { id: string; part: ContentPart }
+  | { id: string; tool: Partial<ToolPatch> }
+  | { id: string; strayed: string[] }
+  | { id: string; unasked: true }
+  | { plan: PlanEntry[] }
+  | { terminal: TerminalRecord };
+
+/** One entry on screen. It changes in place, so that only it is drawn again. */
+export interface Item {
+  readonly id: string;
+  readonly entry: ReadonlySignal<Entry>;
+}
+
+type WritableItem = { readonly id: string; readonly entry: Signal<Entry> };
+
+function appendText(parts: readonly ContentPart[], text: string): ContentPart[] {
+  const last = parts.at(-1);
+  return last?.type === "text" ? [...parts.slice(0, -1), { type: "text", text: last.text + text }] : [...parts, { type: "text", text }];
+}
+
+const NEW_CALL: Omit<ToolCall, "id"> = { title: "", kind: "other", status: "pending", content: [], locations: [] };
+
+export class Transcript {
+  private readonly list: WritableItem[] = [];
+  private readonly byId = new Map<string, WritableItem>();
+  private readonly lengthSignal = signal(0);
+  private readonly planSignal = signal<readonly PlanEntry[]>([]);
+  private readonly terminals = new Map<string, TerminalRecord>();
+  /** Tool calls and messages by the agent's own ids, for this process of it. */
+  private toolItems = new Map<string, string>();
+  private messageItems = new Map<string, string>();
+  private nextId = 1;
+  /** Gets every record that is not read back, to keep it. */
+  onRecord: (record: Record_) => void = () => undefined;
+
+  get length(): ReadonlySignal<number> {
+    return this.lengthSignal;
+  }
+
+  get plan(): ReadonlySignal<readonly PlanEntry[]> {
+    return this.planSignal;
+  }
+
+  /** The entries. Read `length` to hear of new ones. */
+  get items(): readonly Item[] {
+    return this.list;
+  }
+
+  terminal(id: string): TerminalRecord | undefined {
+    return this.terminals.get(id);
+  }
+
+  toolCall(toolCallId: string): ToolCall | undefined {
+    const entry = this.byId.get(this.toolItems.get(toolCallId) ?? "")?.entry.peek();
+    return entry?.type === "tool" ? entry.call : undefined;
+  }
+
+  /** The tool calls that have not ended. */
+  openCalls(): ToolCall[] {
+    const open: ToolCall[] = [];
+    for (const id of this.toolItems.values()) {
+      const entry = this.byId.get(id)?.entry.peek();
+      if (entry?.type === "tool" && (entry.call.status === "pending" || entry.call.status === "in_progress")) open.push(entry.call);
+    }
+    return open;
+  }
+
+  /** A new agent process: its ids may be ones an earlier one used. */
+  startProcess(): void {
+    this.toolItems = new Map();
+    this.messageItems = new Map();
+  }
+
+  add(entry: NewEntry): string {
+    const id = `e${this.nextId}`;
+    this.keep({ entry: { ...entry, id, time: Date.now() } as unknown as Entry });
+    return id;
+  }
+
+  notice(level: NoticeEntry["level"], text: string): void {
+    this.add({ type: "notice", level, text });
+  }
+
+  message(event: Extract<SessionEvent, { type: "message" }>): void {
+    const { role, messageId, part } = event;
+    const last = this.list.at(-1);
+    const known = messageId === undefined ? undefined : this.messageItems.get(`${role} ${messageId}`);
+    const id = known ?? (messageId === undefined && last?.entry.peek().type === role ? last.id : undefined);
+    if (id !== undefined) {
+      this.keep(part.type === "text" ? { id, text: part.text } : { id, part });
+      return;
+    }
+    const added = this.add({ type: role, parts: [part] });
+    if (messageId !== undefined) this.messageItems.set(`${role} ${messageId}`, added);
+  }
+
+  tool(patch: ToolPatch): void {
+    const known = this.toolItems.get(patch.id);
+    if (known !== undefined) {
+      const { id: _, ...change } = patch;
+      // A permission request may name a tool call and say nothing new of it.
+      if (Object.keys(change).length) this.keep({ id: known, tool: change });
+      return;
+    }
+    this.toolItems.set(patch.id, this.add({ type: "tool", call: { ...NEW_CALL, ...patch } }));
+  }
+
+  strayed(toolCallId: string, paths: string[]): void {
+    const id = this.toolItems.get(toolCallId);
+    if (id !== undefined) this.keep({ id, strayed: paths });
+  }
+
+  unasked(toolCallId: string): void {
+    const id = this.toolItems.get(toolCallId);
+    if (id !== undefined) this.keep({ id, unasked: true });
+  }
+
+  setPlan(plan: PlanEntry[]): void {
+    this.keep({ plan });
+  }
+
+  keepTerminal(terminal: TerminalRecord): void {
+    this.keep({ terminal });
+  }
+
+  private keep(record: Record_): void {
+    this.apply(record);
+    this.onRecord(record);
+  }
+
+  private apply(record: Record_): void {
+    if ("entry" in record) {
+      const { entry } = record;
+      const item: WritableItem = { id: entry.id, entry: signal(entry) };
+      this.list.push(item);
+      this.byId.set(entry.id, item);
+      this.nextId = Math.max(this.nextId, Number(entry.id.slice(1)) || 0) + 1;
+      this.lengthSignal.value = this.list.length;
+      return;
+    }
+    if ("plan" in record) {
+      this.planSignal.value = record.plan;
+      return;
+    }
+    if ("terminal" in record) {
+      this.terminals.set(record.terminal.id, record.terminal);
+      return;
+    }
+    const item = this.byId.get(record.id);
+    const entry = item?.entry.peek();
+    if (!item || !entry) return;
+    if (entry.type === "tool") {
+      if ("tool" in record) item.entry.value = { ...entry, call: { ...entry.call, ...record.tool } };
+      else if ("strayed" in record) item.entry.value = { ...entry, strayed: record.strayed };
+      else if ("unasked" in record) item.entry.value = { ...entry, unasked: true };
+    } else if (entry.type === "user" || entry.type === "agent" || entry.type === "thought") {
+      if ("text" in record) item.entry.value = { ...entry, parts: appendText(entry.parts, record.text) };
+      else if ("part" in record) item.entry.value = { ...entry, parts: [...entry.parts, record.part] };
+    }
+  }
+
+  /** Reads a log back. A line that cannot be read costs only itself. */
+  read(log: string): void {
+    for (const line of log.split("\n")) {
+      if (!line) continue;
+      try {
+        const record = JSON.parse(line) as Record_;
+        if (typeof record === "object" && record !== null) this.apply(record);
+      } catch {
+        console.warn("Skipping a transcript line that is cut short.");
+      }
+    }
+    // Whatever ran then was cut off when the app or the agent ended.
+    for (const item of this.list) {
+      const entry = item.entry.peek();
+      if (entry.type === "tool" && (entry.call.status === "pending" || entry.call.status === "in_progress")) {
+        item.entry.value = { ...entry, call: { ...entry.call, status: "cancelled" } };
+      }
+    }
+  }
+}
+
+/**
+ * Collects records into log lines, joining the text of a message that streams
+ * in, and hands them over at most once per `delay`.
+ */
+export class TranscriptWriter {
+  private pending: Record_[] = [];
+  private timer: ReturnType<typeof setTimeout> | undefined;
+
+  constructor(
+    private readonly write: (lines: string) => void,
+    private readonly delay = 1000,
+  ) {}
+
+  add(record: Record_): void {
+    const last = this.pending.at(-1);
+    if (last && "text" in record && "text" in last && record.id === last.id) {
+      this.pending[this.pending.length - 1] = { id: last.id, text: last.text + record.text };
+    } else {
+      this.pending.push(record);
+    }
+    this.timer ??= setTimeout(() => this.flush(), this.delay);
+  }
+
+  clear(): void {
+    clearTimeout(this.timer);
+    this.timer = undefined;
+    this.pending = [];
+  }
+
+  flush(): void {
+    clearTimeout(this.timer);
+    this.timer = undefined;
+    if (!this.pending.length) return;
+    const lines = this.pending.map((record) => JSON.stringify(record)).join("\n");
+    this.pending = [];
+    this.write(lines);
+  }
+}

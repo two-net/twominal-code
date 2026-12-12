@@ -1,0 +1,118 @@
+// Text that agents send, made ready to show: diffs, characters that hide
+// something, links to files and command lines.
+
+import { linesDiffComputers } from "monaco-editor/editor/common/diff/linesDiffComputers";
+
+export interface DiffLine {
+  type: "same" | "added" | "removed" | "gap";
+  text: string;
+}
+
+const CONTEXT = 3;
+
+const linesOf = (text: string) => {
+  const lines = text.split(/\r\n|\r|\n/);
+  // The end of the last line is not a line of its own.
+  if (lines.length > 1 && lines.at(-1) === "") lines.pop();
+  return lines;
+};
+
+/**
+ * The lines of a diff for a permission card or a tool call. An agent may send
+ * only the part of a file that changes, so there are no line numbers to show.
+ */
+export function diffLines(oldText: string | null, newText: string): DiffLine[] {
+  const line = (type: DiffLine["type"]) => (text: string): DiffLine => ({ type, text });
+  if (!oldText) return newText ? linesOf(newText).map(line("added")) : [];
+  if (!newText) return linesOf(oldText).map(line("removed"));
+  const before = linesOf(oldText);
+  const after = linesOf(newText);
+  const { changes } = linesDiffComputers.getDefault().computeDiff(before, after, { ignoreTrimWhitespace: false, maxComputationTimeMs: 200, computeMoves: false });
+  const result: DiffLine[] = [];
+  /** How many lines of `before` are done with. */
+  let at = 0;
+  for (const [index, { original, modified }] of changes.entries()) {
+    const start = original.startLineNumber - 1;
+    const from = Math.max(at, start - CONTEXT);
+    if (from > at) result.push({ type: "gap", text: "" });
+    result.push(...before.slice(from, start).map(line("same")));
+    result.push(...before.slice(start, original.endLineNumberExclusive - 1).map(line("removed")));
+    result.push(...after.slice(modified.startLineNumber - 1, modified.endLineNumberExclusive - 1).map(line("added")));
+    at = original.endLineNumberExclusive - 1;
+    const next = changes[index + 1]?.original.startLineNumber ?? Infinity;
+    const until = Math.min(before.length, at + CONTEXT, next - 1);
+    result.push(...before.slice(at, until).map(line("same")));
+    at = until;
+  }
+  if (changes.length && at < before.length) result.push({ type: "gap", text: "" });
+  // Only line ends differ, or the last one.
+  if (!changes.length && oldText !== newText) result.push({ type: "gap", text: "Only line endings change." });
+  return result;
+}
+
+export function countChanges(lines: readonly DiffLine[]): { added: number; removed: number } {
+  return { added: lines.filter((l) => l.type === "added").length, removed: lines.filter((l) => l.type === "removed").length };
+}
+
+/**
+ * Characters that do not show, or that turn the order of the text around: they
+ * can make a command or a path look like another one. Tabs and line ends are
+ * not among them.
+ */
+const HIDDEN = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180b-\u180f\u200b-\u200f\u2028-\u202e\u2060-\u206f\u3164\ufe00-\ufe0f\ufeff\uffa0\ufff0-\ufffb]|[\u{e0000}-\u{e0fff}]/gu;
+
+/** Splits a text into what can be seen and what is hidden, as code points. */
+export function revealHidden(text: string): (string | { code: string })[] {
+  const parts: (string | { code: string })[] = [];
+  let last = 0;
+  for (const match of text.matchAll(HIDDEN)) {
+    if (match.index > last) parts.push(text.slice(last, match.index));
+    parts.push({ code: `U+${match[0].codePointAt(0)!.toString(16).toUpperCase().padStart(4, "0")}` });
+    last = match.index + match[0].length;
+  }
+  if (last < text.length || !parts.length) parts.push(text.slice(last));
+  return parts;
+}
+
+/** Splits a command line into words, with quotes as a shell has them. */
+export function splitCommandLine(line: string): string[] {
+  const words: string[] = [];
+  let word: string | undefined;
+  let quote: string | undefined;
+  for (let i = 0; i < line.length; i++) {
+    const char = line[i];
+    if (quote) {
+      if (char === quote) quote = undefined;
+      else if (char === "\\" && quote === '"' && /["\\]/.test(line[i + 1] ?? "")) word += line[++i];
+      else word += char;
+    } else if (char === '"' || char === "'") {
+      quote = char;
+      word ??= "";
+    } else if (/\s/.test(char)) {
+      if (word !== undefined) words.push(word);
+      word = undefined;
+      // A backslash is part of a path on Windows, unless it stands before a space or a quote.
+    } else if (char === "\\" && /[\s"'\\]/.test(line[i + 1] ?? "")) {
+      word = (word ?? "") + line[++i];
+    } else {
+      word = (word ?? "") + char;
+    }
+  }
+  if (word !== undefined) words.push(word);
+  return words;
+}
+
+/** The file a link names, as in `src/a.ts`, `a.ts:12:3`, `a.ts#L12` or `file:///x`. */
+export function fileOfLink(href: string): { path: string; line?: number } | undefined {
+  let path = href.replace(/^file:\/\//i, "");
+  try {
+    path = decodeURIComponent(path);
+  } catch {
+    // Then it is meant as it is.
+  }
+  const place = /(?:#L(\d+)\S*|:(\d+)(?::\d+)?)$/.exec(path);
+  const file = place ? path.slice(0, place.index) : path;
+  // Another kind of address, such as `command:`. "C:" is a drive.
+  if (!file || file.startsWith("#") || /^[a-z][a-z0-9+.-]+:/i.test(file)) return undefined;
+  return place ? { path: file, line: Number(place[1] ?? place[2]) } : { path: file };
+}

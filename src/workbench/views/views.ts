@@ -19,6 +19,8 @@ export interface ViewContainer {
   actions?: () => ComponentChildren;
   /** A count on the activity bar icon; 0 shows none. Read inside render, so signals work. */
   badge?: () => number;
+  /** What the count says in words; pending changes if left out. */
+  badgeLabel?: (count: number) => string;
 }
 
 export interface PanelView {

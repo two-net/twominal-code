@@ -1,0 +1,154 @@
+// The Agents page: the four profiles first, then the user's own agents and
+// the rest of the public registry, to install, update, remove and sign in to
+// (SRS ACP-5 to ACP-7, ACP-10).
+
+import { useEffect, useState } from "preact/hooks";
+import { openUrl } from "@tauri-apps/plugin-opener";
+import type { AgentEntry } from "../../agent-host/catalog";
+import { PROFILES } from "../../agent-host/profiles";
+import { errorMessage } from "../../platform/ipc";
+import { executeCommand } from "../commands";
+import { notifications } from "../notifications/notifications";
+import { product } from "../product";
+import { Codicon } from "../ui/labels";
+import { workspaceFolders } from "../workspace";
+import { addCustomAgent, agentHost, installAgent, installErrors, newThread, removeAgent, removeCustomAgent, SERVERS_SETTING, signInToAgent } from "./agentsService";
+
+const loadRegistry = (refresh: boolean) =>
+  agentHost()
+    .catalog.loadRegistry(refresh)
+    .catch((error) => notifications.error(`Cannot read the registry of agents: ${errorMessage(error)}`));
+
+export function AgentsPage() {
+  const { catalog } = agentHost();
+  const [query, setQuery] = useState("");
+  // Opening the page is what first contacts the registry (SEC-3).
+  useEffect(() => void loadRegistry(false), []);
+  const entries = catalog.entries.value;
+  const matches = (entry: AgentEntry) => `${entry.name} ${entry.description} ${entry.id}`.toLowerCase().includes(query.trim().toLowerCase());
+  const profiles = PROFILES.map((profile) => ({ profile, entries: profile.agents.flatMap((id) => entries.find((entry) => entry.id === id && entry.profile) ?? []) }));
+  const custom = entries.filter((entry) => entry.setting?.command && matches(entry));
+  const others = entries.filter((entry) => !entry.profile && !entry.setting?.command && matches(entry)).sort((a, b) => Number(b.ready) - Number(a.ready) || a.name.localeCompare(b.name));
+  const offline = catalog.offline.value;
+  const fetchedAt = catalog.fetchedAt.value;
+  return (
+    <div class="agents-page">
+      <div class="agents-page-content">
+        <h1>Agents</h1>
+        <p class="agents-page-intro">
+          Agents are programs by other companies. They run on this computer with your rights, and you use them with your own accounts: {product.name} never sees your credentials. It asks before an agent changes files or runs commands, but an agent could also act
+          without asking.
+        </p>
+        {offline && (
+          <div class="agent-note agent-note-warning" role="status">
+            <Codicon name="warning" />
+            <span>
+              The list of agents could not be updated: {offline}. {fetchedAt ? `This is the one of ${new Date(fetchedAt).toLocaleString()}.` : "Installed agents still work."}
+            </span>
+          </div>
+        )}
+        <div class="agents-cards">
+          {profiles.flatMap(({ profile, entries: own }) => own.filter((entry, index) => index === 0 || entry.ready).map((entry) => <AgentCard key={entry.id} entry={entry} title={own.length > 1 && entry.name !== profile.name ? `${profile.name}: ${entry.name}` : profile.name} />))}
+        </div>
+        <div class="agents-page-bar">
+          <h2>More agents</h2>
+          <input class="input" type="search" placeholder="Search agents" aria-label="Search agents" value={query} onInput={(e) => setQuery(e.currentTarget.value)} />
+          <button class="button secondary" onClick={() => void addCustomAgent()}>
+            Add Custom Agent…
+          </button>
+          <button class="button secondary" disabled={catalog.loading.value} onClick={() => void loadRegistry(true)}>
+            {catalog.loading.value ? "Refreshing…" : "Refresh"}
+          </button>
+        </div>
+        <div class="agents-list">
+          {[...custom, ...others].map((entry) => (
+            <AgentCard key={entry.id} entry={entry} title={entry.name} />
+          ))}
+          {!custom.length && !others.length && <p class="agents-page-intro">{catalog.loading.value ? "Reading the registry…" : query ? "No agent matches." : "There are no more agents in the registry."}</p>}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Link({ url, children }: { url: string; children: string }) {
+  return (
+    <button class="link-button" title={url} onClick={() => void openUrl(url).catch((error) => notifications.error(errorMessage(error)))}>
+      {children}
+    </button>
+  );
+}
+
+function AgentCard({ entry, title }: { entry: AgentEntry; title: string }) {
+  const { id, installed, registry, update, setting } = entry;
+  const state = agentHost().catalog.installing.value.get(id);
+  const error = installErrors.value.get(id);
+  const custom = setting?.command !== undefined;
+  const version = custom ? "Custom" : installed ? `Version ${installed.version}${update ? `, ${update} is available` : ""}` : registry ? `Version ${registry.version}, not installed` : "Not installed";
+  const website = registry?.website ?? registry?.repository;
+  const open = workspaceFolders.value.length > 0;
+  return (
+    <section class="agents-card" aria-label={title}>
+      <div class="agents-card-text">
+        <h3>{title}</h3>
+        <p>{entry.description}</p>
+        <p class="agents-card-detail">
+          {version}
+          {registry?.authors.length ? ` · ${registry.authors.join(", ")}` : ""}
+          {registry?.license ? ` · ${registry.license}` : ""}
+          {website && (
+            <>
+              {" · "}
+              <Link url={website}>Website</Link>
+            </>
+          )}
+        </p>
+        {state && (
+          <div class="agents-progress" role="status">
+            <span>{state.text}</span>
+            <progress max={1} value={state.progress} aria-label={`Installing ${title}`} />
+          </div>
+        )}
+        {error && (
+          <div class="agent-note agent-note-error" role="alert">
+            <Codicon name="error" />
+            <span class="agent-plain">
+              {error.message} {error.advice}
+            </span>
+          </div>
+        )}
+      </div>
+      <div class="agents-card-actions">
+        {!state && !custom && !installed && registry?.source && (
+          <button class="button" onClick={() => void installAgent(id)}>
+            Install
+          </button>
+        )}
+        {!state && !custom && !installed && registry && !registry.source && <span class="agents-card-detail">Not available for this computer</span>}
+        {!state && update && (
+          <button class="button" onClick={() => void installAgent(id)}>
+            Update
+          </button>
+        )}
+        {!state && entry.ready && (
+          <>
+            <button class={`button${update ? " secondary" : ""}`} disabled={!open} title={open ? undefined : "Open a folder first"} onClick={() => void newThread(id)}>
+              New Thread
+            </button>
+            <button class="button secondary" onClick={() => void signInToAgent(id)}>
+              Sign In…
+            </button>
+            {custom && (
+              <button class="button secondary" onClick={() => void executeCommand("workbench.action.openSettingsJson", { key: SERVERS_SETTING })}>
+                Edit…
+              </button>
+            )}
+            <button class="button secondary" onClick={() => void (custom ? removeCustomAgent(id) : removeAgent(id))}>
+              Remove…
+            </button>
+          </>
+        )}
+      </div>
+    </section>
+  );
+}

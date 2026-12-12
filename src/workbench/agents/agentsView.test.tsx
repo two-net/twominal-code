@@ -4,7 +4,7 @@ import { render } from "preact";
 import { act } from "preact/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const service = vi.hoisted(() => ({ openLink: vi.fn(), openPath: vi.fn(), agentHost: vi.fn(), shownThread: { value: undefined }, showThread: vi.fn(), deleteThread: vi.fn(), renameThread: vi.fn() }));
+const service = vi.hoisted(() => ({ openLink: vi.fn(), openPath: vi.fn(), agentHost: vi.fn(), shownThread: { value: undefined as unknown }, showThread: vi.fn(), deleteThread: vi.fn(), renameThread: vi.fn(), switchThread: vi.fn() }));
 const menu = vi.hoisted(() => ({ showContextMenu: vi.fn() }));
 const markdown = vi.hoisted(() => ({ renderMarkdown: vi.fn((_text: unknown, _options: unknown, target: HTMLElement) => ({ element: target, dispose: vi.fn() })) }));
 // DOMPurify, which Monaco's renderer uses, does not work in happy-dom. What it
@@ -81,6 +81,55 @@ describe("the list of threads", () => {
     expect(service.renameThread).toHaveBeenCalledWith(threads[1]);
     expect(service.deleteThread).toHaveBeenCalledWith(threads[2]);
     expect(menu.showContextMenu).toHaveBeenCalledOnce();
+  });
+});
+
+describe("a thread", () => {
+  const shown = (change: Parameters<typeof fakeThread>[0] = {}) => {
+    const thread = fakeThread({ title: signal("Fix it"), pending: signal([]), problem: signal(undefined), loaded: signal(true), ...change });
+    service.agentHost.mockReturnValue({ threads: signal([thread]), catalog: { ready: signal([]) } });
+    service.shownThread.value = thread;
+    draw(<AgentsView />);
+    return thread;
+  };
+  afterEach(() => void (service.shownThread.value = undefined));
+
+  it("leads to the others from its title", () => {
+    shown();
+    button("Fix it, switch to another thread")!.click();
+    expect(service.switchThread).toHaveBeenCalledOnce();
+    button("More Actions for This Thread")!.click();
+    expect(menu.showContextMenu).toHaveBeenCalledOnce();
+  });
+
+  it("shows the plan while the agent works, unless the user closed it (AP-9)", () => {
+    const status = signal("busy");
+    const thread = shown({ status });
+    const plan = (...done: ("pending" | "in_progress" | "completed")[]) => act(() => thread.transcript.setPlan(done.map((state, i) => ({ content: `Step ${i + 1}`, priority: "medium", status: state }))));
+    plan("in_progress", "pending");
+    const entries = () => [...root.querySelectorAll(".agent-plan li")].map((li) => `${li.querySelector(".codicon")!.getAttribute("aria-label")}: ${li.textContent}`);
+    expect(entries()).toEqual(["In progress: Step 1", "To do: Step 2"]);
+    plan("completed", "in_progress");
+    expect(entries()).toEqual(["Done: Step 1", "In progress: Step 2"]);
+    act(() => void (status.value = "idle"));
+    expect(entries()).toEqual([]);
+    expect(root.querySelector(".agent-plan")?.textContent).toBe("Plan, 1 of 2 done: Step 2");
+    act(() => void (status.value = "busy"));
+    act(() => root.querySelector<HTMLElement>(".agent-plan button")!.click());
+    expect(entries()).toEqual([]);
+    plan("completed", "completed");
+    expect(entries()).toEqual([]);
+  });
+
+  it("shows what a command says while it runs", () => {
+    const output = signal("one");
+    const thread = shown({ status: signal("busy"), terminal: () => ({ output, exit: signal(undefined) }) });
+    const tool = (status: "in_progress" | "completed") => act(() => thread.transcript.tool({ id: "c", kind: "execute", title: "make", status, content: [{ type: "terminal", terminalId: "t" }] }));
+    tool("in_progress");
+    act(() => void (output.value = "one\ntwo"));
+    expect(root.querySelector(".agent-output")?.textContent).toBe("one\ntwo");
+    tool("completed");
+    expect(root.querySelector(".agent-output")).toBeNull();
   });
 });
 

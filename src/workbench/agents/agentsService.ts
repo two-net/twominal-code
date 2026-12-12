@@ -26,14 +26,22 @@ import type { InputConfig } from "../tasks/taskConfig";
 import { launchVariableContext } from "../tasks/taskService";
 import { resolveString, resolveVariables, VariableCancelled } from "../tasks/variables";
 import { createTerminal } from "../terminal/terminalService";
-import { openViewContainer } from "../views/views";
+import { openViewContainer, type ViewLocation } from "../views/views";
 import { workspaceFolders } from "../workspace";
 import { pickWorkspaceFolder } from "../workspacePicker";
 import { collectServers, describeServer, type ServerConfig } from "./toolServers";
-import { fileOfLink, splitCommandLine } from "./agentText";
+import { ago, fileOfLink, splitCommandLine, STATUS } from "./agentText";
 
 export const AGENTS_VIEW_ID = "workbench.view.agents";
 export const SERVERS_SETTING = "twominal.agents.servers";
+export const LOCATION_SETTING = "twominal.agents.location";
+
+/** Where the Agents view is docked. */
+export const agentsLocation = computed<ViewLocation>(() => {
+  configuration.version.value; // again on every settings change
+  const value = settingValue<string>(LOCATION_SETTING, "secondarySideBar");
+  return value === "sideBar" || value === "panel" ? value : "secondarySideBar";
+});
 
 /** Asks in a dialog; true for `ok`. */
 export async function confirm(text: string, ok: string, kind: "info" | "warning" = "warning"): Promise<boolean> {
@@ -170,6 +178,29 @@ export function showThread(thread: AgentSession | undefined, focus = true): void
   shownId.value = thread?.id;
   if (thread) void thread.load().catch((error) => notifications.error(`Cannot read the thread: ${errorMessage(error)}`));
   openViewContainer(AGENTS_VIEW_ID, focus);
+}
+
+/** Lets the user go to another thread, or begin one. */
+export async function switchThread(): Promise<void> {
+  const shown = shownThread.peek();
+  const threads = agentHost().threads.peek();
+  const items = threads.map((thread) => {
+    const { icon, label } = STATUS[thread.status.peek()];
+    const state = thread.status.peek() === "stopped" ? "" : ` · ${label}`;
+    return { label: thread.title.peek() || "New Thread", description: `${thread.agentName}${state} · ${ago(thread.updated.peek())}${thread === shown ? " · shown" : ""}`, icon, thread: thread as AgentSession | undefined };
+  });
+  const picked = await quickInput.pick([...items, { label: "New Thread…", icon: "add", separator: "", thread: undefined }], { placeholder: "Switch to a thread", matchOnDescription: true, keepOrder: true });
+  if (!picked) return;
+  if (picked.thread) showThread(picked.thread);
+  else await newThread();
+}
+
+/** The next thread of the list, or the one before. */
+export function stepThread(step: 1 | -1): void {
+  const threads = agentHost().threads.peek();
+  if (!threads.length) return;
+  const at = threads.findIndex((thread) => thread === shownThread.peek());
+  showThread(threads[at < 0 ? (step > 0 ? 0 : threads.length - 1) : (at + step + threads.length) % threads.length]);
 }
 
 async function chooseFolder(): Promise<string | undefined> {

@@ -37,6 +37,9 @@ export function Composer({ thread }: { thread: AgentSession }) {
 
   const typed = /^\/(\S*)$/.exec(text);
   const commands: AgentCommand[] = typed && !dismissed ? thread.commands.value.filter((command) => command.name.toLowerCase().startsWith(typed[1].toLowerCase())) : [];
+  // What to write after a command, until something is written.
+  const named = /^\/(\S+) $/.exec(text)?.[1];
+  const hint = named && thread.commands.value.find((command) => command.name === named)?.hint;
   const complete = (command: AgentCommand) => {
     change(`/${command.name} `);
     input.current!.focus();
@@ -61,10 +64,18 @@ export function Composer({ thread }: { thread: AgentSession }) {
         <div class="agent-commands" role="listbox" id="agent-commands" aria-label="Commands of the agent">
           {commands.map((command, index) => (
             <div key={command.name} id={`agent-command-${index}`} role="option" aria-selected={index === active} class={`agent-command-row${index === active ? " active" : ""}`} onMouseDown={(e) => (e.preventDefault(), complete(command))}>
-              <span class="agent-command-name">/{command.name}</span>
+              <span class="agent-command-name">
+                /{command.name}
+                {command.hint && <span class="agent-command-hint"> {command.hint}</span>}
+              </span>
               <span class="agent-command-description">{command.description}</span>
             </div>
           ))}
+        </div>
+      )}
+      {hint && (
+        <div class="agent-label" id="agent-command-hint">
+          /{named} <i>{hint}</i>
         </div>
       )}
       <div class="agent-input">
@@ -74,6 +85,7 @@ export function Composer({ thread }: { thread: AgentSession }) {
           data-autofocus
           aria-label={`Message to ${thread.agentName}`}
           aria-controls={commands.length ? "agent-commands" : undefined}
+          aria-describedby={hint ? "agent-command-hint" : undefined}
           aria-activedescendant={commands.length ? `agent-command-${active}` : undefined}
           placeholder={`Ask ${thread.agentName}${thread.commands.value.length ? ", or type / for its commands" : ""}`}
           value={text}

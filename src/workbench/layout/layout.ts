@@ -13,11 +13,15 @@ export const EDITOR_MIN_HEIGHT = 120;
 
 export const layout = {
   sideBarVisible: signal(true),
+  /** The secondary side bar, opposite the primary one. VS Code's settings and commands call it the auxiliary bar. */
+  auxiliaryBarVisible: signal(false),
   panelVisible: signal(false),
   panelMaximized: signal(false),
   sideBarWidth: signal(300),
+  auxiliaryBarWidth: signal(380),
   panelHeight: signal(280),
   activeViewContainer: signal("workbench.view.explorer"),
+  activeAuxiliary: signal<string | undefined>(undefined),
   activePanel: signal<string | undefined>(undefined),
 };
 

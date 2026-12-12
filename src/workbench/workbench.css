@@ -278,6 +278,27 @@ body.sash-dragging-horizontal * {
   border-left: 1px solid var(--wb-border);
 }
 
+.part-auxiliarybar .sidebar {
+  border-right: none;
+  border-left: 1px solid var(--wb-border);
+}
+
+.sidebar-right .part-auxiliarybar .sidebar {
+  border-left: none;
+  border-right: 1px solid var(--wb-border);
+}
+
+/* In a window too small for both side bars, they give way before the editor is gone. */
+.workbench-body:has(> .part-auxiliarybar) > .part-sidebar {
+  flex-shrink: 1;
+  min-width: 170px;
+}
+
+.workbench-body:has(> .part-auxiliarybar) > .workbench-main {
+  flex-basis: 220px;
+  flex-shrink: 0;
+}
+
 .part-title,
 .panel-title {
   flex: none;
@@ -3575,6 +3596,35 @@ body.repl-nowrap .repl-text {
 
 .agent-status {
   flex: none;
+}
+
+.agent-thread-switch {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  margin-left: -4px;
+  padding: 0 4px;
+  border: none;
+  border-radius: 3px;
+  background: none;
+  font-weight: inherit;
+  cursor: pointer;
+}
+
+.agent-thread-switch:hover {
+  background: var(--wb-list-hover);
+}
+
+.agent-thread-switch > span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agent-command-hint {
+  font-style: italic;
+  opacity: 0.8;
 }
 
 .agent-status-idle,

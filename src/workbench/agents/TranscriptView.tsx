@@ -236,7 +236,9 @@ const TOOL_STATUS: Record<ToolStatus, { icon: string; label: string }> = {
 
 function ToolView({ entry, thread }: { entry: ToolEntry; thread: AgentSession }) {
   const { call, strayed, unasked } = entry;
-  const [open, setOpen] = useState(false);
+  const [choice, setOpen] = useState<boolean | undefined>(undefined);
+  // What a command says can be followed while it runs.
+  const open = choice ?? (call.kind === "execute" && call.status === "in_progress");
   const status = TOOL_STATUS[call.status];
   const details = call.content.length > 0 || hasOutput(call.id, thread) || call.rawInput !== undefined || call.rawOutput !== undefined;
   return (

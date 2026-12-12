@@ -1,17 +1,17 @@
-// The main window (SRS WB-1): activity bar, side bar, editor area, panel and
+// The main window (SRS WB-1): activity bar, side bars, editor area, panel and
 // status bar. Each can be shown, hidden and resized.
 
 import { useRef } from "preact/hooks";
 import { Fragment, type ComponentChildren } from "preact";
-import { signal } from "@preact/signals";
+import { signal, type Signal } from "@preact/signals";
 import { ActivityBar } from "./ActivityBar";
 import { Panel } from "./Panel";
 import { Sash } from "./Sash";
-import { SideBar } from "./SideBar";
+import { AuxiliaryBar, SideBar } from "./SideBar";
 import { StatusBar } from "./StatusBar";
 import { QuickInput } from "../quickinput/QuickInputWidget";
 import { Notifications } from "../notifications/NotificationToasts";
-import { panelViews, viewContainers } from "../views/views";
+import { containersIn, panelViews } from "../views/views";
 import {
   activityBarVisible,
   EDITOR_MIN_HEIGHT,
@@ -39,38 +39,47 @@ export function Workbench() {
   const main = useRef<HTMLDivElement>(null);
   const dragStart = useRef(0);
 
-  const showSideBar = layout.sideBarVisible.value && viewContainers.value.length > 0;
+  const showSideBar = layout.sideBarVisible.value && containersIn("sideBar").length > 0;
+  const showAuxiliary = layout.auxiliaryBarVisible.value && containersIn("secondarySideBar").length > 0;
   const showPanel = layout.panelVisible.value && panelViews.value.length > 0;
   const maximized = showPanel && layout.panelMaximized.value;
   const right = sideBarPosition.value === "right";
 
   const sideBars = usePresence(showSideBar ? ["sidebar"] : [], String, beyond(right ? "right" : "left"));
+  const auxiliaryBars = usePresence(showAuxiliary ? ["auxiliarybar"] : [], String, beyond(right ? "left" : "right"));
   const panels = usePresence(showPanel ? ["panel"] : [], String, beyond("bottom"));
 
-  const maxSideBar = () =>
-    (root.current?.clientWidth ?? 1200) - (activityBarVisible.value ? ACTIVITY_BAR_WIDTH : 0) - EDITOR_MIN_WIDTH;
   const maxPanel = () => (main.current?.clientHeight ?? 800) - EDITOR_MIN_HEIGHT;
 
-  const sideBarSash = (
+  /** The sash of a side bar; `other` is as wide as what the other one takes away. */
+  const sash = (visible: Signal<boolean>, width: Signal<number>, initial: number, atRight: boolean, other: number) => (
     <Sash
       orientation="vertical"
-      onDragStart={() => (dragStart.current = layout.sideBarWidth.value)}
+      onDragStart={() => (dragStart.current = width.value)}
       onDrag={(delta) => {
-        const size = dragStart.current + (right ? -delta : delta);
+        const size = dragStart.current + (atRight ? -delta : delta);
         if (size < SIDEBAR_MIN / 2) {
-          layout.sideBarVisible.value = false;
+          visible.value = false;
           return;
         }
-        layout.sideBarVisible.value = true;
-        layout.sideBarWidth.value = Math.max(SIDEBAR_MIN, Math.min(maxSideBar(), size));
+        visible.value = true;
+        const most = (root.current?.clientWidth ?? 1200) - (activityBarVisible.value ? ACTIVITY_BAR_WIDTH : 0) - EDITOR_MIN_WIDTH - other;
+        width.value = Math.max(SIDEBAR_MIN, Math.min(most, size));
       }}
-      onReset={() => (layout.sideBarWidth.value = 300)}
+      onReset={() => (width.value = initial)}
     />
   );
+  const sideBarSash = showSideBar && sash(layout.sideBarVisible, layout.sideBarWidth, 300, right, showAuxiliary ? layout.auxiliaryBarWidth.value : 0);
+  const auxiliarySash = showAuxiliary && sash(layout.auxiliaryBarVisible, layout.auxiliaryBarWidth, 380, !right, showSideBar ? layout.sideBarWidth.value : 0);
 
   const sideBar = sideBars.map(({ key, ref }) => (
     <div key={key} ref={ref} class="part-sidebar" style={{ width: `${layout.sideBarWidth.value}px` }}>
       <SideBar />
+    </div>
+  ));
+  const auxiliaryBar = auxiliaryBars.map(({ key, ref }) => (
+    <div key={key} ref={ref} class="part-sidebar part-auxiliarybar" style={{ width: `${layout.auxiliaryBarWidth.value}px` }}>
+      <AuxiliaryBar />
     </div>
   ));
 
@@ -78,8 +87,8 @@ export function Workbench() {
     <div class={`workbench os-${os()}${right ? " sidebar-right" : ""}`} ref={root}>
       <div class="workbench-body">
         {activityBarVisible.value && !right && <ActivityBar />}
-        {!right && sideBar}
-        {!right && showSideBar && sideBarSash}
+        {right ? auxiliaryBar : sideBar}
+        {right ? auxiliarySash : sideBarSash}
         <div class="workbench-main" ref={main}>
           {mainOverlays.value.map((render, i) => (
             <Fragment key={i}>{render()}</Fragment>
@@ -111,8 +120,8 @@ export function Workbench() {
             </div>
           ))}
         </div>
-        {right && showSideBar && sideBarSash}
-        {right && sideBar}
+        {right ? sideBarSash : auxiliarySash}
+        {right ? sideBar : auxiliaryBar}
         {activityBarVisible.value && right && <ActivityBar />}
       </div>
       {statusBarVisible.value !== false && <StatusBar />}

@@ -1,6 +1,5 @@
-// The Agents view in the side bar: the list of threads, or one thread with
-// its transcript, what it asks and the box to write in. The Agent Panel (#9)
-// will show the same sessions with more around them.
+// The Agents view (SRS AP-1), docked beside the code: the list of threads, or
+// one thread with its plan, transcript, what it asks and the box to write in.
 
 import { useEffect, useState } from "preact/hooks";
 import type { AgentSession } from "../../agent-host/session";
@@ -10,9 +9,10 @@ import { showContextMenu } from "../ui/contextMenu";
 import { Codicon } from "../ui/labels";
 import { moveBetweenRows } from "../ui/rowKeys";
 import { workspaceFolders } from "../workspace";
-import { agentHost, chooseMethod, deleteThread, newThread, openAgentsPage, renameThread, resumeFromAgent, showThread, shownThread } from "./agentsService";
+import { agentHost, chooseMethod, deleteThread, newThread, openAgentsPage, renameThread, resumeFromAgent, showThread, shownThread, switchThread } from "./agentsService";
+import { ago, STATUS } from "./agentText";
 import { Composer, useDrafts } from "./Composer";
-import { ago, ModeBadge, STATUS, StatusIcon } from "./parts";
+import { ModeBadge, StatusIcon } from "./parts";
 import { PermissionCard } from "./PermissionCard";
 import { TranscriptView } from "./TranscriptView";
 
@@ -95,17 +95,21 @@ function ThreadList({ threads }: { threads: readonly AgentSession[] }) {
   );
 }
 
+function threadMenu(thread: AgentSession, open?: () => void): void {
+  const status = thread.status.peek();
+  void showContextMenu([
+    ...(open ? [{ label: "Open", run: open }] : []),
+    { label: "Rename…", run: () => renameThread(thread) },
+    { label: "Stop Agent", enabled: status !== "stopped" && status !== "error", run: () => thread.stop() },
+    "-",
+    { label: "Delete…", run: () => deleteThread(thread) },
+  ]);
+}
+
 function ThreadRow({ thread, first }: { thread: AgentSession; first: boolean }) {
   const status = thread.status.value;
   const title = thread.title.value || "New Thread";
-  const menu = () =>
-    showContextMenu([
-      { label: "Open", run: () => showThread(thread) },
-      { label: "Rename…", run: () => renameThread(thread) },
-      { label: "Stop Agent", enabled: status !== "stopped" && status !== "error", run: () => thread.stop() },
-      "-",
-      { label: "Delete…", run: () => deleteThread(thread) },
-    ]);
+  const menu = () => threadMenu(thread, () => showThread(thread));
   return (
     <div role="listitem">
       <div
@@ -115,7 +119,7 @@ function ThreadRow({ thread, first }: { thread: AgentSession; first: boolean }) 
         data-autofocus={first || undefined}
         aria-label={`${title}, ${thread.agentName}, ${STATUS[status].label}`}
         onClick={() => showThread(thread)}
-        onContextMenu={(e) => (e.preventDefault(), void menu())}
+        onContextMenu={(e) => (e.preventDefault(), menu())}
         onKeyDown={(e) => {
           if (e.key === "Enter" || e.key === " ") {
             e.preventDefault();
@@ -128,7 +132,7 @@ function ThreadRow({ thread, first }: { thread: AgentSession; first: boolean }) 
             void renameThread(thread);
           } else if (e.key === "ContextMenu" || (e.key === "F10" && e.shiftKey)) {
             e.preventDefault();
-            void menu();
+            menu();
           }
         }}
       >
@@ -154,19 +158,24 @@ function ThreadView({ thread }: { thread: AgentSession }) {
   const status = thread.status.value;
   const pending = thread.pending.value;
   const problem = thread.problem.value;
+  const title = thread.title.value || "New Thread";
   return (
     <div class="agent-thread">
       <header class="agent-thread-header">
         <StatusIcon status={status} />
         <div class="agent-thread-text">
-          <div class="agent-thread-title" title={thread.title.value}>
-            <span>{thread.title.value || "New Thread"}</span>
+          <div class="agent-thread-title">
+            <button class="agent-thread-switch" title={`${title} (switch to another thread)`} aria-label={`${title}, switch to another thread`} aria-haspopup="dialog" onClick={() => void switchThread()}>
+              <span>{title}</span>
+              <Codicon name="chevron-down" />
+            </button>
             <ModeBadge mode={thread.mode.value} />
           </div>
           <div class="agent-thread-detail" role="status">
             {thread.agentName} · {STATUS[status].label}
           </div>
         </div>
+        <Action icon="ellipsis" title="More Actions for This Thread" run={() => threadMenu(thread)} />
       </header>
       <PlanView thread={thread} />
       {thread.loaded.value ? <TranscriptView thread={thread} /> : <div class="agent-transcript" />}
@@ -183,10 +192,20 @@ const PLAN_STATUS = {
   completed: { icon: "check", label: "Done" },
 } as const;
 
+/** Whether the user opened or closed the plan, by thread. */
+const planChoices = new WeakMap<AgentSession, boolean>();
+
+/** What the agent is about to do and how far it is (AP-9). It is open while the agent works, unless the user closes it. */
 function PlanView({ thread }: { thread: AgentSession }) {
   const plan = thread.transcript.plan.value;
-  const [open, setOpen] = useState(false);
+  const [choice, setChoice] = useState(planChoices.get(thread));
+  const status = thread.status.value;
   if (!plan.length) return null;
+  const open = choice ?? (status === "busy" || status === "permission");
+  const setOpen = (value: boolean) => {
+    planChoices.set(thread, value);
+    setChoice(value);
+  };
   const done = plan.filter((entry) => entry.status === "completed").length;
   const current = plan.find((entry) => entry.status === "in_progress");
   return (

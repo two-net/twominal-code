@@ -7,7 +7,7 @@ import { registerCommand } from "../commands";
 import { configuration } from "../config/configuration";
 import { registerSettings } from "../config/schema";
 import { createContextKey } from "../context";
-import { focusPart, openPanel, panelViews } from "../views/views";
+import { containersIn, focusPart, openPanel, openViewContainer, panelViews } from "../views/views";
 import { activityBarVisible, layout, sideBarPosition, statusBarVisible, zoomFactor, zoomLevel } from "./layout";
 
 registerSettings([
@@ -16,7 +16,7 @@ registerSettings([
     type: "string",
     enum: ["left", "right"],
     default: "left",
-    description: "Where the primary side bar sits: left or right of the editor.",
+    description: "Where the primary side bar sits: left or right of the editor. The secondary side bar is on the other side.",
     category: "Workbench › Appearance",
   },
   {
@@ -50,6 +50,13 @@ export function startLayout(): void {
   const panelMaximizedKey = createContextKey("panelMaximized", false);
   const activeViewletKey = createContextKey<string>("activeViewlet", "");
   const activePanelKey = createContextKey<string>("activePanel", "");
+  const auxiliaryBarVisibleKey = createContextKey("auxiliaryBarVisible", false);
+  const activeAuxiliaryKey = createContextKey<string>("activeAuxiliary", "");
+  effect(() => {
+    const visible = layout.auxiliaryBarVisible.value && containersIn("secondarySideBar").length > 0;
+    auxiliaryBarVisibleKey.set(visible);
+    activeAuxiliaryKey.set(visible ? (layout.activeAuxiliary.value ?? "") : "");
+  });
   effect(() => {
     sideBarVisibleKey.set(layout.sideBarVisible.value);
     activeViewletKey.set(layout.sideBarVisible.value ? layout.activeViewContainer.value : "");
@@ -91,6 +98,31 @@ export function startLayout(): void {
       layout.sideBarVisible.value = true;
       focusPart("sidebar");
     },
+  });
+  const openAuxiliaryBar = () => {
+    const id = containersIn("secondarySideBar").find((c) => c.id === layout.activeAuxiliary.peek())?.id ?? containersIn("secondarySideBar")[0]?.id;
+    if (id) openViewContainer(id, true);
+  };
+  registerCommand({
+    id: "workbench.action.toggleAuxiliaryBar",
+    title: "Toggle Secondary Side Bar Visibility",
+    category: view,
+    run: () => {
+      if (layout.auxiliaryBarVisible.value) layout.auxiliaryBarVisible.value = false;
+      else openAuxiliaryBar();
+    },
+  });
+  registerCommand({
+    id: "workbench.action.closeAuxiliaryBar",
+    title: "Hide Secondary Side Bar",
+    category: view,
+    run: () => (layout.auxiliaryBarVisible.value = false),
+  });
+  registerCommand({
+    id: "workbench.action.focusAuxiliaryBar",
+    title: "Focus into Secondary Side Bar",
+    category: view,
+    run: openAuxiliaryBar,
   });
   registerCommand({
     id: "workbench.action.toggleSidebarPosition",

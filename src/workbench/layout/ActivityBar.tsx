@@ -1,17 +1,16 @@
 import { executeCommand } from "../commands";
 import { keybindingLabel } from "../keybindings/defaults";
 import { Codicon } from "../ui/labels";
-import { viewContainers } from "../views/views";
-import { layout } from "./layout";
+import { hideViewContainer, viewContainers, viewContainerVisible } from "../views/views";
 
 export function ActivityBar() {
-  const activeId = layout.sideBarVisible.value ? layout.activeViewContainer.value : undefined;
   return (
     <nav class="activitybar" data-part="activitybar" aria-label="Active View Switcher">
       <ul class="activitybar-items" role="tablist" aria-orientation="vertical">
-        {viewContainers.value.map((container) => {
+        {/* Those in the panel have a tab there. */}
+        {viewContainers.value.filter((container) => container.location?.value !== "panel").map((container) => {
           const key = keybindingLabel(container.id);
-          const active = container.id === activeId;
+          const active = viewContainerVisible(container.id);
           const badge = container.badge?.() ?? 0;
           const title = key ? `${container.title} (${key})` : container.title;
           const label = badge ? `${title} - ${container.badgeLabel?.(badge) ?? `${badge} pending change${badge === 1 ? "" : "s"}`}` : title;
@@ -26,7 +25,7 @@ export function ActivityBar() {
                 aria-label={label}
                 onClick={() => {
                   // Clicking the active container hides the side bar, as in VS Code.
-                  if (active) layout.sideBarVisible.value = false;
+                  if (active) hideViewContainer(container.id);
                   else void executeCommand(container.id);
                 }}
               >

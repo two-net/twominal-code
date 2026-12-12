@@ -39,6 +39,9 @@ interface LayoutState {
   panelHeight: number;
   activeViewContainer: string;
   activePanel?: string;
+  auxiliaryBarVisible?: boolean;
+  auxiliaryBarWidth?: number;
+  activeAuxiliary?: string;
 }
 
 const SEARCH_INPUTS = [
@@ -150,6 +153,9 @@ export function restoreLayout(state: WorkspaceState | undefined): void {
   layout.panelHeight.value = num(saved.panelHeight, layout.panelHeight.peek());
   if (viewContainers.peek().some((c) => c.id === saved.activeViewContainer)) layout.activeViewContainer.value = saved.activeViewContainer;
   if (saved.activePanel && panelViews.peek().some((v) => v.id === saved.activePanel)) layout.activePanel.value = saved.activePanel;
+  layout.auxiliaryBarVisible.value = saved.auxiliaryBarVisible === true;
+  layout.auxiliaryBarWidth.value = num(saved.auxiliaryBarWidth, layout.auxiliaryBarWidth.peek());
+  layout.activeAuxiliary.value = saved.activeAuxiliary;
   layout.panelVisible.value = saved.panelVisible === true && panelViews.peek().length > 0;
   layout.panelMaximized.value = layout.panelVisible.peek() && saved.panelMaximized === true;
 }
@@ -174,6 +180,9 @@ function currentState(): WorkspaceState {
       panelHeight: layout.panelHeight.peek(),
       activeViewContainer: layout.activeViewContainer.peek(),
       activePanel: layout.activePanel.peek(),
+      auxiliaryBarVisible: layout.auxiliaryBarVisible.peek(),
+      auxiliaryBarWidth: layout.auxiliaryBarWidth.peek(),
+      activeAuxiliary: layout.activeAuxiliary.peek(),
     },
     editors: editors.serialize(),
     memento: Object.fromEntries(memento),
@@ -307,7 +316,7 @@ export function startSession(): void {
   let first = true;
   effect(() => {
     for (const key of SEARCH_INPUTS) void searchModel[key].value;
-    void [layout.sideBarVisible.value, layout.panelVisible.value, layout.panelMaximized.value, layout.sideBarWidth.value, layout.panelHeight.value, layout.activeViewContainer.value, layout.activePanel.value];
+    void [layout.sideBarVisible.value, layout.panelVisible.value, layout.panelMaximized.value, layout.sideBarWidth.value, layout.panelHeight.value, layout.activeViewContainer.value, layout.activePanel.value, layout.auxiliaryBarVisible.value, layout.auxiliaryBarWidth.value, layout.activeAuxiliary.value];
     void editors.root.value;
     void editors.activeGroup.value;
     for (const group of editors.groups.value) void [group.editors.value, group.active.value];

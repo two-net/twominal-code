@@ -21,12 +21,21 @@ import { registerViewContainer } from "../views/views";
 import { onDidFilesChange } from "../workspace";
 import { AgentsActions, AgentsView } from "./AgentsView";
 import { AgentsPage } from "./AgentsPage";
-import { addCustomAgent, agentHost, AGENTS_VIEW_ID, confirm, deleteThread, forgetToolServers, newThread, openAgentsPage, resumeFromAgent, SERVERS_SETTING, setAgentsPage, showThread, shownThread, signInToAgent, waitingCount } from "./agentsService";
+import { addCustomAgent, agentHost, AGENTS_VIEW_ID, agentsLocation, confirm, deleteThread, forgetToolServers, LOCATION_SETTING, newThread, openAgentsPage, renameThread, resumeFromAgent, SERVERS_SETTING, setAgentsPage, showThread, shownThread, signInToAgent, stepThread, switchThread, waitingCount } from "./agentsService";
 
 const PAGE_ID = "twominal.editor.agents";
 const CATEGORY = "Agents";
 
 registerSettings([
+  {
+    key: LOCATION_SETTING,
+    type: "string",
+    enum: ["secondarySideBar", "sideBar", "panel"],
+    enumDescriptions: ["In the secondary side bar, opposite the primary one.", "In the primary side bar, with the Explorer and the others.", "In the panel, with the terminal."],
+    default: "secondarySideBar",
+    description: "Where the Agents view is docked.",
+    category: "Agents",
+  },
   {
     key: SERVERS_SETTING,
     type: "object",
@@ -69,6 +78,10 @@ function registerCommands(): void {
   const command = (id: string, title: string, run: (arg?: unknown) => unknown, precondition?: string) => registerCommand({ id: `twominal.agents.${id}`, title, category: CATEGORY, run, ...(precondition ? { precondition } : {}) });
   command("newThread", "New Thread", () => newThread());
   command("showThreads", "Show All Threads", () => showThread(undefined));
+  command("switchThread", "Switch Thread...", switchThread);
+  command("nextThread", "Next Thread", () => stepThread(1));
+  command("previousThread", "Previous Thread", () => stepThread(-1));
+  command("renameThread", "Rename Thread...", () => shownThread.peek() && renameThread(shownThread.peek()!), "twominal.agents.threadShown");
   command("manage", "Manage Agents", openAgentsPage);
   command("resume", "Resume Session From Agent...", resumeFromAgent);
   command("signIn", "Sign In to an Agent...", () => signInToAgent());
@@ -105,6 +118,7 @@ export function startAgents(): void {
     title: "Agents",
     icon: "hubot",
     order: 5,
+    location: agentsLocation,
     render: () => h(AgentsView, {}),
     actions: () => h(AgentsActions, {}),
     badge: () => waitingCount.value,

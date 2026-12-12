@@ -1,7 +1,8 @@
 // Text that agents send, made ready to show: diffs, characters that hide
-// something, links to files and command lines.
+// something, links to files and command lines. Also the words for states.
 
 import { linesDiffComputers } from "monaco-editor/editor/common/diff/linesDiffComputers";
+import type { SessionStatus } from "../../agent-host/session";
 
 export interface DiffLine {
   type: "same" | "added" | "removed" | "gap";
@@ -115,4 +116,25 @@ export function fileOfLink(href: string): { path: string; line?: number } | unde
   // Another kind of address, such as `command:`. "C:" is a drive.
   if (!file || file.startsWith("#") || /^[a-z][a-z0-9+.-]+:/i.test(file)) return undefined;
   return place ? { path: file, line: Number(place[1] ?? place[2]) } : { path: file };
+}
+
+/** Each state has a shape and words of its own, and a movement while something goes on (SRS ANI-3, ACC-2). */
+export const STATUS: Record<SessionStatus, { icon: string; label: string }> = {
+  starting: { icon: "sync", label: "Starting" },
+  busy: { icon: "loading", label: "Working" },
+  permission: { icon: "question", label: "Needs your permission" },
+  idle: { icon: "circle-outline", label: "Waiting for you" },
+  error: { icon: "error", label: "Stopped by a problem" },
+  stopped: { icon: "circle-slash", label: "Not running" },
+};
+
+/** "3 min ago", for the list of threads. */
+export function ago(time: number, now = Date.now()): string {
+  const minutes = Math.floor((now - time) / 60_000);
+  if (minutes < 1) return "now";
+  if (minutes < 60) return `${minutes} min ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours} h ago`;
+  const days = Math.floor(hours / 24);
+  return days < 7 ? `${days} d ago` : new Date(time).toLocaleDateString();
 }

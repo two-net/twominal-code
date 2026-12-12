@@ -10,17 +10,7 @@ import type { PermissionMode } from "../../agent-host/transcript";
 import { monaco } from "../../editor-core/monaco";
 import { Codicon } from "../ui/labels";
 import { openLink } from "./agentsService";
-import { countChanges, diffLines, revealHidden } from "./agentText";
-
-/** Each state has a shape and words of its own, and a movement while something goes on (SRS ANI-3, ACC-2). */
-export const STATUS: Record<SessionStatus, { icon: string; label: string }> = {
-  starting: { icon: "sync", label: "Starting" },
-  busy: { icon: "loading", label: "Working" },
-  permission: { icon: "question", label: "Needs your permission" },
-  idle: { icon: "circle-outline", label: "Waiting for you" },
-  error: { icon: "error", label: "Stopped by a problem" },
-  stopped: { icon: "circle-slash", label: "Not running" },
-};
+import { countChanges, diffLines, revealHidden, STATUS } from "./agentText";
 
 export function StatusIcon({ status }: { status: SessionStatus }) {
   const { icon, label } = STATUS[status];
@@ -184,17 +174,6 @@ export function Markdown({ text, streaming, thread }: { text: string; streaming:
   }, [text, streaming]);
   useEffect(() => () => drawn.current.dispose?.(), []);
   return <div ref={ref} class="agent-markdown" />;
-}
-
-/** "3 min ago", for the list of threads. */
-export function ago(time: number, now = Date.now()): string {
-  const minutes = Math.floor((now - time) / 60_000);
-  if (minutes < 1) return "now";
-  if (minutes < 60) return `${minutes} min ago`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours} h ago`;
-  const days = Math.floor(hours / 24);
-  return days < 7 ? `${days} d ago` : new Date(time).toLocaleDateString();
 }
 
 const count = (tokens: number) => (tokens < 1000 ? String(tokens) : tokens < 1_000_000 ? `${Math.round(tokens / 1000)}k` : `${(tokens / 1_000_000).toFixed(1)}M`);

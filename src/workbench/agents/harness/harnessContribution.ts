@@ -7,6 +7,7 @@ import { registerCustomEditor, type CustomInput } from "../../editor/editors";
 import { agentHost, HARNESS_PAGE_ID } from "../agentsService";
 import { focusComposer } from "../Composer";
 import { scrollTranscript } from "../TranscriptView";
+import { reviewLane } from "./laneWork";
 import { HarnessPage } from "./HarnessPage";
 import { closeLane, goToLane, laneElement, nextWaiting, openHarness, pickLane, setHarnessPage, startHarness, stepLane } from "./harnessService";
 
@@ -32,6 +33,15 @@ function registerCommands(): void {
     () => {
       const thread = active();
       if (thread) closeLane(thread);
+    },
+    lanes,
+  );
+  command(
+    "review",
+    "Let Another Lane Review the Changes...",
+    () => {
+      const thread = active();
+      if (thread) return reviewLane(thread);
     },
     lanes,
   );

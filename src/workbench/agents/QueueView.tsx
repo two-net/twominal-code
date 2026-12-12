@@ -6,6 +6,7 @@ import type { AgentSession } from "../../agent-host/session";
 import { wordsOf, type QueuedPrompt } from "../../agent-host/promptQueue";
 import { isMac } from "../../base/os";
 import { Codicon } from "../ui/labels";
+import { senderText } from "./agentText";
 import { moveBetweenRows } from "../ui/rowKeys";
 import { ExactText } from "./parts";
 
@@ -84,7 +85,7 @@ function Row({ item, edit, remove, move }: { item: QueuedPrompt; edit: () => voi
   const words = wordsOf(item.parts);
   const along = item.parts.filter((part) => part.type !== "text").length;
   const offered = item.state === "offered";
-  const state = offered ? "Being told to the agent" : item.from ? `${item.from.kind ? "Answer from" : "From"} ${item.from.lane}` : "";
+  const state = offered ? "Being told to the agent" : item.from ? senderText(item.from) : "";
   const text = [words, along ? `${along} added` : ""].filter(Boolean).join(" · ");
   return (
     <div role="listitem">

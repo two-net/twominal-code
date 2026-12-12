@@ -10,7 +10,7 @@ import type { AgentSession } from "../../agent-host/session";
 import type { AccessEntry, Entry, Item, PermissionEntry, Sender, ToolEntry, TurnEntry } from "../../agent-host/transcript";
 import { PERMISSION_MODES } from "../../agent-host/permissions";
 import { Codicon } from "../ui/labels";
-import { fileOfLink } from "./agentText";
+import { fileOfLink, senderText } from "./agentText";
 import { openLink, openPath } from "./agentsService";
 import { DiffPreview, ExactText, Markdown, ToolTitle } from "./parts";
 import { TurnChangesView } from "./review/ThreadChanges";
@@ -164,15 +164,17 @@ function EntryView({ item, index, thread }: { item: Item; index: number; thread:
   }
 }
 
-/** A message that another lane sent, not the user (SRS HAR-8). */
-function FromLane({ from: { lane, kind, mode } }: { from: Sender }) {
-  const limit = kind === undefined && mode !== "bypass" ? PERMISSION_MODES.find(({ id }) => id === mode) : undefined;
+/** Whose message it is, and what the turn that it began may do. */
+function FromLane({ from }: { from: Sender }) {
+  const { lane, kind, mode, review } = from;
+  const limit = kind !== "handoff" && mode !== "bypass" ? PERMISSION_MODES.find(({ id }) => id === mode) : undefined;
+  const why = review ? "A review changes nothing without asking you." : kind === undefined ? `This turn may not do more than ${lane} may.` : "This turn may not do more than the one in which it asked.";
   return (
     <div class="agent-label">
-      <Codicon name={kind === "failure" ? "warning" : kind ? "reply" : "comment-discussion"} />
+      <Codicon name={kind === "failure" ? "warning" : kind === "answer" ? "reply" : kind === "handoff" ? "note" : "comment-discussion"} />
       <span>
-        {kind === "answer" ? `Answer from ${lane}` : kind === "failure" ? `${lane} could not answer` : `From ${lane}`}
-        {limit && <span title={`This turn may not do more than ${lane} may. ${limit.label}: ${limit.description}.`}> · at most “{limit.label}”</span>}
+        {senderText(from)}
+        {limit && <span title={`${why} ${limit.label}: ${limit.description}.`}> · at most “{limit.label}”</span>}
       </span>
     </div>
   );

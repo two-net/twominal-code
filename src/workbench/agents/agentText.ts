@@ -3,6 +3,7 @@
 
 import { linesDiffComputers } from "monaco-editor/editor/common/diff/linesDiffComputers";
 import type { SessionStatus } from "../../agent-host/session";
+import type { Sender } from "../../agent-host/transcript";
 
 export interface DiffLine {
   type: "same" | "added" | "removed" | "gap";
@@ -128,6 +129,14 @@ export const STATUS: Record<SessionStatus, { icon: string; label: string }> = {
   error: { icon: "error", label: "Stopped by a problem" },
   stopped: { icon: "circle-slash", label: "Not running" },
 };
+
+/** What a message is that the user did not write (SRS HAR-8 to HAR-10). */
+export function senderText({ lane, kind, review }: Sender): string {
+  if (kind === "handoff") return "For a handoff";
+  if (kind === "failure") return `${lane} could not ${review ? "review" : "answer"}`;
+  if (kind === "answer") return `${review ? "Findings" : "Answer"} from ${lane}`;
+  return review ? `Review for ${lane}` : `From ${lane}`;
+}
 
 /** "0:07", "12:05" or "1:02:03": how long something takes. */
 export function duration(milliseconds: number): string {

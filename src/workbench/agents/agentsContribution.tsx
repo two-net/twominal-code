@@ -33,6 +33,7 @@ import { activeFileAttachment, attach, pathAttachments, selectionAttachment, ter
 import { startFollowing, toggleFollow } from "./follow";
 import { startHarnessPage } from "./harness/harnessContribution";
 import { openAsLane, reveal } from "./harness/harnessService";
+import { deleteHandoff, resumeFromHandoff, saveHandoff } from "./harness/laneWork";
 import { answerShown, focusCard } from "./PermissionCard";
 import { NOTIFICATIONS_SETTING, startNotifying } from "./notify";
 import { activeReview, startEditorReview } from "./review/editorReview";
@@ -144,6 +145,9 @@ function registerCommands(): void {
   command("stop", "Stop the Turn or the Wait", () => currentThread.peek() && agentHost().halt(currentThread.peek()!), "twominal.agents.threadShown");
   command("deleteThread", "Delete Thread...", () => currentThread.peek() && deleteThread(currentThread.peek()!), "twominal.agents.threadShown");
   command("openAsLane", "Open the Thread as a Lane in the Harness", () => currentThread.peek() && openAsLane(currentThread.peek()!), "twominal.agents.threadShown");
+  command("saveHandoff", "Save a Handoff", () => currentThread.peek() && saveHandoff(currentThread.peek()!), "twominal.agents.threadShown");
+  command("resumeFromHandoff", "Resume From a Handoff...", resumeFromHandoff);
+  command("deleteHandoff", "Delete a Handoff...", deleteHandoff);
   command("openInView", "Open the Lane in the Agents View", () => currentThread.peek() && showThread(currentThread.peek()), "twominal.agents.threadShown");
   command("mergeWorktree", "Merge Worktree Back...", () => currentThread.peek() && mergeWorktree(currentThread.peek()!), "twominal.agents.inWorktree");
   command("discardWorktree", "Discard Worktree...", () => currentThread.peek() && discardWorktree(currentThread.peek()!), "twominal.agents.inWorktree");

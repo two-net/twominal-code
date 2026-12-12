@@ -97,7 +97,8 @@ fn delete(dir: &Path, thread: &str) -> Result<()> {
     Ok(())
 }
 
-fn folder<R: Runtime>(
+/// The workspace's folder for what its agents did.
+pub(super) fn folder<R: Runtime>(
     window: &WebviewWindow<R>,
     registry: &WindowRegistry,
     paths: &AppPaths,

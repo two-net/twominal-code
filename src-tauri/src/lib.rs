@@ -196,6 +196,9 @@ pub fn run() {
             platform::transcripts::transcript_append,
             platform::transcripts::transcript_read,
             platform::transcripts::transcript_delete,
+            platform::handoffs::handoff_list,
+            platform::handoffs::handoff_write,
+            platform::handoffs::handoff_delete,
         ])
         .setup(|app| {
             // Terminals (and git, tasks) need it; it takes a moment.

@@ -7,8 +7,10 @@ import { agentKillWindow, transcriptDelete, transcriptList } from "../platform/i
 import { withAgent } from "./agentProcess";
 import { AssistSession } from "./assist";
 import { Catalog } from "./catalog";
+import { Handoffs } from "./handoffs";
 import { Harness } from "./harness";
 import { LaneMessages } from "./laneMessages";
+import { openChanges, reviewRequest, type OpenChanges } from "./laneReview";
 import { LaneTools } from "./laneTools";
 import { problemOf } from "./problems";
 import { KnownTexts } from "./recorder";
@@ -28,6 +30,8 @@ export class AgentHost {
   readonly harness = new Harness(this.threads, (id) => this.catalog.entry(id)?.profile?.name ?? this.name(id));
   /** What lanes say to each other. */
   readonly messages = new LaneMessages(this.harness, this.threads);
+  /** What one agent wrote for another to go on from. */
+  readonly handoffs = new Handoffs(this.harness, () => this.services.git());
   readonly services: AgentServices;
   private readonly known = new KnownTexts();
   private readonly assists = new Set<AssistSession>();
@@ -88,6 +92,19 @@ export class AgentHost {
   halt(thread: AgentSession): void {
     if (thread.status.peek() === "waiting") this.messages.stopWaiting(thread);
     else thread.cancel();
+  }
+
+  /** What a thread changed and did not commit. Throws with words for the user if there is nothing to review. */
+  async openChanges(thread: AgentSession): Promise<OpenChanges> {
+    const changes = await openChanges(await this.services.git(), thread);
+    if (!changes.files && !changes.left.length) throw new Error(`${this.harness.laneOf(thread)?.name ?? "This thread"} has no uncommitted changes to review.`);
+    return changes;
+  }
+
+  /** Has one lane review what another one changed. Throws with words for the user. */
+  review(asker: AgentSession, reviewer: AgentSession, changes: OpenChanges): void {
+    const name = this.harness.laneOf(asker)?.name ?? asker.agentName;
+    this.messages.review(asker, reviewer, reviewRequest(name, changes, asker.folder !== reviewer.folder));
   }
 
   /** Ends a thread's agent and deletes its transcript. */

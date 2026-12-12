@@ -16,14 +16,20 @@ interface EntryBase {
   time: number;
 }
 
-/** Another lane of the Harness that a message came from (SRS HAR-8). */
+/** Who a message came from, if not from the user: another lane of the Harness (SRS HAR-8). */
 export interface Sender {
   /** The id of its session. */
   thread: string;
   /** Its name at that time. */
   lane: string;
-  /** It answers what this thread asked it, or cannot. Without this it asks. */
-  kind?: "answer" | "failure";
+  /**
+   * "answer": it answers what this thread asked it; "failure": it cannot.
+   * Without this it asks. "handoff" is no other lane: the user wants this one
+   * to sum up its work (HAR-10).
+   */
+  kind?: "answer" | "failure" | "handoff";
+  /** The user wanted it to look at what the lane that asks has changed (HAR-9). */
+  review?: true;
   /** The turn may do no more than this, whatever the mode of the thread. */
   mode?: PermissionMode;
 }

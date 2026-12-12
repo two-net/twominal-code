@@ -614,6 +614,17 @@ export const transcriptAppend = (thread: string, lines: string) => invoke<void>(
 export const transcriptRead = (thread: string) => invoke<string>("transcript_read", { thread });
 export const transcriptDelete = (thread: string) => invoke<void>("transcript_delete", { thread });
 
+/** A summary that one agent wrote for another: a Markdown file of the workspace's storage. */
+export interface StoredHandoff {
+  id: string;
+  path: string;
+  text: string;
+}
+export const handoffList = () => invoke<StoredHandoff[]>("handoff_list");
+/** Resolves with where it is. */
+export const handoffWrite = (id: string, text: string) => invoke<string>("handoff_write", { id, text });
+export const handoffDelete = (id: string) => invoke<void>("handoff_delete", { id });
+
 // ---- First run and VS Code import ----
 
 /** A VS Code (or Insiders, or VSCodium) user folder with something to import. */

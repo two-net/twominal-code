@@ -13,6 +13,7 @@ import { agentHost, chooseMethod, newThread, openAgentsPage, renameThread, showT
 import { focusComposer, type ComposerPlace } from "./Composer";
 import { attach, droppedAttachments, pathAttachments } from "./context";
 import { addLane, closeLane, openAsLane } from "./harness/harnessService";
+import { reviewLane, saveHandoff } from "./harness/laneWork";
 import { duration } from "./agentText";
 import { useSeconds } from "./parts";
 import { deleteThread, discardWorktree, mergeWorktree, openWorktreeTerminal } from "./worktree";
@@ -77,6 +78,9 @@ export function threadMenu(thread: AgentSession, place: ComposerPlace, open?: ()
           { label: "Move Right", enabled: at < last, run: () => harness.move(thread, 1) },
         ]
       : []),
+    "-",
+    ...(place === "harness" ? [{ label: "Let Another Lane Review the Changes…", run: () => void reviewLane(thread) }] : []),
+    { label: "Save Handoff", enabled: hasBegun(thread), run: () => void saveHandoff(thread) },
     "-",
     { label: "Rename…", run: () => renameThread(thread) },
     { label: "Stop Agent", enabled: status !== "stopped" && status !== "error", run: () => thread.stop() },

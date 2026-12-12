@@ -176,7 +176,7 @@ export class AgentSession {
   /** The lanes whose answers it waits for, by name. */
   readonly waitsFor: ReadonlySignal<readonly string[]> = this.waits;
   private readonly phase = signal<Exclude<SessionStatus, "permission" | "waiting">>("stopped");
-  readonly status = computed<SessionStatus>(() => (this.pending.value.length ? "permission" : this.phase.value === "idle" && this.waitsFor.value.length ? "waiting" : this.phase.value));
+  readonly status = computed<SessionStatus>(() => (this.pending.value.length ? "permission" : (this.phase.value === "idle" || this.phase.value === "stopped") && this.waitsFor.value.length ? "waiting" : this.phase.value));
 
   private readonly turnLimit = signal<PermissionMode | undefined>(undefined);
   /** What the turn that runs may do at most, if another lane asked for it. */
@@ -589,7 +589,7 @@ export class AgentSession {
 
   /**
    * Takes what the user, or another lane, wants to say: at once if the agent is
-   * free. Otherwise the user's words go into the turn that runs, if the agent
+   * free. Otherwise the user's own words go into the turn that runs, if the agent
    * can take them, and everything else waits in the queue. False if it could not
    * be sent; rejects if the agent cannot take what is in it.
    */
@@ -602,7 +602,7 @@ export class AgentSession {
     if (from ? working || this.queue.items.peek().length > 0 || this.isForLater({ from }) : working) {
       const steer = !queue && !from;
       // What the user says after a stop is what is wanted now. An answer is a part of what this thread does already.
-      const first = from ? from.kind !== undefined : held || (steer && this.canSteer());
+      const first = from ? from.kind === "answer" || from.kind === "failure" : held || (steer && this.canSteer());
       const item = this.queue.add({ parts, steer, ...(from ? { from } : {}) }, first);
       if (!from) this.queue.unpause();
       if (steer) void this.offer(item);

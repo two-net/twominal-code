@@ -18,7 +18,7 @@ const { setProduct } = await import("../../product");
 setOS("macos");
 setProduct({ paths: { homeDir: "/home", userDir: "/user" }, target: { kind: "folder", path: "/work" } } as never);
 const { startServices } = await import("../../services");
-const { monacoNotificationBridge } = await import("../../notifications/notifications");
+const { monacoNotificationBridge, notificationList } = await import("../../notifications/notifications");
 startServices(monacoNotificationBridge);
 const { startGlobalContextKeys } = await import("../../context");
 startGlobalContextKeys();
@@ -41,9 +41,12 @@ const { AgentsView } = await import("../AgentsView");
 const { startAgents } = await import("../agentsContribution");
 const { agentHost, currentThread, HARNESS_PAGE_ID, showThread, surface } = await import("../agentsService");
 const { harnessKeys } = await import("./harnessKeys");
+const { resumeFromHandoff, reviewLane, saveHandoff } = await import("./laneWork");
+const { draftOf } = await import("../Composer");
 const { bringBack, closeLane, lastLanes, openAsLane, openHarness } = await import("./harnessService");
 import type { Target } from "../../../agent-host/operations";
 import type { PendingRequest } from "../../../agent-host/session";
+import type { QuickPickItem } from "../../quickinput/quickinput";
 type Session = InstanceType<typeof AgentSession>;
 
 startMonaco(() => editors.activeCodeEditor() ?? null);
@@ -107,10 +110,14 @@ function ask(one: Session, file = "/work/a.txt") {
   act(() => void (one.pending.value = [{ id: 1 + (requests++ >> 1), operation: { kind: "edit", title: "Write", targets: [target] }, content: [], turnLabel: "Allow edits", canReject: true, more: [], answer }]));
   return answer;
 }
+/** Answers a picker with the item at this place. */
+const choose = (index: number) => async (items: unknown) => (items as never[])[index];
+const labels = (items: unknown) => (items as QuickPickItem[]).map((item) => item.label);
 const later = () => act(async () => void (await new Promise((resolve) => setTimeout(resolve, 370))));
 
 beforeEach(async () => {
   vi.clearAllMocks();
+  notificationList.value = [];
   workspaceMemento.set("agents.harness.lanes", undefined);
   act(() => openHarness());
   await settled();
@@ -212,6 +219,74 @@ describe("the Harness", () => {
     });
     expect($(".agent-user .agent-label").map((label) => label.textContent)).toEqual(["From GPT-1 · at most “Ask”", "Answer from GPT-1", "GPT-1 could not answer"]);
     expect($(".agent-user").map((entry) => entry.getAttribute("aria-label"))).toEqual([null, null, null, "You"]);
+  });
+
+  it("lets another lane review what one changed, and what it finds comes back (HAR-9)", async () => {
+    const [one, two, three] = await open("claude", "gpt", "gpt");
+    const changes = { root: "/work", diff: "--- a/a.txt\n+++ b/a.txt\n", files: 2, left: [] };
+    const open_ = vi.spyOn(agentHost(), "openChanges").mockResolvedValue(changes);
+    const review = vi.spyOn(agentHost(), "review").mockImplementation(() => undefined);
+    const pick = vi.spyOn(quickInput, "pick").mockImplementation(choose(1));
+    const name = (thread: Session) => agentHost().harness.laneOf(thread)!.name;
+    phase(one, "busy");
+    await act(() => reviewLane(one));
+    expect([open_.mock.calls.length, notificationList.peek().at(-1)?.message]).toEqual([0, `${name(one)} is not done yet. What it changed can be reviewed when it is.`]);
+    phase(one, "idle");
+    await act(() => reviewLane(one));
+    expect(labels(pick.mock.calls[0][0])).toEqual([name(two), name(three), "Claude", "GPT"]);
+    expect((pick.mock.calls[0][1] as { placeholder: string }).placeholder).toBe(`Who reviews the 2 files that ${name(one)} changed?`);
+    expect(review).toHaveBeenLastCalledWith(one, three, changes);
+    expect(active()).toBe(name(one));
+    // A new lane works in the same folder. The one that asks stays the active one.
+    pick.mockImplementation(choose(3));
+    await act(() => reviewLane(one));
+    const fourth = agentHost().harness.lanes.peek()[3].thread;
+    expect([fourth.agentName, fourth.home, active()]).toEqual(["GPT", "/work", name(one)]);
+    expect(review).toHaveBeenLastCalledWith(one, fourth, changes);
+    open_.mockRejectedValue(new Error("There is nothing."));
+    await act(() => reviewLane(one));
+    expect([review.mock.calls.length, notificationList.peek().at(-1)?.message]).toEqual([2, "There is nothing."]);
+  });
+
+  it("puts a handoff into the box of any lane, for the user to send (HAR-10)", async () => {
+    const [one, two] = await open("claude", "gpt");
+    const handoff = { id: "h", path: "/h.md", title: "Fix it", by: "Claude-9 (Claude)", created: Date.now(), text: "# State\nHalf done" };
+    const { handoffs } = agentHost();
+    vi.spyOn(handoffs, "list").mockResolvedValue([handoff]);
+    const pick = vi.spyOn(quickInput, "pick").mockImplementation(choose(0));
+    draftOf(two).value = "Only the tests.";
+    await act(() => resumeFromHandoff());
+    expect(pick.mock.calls[0][0]).toMatchObject([{ label: "Fix it", description: "Claude-9 (Claude) · now", detail: "Half done" }]);
+    expect(labels(pick.mock.calls[1][0])).toEqual([agentHost().harness.laneOf(two)!.name, agentHost().harness.laneOf(one)!.name, "Claude", "GPT"]);
+    await settled();
+    // What was typed stays.
+    expect([box().value, $(".harness-composer .agent-attachment").length || $(".harness-composer").some((el) => el.textContent!.includes("Handoff: Fix it"))]).toEqual(["Only the tests.", true]);
+    expect(submits).not.toHaveBeenCalled();
+    press("enter", box());
+    await settled();
+    expect(submits.mock.contexts).toEqual([two]);
+    expect(submits.mock.calls[0][0]).toMatchObject([{ text: "Only the tests." }, { type: "resource", text: expect.stringMatching(/^This is a handoff from another session.*by Claude-9.*# State\nHalf done\n$/s) }]);
+    // Or a new lane, which starts.
+    pick.mockImplementationOnce(choose(0)).mockImplementationOnce(choose(3));
+    await act(() => resumeFromHandoff());
+    await settled();
+    expect([agentHost().harness.active.peek()!.thread.agentName, agentHost().harness.lanes.peek().length, box().value]).toEqual(["GPT", 3, "Go on from this handoff."]);
+    expect(starts).toHaveBeenCalledOnce();
+  });
+
+  it("saves a handoff of a thread in which something was said (HAR-10)", async () => {
+    const [one] = await open("claude");
+    const save = vi.spyOn(agentHost().handoffs, "save").mockResolvedValue({ id: "h", path: "/h.md", title: "Fix it", by: "", text: "" });
+    await act(() => saveHandoff(one));
+    expect(save).not.toHaveBeenCalled();
+    act(() => void say(one, "Hello"));
+    await act(() => saveHandoff(one));
+    expect(save).toHaveBeenCalledWith(one);
+    const toast = notificationList.peek().at(-1)!;
+    expect([toast.message, toast.actions.map((action) => action.label)]).toEqual(["Handoff saved: “Fix it”", ["Resume…", "Open"]]);
+    save.mockRejectedValue(new Error("It wrote nothing."));
+    await act(() => saveHandoff(one));
+    expect(notificationList.peek().at(-1)!.message).toBe("No handoff was saved. It wrote nothing.");
   });
 
   it("shows what a tool gets, if nothing else says what it does (HAR-8)", async () => {

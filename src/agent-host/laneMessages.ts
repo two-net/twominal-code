@@ -10,6 +10,7 @@ import type { Disposable } from "../base/event";
 import { errorMessage } from "../platform/ipc";
 import type { Harness } from "./harness";
 import type { QueuedPrompt } from "./promptQueue";
+import type { ContentPart } from "./protocol/types";
 import type { AgentSession, TurnEndEvent, TurnEvent } from "./session";
 import type { PermissionMode, Sender } from "./transcript";
 
@@ -32,7 +33,7 @@ interface Exchange {
   /** The name of the lane that was asked. */
   readonly lane: string;
   readonly since: number;
-  /** What the turn of the asker could do at most. It goes on with that. */
+  /** What the asker may do at most when it goes on: no more than the turn in which it asked. */
   readonly limit: PermissionMode | undefined;
   readonly budget: Budget;
   /** "sent": it may be in the queue still. "begun": the other lane works on it. "answered": the answer may be in the queue still. */
@@ -85,20 +86,34 @@ export class LaneMessages {
     if (!to) throw new Error(others.length ? `There is no lane “${name}”. The others are ${others.map((lane) => lane.name).join(", ")}.` : "There is no other lane.");
     if (to === from) throw new Error("That is your own lane.");
     if (!message.trim()) throw new Error("The message is empty.");
+    // Two that wait for each other would wait forever.
     if (this.waitsThrough(to.thread, asker)) throw new Error(`${to.name} waits for your answer, so it cannot take a message. What you say at the end of this turn goes to it.`);
     const budget = this.budgets.get(asker.id) ?? { left: MESSAGE_LIMIT };
     if (budget.left <= 0) throw new Error(`Lanes may send each other ${MESSAGE_LIMIT} messages for one prompt of the user, and they have. End your turn and tell the user how things stand.`);
     budget.left--;
     // A lane that has to ask the user cannot get around it through one that need not.
-    this.ask(asker, to.thread, to.name, { thread: asker.id, lane: from.name, mode: asker.rights.peek() }, budget, message);
+    this.ask(asker, to.thread, to.name, { thread: asker.id, lane: from.name, mode: asker.rights.peek() }, asker.limit.peek(), budget, [{ type: "text", text: message }]);
     return `${to.name} has your message. End your turn now: its answer comes to you as a message of its own, however long it takes. Do not wait for it in this turn, and do not ask again.`;
   }
 
-  private ask(asker: AgentSession, asked: AgentSession, lane: string, question: Sender, budget: Budget, text: string): void {
-    const exchange: Exchange = { asker, asked, question, lane, since: Date.now(), limit: asker.limit.peek(), budget, state: "sent" };
+  /**
+   * The user wants one lane to look at what another one has changed (SRS
+   * HAR-9). What it finds goes to the one that made the changes, which is not
+   * to act on it before the user says so: both turns ask for everything.
+   * Throws with words for the user.
+   */
+  review(asker: AgentSession, reviewer: AgentSession, request: ContentPart[]): void {
+    const [from, to] = [this.harness.laneOf(asker), this.harness.laneOf(reviewer)];
+    if (!from || !to || from === to) throw new Error("A review needs two lanes.");
+    if (this.waitsThrough(reviewer, asker)) throw new Error(`${to.name} waits for ${from.name}, so it cannot review anything now.`);
+    this.ask(asker, reviewer, to.name, { thread: asker.id, lane: from.name, review: true, mode: "ask" }, "ask", { left: MESSAGE_LIMIT }, request);
+  }
+
+  private ask(asker: AgentSession, asked: AgentSession, lane: string, question: Sender, limit: PermissionMode | undefined, budget: Budget, parts: ContentPart[]): void {
+    const exchange: Exchange = { asker, asked, question, lane, since: Date.now(), limit, budget, state: "sent" };
     this.questions.set(question, exchange);
     this.setOpen([...this.open.peek(), exchange]);
-    asked.submit([{ type: "text", text }], { from: question }).then(
+    asked.submit(parts, { from: question }).then(
       (sent) => sent || this.fail(exchange, asked.problem.peek()?.message ?? "Its agent does not start."),
       (error: unknown) => this.fail(exchange, errorMessage(error)),
     );
@@ -143,7 +158,7 @@ export class LaneMessages {
   private answer(exchange: Exchange, kind: "answer" | "failure", text: string): void {
     // The user ended the wait.
     if (!this.open.peek().includes(exchange)) return;
-    const from: Sender = { thread: exchange.asked.id, lane: exchange.lane, kind, ...(exchange.limit ? { mode: exchange.limit } : {}) };
+    const from: Sender = { thread: exchange.asked.id, lane: exchange.lane, kind, ...(exchange.question.review ? { review: true } : {}), ...(exchange.limit ? { mode: exchange.limit } : {}) };
     exchange.state = "answered";
     this.answers.set(from, exchange);
     exchange.asker.submit([{ type: "text", text }], { from }).then(

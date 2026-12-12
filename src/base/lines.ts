@@ -103,6 +103,44 @@ export type FileText = string | null;
 /** The lines of a text. A line end at the end of it makes an empty last line, so that nothing is lost. */
 export const linesOf = (text: FileText): string[] => (text === null ? [] : text.split("\n"));
 
+/**
+ * What turns `before` into `after`, as `git diff` writes it. Empty if there is
+ * no difference. `path` is relative to the root, `from` the name it had.
+ */
+export function unifiedDiff(path: string, before: FileText, after: FileText, from = path, context = 3): string {
+  if (before === after) return "";
+  const unended = "\n\\ No newline at end of file";
+  const lines = (text: FileText): string[] => {
+    const all = text === null ? [] : text.split("\n");
+    const last = all.pop();
+    return last ? [...all, last + unended] : all;
+  };
+  const [a, b] = [lines(before), lines(after)];
+  const out = [`--- ${before === null ? "/dev/null" : `a/${from}`}`, `+++ ${after === null ? "/dev/null" : `b/${path}`}`];
+  const changes = diffLines(a, b);
+  for (let first = 0, next = 0; first < changes.length; first = next) {
+    // Changes whose context touches are in one hunk.
+    for (next = first + 1; next < changes.length && changes[next].originalStart - (changes[next - 1].originalStart + changes[next - 1].originalLength) <= 2 * context; next++);
+    const [start, last] = [changes[first], changes[next - 1]];
+    const lead = Math.min(context, start.originalStart);
+    const endA = Math.min(a.length, last.originalStart + last.originalLength + context);
+    const trail = endA - (last.originalStart + last.originalLength);
+    const lengthA = endA - start.originalStart + lead;
+    const lengthB = last.modifiedStart + last.modifiedLength + trail - start.modifiedStart + lead;
+    // Of nothing, the line before it is named.
+    const range = (at: number, length: number) => `${length ? at - lead + 1 : at - lead},${length}`;
+    out.push(`@@ -${range(start.originalStart, lengthA)} +${range(start.modifiedStart, lengthB)} @@`);
+    let at = start.originalStart - lead;
+    for (const change of changes.slice(first, next)) {
+      for (; at < change.originalStart; at++) out.push(` ${a[at]}`);
+      for (const line of a.slice(at, (at += change.originalLength))) out.push(`-${line}`);
+      for (const line of b.slice(change.modifiedStart, change.modifiedStart + change.modifiedLength)) out.push(`+${line}`);
+    }
+    for (; at < endA; at++) out.push(` ${a[at]}`);
+  }
+  return `${out.join("\n")}\n`;
+}
+
 /** A run of lines that differs, with the lines. */
 export interface Hunk extends LineChange {
   removed: string[];

@@ -19,6 +19,9 @@ export const stored = new Map<string, { meta?: unknown; log: string }>();
 let nextProcess = 1;
 const snapshots = new Map<string, Map<string, string>>();
 export const dropped: string[] = [];
+export const handoffs = new Map<string, string>();
+/** The last commit, by path. What differs from it is changed. */
+export const committed = new Map<string, string>();
 
 /** Folders of their own for every test: `work` is the workspace. */
 export let base: string;
@@ -35,6 +38,8 @@ export function eachTestAnew(): void {
     mkdirSync(work);
     mkdirSync(outside);
     stored.clear();
+    handoffs.clear();
+    committed.clear();
     Object.assign(play, { useGit: true, signInCode: 0, signInProgram: undefined });
   });
   afterEach(() => {
@@ -124,9 +129,22 @@ export const ipc = {
   transcriptAppend: async (id: string, lines: string) => void stored.set(id, { ...stored.get(id), log: `${stored.get(id)?.log ?? ""}${lines}\n` }),
   transcriptWriteMeta: async (id: string, meta: unknown) => void stored.set(id, { log: "", ...stored.get(id), meta }),
   transcriptDelete: async (id: string) => void stored.delete(id),
+  handoffList: async () => [...handoffs].map(([id, text]) => ({ id, path: `/handoffs/${id}.md`, text })),
+  handoffWrite: async (id: string, text: string) => (handoffs.set(id, text), `/handoffs/${id}.md`),
+  handoffDelete: async (id: string) => void handoffs.delete(id),
   stat: async (path: string) => ({ size: statSync(path).size, mtime: statSync(path).mtimeMs }),
   // Snapshots as Git gives them, without Git. The Rust tests have the real ones.
   gitRoot: async () => work,
+  gitStatus: async (_git: string, root: string) => {
+    const names = new Set([...committed.keys(), ...readdirSync(root).filter((name) => statSync(join(root, name)).isFile())]);
+    const files = [...names].sort().flatMap((path) => {
+      const there = existsSync(join(root, path));
+      if (there && readFileSync(join(root, path), "utf8") === committed.get(path)) return [];
+      return [{ path, xy: committed.has(path) ? (there ? ".M" : ".D") : "??" }];
+    });
+    return { head: { branch: "main", commit: "0123456789abcdef" }, files, ignored: [] };
+  },
+  gitShow: async (_git: string, _root: string, _rev: string, path: string) => new TextEncoder().encode(committed.get(path)),
   gitSnapshot: async () => {
     const id = String(snapshots.size);
     snapshots.set(id, new Map(readdirSync(work).flatMap((name) => (statSync(join(work, name)).isFile() ? [[name, readFileSync(join(work, name), "utf8")] as const] : []))));
@@ -152,7 +170,10 @@ class NotAFileError extends NotComparableError {}
 export const workspaceEdit = {
   NotComparableError,
   NotAFileError,
-  comparableText: (bytes: Uint8Array) => ({ text: new TextDecoder().decode(bytes), crlf: false }),
+  comparableText: (bytes: Uint8Array) => {
+    if (bytes.includes(0)) throw new NotComparableError();
+    return { text: new TextDecoder().decode(bytes), crlf: false };
+  },
   rereadText: async (path: string) => {
     if (existsSync(path) && statSync(path).isDirectory()) throw new NotAFileError();
     const text = await read(path);

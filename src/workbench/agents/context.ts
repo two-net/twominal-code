@@ -31,8 +31,8 @@ export type Attachment =
   | { kind: "file" | "folder"; path: string }
   /** Part of a file, as it was. `name` is a symbol's. */
   | { kind: "part"; path: string; lines: Lines; text: string; name?: string }
-  /** What a terminal showed, or a file that has no path here. */
-  | { kind: "text"; from: "terminal" | "file"; name: string; text: string }
+  /** What a terminal showed, a file that has no path here, or what another agent handed over. */
+  | { kind: "text"; from: "terminal" | "file" | "handoff"; name: string; text: string }
   | { kind: "image"; name: string; mimeType: string; data: string };
 
 /** Longer texts are not sent along: the agent can read a file itself. */
@@ -99,7 +99,7 @@ export function iconOf(item: Attachment): string {
     case "part":
       return item.name ? "symbol-method" : "selection";
     case "text":
-      return item.from === "terminal" ? "terminal" : "file";
+      return { terminal: "terminal", file: "file", handoff: "note" }[item.from];
     case "image":
       return "file-media";
   }

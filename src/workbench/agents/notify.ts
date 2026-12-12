@@ -41,10 +41,10 @@ function lastTurn(thread: AgentSession): TurnEntry | undefined {
   return last?.type === "turn" ? last : undefined;
 }
 
-/** It did something for another lane, which goes on now. The user hears when that one is done. */
-function wasForLane(thread: AgentSession, turn: TurnEntry | undefined): boolean {
+/** The user hears of it in another way: the lane that it was for goes on and is done later, and a handoff is saved. */
+function toldElsewhere(thread: AgentSession, turn: TurnEntry | undefined): boolean {
   const from = turn?.began === undefined ? undefined : thread.transcript.senderOf(turn.began);
-  return from !== undefined && from.kind === undefined;
+  return from !== undefined && (from.kind === undefined || from.kind === "handoff");
 }
 
 async function bySystem(title: string, body: string): Promise<void> {
@@ -96,7 +96,7 @@ export function startNotifying(): void {
         queueMicrotask(() => {
           const turn = lastTurn(thread);
           const news = newsOf(was, now, turn?.stopReason);
-          if (!news || thread.status.peek() !== now || (news === "finished" && (thread.goesOn || wasForLane(thread, turn)))) return;
+          if (!news || thread.status.peek() !== now || (news === "finished" && (thread.goesOn || toldElsewhere(thread, turn)))) return;
           void tell(thread, news);
         });
       }

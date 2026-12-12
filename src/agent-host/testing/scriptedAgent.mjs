@@ -20,6 +20,7 @@
 // terminal offers only that way; KEEP=<folder> keeps
 // sessions there; CAN=load,resume,list says what it can do with them;
 // PLAIN=1 takes only messages, without pictures and texts that go along.
+// EACH=<steps> does these after the steps of every prompt, \n between them.
 // STEER=1 takes the steps of a message into the turn that runs, as Claude and
 // Codex do; STEER=miss says it can and never does; STEER=silent does not answer.
 
@@ -119,6 +120,7 @@ async function turn(session, text, client) {
     const name = /^play (\S+)$/.exec(line.trim())?.[1] ?? /^\d$/.exec(line.trim())?.[0];
     return name ? readFileSync(resolve(session.cwd, name), "utf8").trim().split("\n") : [line];
   });
+  if (process.env.EACH) steps.push(...process.env.EACH.split("\\n"));
   session.steps = steps;
   for (let line = steps.shift(); line !== undefined; line = steps.shift()) {
     if (session.cancelled && !session.deaf) return;

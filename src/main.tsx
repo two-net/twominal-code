@@ -22,6 +22,7 @@ import { startAutomaticTasks, startTasks } from "./workbench/tasks/tasksContribu
 import { startSnippets } from "./workbench/snippets/snippets";
 import { afterExtensionsStart, announceRecommendations, announceSafeMode, startExtensions } from "./workbench/extensions/extensionsContribution";
 import { loadExtensions } from "./workbench/extensions/extensionsService";
+import { prepareExtensionHost, startExtensionHost } from "./workbench/extensions/host/hostService";
 import { askForTrust, startTrust } from "./workbench/trust/trust";
 import { startTrustViews } from "./workbench/trust/trustContribution";
 import { mainLog, startMainLog } from "./workbench/output/output";
@@ -126,6 +127,7 @@ export async function start(): Promise<void> {
   // extension's. Safe mode does not wait for extensions (SRS EXT-14, SPL-7).
   if (!context.safeMode) {
     splash.stage("Loading extensions");
+    prepareExtensionHost();
     await loadExtensions();
     splash.stage("Restoring the session");
   }
@@ -155,6 +157,7 @@ export async function start(): Promise<void> {
 /** What the window can be used without. */
 async function afterStart(filesToOpen: readonly string[]): Promise<void> {
   announceSafeMode();
+  startExtensionHost();
   void loadAgents();
   await openStartupFiles(filesToOpen);
   void askForTrust().then(startAutomaticTasks);

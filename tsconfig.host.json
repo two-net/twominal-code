@@ -1,0 +1,8 @@
+{
+  // The extension host runs in Node.js: it has no page, and "vscode" is the
+  // API it must have all of (SRS EXT-1).
+  "extends": "./tsconfig.json",
+  "compilerOptions": { "lib": ["ES2024"], "types": ["node", "vscode"] },
+  "include": ["src/extension-host/node", "src/extension-host/protocol", "src/extension-host/manifest", "src/types/monaco-uri.d.ts"],
+  "exclude": ["src/**/*.test.ts", "src/**/*.node.ts"]
+}

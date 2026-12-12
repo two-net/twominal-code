@@ -5,9 +5,10 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "resources": "node scripts/builtin-extensions.mjs",
+    "resources": "node scripts/builtin-extensions.mjs && node scripts/node.mjs && npm run build:host",
+    "build:host": "vite build --logLevel warn -c vite.host.config.ts",
     "build": "npm run check && vite build",
-    "check": "tsc --noEmit && tsc --noEmit -p tsconfig.node.json",
+    "check": "tsc --noEmit && tsc --noEmit -p tsconfig.host.json && tsc --noEmit -p tsconfig.node.json",
     "test": "vitest run",
     "tauri": "tauri"
   },
@@ -36,6 +37,7 @@
     "@agentclientprotocol/sdk": "2.15.0",
     "@tauri-apps/cli": "^2.13.0",
     "@types/node": "^22.20.8",
+    "@types/vscode": "1.150.0",
     "happy-dom": "^21.0.4",
     "typescript": "^7.0.2",
     "vite": "^8.4.2",

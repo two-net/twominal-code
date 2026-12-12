@@ -25,7 +25,7 @@ Twominal Code is a local-first desktop code editor. It runs VS Code extensions, 
 - Vim mode, built in and off by default: modes, motions, operators, text objects, registers, macros and `:` commands, with Vim keys for the editor's language features and for moving in lists; see [Vim mode](#vim-mode)
 - snippets from your snippet files and `.vscode/*.code-snippets`
 - workspace trust: a folder runs nothing of its own until you say that you trust it; see [Workspace trust](#workspace-trust)
-- VS Code extensions, installed from [Open VSX](https://open-vsx.org) or a VSIX file, updated, and turned on and off for everything or one workspace. Themes, languages, snippets and settings work; programs do not run yet. See [Extensions](#extensions)
+- VS Code extensions, installed from [Open VSX](https://open-vsx.org) or a VSIX file, updated, and turned on and off for everything or one workspace. Themes, languages, snippets and settings work. Programs run, with a small part of the API so far. See [Extensions](#extensions)
 - importing your settings, keyboard shortcuts and snippets from VS Code (or VS Code Insiders, or VSCodium): offered on the first launch, and later with **Import Settings from VS Code...** in the Command Palette
 
 See [SRS.md](SRS.md) for what it will do, and the issues for progress.
@@ -67,7 +67,7 @@ It changes one of these files only when you change a setting or a key binding th
 
 Known limits, until later work:
 
-- VS Code extensions can be installed, but their programs do not run yet ([#11](https://github.com/two-net/twominal-code/issues/11)). Until then:
+- The programs of VS Code extensions run, but of the extension API they have only commands, storage and each other so far ([#11](https://github.com/two-net/twominal-code/issues/11)). The log says which missing part an extension asked for. Until the rest is there:
   - Syntax colouring and typing rules are VS Code's, for all of its languages. Completions and checks are what the Monaco editor has built in: for TypeScript, JavaScript, JSON, CSS and HTML. TypeScript and JavaScript type checks are off, because without a project's own language server they would report false errors.
   - Anything only an extension provides is reported as needing one rather than run. That covers task types other than `shell`, `process`, `npm` and `typescript`, debug types other than the built-in ones (such as `node` or `cppdbg`), and `${command:...}` variables that name an extension's command.
 - Files dragged in from Finder are not opened yet; drag and drop works within the app (tabs, the explorer, editor groups).
@@ -103,6 +103,8 @@ The search box knows VS Code's filters, such as `@installed`, `@disabled`, `@upd
 **Which ones fit.** Twominal Code has the extension API of VS Code 1.150. If the newest version of an extension needs a later one, the newest that fits is installed. If none fits, it says why. Some extensions cannot work here. Microsoft's license keeps a few to its own products (C/C++, Pylance, C# Dev Kit, Live Share), and extensions for working on another computer or in a container need parts that this app does not have. The view names what you could use instead.
 
 **What comes with the app.** VS Code's own languages, with their grammars, snippets and typing rules, and its themes. Type `@builtin` in the search box to see them. They can be disabled, but not removed.
+
+**When they run.** An extension starts when something needs it: a command of its own, a file in its language, or a file in the folder that it looks for. All of a window's extensions run in one process beside the window, so a slow one does not hold up your typing. If one keeps the others waiting for three seconds, Twominal Code names it and offers to restart them all. If the process crashes, it is started again. After three crashes within five minutes it stays off until you choose **Restart Extensions**. **Developer: Show Running Extensions** in the Command Palette lists what has started, why, and how long each took. What extensions print is in **Output › Extension Host**. They run on a Node.js 24 that comes with the app, so you need none of your own.
 
 **Updates.** Once a day Twominal Code asks the registry for newer versions, and the view shows them. It installs them when you choose **Update**, or by itself if you turn on `extensions.autoUpdate`. `extensions.autoCheckUpdates` turns the daily check off.
 
@@ -418,13 +420,14 @@ The app's own state, in the data folder (on macOS the same folder as above, on L
 - `workspaceStorage/<id>/agents/`: the workspace's agent threads, for each a `.json` file with its title and a `.jsonl` file with its transcript. Handoffs are in `handoffs/`, each a `.md` file
 - `agents/`: the agents you installed, and the last copy of the registry
 - `extensions/`: the extensions you installed, each in a folder of its own, and `installed.json`, which lists them. A folder that is no longer used goes when the windows that loaded it are closed
+- `extension-state/<id>.json` and `extension-storage/<id>/`: what an extension keeps for every workspace. The same two in `workspaceStorage/<id>/` are what it keeps for that workspace. They stay when you remove the extension
 - `trust.json`: the folders you trust
 - `backups/<id>/`: unsaved changes (hot exit), kept until you save or revert
 - `Workspaces/<id>/workspace.code-workspace`: workspaces made by adding a folder to a window, before you save them anywhere
 
 While an agent works in a Git repository, the cache folder (on macOS `~/Library/Caches/com.twominal.code`, on Linux `~/.cache/com.twominal.code`, on Windows `%LOCALAPPDATA%\com.twominal.code`) has `git-snapshots/`: how the files were before and after its commands. Your repository's `.git` is not used for that. Worktrees that you give to threads are beside the repository, in `<repository>.worktrees/`.
 
-Logs are in `~/Library/Logs/com.twominal.code` on macOS, and in a `logs` folder in the local data folder on Linux and Windows. **Output › Main** in the app shows the current log.
+Logs are in `~/Library/Logs/com.twominal.code` on macOS, and in a `logs` folder in the local data folder on Linux and Windows. `extensions/` in there has the logs that extensions write. **Output › Main** in the app shows the current log.
 
 Deleting these folders resets the app. Apart from your files and those worktrees, nothing else on the computer is changed, and VS Code's own folders are only read. Agents keep files of their own, such as their sign-in and sessions, where their vendors decide.
 
@@ -441,7 +444,7 @@ npm install
 npm run tauri dev       # the app, reloading as the code changes
 ```
 
-Both this and the build first run `npm run resources`, which fetches VS Code's built-in extensions from GitHub with Git. It does so once, and again when `scripts/builtin-extensions.mjs` changes.
+Both this and the build first run `npm run resources`, which puts together what comes with the app: VS Code's built-in extensions, from GitHub with Git, and Node.js, from nodejs.org. Each is fetched once, and again when its script in `scripts/` changes. It also builds the program that runs extensions. After changing that (`src/extension-host/node/`), run `npm run build:host` and restart the app.
 
 Checks, as for every commit:
 

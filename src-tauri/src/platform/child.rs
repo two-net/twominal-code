@@ -46,6 +46,54 @@ pub fn spawn(mut cmd: Command) -> std::io::Result<Child> {
         .spawn()
 }
 
+/// Has the program lead a process group of its own, for `signal_group`.
+pub fn own_group(cmd: &mut Command) {
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        cmd.process_group(0);
+    }
+    #[cfg(not(unix))]
+    let _ = cmd;
+}
+
+#[derive(Clone, Copy, PartialEq)]
+pub enum Signal {
+    End,
+    Kill,
+}
+
+/// Signals a program and what it started: on Unix its process group, on
+/// Windows its process tree. It must have been started with `own_group`.
+pub fn signal_group(child: &Arc<Mutex<Child>>, signal: Signal) {
+    let mut child = child.lock().unwrap_or_else(|e| e.into_inner());
+    #[cfg(unix)]
+    {
+        let number = match signal {
+            Signal::End => libc::SIGTERM,
+            Signal::Kill => libc::SIGKILL,
+        };
+        // It leads its own group, so this reaches no one else.
+        // SAFETY: `killpg` only sends a signal; a group that is gone is an error we ignore.
+        unsafe {
+            libc::killpg(child.id() as libc::pid_t, number);
+        }
+        if signal == Signal::Kill {
+            let _ = child.kill();
+        }
+    }
+    #[cfg(windows)]
+    {
+        let _ = signal;
+        use std::os::windows::process::CommandExt;
+        let _ = std::process::Command::new("taskkill")
+            .args(["/PID", &child.id().to_string(), "/T", "/F"])
+            .creation_flags(0x0800_0000)
+            .status();
+        let _ = child.kill();
+    }
+}
+
 /// Calls `on_line` with each line of `from`, on a thread of its own, until it
 /// returns false. Bytes that are not UTF-8 are replaced, not dropped.
 pub fn forward_lines(

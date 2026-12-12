@@ -1,0 +1,203 @@
+// The extension host of this window (SRS EXT-1, EXT-7, EXT-8): when it runs,
+// which extensions it has, and what the user hears about it.
+
+import { effect, signal, untracked } from "@preact/signals";
+import { monaco } from "../../../editor-core/monaco";
+import { join } from "../../../base/paths";
+import type { ExtensionEntry } from "../../../extension-host/client/catalog";
+import { ExtensionHostClient, type HostProcess } from "../../../extension-host/client/hostClient";
+import { windowTypes } from "../../../extension-host/client/sharedTypes";
+import type { ExtensionData, ExtensionStats, InitData, LogLevelName } from "../../../extension-host/protocol/services";
+import { errorMessage, extensionHostSend, extensionHostStart, extensionHostStop } from "../../../platform/ipc";
+import { executeCommand } from "../../commands";
+import { notifications } from "../../notifications/notifications";
+import { getOutputChannel, mainLog } from "../../output/output";
+import { product } from "../../product";
+import { workspaceTrusted } from "../../trust/trust";
+import { enabledExtensionsChanged } from "../../vim/conflicts";
+import { onDidShowPane } from "../../views/paneRegistry";
+import { workspaceFile, workspaceFolders, workspaceName } from "../../workspace";
+import { setCommandRunner } from "../commandPoints";
+import { extensionCatalog } from "../extensionsService";
+import { commandServices, followAwaitedCommands } from "./commands";
+
+const SOURCE = "Extensions";
+export const LOG_CHANNEL = "extension-host";
+
+/** What each extension that was started has done, by id in lower case. */
+export const extensionStats = signal<ReadonlyMap<string, ExtensionStats>>(new Map());
+/** Extensions that only a restart ends or replaces, by id in lower case. */
+export const restartNeeded = signal<ReadonlySet<string>>(new Set());
+
+const pad = (n: number, width = 2) => String(n).padStart(width, "0");
+export function logLine(level: LogLevelName, text: string, extension?: string): void {
+  const now = new Date();
+  const time = `${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}.${pad(now.getMilliseconds(), 3)}`;
+  getOutputChannel(LOG_CHANNEL, "Extension Host").append(`${time} [${level}]${extension ? ` [${extension}]` : ""} ${text}\n`);
+}
+
+const showLog = { label: "Show Log", run: () => executeCommand("workbench.action.output.show", LOG_CHANNEL) };
+const showRunning = { label: "Show Running Extensions", run: () => executeCommand("workbench.action.showRuntimeExtensions") };
+const restart = (now: boolean) => ({ label: "Restart Extensions", run: () => restartExtensions(now) });
+const nameOf = (id: string) => extensionCatalog.entry(id)?.name ?? id;
+
+const dataOf = (entry: ExtensionEntry): ExtensionData => ({ id: entry.id, path: entry.installed.path, builtin: entry.builtin, manifest: entry.manifest!.json });
+/** An update is another extension, as far as the host is concerned. */
+const keyOf = (entry: ExtensionEntry) => `${entry.key}@${entry.installed.path}`;
+/** What the host knows of. */
+let sent = new Map<string, ExtensionEntry>();
+
+const sessionId = crypto.randomUUID();
+function initData(): InitData {
+  const extensions = extensionCatalog.enabled.peek();
+  sent = new Map(extensions.map((entry) => [keyOf(entry), entry]));
+  restartNeeded.value = new Set();
+  extensionStats.value = new Map();
+  const { dataDir, logDir } = product.paths;
+  const file = workspaceFile();
+  return {
+    app: { name: product.name, version: product.version, uriScheme: "twominal-code", language: "en", sessionId },
+    extensions: extensions.map(dataOf),
+    workspace: {
+      id: product.workspaceId ?? undefined,
+      name: workspaceName(),
+      file: file === undefined ? undefined : monaco.Uri.file(file),
+      folders: workspaceFolders.peek().map(({ path, name }) => ({ uri: monaco.Uri.file(path), name })),
+      trusted: workspaceTrusted.peek(),
+    },
+    paths: { data: dataDir, workspaceData: product.workspaceId ? join(dataDir, "workspaceStorage", product.workspaceId) : undefined, logs: logDir },
+  };
+}
+
+const token = () => [...crypto.getRandomValues(new Uint8Array(32))].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+let blockedNotice: number | undefined;
+
+export const extensionHost = new ExtensionHostClient({
+  types: windowTypes,
+  init: initData,
+  launch: async (listeners): Promise<HostProcess> => {
+    const id = await extensionHostStart(token(), {
+      messages: listeners.onMessages,
+      watchdog: listeners.onWatchdog,
+      event: (event) => (event.kind === "output" ? listeners.onOutput(event.text, event.error) : listeners.onExit(event.signal ? `signal ${event.signal}` : `code ${event.code}`)),
+    });
+    return { send: (messages) => extensionHostSend(id, messages), stop: extensionHostStop };
+  },
+  services: (run) => ({
+    commands: commandServices(run),
+    extensions: {
+      onStats: (stats) => {
+        extensionStats.value = new Map(extensionStats.peek()).set(stats.id.toLowerCase(), stats);
+        if (stats.state === "failed") notifications.error(`The extension ${nameOf(stats.id)} could not be started. ${stats.error}`, { source: SOURCE, actions: [showLog] });
+      },
+    },
+    log: { onLine: logLine },
+  }),
+  onError: (text, error) => {
+    logLine("error", `${text}: ${errorMessage(error)}`);
+    mainLog.error(`${text}: ${errorMessage(error)}`);
+    if (extensionHost.state.peek() === "failed") notifications.error(`${text}: ${errorMessage(error)}`, { source: SOURCE, actions: [restart(false)] });
+  },
+  onOutput: (text, error) => logLine(error ? "error" : "info", text),
+  onBlocked: (blocked) => {
+    if (blockedNotice !== undefined) notifications.close(blockedNotice);
+    blockedNotice = undefined;
+    if (!blocked) return;
+    const who = blocked.extension ? `The extension ${nameOf(blocked.extension)}` : "An extension";
+    const text = `${who} has kept all extensions waiting for ${blocked.seconds} seconds.`;
+    logLine("warn", text);
+    blockedNotice = notifications.warn(text, { source: SOURCE, sticky: true, actions: [restart(true), showRunning] });
+  },
+  onCrash: (how, again) => {
+    const text = `The extension host ended unexpectedly (${how}).`;
+    logLine("error", text);
+    mainLog.error(text);
+    if (again) notifications.warn(`${text} It has been started again.`, { source: SOURCE, actions: [showLog] });
+    else notifications.error(`${text} It did so three times within five minutes, so it stays off.`, { source: SOURCE, actions: [restart(false), showLog] });
+  },
+});
+
+/** For what starts extensions: "onView:x", "onLanguage:python" and so on. */
+export const activateByEvent = (event: string) => extensionHost.activateByEvent(event);
+
+async function runCommand(extension: string, id: string, args: unknown[]): Promise<unknown> {
+  const run = await extensionHost.whenReady();
+  if (!run) throw new Error(`The command '${id}' belongs to the extension ${nameOf(extension)}, and extensions do not run now.`);
+  try {
+    return await run.host.commands.run(id, args);
+  } catch (error) {
+    // That the host ended has been said.
+    if (extensionHost.run !== run) return undefined;
+    throw error;
+  }
+}
+
+/** Before contributions are read: what manifests declare can then be run. */
+export function prepareExtensionHost(): void {
+  setCommandRunner(runCommand);
+  onDidShowPane((id) => void activateByEvent(`onView:${id}`));
+}
+
+/** `now`: one is stuck, and gets no time to clean up. */
+export async function restartExtensions(now = false): Promise<void> {
+  logLine("info", "The extension host is started again.");
+  try {
+    await extensionHost.restart(now);
+  } catch {
+    // Said already.
+  }
+}
+
+/** A process is there only if something needs it. */
+const hasProgram = (entry: ExtensionEntry) => !!entry.manifest?.main;
+
+async function follow(now: readonly ExtensionEntry[]): Promise<void> {
+  const run = extensionHost.run;
+  if (!run) {
+    if (extensionHost.state.peek() === "off" && now.some(hasProgram)) await extensionHost.start();
+    return;
+  }
+  // What it was started with is known once it is ready.
+  if (!(await extensionHost.whenReady()) || extensionHost.run !== run) return;
+  const wanted = new Map(now.map((entry) => [keyOf(entry), entry]));
+  const added = now.filter((entry) => !sent.has(keyOf(entry)));
+  const removed = [...sent].filter(([key]) => !wanted.has(key)).map(([, entry]) => entry.id);
+  if (!added.length && !removed.length) return;
+  sent = wanted;
+  const still = await run.host.extensions.change(added.map(dataOf), removed);
+  // One that is on again as it was needs nothing.
+  if (still.length) restartNeeded.value = new Set([...restartNeeded.peek(), ...still.map((id) => id.toLowerCase())]);
+}
+
+/** Once the window is up. */
+export function startExtensionHost(): void {
+  if (product.safeMode) return;
+  followAwaitedCommands(extensionCatalog.enabled, runCommand);
+  const languages = new Set<string>();
+  const onLanguage = (id: string) => {
+    if (languages.has(id)) return;
+    languages.add(id);
+    void activateByEvent("onLanguage");
+    void activateByEvent(`onLanguage:${id}`);
+  };
+  for (const model of monaco.editor.getModels()) onLanguage(model.getLanguageId());
+  monaco.editor.onDidCreateModel((model) => onLanguage(model.getLanguageId()));
+  monaco.editor.onDidChangeModelLanguage(({ model }) => onLanguage(model.getLanguageId()));
+
+  // One after the other: each change is against what the host had then.
+  let last: Promise<void> = Promise.resolve();
+  effect(() => {
+    const now = extensionCatalog.enabled.value;
+    untracked(() => {
+      enabledExtensionsChanged(now);
+      last = last.then(() => follow(now)).catch((error: unknown) => mainLog.warn(`The extension host could not follow a change: ${errorMessage(error)}`));
+    });
+  });
+  // What runs has been trusted with the folder. That ends with the trust.
+  let trusted = workspaceTrusted.peek();
+  effect(() => {
+    const before = trusted;
+    trusted = workspaceTrusted.value;
+    if (before && !trusted && extensionHost.run) void restartExtensions();
+  });
+}

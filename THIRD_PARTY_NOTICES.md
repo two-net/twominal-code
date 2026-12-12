@@ -34,6 +34,10 @@ Some parts of the workbench are taken or adapted from [Visual Studio Code](https
 
 The languages, grammars, snippets and themes in `resources/extensions` are the built-in extensions of [Visual Studio Code](https://github.com/microsoft/vscode) 1.150.0, unmodified, under the MIT licence, Copyright (c) 2015 - present Microsoft Corporation. Many of the grammars come from other projects. Their notices are in `resources/extensions/ThirdPartyNotices.txt`, which is part of the app.
 
+### Node.js
+
+`resources/node` has [Node.js](https://nodejs.org) 24.24.0, unmodified, under the MIT licence, Copyright Node.js contributors and Copyright Joyent, Inc. and other Node contributors. It contains V8, OpenSSL and other libraries under licences of their own. All of them are in `resources/node/LICENSE`, which is part of the app.
+
 ### In the app's Rust program
 
 The Rust program is built from the crates listed in `src-tauri/Cargo.lock`. Nearly all are under permissive licences: MIT, Apache-2.0, BSD, ISC, Zlib, BSL-1.0, Unicode-3.0, CC0 or the Unlicense. One is data under CDLA-Permissive-2.0. Where a crate offers a choice, it is used under MIT. The notable ones:

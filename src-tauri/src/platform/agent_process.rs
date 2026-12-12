@@ -17,7 +17,7 @@ use serde::{Deserialize, Serialize};
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Manager, Runtime, State, WebviewWindow};
 
-use super::child;
+use super::child::{self, signal_group, Signal};
 use super::env;
 use super::error::{Error, Result};
 use super::lane_tools::LaneTools;
@@ -102,43 +102,6 @@ impl AgentProcesses {
     }
 }
 
-#[derive(Clone, Copy, PartialEq)]
-enum Signal {
-    End,
-    Kill,
-}
-
-/// Signals the agent and what it started (its tool servers, its commands):
-/// on Unix its process group, on Windows its process tree.
-fn signal_group(child: &Arc<Mutex<Child>>, signal: Signal) {
-    let mut child = child.lock().unwrap_or_else(|e| e.into_inner());
-    #[cfg(unix)]
-    {
-        let number = match signal {
-            Signal::End => libc::SIGTERM,
-            Signal::Kill => libc::SIGKILL,
-        };
-        // The agent leads its own group (see `launch`), so this reaches no one else.
-        // SAFETY: `killpg` only sends a signal; a group that is gone is an error we ignore.
-        unsafe {
-            libc::killpg(child.id() as libc::pid_t, number);
-        }
-        if signal == Signal::Kill {
-            let _ = child.kill();
-        }
-    }
-    #[cfg(windows)]
-    {
-        let _ = signal;
-        use std::os::windows::process::CommandExt;
-        let _ = std::process::Command::new("taskkill")
-            .args(["/PID", &child.id().to_string(), "/T", "/F"])
-            .creation_flags(0x0800_0000)
-            .status();
-        let _ = child.kill();
-    }
-}
-
 struct Started {
     child: Arc<Mutex<Child>>,
     input: Sender<Vec<u8>>,
@@ -168,11 +131,7 @@ fn launch(
         &Some(launch.cwd.clone()),
         &launch.env,
     );
-    #[cfg(unix)]
-    {
-        use std::os::unix::process::CommandExt;
-        cmd.process_group(0);
-    }
+    child::own_group(&mut cmd);
     let mut child = child::spawn(cmd)
         .map_err(|e| Error::new("EIO", format!("cannot start {}: {e}", launch.command)))?;
     let pipes = (child.stdin.take(), child.stdout.take(), child.stderr.take());

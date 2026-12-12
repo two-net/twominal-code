@@ -3,7 +3,7 @@
 // nothing until there is something to run it (`setCommandRunner`).
 
 import { CommandsRegistry } from "monaco-editor/platform/commands/common/commands";
-import { DisposableStore, type Disposable } from "../../base/event";
+import { DisposableStore, toDisposable, type Disposable } from "../../base/event";
 import { registerCommand, type CommandIcon } from "../commands";
 import { contributeKeybindings, type ExtensionKeybinding } from "../keybindings/contributed";
 import { registerMenuItems, registerSubmenu, type MenuItem } from "../menus";
@@ -18,6 +18,13 @@ export function setCommandRunner(run: CommandRunner | undefined): void {
 
 /** Whether programs of extensions can run. What is of no use without one is left out until then. */
 export const programsRun = (): boolean => runner !== undefined;
+
+/** The commands of manifests. Those that nobody declared are not here. */
+export const declaredCommands: ReadonlySet<string> = new Set<string>();
+const declared = declaredCommands as Set<string>;
+
+/** Commands that are there only until somebody brings them. */
+export const awaitedCommands = new Set<string>();
 
 /** An icon as a manifest names it: "$(name)", or one file or two. */
 export function commandIcon(extension: Pick<Contributor, "file">, value: unknown): CommandIcon | undefined {
@@ -48,7 +55,9 @@ export function registerCommandPoints(): void {
         continue;
       }
       // One that the app has already stays the app's.
-      if (CommandsRegistry.getCommand(id)) continue;
+      if (CommandsRegistry.getCommand(id) && !awaitedCommands.has(id)) continue;
+      declared.add(id);
+      store.add(toDisposable(() => declared.delete(id)));
       store.add(
         registerCommand({
           id,

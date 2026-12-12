@@ -14,6 +14,7 @@ import { showContextMenu, type ContextMenuItem } from "../ui/contextMenu";
 import { Codicon } from "../ui/labels";
 import { moveBetweenRows } from "../ui/rowKeys";
 import { workspaceFile, workspaceFolders } from "../workspace";
+import { RestartNote } from "./host/RunningExtensions";
 import { openExtensionPage } from "./extensionPages";
 import { checkingUpdates, extensionCatalog, installAnotherVersion, installErrors, installExtension, installFromVsix, removeExtension, setEnabled, switchPreRelease, updateAll, updateExtension } from "./extensionsService";
 import { iconOf } from "./pictures";
@@ -305,7 +306,7 @@ export function ExtensionsView() {
         />
       </div>
       {product.safeMode && <p class="extensions-note">Safe mode: every extension is off. Quit {product.name} and open it again to turn them back on.</p>}
-      {!!entries.length && <p class="extensions-note">Themes, languages and settings of extensions work. Their programs do not run yet.</p>}
+      <RestartNote />
       {searches ? (
         <>
           {searchError.value ? (

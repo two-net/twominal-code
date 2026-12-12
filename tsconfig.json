@@ -19,5 +19,5 @@
     "types": ["vite/client"]
   },
   "include": ["src"],
-  "exclude": ["src/**/*.node.test.ts", "src/**/*.node.ts"]
+  "exclude": ["src/**/*.node.test.ts", "src/**/*.node.ts", "src/extension-host/node"]
 }

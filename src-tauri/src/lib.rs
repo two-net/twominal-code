@@ -61,6 +61,7 @@ pub fn run() {
         .manage(platform::lane_tools::LaneTools::default())
         .manage(platform::agents::Agents::default())
         .manage(platform::extensions::Extensions::default())
+        .manage(platform::extension_host::ExtensionHosts::default())
         .manage(platform::trust::Trust::default())
         .menu(menu::build)
         .on_menu_event(menu::handle_event)
@@ -98,6 +99,9 @@ pub fn run() {
                         .window_destroyed(window.label());
                     window
                         .state::<platform::extensions::Extensions>()
+                        .window_destroyed(window.label());
+                    window
+                        .state::<platform::extension_host::ExtensionHosts>()
                         .window_destroyed(window.label());
                 }
                 _ => {}
@@ -196,6 +200,9 @@ pub fn run() {
             platform::agents::agents_installed,
             platform::agents::agents_install,
             platform::agents::agents_remove,
+            platform::extension_host::extension_host_start,
+            platform::extension_host::extension_host_send,
+            platform::extension_host::extension_host_stop,
             platform::extensions::extensions_search,
             platform::extensions::extensions_versions,
             platform::extensions::extensions_details,

@@ -23,6 +23,15 @@ export function startOutput(): void {
     run: () => outputChannels.value.find((c) => c.id === activeOutputChannel.value)?.clear(),
   });
   registerCommand({
+    id: "workbench.action.output.show",
+    title: "Show Output Channel",
+    f1: false,
+    run: (id: string) => {
+      activeOutputChannel.value = id;
+      openPanel("workbench.panel.output", false);
+    },
+  });
+  registerCommand({
     id: "workbench.action.showOutputChannels",
     title: "Show Output Channels...",
     category: "Output",

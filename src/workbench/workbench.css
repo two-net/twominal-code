@@ -3055,6 +3055,18 @@ ins.search-replacement {
   -webkit-user-select: text;
 }
 
+.extensions-restart {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: inherit;
+}
+
+.extensions-restart .button {
+  flex: none;
+}
+
 .extensions-section-title {
   display: flex;
   justify-content: space-between;
@@ -3284,6 +3296,45 @@ ins.search-replacement {
 
 .extension-page > .extensions-error {
   padding: 0 0 8px;
+}
+
+.running-extensions-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.running-extensions-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.running-extensions-table th,
+.running-extensions-table td {
+  padding: 6px 12px 6px 0;
+  border-bottom: 1px solid var(--wb-border);
+  text-align: left;
+  vertical-align: top;
+}
+
+.running-extensions-table .extensions-publisher {
+  margin-left: 6px;
+}
+
+.running-extensions-table .running-extensions-time {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.running-extensions-why {
+  max-width: 48ch;
+  overflow-wrap: anywhere;
+}
+
+.running-extensions-slow {
+  font-weight: 600;
 }
 
 .extension-page-body {

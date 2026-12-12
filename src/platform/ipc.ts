@@ -740,3 +740,21 @@ export const firstRunClaim = () => invoke<boolean>("first_run_claim");
 export const firstRunComplete = () => invoke<void>("first_run_complete");
 /** macOS: whether a key held down repeats, rather than offering accented letters. */
 export const setKeyRepeat = (repeat: boolean) => invoke<void>("key_repeat_set", { repeat });
+
+/** What the extension host's process does besides sending messages. */
+export type ExtensionHostEvent = { kind: "output"; text: string; error: boolean } | { kind: "exit"; code: number | null; signal: number | null };
+
+/** Starts this window's extension host, in place of one it has. Resolves with its number. Messages come as bytes, whole ones only. */
+export function extensionHostStart(token: string, on: { event(event: ExtensionHostEvent): void; messages(bytes: Uint8Array): void; watchdog(bytes: Uint8Array): void }): Promise<number> {
+  const events = new Channel<ExtensionHostEvent>();
+  events.onmessage = on.event;
+  const messages = new Channel<ArrayBuffer>();
+  messages.onmessage = (bytes) => on.messages(new Uint8Array(bytes));
+  const watchdog = new Channel<ArrayBuffer>();
+  watchdog.onmessage = (bytes) => on.watchdog(new Uint8Array(bytes));
+  return invoke<number>("extension_host_start", { token, events, messages, watchdog });
+}
+/** Sends whole messages to a host. */
+export const extensionHostSend = (host: number, messages: Uint8Array) => invoke<void>("extension_host_send", messages, { headers: { "x-extension-host": String(host) } });
+/** Ends this window's host. `now`: it is stuck, and gets no time to clean up. */
+export const extensionHostStop = (now: boolean) => invoke<void>("extension_host_stop", { now });

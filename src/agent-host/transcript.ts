@@ -16,9 +16,21 @@ interface EntryBase {
   time: number;
 }
 
+/** Another lane of the Harness that a message came from (SRS HAR-8). */
+export interface Sender {
+  /** The id of its session. */
+  thread: string;
+  /** Its name at that time. */
+  lane: string;
+}
+
 export interface MessageEntry extends EntryBase {
   type: "user" | "agent" | "thought";
   parts: ContentPart[];
+  /** Said while the agent worked, and taken into that turn. */
+  steered?: boolean;
+  /** Not the user's, but another lane's. */
+  from?: Sender;
 }
 
 export interface ToolEntry extends EntryBase {
@@ -140,6 +152,24 @@ export class Transcript {
 
   terminal(id: string): TerminalRecord | undefined {
     return this.terminals.get(id);
+  }
+
+  /** What the agent said at the end of the turn that this message began: all after the last thing it did. */
+  answerOf(began: string): string {
+    const start = this.list.findLastIndex((item) => item.id === began);
+    if (start < 0) return "";
+    let answer: string[] = [];
+    let acted = false;
+    for (const item of this.list.slice(start + 1)) {
+      const entry = item.entry.peek();
+      if (entry.type === "turn") break;
+      if (entry.type === "tool") acted = true;
+      if (entry.type !== "agent") continue;
+      if (acted) answer = [];
+      acted = false;
+      answer.push(entry.parts.map((part) => (part.type === "text" ? part.text : "")).join(""));
+    }
+    return answer.join("\n\n").trim();
   }
 
   toolCall(toolCallId: string): ToolCall | undefined {

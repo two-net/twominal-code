@@ -136,8 +136,8 @@ describe("the box to write in", () => {
   const chips = () => [...root.querySelectorAll(".agent-chip-name")].map((chip) => chip.textContent);
 
   it("adds what is mentioned, and sends it along", async () => {
-    const prompt = vi.fn(async () => true);
-    const thread = { id: "box", agentName: "Scripted", prompt, status: signal("idle"), mode: signal("ask"), commands: signal([]), choices: signal([]), usage: signal({}), decidesItself: signal(false), placeOf: async (path: string) => path.replace("/work/", "/tree/") } as unknown as AgentSession;
+    const submit = vi.fn(async () => "sent");
+    const thread = { id: "box", agentName: "Scripted", submit, steers: signal(false), status: signal("idle"), mode: signal("ask"), commands: signal([]), choices: signal([]), usage: signal({}), decidesItself: signal(false), placeOf: async (path: string) => path.replace("/work/", "/tree/") } as unknown as AgentSession;
     act(() => render(<Composer thread={thread} />, root));
     world.index = ["src/main.ts"];
     // An address is no mention.
@@ -150,13 +150,13 @@ describe("the box to write in", () => {
     expect(chips()).toEqual(["main.ts"]);
     await press("Enter");
     await settled();
-    expect(prompt).toHaveBeenCalledWith([{ type: "text", text: "look at @main.ts  please" }, { type: "link", uri: "file:///tree/src/main.ts", name: "main.ts" }]);
+    expect(submit).toHaveBeenCalledWith([{ type: "text", text: "look at @main.ts  please" }, { type: "link", uri: "file:///tree/src/main.ts", name: "main.ts" }], { queue: false });
     expect(chips()).toEqual([]);
   });
 
   it("keeps all of it if the agent cannot take it, and removes with Backspace", async () => {
-    const prompt = vi.fn(async () => Promise.reject(new Error("Scripted does not take pictures.")));
-    const thread = { id: "refused", agentName: "Scripted", prompt, status: signal("idle"), mode: signal("ask"), commands: signal([]), choices: signal([]), usage: signal({}), decidesItself: signal(false), placeOf: async (path: string) => path.replace("/work/", "/tree/") } as unknown as AgentSession;
+    const submit = vi.fn(async () => Promise.reject(new Error("Scripted does not take pictures.")));
+    const thread = { id: "refused", agentName: "Scripted", submit, steers: signal(false), status: signal("idle"), mode: signal("ask"), commands: signal([]), choices: signal([]), usage: signal({}), decidesItself: signal(false), placeOf: async (path: string) => path.replace("/work/", "/tree/") } as unknown as AgentSession;
     attach(thread, [{ kind: "image", name: "a.png", mimeType: "image/png", data: "AAAA" }]);
     act(() => render(<Composer thread={thread} />, root));
     await press("Enter");

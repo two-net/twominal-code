@@ -4680,6 +4680,92 @@ button.agent-chip-name:hover {
   margin: 4px;
 }
 
+.agent-send + .agent-send {
+  margin-left: 0;
+}
+
+/* What waits for the turn to end. */
+.agent-queue {
+  flex: none;
+  max-height: 30%;
+  overflow: auto;
+  padding: 6px 0;
+  border-top: 1px solid var(--wb-border);
+}
+
+.agent-queue-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 12px 2px;
+  color: var(--wb-fg-muted);
+  font-size: 12px;
+}
+
+.agent-queue-head > span:not(.codicon) {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.agent-queue-head > :is(.codicon, .link-button) {
+  flex: none;
+}
+
+.agent-queue-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 24px;
+  padding: 0 8px 0 12px;
+  outline: none;
+}
+
+.agent-queue-row:hover {
+  background: var(--wb-list-hover);
+}
+
+.agent-queue-row:focus {
+  outline: 1px solid var(--wb-focus);
+  outline-offset: -1px;
+}
+
+.agent-queue-row .action-button {
+  flex: none;
+}
+
+.agent-queue-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agent-queue-state {
+  flex: none;
+  color: var(--wb-fg-muted);
+  font-size: 12px;
+}
+
+.agent-queue-editor {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 4px 12px;
+}
+
+.agent-queue-editor textarea {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 4px 6px;
+  resize: vertical;
+  border: 1px solid var(--wb-input-border);
+  border-radius: 4px;
+  background: var(--wb-input-bg);
+  color: var(--wb-fg);
+  font: inherit;
+}
+
 .agent-options {
   display: flex;
   flex-wrap: wrap;

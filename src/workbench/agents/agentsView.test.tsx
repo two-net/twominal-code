@@ -20,11 +20,13 @@ vi.mock("../../platform/ipc", () => ({ errorMessage: String }));
 
 import type { Operation, Target } from "../../agent-host/operations";
 import type { AgentSession, PendingRequest } from "../../agent-host/session";
+import { PromptQueue } from "../../agent-host/promptQueue";
 import { Transcript } from "../../agent-host/transcript";
 import { AgentsView } from "./AgentsView";
-import { Composer } from "./Composer";
+import { Composer, focusComposer } from "./Composer";
 import { usageText, Markdown } from "./parts";
 import { PermissionCard } from "./PermissionCard";
+import { QueueView } from "./QueueView";
 import { TranscriptView } from "./TranscriptView";
 
 let root: HTMLElement;
@@ -59,7 +61,10 @@ function fakeThread(change: Partial<Record<keyof AgentSession, unknown>> = {}): 
     worktree: signal(undefined),
     placeOf: async (path: string) => path,
     isGone: () => false,
-    prompt: vi.fn(async () => true),
+    submit: vi.fn(async () => "sent"),
+    queue: new PromptQueue(() => undefined),
+    resumeQueue: vi.fn(),
+    steers: signal(false),
     cancel: vi.fn(),
     setMode: vi.fn(),
     ...change,
@@ -302,14 +307,14 @@ describe("the composer", () => {
     type("hello");
     await press("Enter", { isComposing: true });
     await press("Enter", { shiftKey: true });
-    expect(thread.prompt).not.toHaveBeenCalled();
+    expect(thread.submit).not.toHaveBeenCalled();
     await press("Enter");
-    expect(thread.prompt).toHaveBeenCalledWith([{ type: "text", text: "hello" }]);
+    expect(thread.submit).toHaveBeenCalledWith([{ type: "text", text: "hello" }], { queue: false });
     expect(root.querySelector("textarea")!.value).toBe("");
   });
 
   it("gives back what could not be sent, and stops a turn", async () => {
-    const thread = fakeThread({ prompt: vi.fn(async () => false) });
+    const thread = fakeThread({ submit: vi.fn(async () => false) });
     draw(<Composer thread={thread} />);
     type("hello");
     await press("Enter");
@@ -317,6 +322,41 @@ describe("the composer", () => {
     act(() => void ((thread.status as ReturnType<typeof signal<string>>).value = "busy"));
     button("Stop")!.click();
     expect(thread.cancel).toHaveBeenCalled();
+  });
+
+  it("takes a message also while the agent works, and says what comes of it (HAR-6)", async () => {
+    const thread = fakeThread({ status: signal("busy"), steers: signal(false) });
+    draw(<Composer thread={thread} />);
+    const labels = () => [...root.querySelectorAll(".agent-send")].map((b) => b.getAttribute("aria-label"));
+    expect(labels()).toEqual(["Stop", "Add to the Queue"]);
+    act(() => void ((thread.steers as ReturnType<typeof signal<boolean>>).value = true));
+    expect(labels()).toEqual(["Stop", "Say It in the Running Turn"]);
+    type("and tests");
+    await press("Enter");
+    type("later");
+    await press("Enter", { altKey: true });
+    expect(vi.mocked(thread.submit).mock.calls).toEqual([
+      [[{ type: "text", text: "and tests" }], { queue: false }],
+      [[{ type: "text", text: "later" }], { queue: true }],
+    ]);
+  });
+
+  it("keeps a draft for each thread, the same in two boxes, and is asked by name for the focus", () => {
+    const [a, b] = [fakeThread(), fakeThread()];
+    draw([<Composer key="1" thread={a} />, <Composer key="2" thread={a} place="harness" />]);
+    const areas = () => [...root.querySelectorAll("textarea")];
+    type("hello");
+    expect(areas().map((area) => area.value)).toEqual(["hello", "hello"]);
+    act(() => focusComposer("harness"));
+    expect(document.activeElement).toBe(areas()[1]);
+    act(() => focusComposer("view"));
+    expect(document.activeElement).toBe(areas()[0]);
+    // The box stays, and only what it writes to changes.
+    const [, box] = areas();
+    draw([<Composer key="1" thread={a} />, <Composer key="2" thread={b} place="harness" />]);
+    expect([areas()[1] === box, ...areas().map((area) => area.value)]).toEqual([true, "hello", ""]);
+    draw([<Composer key="1" thread={b} />, <Composer key="2" thread={a} place="harness" />]);
+    expect(areas().map((area) => area.value)).toEqual(["", "hello"]);
   });
 
   it("completes the agent's commands", async () => {
@@ -327,7 +367,7 @@ describe("the composer", () => {
     await press("ArrowDown");
     await press("Enter");
     expect(root.querySelector("textarea")!.value).toBe("/context ");
-    expect(thread.prompt).not.toHaveBeenCalled();
+    expect(thread.submit).not.toHaveBeenCalled();
   });
 
   it("shows the agent's options only, and marks a mode that is not Ask", () => {
@@ -351,5 +391,78 @@ describe("the composer", () => {
   it("says when the agent may act without asking, and which setting decides", () => {
     draw(<Composer thread={fakeThread({ decidesItself: signal(true), askSetting: "toolPermission" })} />);
     expect(root.querySelector(".agent-note")?.textContent).toBe("Scripted decides itself what it asks for, so it may act in the workspace without a question here. Its own setting toolPermission says when it asks.");
+  });
+});
+
+describe("the queue (HAR-6)", () => {
+  const shown = (paused = false) => {
+    const thread = fakeThread({ agentName: "Scripted", status: signal("busy") });
+    for (const words of ["one", "two", "three"]) thread.queue.add({ parts: [{ type: "text", text: words }], steer: false });
+    if (paused) thread.queue.pause();
+    const back = vi.fn();
+    draw(<QueueView thread={thread} back={back} />);
+    return { thread, back };
+  };
+  const rows = () => [...root.querySelectorAll<HTMLElement>(".agent-queue-row")];
+  const texts = () => rows().map((row) => row.querySelector(".agent-queue-text")!.textContent);
+  const press = async (key: string, more: KeyboardEventInit = {}) => {
+    act(() => void document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...more })));
+    await new Promise((done) => requestAnimationFrame(done));
+  };
+
+  it("is changed with the keyboard alone", async () => {
+    const { back } = shown();
+    rows()[0].focus();
+    await press("ArrowDown");
+    await press("ArrowUp", { altKey: true });
+    expect(texts()).toEqual(["two", "one", "three"]);
+    expect(document.activeElement).toBe(rows()[0]);
+    await press("Enter");
+    const area = root.querySelector("textarea")!;
+    expect([document.activeElement === area, area.value]).toEqual([true, "two"]);
+    area.value = "changed";
+    await press("Enter");
+    expect(texts()).toEqual(["changed", "one", "three"]);
+    expect(document.activeElement).toBe(rows()[0]);
+    await press("F2");
+    root.querySelector("textarea")!.value = "not this";
+    await press("Escape");
+    expect(texts()).toEqual(["changed", "one", "three"]);
+    await press("Delete");
+    await press("Delete");
+    expect(document.activeElement).toBe(rows()[0]);
+    expect(back).not.toHaveBeenCalled();
+    await press("Delete");
+    expect([root.textContent, back.mock.calls.length]).toEqual(["", 1]);
+  });
+
+  it("lets go what is being changed when it goes out of view", async () => {
+    const { thread } = shown();
+    rows()[0].focus();
+    await press("Enter");
+    expect(thread.queue.items.value[0].state).toBe("held");
+    draw(null);
+    expect(thread.queue.items.value[0].state).toBe("waiting");
+  });
+
+  it("says that it is paused, and goes on when told to", () => {
+    const { thread } = shown(true);
+    expect(root.querySelector("[role=status]")?.textContent).toBe("3 waiting. The last turn did not end by itself.");
+    button("Send Now")!.click();
+    expect(thread.resumeQueue).toHaveBeenCalledOnce();
+  });
+
+  it("is reached from an empty box with the arrow key", async () => {
+    const thread = fakeThread();
+    thread.queue.add({ parts: [{ type: "text", text: "one" }], steer: false });
+    draw(
+      <div class="agent-thread">
+        <QueueView thread={thread} back={() => undefined} />
+        <Composer thread={thread} />
+      </div>,
+    );
+    root.querySelector("textarea")!.focus();
+    await press("ArrowUp");
+    expect(document.activeElement).toBe(rows()[0]);
   });
 });

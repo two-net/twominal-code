@@ -124,6 +124,7 @@ function EntryView({ item, index, thread }: { item: Item; index: number; thread:
     case "user":
       return (
         <div class="agent-entry agent-user" aria-label="You">
+          {entry.steered && <div class="agent-label">Said while it worked</div>}
           <Parts parts={entry.parts} thread={thread} plain />
         </div>
       );

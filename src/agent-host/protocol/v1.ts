@@ -32,6 +32,13 @@ export const VERSION = 1;
 const AUTH_REQUIRED = -32000;
 const RESOURCE_NOT_FOUND = -32002;
 
+/**
+ * Version 1 does not say what a prompt during a turn does. The adapters of
+ * Claude and Codex share this extension for it, and tell in the handshake that
+ * they have it (`_meta.steering.supported`).
+ */
+const STEER = "_session/steering";
+
 /** What this app can do, told in the handshake. Only what it really does. */
 export const CLIENT_CAPABILITIES: acp.ClientCapabilities = {
   fs: { readTextFile: true, writeTextFile: true },
@@ -161,8 +168,8 @@ function olderOptions(result: Json, known: readonly ConfigOption[]): ConfigOptio
   return made;
 }
 
-function capabilities(value: unknown): AgentCapabilities {
-  const told = object(value) ?? {};
+function capabilities(initialized: Json): AgentCapabilities {
+  const told = object(initialized.agentCapabilities) ?? {};
   const session = object(told.sessionCapabilities) ?? {};
   const prompt = object(told.promptCapabilities) ?? {};
   const mcp = object(told.mcpCapabilities) ?? {};
@@ -176,6 +183,7 @@ function capabilities(value: unknown): AgentCapabilities {
     additionalDirectories: has("additionalDirectories"),
     images: prompt.image === true,
     embeddedContext: prompt.embeddedContext === true,
+    steer: object(object(initialized._meta)?.steering)?.supported === true,
     httpServers: mcp.http === true,
     sseServers: mcp.sse === true,
   };
@@ -247,7 +255,7 @@ export function connectV1(
   requests: AgentRequests,
   onEvent: (sessionId: string, event: SessionEvent) => void,
 ): AgentConnection {
-  const can = capabilities(initialized.agentCapabilities);
+  const can = capabilities(initialized);
   /** The options last told, to change one by what its agent said only in part. */
   const options = new Map<string, ConfigOption[]>();
 
@@ -466,6 +474,11 @@ export function connectV1(
         (result) => onEvent(sessionId, { type: "turn", state: "idle", stopReason: oneOf(result.stopReason, STOP_REASONS) ?? "end_turn" }),
         (error: unknown) => onEvent(sessionId, { type: "turn", state: "failed", error: error instanceof Error ? error : new Error(String(error)) }),
       );
+    },
+    steer: async (sessionId, content) => {
+      // If the turn has just ended, it is to say so and not to begin one that nobody sees the end of.
+      const result = await request(STEER, { sessionId, prompt: content.map(contentBlock), _meta: { steering: { idleBehavior: "promptRequired" } } });
+      return result.outcome === "injected" || result.outcome === "startedNewTurn";
     },
     cancel: (sessionId) => rpc.notify("session/cancel", { sessionId } satisfies acp.CancelNotification),
     setOption: async (sessionId, option, value) => {

@@ -169,6 +169,8 @@ export interface AgentCapabilities {
   additionalDirectories: boolean;
   images: boolean;
   embeddedContext: boolean;
+  /** Takes a message into the turn that runs. */
+  steer: boolean;
   httpServers: boolean;
   sseServers: boolean;
 }
@@ -206,6 +208,8 @@ export interface AgentConnection {
   closeSession(sessionId: string): Promise<void>;
   /** Starts a turn. Its course and its end come as events. */
   prompt(sessionId: string, content: ContentPart[]): void;
+  /** Says something in the turn that runs. False if the agent did not take it, so that it still has to be sent. */
+  steer(sessionId: string, content: ContentPart[]): Promise<boolean>;
   cancel(sessionId: string): void;
   setOption(sessionId: string, option: ConfigOption, value: string | boolean): Promise<void>;
 }

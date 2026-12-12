@@ -87,7 +87,8 @@ export function startNotifying(): void {
         // How the turn ended is written down right after the status.
         queueMicrotask(() => {
           const news = newsOf(was, now, stopReasonOf(thread));
-          if (news && thread.status.peek() === now) void tell(thread, news);
+          if (!news || thread.status.peek() !== now || (news === "finished" && thread.goesOn)) return;
+          void tell(thread, news);
         });
       }
     });

@@ -3,20 +3,31 @@
 // itself offers (SRS ACP-11, ACP-13).
 
 import { signal, useSignalEffect, type Signal } from "@preact/signals";
-import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "preact/hooks";
 import type { AgentSession } from "../../agent-host/session";
 import type { AgentCommand, ConfigOption, OptionValue } from "../../agent-host/protocol/types";
 import { PERMISSION_MODES } from "../../agent-host/permissions";
 import type { PermissionMode } from "../../agent-host/transcript";
+import { isMac } from "../../base/os";
 import { errorMessage } from "../../platform/ipc";
 import { notifications } from "../notifications/notifications";
 import { Codicon } from "../ui/labels";
 import { openPath } from "./agentsService";
 import { attach, attachmentsOf, droppedAttachments, findMentions, forgetAttachments, iconOf, keyOf, labelOf, partOf, type Attachment, type Mention } from "./context";
 import { MODE_ICONS, usageText } from "./parts";
+import { focusQueue } from "./QueueView";
 
-/** What was typed and not sent, by thread. */
-const drafts = new Map<string, string>();
+/** What was typed and not sent, by thread. Two boxes can write to one thread. */
+const drafts = new Map<string, Signal<string>>();
+
+function draftOf(thread: AgentSession): Signal<string> {
+  let draft = drafts.get(thread.id);
+  if (!draft) {
+    draft = signal("");
+    drafts.set(thread.id, draft);
+  }
+  return draft;
+}
 
 /** One line of the list above the box: a command of the agent (`/`), or something to add (`@`). */
 interface Suggestion {
@@ -34,23 +45,33 @@ function mentionAt(text: string, cursor: number): { start: number; query: string
   return match ? { start: cursor - match[1].length - 1, query: match[1] } : undefined;
 }
 
-/** Bumped to put the cursor into the box, after a command added something. */
-export const composerFocus = signal(0);
+/** Where a box is: there is one in the Agents view, and one in the Harness. */
+export type ComposerPlace = "view" | "harness";
 
-export function Composer({ thread }: { thread: AgentSession }) {
+const focusRequest = signal<{ place: ComposerPlace; done?: boolean } | undefined>(undefined);
+
+/** Puts the cursor into a box, at the latest when it comes to the screen. */
+export function focusComposer(place: ComposerPlace): void {
+  focusRequest.value = { place };
+}
+
+/** `thread` may change while it stays on screen. */
+export function Composer({ thread, place = "view" }: { thread: AgentSession; place?: ComposerPlace }) {
   const input = useRef<HTMLTextAreaElement>(null);
-  const [text, setText] = useState(drafts.get(thread.id) ?? "");
+  const id = useId();
+  const draft = draftOf(thread);
+  const text = draft.value;
   const [active, setActive] = useState(0);
   const [dismissed, setDismissed] = useState(false);
   const [cursor, setCursor] = useState(text.length);
   const [mentions, setMentions] = useState<readonly Mention[]>([]);
   const status = thread.status.value;
   const working = status === "busy" || status === "permission" || status === "starting";
+  const steers = working && thread.steers.value;
   const attachments = attachmentsOf(thread);
 
   const change = (value: string, at = input.current?.selectionStart ?? value.length) => {
-    drafts.set(thread.id, value);
-    setText(value);
+    draft.value = value;
     setCursor(at);
     setActive(0);
     setDismissed(false);
@@ -68,8 +89,16 @@ export function Composer({ thread }: { thread: AgentSession }) {
     el.style.height = "auto";
     el.style.height = `${Math.min(el.scrollHeight + 2, 240)}px`;
   }, [text]);
+  useLayoutEffect(() => {
+    setCursor(input.current!.selectionStart);
+    setActive(0);
+    setDismissed(document.activeElement !== input.current);
+  }, [thread]);
   useSignalEffect(() => {
-    if (composerFocus.value) input.current?.focus();
+    const request = focusRequest.value;
+    if (request?.place !== place || request.done) return;
+    request.done = true;
+    input.current?.focus();
   });
 
   const mention = dismissed ? undefined : mentionAt(text, cursor);
@@ -109,30 +138,29 @@ export function Composer({ thread }: { thread: AgentSession }) {
   };
 
   const ready = !!text.trim() || attachments.value.length > 0;
-  const send = async () => {
-    if (!ready || working) return;
+  const send = async (queue: boolean) => {
+    if (!ready) return;
     const [sent, along] = [text, attachments.peek()];
     change("", 0);
     attachments.value = [];
     try {
-      if (await thread.prompt([...(sent.trim() ? [{ type: "text" as const, text: sent.trim() }] : []), ...(await Promise.all(along.map(async (item) => partOf(item, "path" in item ? await thread.placeOf(item.path) : undefined))))])) return;
+      const parts = [...(sent.trim() ? [{ type: "text" as const, text: sent.trim() }] : []), ...(await Promise.all(along.map(async (item) => partOf(item, "path" in item ? await thread.placeOf(item.path) : undefined))))];
+      if (await thread.submit(parts, { queue })) return;
     } catch (error) {
       notifications.warn(errorMessage(error));
     }
     // The thread shows why; what was typed is not lost.
     attachments.value = [...along, ...attachments.peek()];
-    if (!drafts.get(thread.id)) {
-      drafts.set(thread.id, sent);
-      if (input.current) setText(sent);
-    }
+    if (!draft.peek()) draft.value = sent;
   };
+  const sendLabel = !working ? { icon: "send", label: "Send", title: "Send (Enter)" } : steers ? { icon: "newline", label: "Say It in the Running Turn", title: `Say it in the running turn (Enter). ${isMac() ? "Option" : "Alt"}+Enter lets it wait for the next.` } : { icon: "add", label: "Add to the Queue", title: "Send when this turn is done (Enter)" };
 
   const usage = usageText(thread.usage.value);
   return (
     <div class="agent-composer">
-      {suggestions.length > 0 && <Suggestions list={suggestions} active={active} label={mention ? "What to add" : "Commands of the agent"} />}
+      {suggestions.length > 0 && <Suggestions id={`${id}-list`} list={suggestions} active={active} label={mention ? "What to add" : "Commands of the agent"} />}
       {hint && (
-        <div class="agent-label" id="agent-command-hint">
+        <div class="agent-label" id={`${id}-hint`}>
           /{named} <i>{hint}</i>
         </div>
       )}
@@ -143,9 +171,9 @@ export function Composer({ thread }: { thread: AgentSession }) {
           rows={2}
           data-autofocus
           aria-label={`Message to ${thread.agentName}`}
-          aria-controls={suggestions.length ? "agent-commands" : undefined}
-          aria-describedby={hint ? "agent-command-hint" : undefined}
-          aria-activedescendant={suggestions.length ? `agent-command-${active}` : undefined}
+          aria-controls={suggestions.length ? `${id}-list` : undefined}
+          aria-describedby={hint ? `${id}-hint` : undefined}
+          aria-activedescendant={suggestions.length ? `${id}-list-${active}` : undefined}
           placeholder={`Ask ${thread.agentName}, @ to add context${thread.commands.value.length ? ", / for commands" : ""}`}
           value={text}
           onInput={(e) => change(e.currentTarget.value)}
@@ -186,21 +214,24 @@ export function Composer({ thread }: { thread: AgentSession }) {
               attachments.value = attachments.peek().slice(0, -1);
               return;
             }
-            if (e.key === "Enter" && !e.shiftKey && !e.altKey && !e.metaKey && !e.ctrlKey) {
+            if (e.key === "ArrowUp" && !text && !e.altKey && !e.metaKey && !e.ctrlKey && !e.shiftKey && focusQueue(thread, e.currentTarget.closest(".agent-thread, .harness"))) {
               e.preventDefault();
-              void send();
+              return;
+            }
+            if (e.key === "Enter" && !e.shiftKey && !e.metaKey && !e.ctrlKey) {
+              e.preventDefault();
+              void send(e.altKey);
             }
           }}
         />
-        {working ? (
+        {working && (
           <button class="action-button agent-send" title="Stop" aria-label="Stop" onClick={() => thread.cancel()}>
             <Codicon name="debug-stop" />
           </button>
-        ) : (
-          <button class="action-button agent-send" title="Send (Enter)" aria-label="Send" disabled={!ready} onClick={() => void send()}>
-            <Codicon name="send" />
-          </button>
         )}
+        <button class="action-button agent-send" title={sendLabel.title} aria-label={sendLabel.label} disabled={!ready} onClick={() => void send(false)}>
+          <Codicon name={sendLabel.icon} />
+        </button>
       </div>
       <div class="agent-options">
         <button class="action-button" title="Add files, selections, symbols, terminal output or pictures (@)" aria-label="Add Context" onClick={add}>
@@ -234,7 +265,7 @@ export function Composer({ thread }: { thread: AgentSession }) {
   );
 }
 
-function Suggestions({ list, active, label }: { list: readonly Suggestion[]; active: number; label: string }) {
+function Suggestions({ id, list, active, label }: { id: string; list: readonly Suggestion[]; active: number; label: string }) {
   const box = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const row = box.current?.children[active] as HTMLElement | undefined;
@@ -244,9 +275,9 @@ function Suggestions({ list, active, label }: { list: readonly Suggestion[]; act
     else if (row.offsetTop + row.offsetHeight > scrollTop + clientHeight) box.current.scrollTop = row.offsetTop + row.offsetHeight - clientHeight;
   }, [active, list.length]);
   return (
-    <div class="agent-commands" role="listbox" id="agent-commands" aria-label={label} ref={box}>
+    <div class="agent-commands" role="listbox" id={id} aria-label={label} ref={box}>
       {list.map((item, index) => (
-        <div key={item.key} id={`agent-command-${index}`} role="option" aria-selected={index === active} class={`agent-command-row${index === active ? " active" : ""}`} onMouseDown={(e) => (e.preventDefault(), item.accept())}>
+        <div key={item.key} id={`${id}-${index}`} role="option" aria-selected={index === active} class={`agent-command-row${index === active ? " active" : ""}`} onMouseDown={(e) => (e.preventDefault(), item.accept())}>
           {item.icon && <Codicon name={item.icon} />}
           <span class="agent-command-name">
             {item.label}

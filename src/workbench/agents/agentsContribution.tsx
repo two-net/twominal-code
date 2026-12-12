@@ -27,7 +27,7 @@ import { AgentsPage } from "./AgentsPage";
 import { acceptAssist, discardAssist, startAssistViews } from "./assist/AssistBox";
 import { ASSIST_AGENT_SETTING, startInlineAssist } from "./assist/inlineAssist";
 import { addCustomAgent, agentHost, AGENTS_VIEW_ID, agentsLocation, confirm, forgetToolServers, LOCATION_SETTING, newThread, openAgentsPage, renameThread, resumeFromAgent, SERVERS_SETTING, setAgentsPage, showThread, shownThread, signInToAgent, stepThread, switchThread, waitingCount } from "./agentsService";
-import { composerFocus } from "./Composer";
+import { focusComposer } from "./Composer";
 import { activeFileAttachment, attach, pathAttachments, selectionAttachment, terminalAttachment, type Attachment } from "./context";
 import { startFollowing, toggleFollow } from "./follow";
 import { NOTIFICATIONS_SETTING, startNotifying } from "./notify";
@@ -162,8 +162,7 @@ function registerContextCommands(): void {
     if (!thread) return;
     attach(thread, items);
     showThread(thread);
-    // The view may only now come to the screen.
-    requestAnimationFrame(() => composerFocus.value++);
+    focusComposer("view");
   };
   const list = (item: Attachment | undefined) => (item ? [item] : []);
   const command = (id: string, title: string, run: (arg?: unknown) => unknown, f1 = true) => registerCommand({ id: `twominal.agents.${id}`, title, category: CATEGORY, f1, run });

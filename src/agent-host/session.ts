@@ -3,6 +3,7 @@
 // it runs (ACP-9), and a transcript that stays when the process has gone.
 
 import { computed, signal } from "@preact/signals";
+import { Emitter } from "../base/event";
 import { hunksOf } from "../base/lines";
 import { basename, isEqualOrParent, join, relative } from "../base/paths";
 import { currentText, presentText, replaceFileText } from "../editor-core/workspaceEdit";
@@ -12,6 +13,7 @@ import { changesFiles, operationOf, resolveTargets, type Boundary, type Operatio
 import { allowedBy, choicesOf, PERMISSION_MODES, turnLabel, turnScope, type Choices } from "./permissions";
 import type { FileStep } from "./changes";
 import { endedProblem, ProblemError, problemOf, type Problem } from "./problems";
+import { PromptQueue, wordsOf, type QueuedPrompt } from "./promptQueue";
 import { askingMode } from "./profiles";
 import type { LaunchPlan } from "./catalog";
 import {
@@ -34,7 +36,7 @@ import {
 import { ChangeRecorder, type KnownTexts, type ToldDiff, type Version } from "./recorder";
 import { Review } from "./review";
 import { AgentTerminals, type RunInTerminal } from "./terminals";
-import { Transcript, TranscriptWriter, type AccessEntry, type PermissionEntry, type PermissionMode, type TurnEntry } from "./transcript";
+import { Transcript, TranscriptWriter, type AccessEntry, type PermissionEntry, type PermissionMode, type Sender, type TurnEntry } from "./transcript";
 import { exists, type Worktree } from "./worktrees";
 
 /** What a session needs from the workbench. */
@@ -112,7 +114,20 @@ interface Decision {
   own?: boolean;
 }
 
+/** A turn that began or ended. */
+export interface TurnEvent {
+  /** The id of the message that began it. */
+  message: string;
+  from?: Sender;
+}
+
+export interface TurnEndEvent extends TurnEvent {
+  stopReason: TurnEntry["stopReason"];
+}
+
 const CANCEL_LIMIT = 15_000;
+/** How long an agent may take to say whether it took a message into a turn that has ended. */
+const STEER_LIMIT = 5_000;
 
 const nameOfPart = (part: ContentPart) => (part.type === "link" ? part.name : part.type === "resource" ? placeOf(part.uri) : "Picture");
 
@@ -134,6 +149,14 @@ export class AgentSession {
   readonly decidesItself = signal(false);
   /** Accepting, rejecting and undoing what the agent changed (`transcript.changes`). */
   readonly review: Review;
+  /** What it is to be told next. */
+  readonly queue = new PromptQueue(() => this.goOn());
+  /** The agent takes messages into the turn that runs. */
+  readonly steers = signal(false);
+  private readonly begins = new Emitter<TurnEvent>();
+  private readonly ends = new Emitter<TurnEndEvent>();
+  readonly onDidBeginTurn = this.begins.event;
+  readonly onDidEndTurn = this.ends.event;
   /** The transcript was read from disk, or is new. */
   readonly loaded = signal(false);
   private readonly phase = signal<Exclude<SessionStatus, "permission">>("stopped");
@@ -152,8 +175,14 @@ export class AgentSession {
   private turn = 0;
   private cancelTimer: ReturnType<typeof setTimeout> | undefined;
   private readonly turnGrants = new Set<string>();
-  /** The id of the message that began it. */
-  private began: string | undefined;
+  /** The message that began it. */
+  private began: TurnEvent | undefined;
+  /** A prompt is on its way: the agent may have to start first. */
+  private sending = false;
+  /** The agent has the prompt, so that it can be told more. */
+  private prompted = false;
+  /** The user stopped it. */
+  private cancelled = false;
   /** The agent did something in it but talk. */
   private acted = false;
   /** Files that this app wrote for the agent in this turn: each was allowed. */
@@ -314,6 +343,7 @@ export class AgentSession {
       );
       if (this.run !== run) return;
       run.connection = connection;
+      this.steers.value = connection.capabilities.steer;
       await this.openSession(run, connection);
       if (this.run !== run) return;
       await this.holdAskMode(run);
@@ -387,11 +417,12 @@ export class AgentSession {
     const run = this.run;
     if (!run) return;
     const wasBusy = this.phase.peek() === "busy";
+    this.queue.pause();
     this.endTurn();
     this.recorder.end(this.acted);
     this.endRun(run);
-    if (wasBusy) this.transcript.add(this.turnEntry("cancelled"));
     this.phase.value = "stopped";
+    if (wasBusy) this.turnEnded("cancelled");
     this.lookAgain();
   }
 
@@ -465,17 +496,19 @@ export class AgentSession {
     this.recorder.close();
     this.commands.value = [];
     this.options.value = [];
+    this.steers.value = false;
   }
 
   private onExit(run: Run, code: number | null, signal: number | null): void {
     if (this.run !== run) return;
     const wasBusy = this.phase.peek() === "busy";
+    this.queue.pause();
     this.endTurn();
     this.recorder.end(this.acted);
     this.endRun(run);
     this.problem.value = endedProblem(this.agentName, code, signal, run.log);
     this.phase.value = "error";
-    if (wasBusy) this.transcript.add(this.turnEntry("error"));
+    if (wasBusy) this.turnEnded("error");
     this.lookAgain();
     this.writer.flush();
   }
@@ -520,32 +553,154 @@ export class AgentSession {
 
   // ---- Turns ----
 
-  /** Sends a prompt, starting the agent first if it does not run. Rejects if the agent cannot take what is in it. */
-  async prompt(content: ContentPart[]): Promise<boolean> {
-    const said = content.flatMap((part) => (part.type === "text" ? [part.text] : [])).join(" ").trim();
-    if (!content.length || this.phase.peek() === "busy") return false;
-    await this.start();
+  /**
+   * Takes what the user, or another lane, wants to say: at once if the agent is
+   * free. Otherwise the user's words go into the turn that runs, if the agent
+   * can take them, and everything else waits in the queue. False if it could not
+   * be sent; rejects if the agent cannot take what is in it.
+   */
+  async submit(parts: ContentPart[], { queue = false, from }: { queue?: boolean; from?: Sender } = {}): Promise<"sent" | "queued" | false> {
+    if (!parts.length) return false;
+    if (this.run?.connection) this.check(this.run.connection, parts);
+    const working = this.sending || this.phase.peek() === "busy";
+    const held = this.queue.paused.peek();
+    // Another lane does not undo that the user stopped this one, and waits for its turn.
+    if (from ? working || this.queue.items.peek().length > 0 : working) {
+      const steer = !queue && !from;
+      // What the user says after a stop is what is wanted now.
+      const item = this.queue.add({ parts, steer, ...(from ? { from } : {}) }, !from && (held || (steer && this.canSteer())));
+      if (!from) this.queue.unpause();
+      if (steer) void this.offer(item);
+      return "queued";
+    }
+    if (!from) this.queue.unpause();
+    let sent = false;
+    try {
+      sent = await this.send(parts, from);
+    } finally {
+      if (!sent) this.queue.pause();
+    }
+    return sent && "sent";
+  }
+
+  /** When this turn is done, the next one begins by itself. */
+  get goesOn(): boolean {
+    return !this.queue.paused.peek() && this.queue.next() !== undefined;
+  }
+
+  /** The user lets the queue go on, after a turn that was stopped or went wrong. */
+  resumeQueue(): void {
+    this.queue.unpause();
+    this.drain();
+  }
+
+  /** Begins a turn with what is first in the queue, once what is done now is done. */
+  private goOn(): void {
+    queueMicrotask(() => this.drain());
+  }
+
+  private drain(): void {
+    if (this.queue.paused.peek() || this.sending || this.phase.peek() === "busy") return;
+    const item = this.queue.next();
+    if (!item) return this.missedOffers();
+    this.queue.take(item.id);
+    const back = () => {
+      this.queue.putBack(item);
+      this.queue.pause();
+    };
+    this.send(item.parts, item.from).then(
+      (sent) => !sent && back(),
+      (error: unknown) => {
+        this.transcript.notice("error", errorMessage(error));
+        back();
+      },
+    );
+  }
+
+  private canSteer(): boolean {
+    return this.prompted && !this.cancelled && this.steers.peek();
+  }
+
+  /** Asks the agent to take a message into the turn that runs. If it does not, the message is the next prompt. */
+  private async offer(item: QueuedPrompt): Promise<void> {
     const run = this.run;
-    if (!run?.connection || !run.sessionId || !run.opened || this.phase.peek() !== "idle") return false;
-    const { images, embeddedContext } = run.connection.capabilities;
-    if (!images && content.some((part) => part.type === "image")) throw new Error(`${this.agentName} does not take pictures.`);
-    this.began = this.transcript.add({ type: "user", parts: content });
-    this.acted = false;
-    if (!this.title.peek()) this.setTitle((said || content.map(nameOfPart).join(", ")).split("\n", 1)[0].slice(0, 80));
+    if (!this.canSteer() || !run?.connection || !run.sessionId || this.queue.find(item.id)?.state !== "waiting") return;
+    this.queue.mark(item.id, "offered");
+    const { connection, sessionId } = run;
+    const taken = await connection.steer(sessionId, this.readable(connection, item.parts)).catch((error: unknown) => {
+      this.services.log(this.agentName, `Cannot say something in the turn: ${errorMessage(error)}`);
+      return false;
+    });
+    const still = this.queue.find(item.id)?.state === "offered";
+    if (taken) {
+      // Also if the user has removed it meanwhile: the agent did hear it.
+      if (still || !this.queue.find(item.id)) this.transcript.add({ type: "user", parts: item.parts, steered: true });
+      if (still) this.queue.take(item.id);
+    } else if (still) {
+      this.queue.mark(item.id, "waiting");
+    }
+    this.goOn();
+  }
+
+  /** The turn is over, and the agent has not said whether it took what is first. It gets a moment; then it is told again. */
+  private missedOffers(): void {
+    const first = this.queue.items.peek()[0];
+    if (first?.state !== "offered") return;
+    setTimeout(() => {
+      if (this.phase.peek() === "busy" || this.queue.find(first.id)?.state !== "offered") return;
+      this.queue.mark(first.id, "waiting");
+      this.drain();
+    }, STEER_LIMIT);
+  }
+
+  private check(connection: AgentConnection, parts: readonly ContentPart[]): void {
+    if (!connection.capabilities.images && parts.some((part) => part.type === "image")) throw new Error(`${this.agentName} does not take pictures.`);
+  }
+
+  /** An agent that takes no texts that go along gets them in the message. */
+  private readable(connection: AgentConnection, parts: ContentPart[]): ContentPart[] {
+    return connection.capabilities.embeddedContext ? parts : parts.map((part) => (part.type === "resource" ? inText(part) : part));
+  }
+
+  /** Sends a prompt, starting the agent first if it does not run. False if it works already or does not start. */
+  prompt(content: ContentPart[]): Promise<boolean> {
+    return this.send(content);
+  }
+
+  private async send(content: ContentPart[], from?: Sender): Promise<boolean> {
+    if (!content.length || this.sending || this.phase.peek() === "busy") return false;
+    this.sending = true;
+    let run: Run | undefined;
+    try {
+      await this.start();
+      run = this.run;
+      if (!run?.connection || !run.sessionId || !run.opened || this.phase.peek() !== "idle") return false;
+      this.check(run.connection, content);
+      const message = this.transcript.add({ type: "user", parts: content, ...(from ? { from } : {}) });
+      this.began = { message, ...(from ? { from } : {}) };
+      this.phase.value = "busy";
+    } finally {
+      this.sending = false;
+    }
+    this.acted = this.prompted = this.cancelled = false;
+    if (!this.title.peek()) this.setTitle((wordsOf(content).trim() || content.map(nameOfPart).join(", ")).split("\n", 1)[0].slice(0, 80));
     this.touch();
     this.problem.value = undefined;
     const turn = ++this.turn;
     this.modeResets = 0;
-    this.phase.value = "busy";
+    this.begins.fire(this.began);
     // How the files are now, before the agent can touch them.
-    await this.recorder.begin(this.began);
+    await this.recorder.begin(this.began.message);
     if (this.run !== run) return true;
     if (turn !== this.turn) {
       // Stopped already: the agent never hears of it.
       this.onTurn(run, { type: "turn", state: "idle", stopReason: "cancelled" });
       return true;
     }
-    run.connection.prompt(run.sessionId, embeddedContext ? content : content.map((part) => (part.type === "resource" ? inText(part) : part)));
+    run.connection!.prompt(run.sessionId!, this.readable(run.connection!, content));
+    this.prompted = true;
+    // What was said while it started.
+    for (const item of this.queue.items.peek()) if (item.steer) void this.offer(item);
     return true;
   }
 
@@ -571,8 +726,13 @@ export class AgentSession {
     this.filesChanged(this.transcript.changes.files.peek().map((file) => file.path));
   }
 
-  private turnEntry(stopReason: TurnEntry["stopReason"]): Omit<TurnEntry, "id" | "time"> {
-    return { type: "turn", stopReason, ...(this.began === undefined ? {} : { began: this.began }) };
+  /** Called when the session is ready for the next turn, or has ended. */
+  private turnEnded(stopReason: TurnEntry["stopReason"]): void {
+    const { began } = this;
+    this.prompted = false;
+    this.transcript.add({ type: "turn", stopReason, ...(began ? { began: began.message } : {}) });
+    if (began) this.ends.fire({ ...began, stopReason });
+    this.goOn();
   }
 
   /** Stops the turn. The agent may take a moment to say that it did. */
@@ -580,13 +740,18 @@ export class AgentSession {
     const run = this.run;
     if (this.phase.peek() === "starting") return this.stop();
     if (!run?.connection || !run.sessionId || this.phase.peek() !== "busy") return;
+    this.cancelled = true;
+    this.queue.pause();
     run.connection.cancel(run.sessionId);
     this.endTurn();
     clearTimeout(this.cancelTimer);
     this.cancelTimer = setTimeout(() => {
       if (this.run !== run || this.phase.peek() !== "busy") return;
       this.transcript.notice("warning", `${this.agentName} did not stop, so it was ended. It starts again with your next message.`);
+      const goOn = !this.queue.paused.peek();
       this.stop();
+      // The user has said more since.
+      if (goOn) this.resumeQueue();
     }, CANCEL_LIMIT);
   }
 
@@ -656,14 +821,17 @@ export class AgentSession {
     this.endTurn();
     this.recorder.end(this.acted);
     if (event.state === "idle") {
+      // Not if the user stopped it: then the queue is paused already, and may have been let go on.
+      if (event.stopReason === "cancelled" && !this.cancelled) this.queue.pause();
       this.phase.value = "idle";
-      this.transcript.add(this.turnEntry(event.stopReason));
+      this.turnEnded(event.stopReason);
     } else {
       // The session itself goes on, unless it needs a sign-in.
-      this.transcript.add(this.turnEntry("error"));
+      this.queue.pause();
       const signIn = event.error instanceof AuthRequiredError;
       this.problem.value = problemOf(event.error, { name: this.agentName }, run.connection?.authMethods);
       this.phase.value = signIn ? "error" : "idle";
+      this.turnEnded("error");
     }
     this.lookAgain();
     this.touch();

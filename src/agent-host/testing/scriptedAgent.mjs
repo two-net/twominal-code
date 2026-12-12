@@ -19,6 +19,8 @@
 // terminal offers only that way; KEEP=<folder> keeps
 // sessions there; CAN=load,resume,list says what it can do with them;
 // PLAIN=1 takes only messages, without pictures and texts that go along.
+// STEER=1 takes the steps of a message into the turn that runs, as Claude and
+// Codex do; STEER=miss says it can and never does; STEER=silent does not answer.
 
 import * as acp from "@agentclientprotocol/sdk";
 import { once } from "node:events";
@@ -83,7 +85,8 @@ async function turn(session, text, client) {
     const name = /^play (\S+)$/.exec(line.trim())?.[1] ?? /^\d$/.exec(line.trim())?.[0];
     return name ? readFileSync(resolve(session.cwd, name), "utf8").trim().split("\n") : [line];
   });
-  for (const line of steps) {
+  session.steps = steps;
+  for (let line = steps.shift(); line !== undefined; line = steps.shift()) {
     if (session.cancelled && !session.deaf) return;
     const [, step, rest] = /^(\S+)\s*(.*)$/.exec(line.trim()) ?? [undefined, "", ""];
     const [, path, body] = /^(\S*)\s?(.*)$/.exec(rest);
@@ -256,6 +259,7 @@ acp
       mcpCapabilities: { http: true },
       sessionCapabilities: { ...(can.has("resume") ? { resume: {} } : {}), ...(can.has("list") ? { list: {} } : {}), close: {}, additionalDirectories: {} },
     },
+    ...(process.env.STEER ? { _meta: { steering: { supported: true } } } : {}),
     authMethods: [
       { id: "browser", name: "Browser", description: "Opens a page" },
       { id: "terminal", name: "Terminal", type: "terminal", args: ["--login"] },
@@ -300,8 +304,22 @@ acp
     session.history.push({ role: "user", text }, { role: "agent", text: `Did ${text.split("\n").length} step(s)` });
     save(session);
     await turn(session, text, client);
+    session.steps = undefined;
     return { stopReason: session.cancelled ? "cancelled" : "end_turn" };
   })
+  .onRequest(
+    "_session/steering",
+    (params) => params,
+    ({ params }) => {
+      const session = sessions.get(params.sessionId);
+      if (process.env.STEER === "silent") return new Promise(() => undefined);
+      if (process.env.STEER === "miss") return { outcome: "failed" };
+      if (!session?.steps) return { outcome: params._meta?.steering?.idleBehavior === "promptRequired" ? "promptRequired" : "failed", reason: "noRunningTurn" };
+      const text = params.prompt.map((block) => (block.type === "text" ? block.text : "")).join("");
+      session.steps.push(...text.split("\n"));
+      return { outcome: "injected" };
+    },
+  )
   .onNotification("session/cancel", ({ params }) => {
     const session = sessions.get(params.sessionId);
     if (session) session.cancelled = true;

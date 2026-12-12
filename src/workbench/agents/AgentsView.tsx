@@ -14,11 +14,12 @@ import { useDragEnd } from "../ui/useDragEnd";
 import { workspaceFolders } from "../workspace";
 import { agentHost, chooseMethod, newThread, openAgentsPage, renameThread, resumeFromAgent, showThread, shownThread, switchThread } from "./agentsService";
 import { ago, STATUS } from "./agentText";
-import { Composer, composerFocus, useDrafts } from "./Composer";
+import { Composer, focusComposer, useDrafts } from "./Composer";
 import { attach, droppedAttachments, pathAttachments } from "./context";
 import { following, toggleFollow } from "./follow";
 import { ModeBadge, StatusIcon } from "./parts";
 import { PermissionCard } from "./PermissionCard";
+import { QueueView } from "./QueueView";
 import { ChangesBar } from "./review/ThreadChanges";
 import { TranscriptView } from "./TranscriptView";
 import { deleteThread, discardWorktree, mergeWorktree, openWorktreeTerminal, PlaceChoice, WorktreeBadge } from "./worktree";
@@ -177,7 +178,7 @@ async function addDropped(thread: AgentSession, paths: readonly string[], data: 
   const files = paths.length || folder ? [] : [...data.files];
   if (folder && !paths.length) notifications.info("A folder can be added from the Explorer, or with @ in the message.");
   attach(thread, paths.length ? await pathAttachments(paths) : await droppedAttachments(files));
-  composerFocus.value++;
+  focusComposer("view");
 }
 
 function ThreadView({ thread }: { thread: AgentSession }) {
@@ -243,6 +244,7 @@ function ThreadView({ thread }: { thread: AgentSession }) {
       {problem && <ProblemView problem={problem} thread={thread} />}
       {pending.length > 0 && <PermissionCard key={pending[0].id} request={pending[0]} thread={thread} waiting={pending.length} />}
       <ChangesBar thread={thread} />
+      <QueueView thread={thread} back={() => focusComposer("view")} />
       <Composer thread={thread} />
     </div>
   );

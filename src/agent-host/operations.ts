@@ -25,6 +25,8 @@ export interface Operation {
   title: string;
   command?: string;
   targets: Target[];
+  /** What the tool gets, if nothing else says what it would do. */
+  input?: unknown;
 }
 
 /** The folders an agent may work in, and how to find where a path leads. */
@@ -154,11 +156,13 @@ export async function operationOf(call: ToolCall, boundary: Boundary): Promise<O
   const command = commandOf(call);
   const named = command === undefined ? [] : commandPaths(command, boundary.roots);
   const targets = await resolveTargets([...pathsOf(call), ...named], boundary);
+  const unsaid = command === undefined && !targets.length && !call.content.length && Object.keys(object(call.rawInput) ?? {}).length > 0;
   return {
     kind: call.kind,
     title: call.title || text(object(call.rawInput)?.description) || command || call.kind,
     ...(command === undefined ? {} : { command }),
     // Of what a command names, only what is outside matters.
     targets: targets.filter((target) => target.outside || !named.includes(target.path)),
+    ...(unsaid ? { input: call.rawInput } : {}),
   };
 }

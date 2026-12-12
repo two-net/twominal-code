@@ -32,6 +32,16 @@ export function ModeBadge({ mode }: { mode: PermissionMode }) {
   );
 }
 
+/** Draws every second while this is true, for times that run. */
+export function useSeconds(runs: boolean): void {
+  const [, tick] = useState(0);
+  useEffect(() => {
+    if (!runs) return undefined;
+    const timer = setInterval(() => tick((n) => n + 1), 1000);
+    return () => clearInterval(timer);
+  }, [runs]);
+}
+
 /** A path, a command or a line of a file, in which nothing is hidden. */
 export function ExactText({ text }: { text: string }) {
   return (

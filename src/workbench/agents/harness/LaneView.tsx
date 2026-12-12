@@ -1,18 +1,18 @@
 // One lane of the Harness (SRS HAR-1): a thread with its state, its transcript
 // and what it asks. What the user writes to it goes through the one box below.
 
-import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
+import { useLayoutEffect, useRef } from "preact/hooks";
 import type { Lane } from "../../../agent-host/harness";
 import type { AgentSession } from "../../../agent-host/session";
 import { Codicon } from "../../ui/labels";
 import { agentHost } from "../agentsService";
 import { duration, STATUS } from "../agentText";
 import { focusComposer } from "../Composer";
-import { contextText, ModeBadge, StatusIcon, usageText } from "../parts";
+import { contextText, ModeBadge, StatusIcon, usageText, useSeconds } from "../parts";
 import { PermissionCard } from "../PermissionCard";
 import { QueueView } from "../QueueView";
 import { ChangesBar } from "../review/ThreadChanges";
-import { Action, hasBegun, PlanView, ProblemView, threadMenu, useDrop } from "../ThreadParts";
+import { Action, hasBegun, PlanView, ProblemView, threadMenu, useDrop, WaitView } from "../ThreadParts";
 import { TranscriptView } from "../TranscriptView";
 import { PlaceChoice, WorktreeBadge } from "../worktree";
 import { closeLane } from "./harnessService";
@@ -54,7 +54,7 @@ export function LaneView({ lane: { name, thread }, active }: { lane: Lane; activ
               {name}
               {title && <span class="harness-lane-title"> {title}</span>}
             </span>
-            <ModeBadge mode={thread.mode.value} />
+            <ModeBadge mode={thread.rights.value} />
           </div>
           <div class="agent-thread-detail">
             <span role="status">{STATUS[status].label}</span>
@@ -71,6 +71,7 @@ export function LaneView({ lane: { name, thread }, active }: { lane: Lane; activ
       {thread.loaded.value ? <TranscriptView thread={thread} /> : <div class="agent-transcript" />}
       {problem && <ProblemView problem={problem} thread={thread} place="harness" />}
       {pending.length > 0 && <PermissionCard key={pending[0].id} request={pending[0]} thread={thread} waiting={pending.length} back={back} />}
+      <WaitView thread={thread} back={back} />
       <ChangesBar thread={thread} />
       <QueueView thread={thread} back={back} />
     </section>
@@ -85,12 +86,7 @@ function Figures({ thread }: { thread: AgentSession }) {
   const figures = thread.transcript.figures.value;
   const status = thread.status.value;
   const runs = status === "busy" || status === "permission";
-  const [, tick] = useState(0);
-  useEffect(() => {
-    if (!runs) return undefined;
-    const timer = setInterval(() => tick((n) => n + 1), 1000);
-    return () => clearInterval(timer);
-  }, [runs]);
+  useSeconds(runs);
   const end = runs ? Date.now() : figures?.end;
   const usage = thread.usage.value;
   const context = contextText(usage);

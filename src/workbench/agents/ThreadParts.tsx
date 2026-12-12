@@ -13,6 +13,8 @@ import { agentHost, chooseMethod, newThread, openAgentsPage, renameThread, showT
 import { focusComposer, type ComposerPlace } from "./Composer";
 import { attach, droppedAttachments, pathAttachments } from "./context";
 import { addLane, closeLane, openAsLane } from "./harness/harnessService";
+import { duration } from "./agentText";
+import { useSeconds } from "./parts";
 import { deleteThread, discardWorktree, mergeWorktree, openWorktreeTerminal } from "./worktree";
 
 export function Action({ icon, title, run }: { icon: string; title: string; run: () => void }) {
@@ -27,6 +29,36 @@ export function Action({ icon, title, run }: { icon: string; title: string; run:
 export function hasBegun(thread: AgentSession): boolean {
   void thread.transcript.length.value;
   return thread.imported || thread.transcript.items.some((item) => item.entry.peek().type === "user");
+}
+
+/** The lanes whose answers it waits for (SRS HAR-4, HAR-8). `back` takes the focus once there is nothing to stop. */
+export function WaitView({ thread, back }: { thread: AgentSession; back: () => void }) {
+  // In a turn it does something else meanwhile.
+  const shown = thread.status.value === "waiting";
+  useSeconds(shown);
+  if (!shown) return null;
+  const { messages } = agentHost();
+  const waits = messages.waitsOf(thread);
+  const lanes = [...new Set(waits.map((wait) => wait.lane))];
+  return (
+    <section class="agent-wait" aria-label="Waiting">
+      <Codicon name="watch" />
+      <span class="agent-wait-text">
+        <span role="status">Waiting for {new Intl.ListFormat("en").format(lanes)}</span>
+        <span class="agent-wait-time"> · {duration(Date.now() - Math.min(...waits.map((wait) => wait.since)))}</span>
+      </span>
+      <button
+        class="link-button"
+        title="It does not go on by itself then. What it asked for is done all the same."
+        onClick={() => {
+          messages.stopWaiting(thread);
+          back();
+        }}
+      >
+        Stop Waiting
+      </button>
+    </section>
+  );
 }
 
 /** `place` is where the menu opens: each surface leads to the other. `open` is for where the thread is only a row. */

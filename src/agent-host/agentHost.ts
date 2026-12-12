@@ -8,6 +8,8 @@ import { withAgent } from "./agentProcess";
 import { AssistSession } from "./assist";
 import { Catalog } from "./catalog";
 import { Harness } from "./harness";
+import { LaneMessages } from "./laneMessages";
+import { LaneTools } from "./laneTools";
 import { problemOf } from "./problems";
 import { KnownTexts } from "./recorder";
 import type { AgentConnection, AgentStoredSession, AuthMethod } from "./protocol/types";
@@ -24,13 +26,17 @@ export class AgentHost {
   readonly threads = computed(() => [...this.all.value].sort((a, b) => b.updated.value - a.updated.value));
   /** The threads that are side by side. */
   readonly harness = new Harness(this.threads, (id) => this.catalog.entry(id)?.profile?.name ?? this.name(id));
+  /** What lanes say to each other. */
+  readonly messages = new LaneMessages(this.harness, this.threads);
   readonly services: AgentServices;
   private readonly known = new KnownTexts();
   private readonly assists = new Set<AssistSession>();
 
-  constructor(services: Omit<AgentServices, "launchPlan" | "updateOf">) {
+  constructor(services: Omit<AgentServices, "launchPlan" | "updateOf" | "laneServer">) {
+    const tools = new LaneTools(this.harness, this.messages, services.version);
     this.services = {
       ...services,
+      laneServer: (thread) => tools.serve(thread),
       launchPlan: (id) => this.catalog.launchPlan(id),
       updateOf: (id) => this.catalog.entry(id)?.update,
     };
@@ -76,6 +82,12 @@ export class AgentHost {
     const session = new AssistSession(this.name(agentId), agentId, folder, this.services, () => this.assists.delete(session));
     this.assists.add(session);
     return session;
+  }
+
+  /** Stops the turn of a thread, or its wait for other lanes. */
+  halt(thread: AgentSession): void {
+    if (thread.status.peek() === "waiting") this.messages.stopWaiting(thread);
+    else thread.cancel();
   }
 
   /** Ends a thread's agent and deletes its transcript. */

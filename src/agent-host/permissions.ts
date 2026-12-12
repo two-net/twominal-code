@@ -17,6 +17,11 @@ export const PERMISSION_MODES: readonly { id: PermissionMode; label: string; des
   { id: "bypass", label: "Bypass", description: "Does everything in the workspace without asking" },
 ];
 
+const STRICTNESS: readonly PermissionMode[] = ["ask", "acceptEdits", "bypass"];
+
+/** The mode of the two that asks more. */
+export const stricter = (a: PermissionMode, b: PermissionMode): PermissionMode => (STRICTNESS.indexOf(a) <= STRICTNESS.indexOf(b) ? a : b);
+
 /**
  * What an "allow for this turn" covers: every operation of the kind, or, for
  * what is outside the workspace or guarded, only this very operation.

@@ -2,7 +2,7 @@
 // column of the Harness (SRS ARC-5). It has an agent process of its own while
 // it runs (ACP-9), and a transcript that stays when the process has gone.
 
-import { computed, signal } from "@preact/signals";
+import { computed, signal, type ReadonlySignal } from "@preact/signals";
 import { Emitter } from "../base/event";
 import { hunksOf } from "../base/lines";
 import { basename, isEqualOrParent, join, relative } from "../base/paths";
@@ -10,7 +10,9 @@ import { currentText, presentText, replaceFileText } from "../editor-core/worksp
 import { realPaths, transcriptAppend, transcriptRead, transcriptWriteMeta, errorMessage, isPlatformError } from "../platform/ipc";
 import { closeRun, inText, newRun, openConnection, placeOf, type Run } from "./agentProcess";
 import { changesFiles, operationOf, resolveTargets, type Boundary, type Operation, type Target } from "./operations";
-import { allowedBy, choicesOf, PERMISSION_MODES, turnLabel, turnScope, type Choices } from "./permissions";
+import { framed } from "./laneText";
+import type { LaneServer } from "./laneTools";
+import { allowedBy, choicesOf, PERMISSION_MODES, stricter, turnLabel, turnScope, type Choices } from "./permissions";
 import type { FileStep } from "./changes";
 import { endedProblem, ProblemError, problemOf, type Problem } from "./problems";
 import { PromptQueue, wordsOf, type QueuedPrompt } from "./promptQueue";
@@ -58,6 +60,8 @@ export interface AgentServices {
   /** Runs an agent's own sign-in where the user can answer it. Resolves with its exit code. */
   signInTerminal(title: string, program: { command: string; args: string[]; env: Record<string, string>; cwd: string }): Promise<number | null>;
   log(agent: string, line: string): void;
+  /** The tools for other lanes, for the agent that a thread starts now (SRS HAR-8). */
+  laneServer(thread: AgentSession): Promise<LaneServer>;
 }
 
 /** "waiting": its turn is over, and it goes on when another lane answers (SRS HAR-4). */
@@ -125,6 +129,12 @@ export interface TurnEndEvent extends TurnEvent {
   stopReason: TurnEntry["stopReason"];
 }
 
+export interface LeaveEvent {
+  /** Why, unless the user stopped it. */
+  problem?: string;
+  inTurn: boolean;
+}
+
 const CANCEL_LIMIT = 15_000;
 /** How long an agent may take to say whether it took a message into a turn that has ended. */
 const STEER_LIMIT = 5_000;
@@ -155,14 +165,24 @@ export class AgentSession {
   readonly steers = signal(false);
   private readonly begins = new Emitter<TurnEvent>();
   private readonly ends = new Emitter<TurnEndEvent>();
+  private readonly leaves = new Emitter<LeaveEvent>();
   readonly onDidBeginTurn = this.begins.event;
   readonly onDidEndTurn = this.ends.event;
+  /** Its agent has ended. If that was in a turn, the end of the turn comes next. */
+  readonly onDidLeave = this.leaves.event;
   /** The transcript was read from disk, or is new. */
   readonly loaded = signal(false);
+  private readonly waits = signal<readonly string[]>([]);
   /** The lanes whose answers it waits for, by name. */
-  readonly waitsFor = signal<readonly string[]>([]);
+  readonly waitsFor: ReadonlySignal<readonly string[]> = this.waits;
   private readonly phase = signal<Exclude<SessionStatus, "permission" | "waiting">>("stopped");
   readonly status = computed<SessionStatus>(() => (this.pending.value.length ? "permission" : this.phase.value === "idle" && this.waitsFor.value.length ? "waiting" : this.phase.value));
+
+  private readonly turnLimit = signal<PermissionMode | undefined>(undefined);
+  /** What the turn that runs may do at most, if another lane asked for it. */
+  readonly limit: ReadonlySignal<PermissionMode | undefined> = this.turnLimit;
+  /** What it may do now without asking: its mode, or less. */
+  readonly rights = computed<PermissionMode>(() => (this.limit.value ? stricter(this.limit.value, this.mode.value) : this.mode.value));
 
   private run: Run | undefined;
   private starting: Promise<void> | undefined;
@@ -372,10 +392,19 @@ export class AgentSession {
     const can = connection.capabilities;
     const usable = servers.filter((server) => server.type === "stdio" || (server.type === "http" ? can.httpServers : can.sseServers));
     const refused = servers.filter((server) => !usable.includes(server));
+    const own = await this.services.laneServer(this).catch((error: unknown) => {
+      this.services.log(this.agentName, `Cannot give it the tools for lanes: ${errorMessage(error)}`);
+      return undefined;
+    });
+    // A sign-in comes here a second time.
+    run.tools?.close();
+    if (own) run.tools = own;
+    // Ended meanwhile.
+    if (run.stopping) own?.close();
     const setup: SessionSetup = {
       cwd: this.folder,
       additionalDirectories: this.roots().filter((root) => root !== this.folder),
-      toolServers: usable,
+      toolServers: [...usable, ...(own ? [own.server] : [])],
     };
     // An agent does not keep a session in which nothing was said.
     const begun = this.meta.imported || this.transcript.items.some((item) => item.entry.peek().type === "user");
@@ -424,6 +453,7 @@ export class AgentSession {
     this.recorder.end(this.acted);
     this.endRun(run);
     this.phase.value = "stopped";
+    this.leaves.fire({ inTurn: wasBusy });
     if (wasBusy) this.turnEnded("cancelled");
     this.lookAgain();
   }
@@ -508,8 +538,10 @@ export class AgentSession {
     this.endTurn();
     this.recorder.end(this.acted);
     this.endRun(run);
-    this.problem.value = endedProblem(this.agentName, code, signal, run.log);
+    const problem = endedProblem(this.agentName, code, signal, run.log);
+    this.problem.value = problem;
     this.phase.value = "error";
+    this.leaves.fire({ problem: problem.message, inTurn: wasBusy });
     if (wasBusy) this.turnEnded("error");
     this.lookAgain();
     this.writer.flush();
@@ -567,12 +599,14 @@ export class AgentSession {
     const working = this.sending || this.phase.peek() === "busy";
     const held = this.queue.paused.peek();
     // Another lane does not undo that the user stopped this one, and waits for its turn.
-    if (from ? working || this.queue.items.peek().length > 0 : working) {
+    if (from ? working || this.queue.items.peek().length > 0 || this.isForLater({ from }) : working) {
       const steer = !queue && !from;
-      // What the user says after a stop is what is wanted now.
-      const item = this.queue.add({ parts, steer, ...(from ? { from } : {}) }, !from && (held || (steer && this.canSteer())));
+      // What the user says after a stop is what is wanted now. An answer is a part of what this thread does already.
+      const first = from ? from.kind !== undefined : held || (steer && this.canSteer());
+      const item = this.queue.add({ parts, steer, ...(from ? { from } : {}) }, first);
       if (!from) this.queue.unpause();
       if (steer) void this.offer(item);
+      else if (!working) this.goOn();
       return "queued";
     }
     if (!from) this.queue.unpause();
@@ -585,9 +619,19 @@ export class AgentSession {
     return sent && "sent";
   }
 
+  /** What another lane asks waits while this one waits itself: its next answer is for what it was asked before. */
+  private isForLater = ({ from }: { from?: Sender }): boolean => from !== undefined && from.kind === undefined && this.waits.peek().length > 0;
+
+  /** Says whom it waits for now. What waited for that goes on when it is nobody. */
+  setWaitsFor(lanes: readonly string[]): void {
+    const before = this.waits.peek().length;
+    this.waits.value = lanes;
+    if (before && !lanes.length) this.goOn();
+  }
+
   /** When this turn is done, the next one begins by itself. */
   get goesOn(): boolean {
-    return !this.queue.paused.peek() && this.queue.next() !== undefined;
+    return !this.queue.paused.peek() && this.queue.next(this.isForLater) !== undefined;
   }
 
   /** The user lets the queue go on, after a turn that was stopped or went wrong. */
@@ -603,7 +647,7 @@ export class AgentSession {
 
   private drain(): void {
     if (this.queue.paused.peek() || this.sending || this.phase.peek() === "busy") return;
-    const item = this.queue.next();
+    const item = this.queue.next(this.isForLater);
     if (!item) return this.missedOffers();
     this.queue.take(item.id);
     const back = () => {
@@ -680,6 +724,7 @@ export class AgentSession {
       this.check(run.connection, content);
       const message = this.transcript.add({ type: "user", parts: content, ...(from ? { from } : {}) });
       this.began = { message, ...(from ? { from } : {}) };
+      this.turnLimit.value = from?.mode;
       this.phase.value = "busy";
     } finally {
       this.sending = false;
@@ -699,7 +744,7 @@ export class AgentSession {
       this.onTurn(run, { type: "turn", state: "idle", stopReason: "cancelled" });
       return true;
     }
-    run.connection!.prompt(run.sessionId!, this.readable(run.connection!, content));
+    run.connection!.prompt(run.sessionId!, this.readable(run.connection!, from ? framed(from, content) : content));
     this.prompted = true;
     // What was said while it started.
     for (const item of this.queue.items.peek()) if (item.steer) void this.offer(item);
@@ -732,6 +777,7 @@ export class AgentSession {
   private turnEnded(stopReason: TurnEntry["stopReason"]): void {
     const { began } = this;
     this.prompted = false;
+    this.turnLimit.value = undefined;
     this.transcript.add({ type: "turn", stopReason, ...(began ? { began: began.message } : {}) });
     if (began) this.ends.fire({ ...began, stopReason });
     this.goOn();
@@ -919,7 +965,7 @@ export class AgentSession {
     // What waits may be allowed now.
     for (const request of this.pending.peek()) {
       const { choices, operation, settle } = request as Waiting;
-      const by = choices.allow && allowedBy(operation, mode, this.turnGrants);
+      const by = choices.allow && allowedBy(operation, this.rights.peek(), this.turnGrants);
       if (by) settle({ decision: "allowed", by, option: choices.allow! });
     }
   }
@@ -931,7 +977,7 @@ export class AgentSession {
 
   /** Decides about an operation, asking the user if need be, and records it. */
   private async decide(operation: Operation, content: ToolContent[], choices: Choices, toolCallId: string | undefined, signal: AbortSignal): Promise<Decision> {
-    const by = choices.allow && allowedBy(operation, this.mode.peek(), this.turnGrants);
+    const by = choices.allow && allowedBy(operation, this.rights.peek(), this.turnGrants);
     const result: Decision = by ? { decision: "allowed", by, option: choices.allow! } : await this.ask(operation, content, choices, toolCallId, signal);
     const outside = operation.targets.filter((target) => target.outside).map((target) => target.real);
     this.transcript.add({
@@ -942,7 +988,7 @@ export class AgentSession {
       outside,
       decision: result.decision,
       by: result.by,
-      mode: this.mode.peek(),
+      mode: this.rights.peek(),
       ...(toolCallId === undefined ? {} : { toolCallId }),
       ...(operation.command === undefined ? {} : { command: operation.command }),
       ...(result.own && result.option ? { option: result.option.name } : {}),
@@ -992,7 +1038,7 @@ export class AgentSession {
     for (const request of this.pending.peek()) {
       const other = request as Waiting;
       if (other.id === except || !other.choices.allow) continue;
-      const by = allowedBy(other.operation, this.mode.peek(), this.turnGrants);
+      const by = allowedBy(other.operation, this.rights.peek(), this.turnGrants);
       if (by) other.settle({ decision: "allowed", by, option: other.choices.allow });
     }
   }
@@ -1028,7 +1074,7 @@ export class AgentSession {
     if (this.refused.delete(toolCallId) && call.status !== "completed") return;
     const changed = call.status === "completed" && changesFiles(call);
     // As they are now: the turn may end meanwhile.
-    const [mode, grants, written] = [this.mode.peek(), new Set(this.turnGrants), new Set(this.written)];
+    const [mode, grants, written] = [this.rights.peek(), new Set(this.turnGrants), new Set(this.written)];
     const working = operationOf(call, this.boundary());
     if (changed) this.recorder.ended(toolCallId, this.told(call, working));
     else if (call.kind !== "read" && call.kind !== "search") this.recorder.compare();

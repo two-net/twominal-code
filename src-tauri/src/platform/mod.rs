@@ -16,6 +16,7 @@ pub mod git_snapshot;
 pub mod git_worktree;
 pub mod globs;
 pub mod key_repeat;
+pub mod lane_tools;
 pub mod paths;
 pub mod search;
 pub mod session;

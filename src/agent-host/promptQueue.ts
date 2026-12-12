@@ -48,9 +48,12 @@ export class PromptQueue {
   /** The user took one out. */
   readonly onDidRemove = this.removed.event;
 
-  /** What goes out next, if nothing holds it up. The order is kept, so one that is being changed holds up those after it. */
-  next(): QueuedPrompt | undefined {
-    const first = this.list.peek()[0];
+  /**
+   * What goes out next, if nothing holds it up. The order is kept, so one that
+   * is being changed holds up those after it. What `later` is true for does not.
+   */
+  next(later: (item: QueuedPrompt) => boolean = () => false): QueuedPrompt | undefined {
+    const first = this.list.peek().find((item) => !later(item));
     return first?.state === "waiting" ? first : undefined;
   }
 

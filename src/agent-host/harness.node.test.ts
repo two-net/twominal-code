@@ -86,13 +86,13 @@ describe("what a lane tells of itself (HAR-4, HAR-12)", () => {
     const { threads } = withLanes(1);
     const [thread] = threads;
     await prompt(thread, "say hello");
-    thread.waitsFor.value = ["Scripted-2"];
+    thread.setWaitsFor(["Scripted-2"]);
     expect(thread.status.value).toBe("waiting");
     await prompt(thread, "write a.txt a");
     expect(thread.status.value).toBe("permission");
     thread.pending.value[0].answer({ type: "reject" });
     await until(thread, "waiting");
-    thread.waitsFor.value = [];
+    thread.setWaitsFor([]);
     expect(thread.status.value).toBe("idle");
   });
 });

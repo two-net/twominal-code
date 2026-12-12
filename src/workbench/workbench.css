@@ -3748,6 +3748,41 @@ body.repl-nowrap .repl-text {
   color: var(--wb-fg-muted);
 }
 
+.agent-from-lane {
+  border-style: dashed;
+}
+
+.agent-from-lane > .agent-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 0;
+}
+
+.agent-wait {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 12px;
+  border-top: 1px solid var(--wb-border);
+}
+
+.agent-wait-text {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.agent-wait > .link-button {
+  flex: none;
+}
+
+.agent-wait-time {
+  color: var(--wb-fg-muted);
+  font-variant-numeric: tabular-nums;
+}
+
 .agent-thought .agent-markdown {
   padding-left: 20px;
 }

@@ -8,7 +8,7 @@ import { Codicon } from "../ui/labels";
 import { agentHost } from "./agentsService";
 import { ago } from "./agentText";
 import { ExactText, ToolTitle } from "./parts";
-import { KIND_ICONS, ToolContentView } from "./TranscriptView";
+import { KIND_ICONS, ToolContentView, ToolInput } from "./TranscriptView";
 
 const WANTS: Record<ToolKind, string> = {
   read: "wants to read a file",
@@ -130,6 +130,7 @@ export function PermissionCard({ request, thread, waiting, back }: { request: Pe
             ))}
           </ul>
         )}
+        {operation.input !== undefined && <ToolInput input={operation.input} />}
         {/* What has not run yet has no output. */}
         <ToolContentView content={content.filter((item) => item.type !== "terminal")} thread={thread} />
       </div>

@@ -52,6 +52,7 @@ function fakeThread(change: Partial<Record<keyof AgentSession, unknown>> = {}): 
     transcript: new Transcript(),
     status: signal("idle"),
     mode: signal("ask"),
+    rights: signal("ask"),
     commands: signal([]),
     choices: signal([]),
     options: signal([]),

@@ -20,6 +20,7 @@ use tauri::{AppHandle, Manager, Runtime, State, WebviewWindow};
 use super::child;
 use super::env;
 use super::error::{Error, Result};
+use super::lane_tools::LaneTools;
 
 /// How long an agent has to finish by itself once its input closed, and then
 /// once it was asked to end.
@@ -338,13 +339,16 @@ pub fn agent_stop(processes: State<'_, AgentProcesses>, id: u32) {
     }
 }
 
-/// A reload starts over: the agents this window's last load started end.
+/// A reload starts over: the agents this window's last load started end, and
+/// what they had to reach this app with.
 #[tauri::command]
 pub fn agent_kill_window<R: Runtime>(
     window: WebviewWindow<R>,
     processes: State<'_, AgentProcesses>,
+    lane_tools: State<'_, LaneTools>,
 ) {
     processes.window_destroyed(window.label());
+    lane_tools.window_destroyed(window.label());
 }
 
 #[cfg(all(test, unix))]

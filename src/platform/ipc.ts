@@ -528,6 +528,20 @@ export const agentStop = (id: number) => invoke<void>("agent_stop", { id });
 /** Ends the agents a previous load of this page left. */
 export const agentKillWindow = () => invoke<void>("agent_kill_window");
 
+/** What comes from an agent that uses this app's own tools. It can have several connections. */
+export type LaneToolsEvent = { kind: "opened" | "closed"; connection: number } | { kind: "message"; connection: number; body: string };
+
+/** Lets the agent of one session reach this app's tools, with a token that only it gets. Resolves with the program for it to start. */
+export function laneToolsOpen(token: string, onEvent: (event: LaneToolsEvent) => void): Promise<{ command: string; args: string[]; env: Record<string, string> }> {
+  const events = new Channel<LaneToolsEvent>();
+  events.onmessage = onEvent;
+  return invoke("lane_tools_open", { token, events });
+}
+/** Sends one message: JSON text without line breaks. */
+export const laneToolsSend = (connection: number, message: string) => invoke<void>("lane_tools_send", { connection, message });
+/** Ends a token, and the connections made with it. */
+export const laneToolsClose = (token: string) => invoke<void>("lane_tools_close", { token });
+
 /** Where an agent comes from. */
 export type AgentSource =
   | { kind: "binary"; archive: string; cmd: string; sha256: string | null }

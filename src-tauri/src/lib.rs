@@ -18,6 +18,8 @@ use platform::watch::Watchers;
 use terminal::Terminals;
 use workspace_windows::WindowRegistry;
 
+pub use platform::lane_tools::{relay as lane_tools_relay, RELAY_ARG as LANE_TOOLS_ARG};
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     splash::launched();
@@ -56,6 +58,7 @@ pub fn run() {
         .manage(Terminals::default())
         .manage(platform::dap::DebugAdapters::default())
         .manage(platform::agent_process::AgentProcesses::default())
+        .manage(platform::lane_tools::LaneTools::default())
         .manage(platform::agents::Agents::default())
         .menu(menu::build)
         .on_menu_event(menu::handle_event)
@@ -87,6 +90,9 @@ pub fn run() {
                         .window_destroyed(window.label());
                     window
                         .state::<platform::agent_process::AgentProcesses>()
+                        .window_destroyed(window.label());
+                    window
+                        .state::<platform::lane_tools::LaneTools>()
                         .window_destroyed(window.label());
                 }
                 _ => {}
@@ -178,6 +184,9 @@ pub fn run() {
             platform::agent_process::agent_send,
             platform::agent_process::agent_stop,
             platform::agent_process::agent_kill_window,
+            platform::lane_tools::lane_tools_open,
+            platform::lane_tools::lane_tools_send,
+            platform::lane_tools::lane_tools_close,
             platform::agents::agents_registry,
             platform::agents::agents_installed,
             platform::agents::agents_install,

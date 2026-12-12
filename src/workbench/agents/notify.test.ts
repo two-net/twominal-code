@@ -17,6 +17,7 @@ vi.mock("../../editor-core/monaco", () => ({ monaco: {} }));
 
 import { sendNotification } from "@tauri-apps/plugin-notification";
 import type { AgentSession, SessionStatus } from "../../agent-host/session";
+import type { Sender } from "../../agent-host/transcript";
 import { notificationList } from "../notifications/notifications";
 import { reveal } from "./harness/harnessService";
 import { startNotifying } from "./notify";
@@ -25,10 +26,11 @@ interface Fake {
   id: string;
   status: Signal<SessionStatus>;
   last: string;
+  from?: Sender;
 }
 let count = 0;
 function thread(status: SessionStatus = "busy"): Fake & AgentSession {
-  const fake = { id: `t${++count}`, agentName: "Scripted", title: signal("Fix it"), status: signal(status), last: "end_turn", transcript: { items: { at: () => ({ entry: { peek: () => ({ type: "turn", stopReason: fake.last }) } }) } } };
+  const fake: Fake & Record<string, unknown> = { id: `t${++count}`, agentName: "Scripted", title: signal("Fix it"), status: signal(status), last: "end_turn", transcript: { items: { at: () => ({ entry: { peek: () => ({ type: "turn", stopReason: fake.last, began: "m1" }) } }) }, senderOf: () => fake.from } };
   return fake as unknown as Fake & AgentSession;
 }
 const threads = world.threads as Signal<readonly AgentSession[]>;
@@ -94,6 +96,19 @@ describe("news of a thread (AP-11)", () => {
     one.status.value = "idle";
     await settled();
     expect(toasts()).toEqual([]);
+  });
+
+  it("does not tell that a lane has answered another one, but that the other one is done then", async () => {
+    const from = { thread: "t", lane: "Claude-1" };
+    const [asked, asker, failed] = [Object.assign(thread(), { from }), Object.assign(thread(), { from: { ...from, kind: "answer" } }), Object.assign(thread(), { from, last: "error" })];
+    threads.value = [asked, asker, failed];
+    asked.status.value = "idle";
+    await settled();
+    expect(toasts()).toEqual([]);
+    asker.status.value = "idle";
+    failed.status.value = "idle";
+    await settled();
+    expect(toasts().sort()).toEqual(["info Scripted has finished: “Fix it”", "warning Scripted has a problem: “Fix it”"]);
   });
 
   it("calls a lane by its name, and says nothing of one that is in view", async () => {

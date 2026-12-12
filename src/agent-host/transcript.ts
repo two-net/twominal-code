@@ -22,6 +22,10 @@ export interface Sender {
   thread: string;
   /** Its name at that time. */
   lane: string;
+  /** It answers what this thread asked it, or cannot. Without this it asks. */
+  kind?: "answer" | "failure";
+  /** The turn may do no more than this, whatever the mode of the thread. */
+  mode?: PermissionMode;
 }
 
 export interface MessageEntry extends EntryBase {
@@ -165,6 +169,12 @@ export class Transcript {
 
   terminal(id: string): TerminalRecord | undefined {
     return this.terminals.get(id);
+  }
+
+  /** The other lane that a turn was for, by the message that began it. */
+  senderOf(began: string): Sender | undefined {
+    const entry = this.byId.get(began)?.entry.peek();
+    return entry && "from" in entry ? entry.from : undefined;
   }
 
   /** When the turn ended that this message began; undefined if it has not. */

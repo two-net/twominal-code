@@ -141,7 +141,7 @@ function registerCommands(): void {
   command("addCustom", "Add Custom Agent...", addCustomAgent);
   command("resetToolServers", "Ask Again About This Workspace's Tool Servers", forgetToolServers);
   command("toggleFollow", "Follow the Agent in the Editor", toggleFollow, "twominal.agents.threadShown");
-  command("stop", "Stop the Turn", () => currentThread.peek()?.cancel(), "twominal.agents.threadShown");
+  command("stop", "Stop the Turn or the Wait", () => currentThread.peek() && agentHost().halt(currentThread.peek()!), "twominal.agents.threadShown");
   command("deleteThread", "Delete Thread...", () => currentThread.peek() && deleteThread(currentThread.peek()!), "twominal.agents.threadShown");
   command("openAsLane", "Open the Thread as a Lane in the Harness", () => currentThread.peek() && openAsLane(currentThread.peek()!), "twominal.agents.threadShown");
   command("openInView", "Open the Lane in the Agents View", () => currentThread.peek() && showThread(currentThread.peek()), "twominal.agents.threadShown");

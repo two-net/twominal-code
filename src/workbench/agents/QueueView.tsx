@@ -84,7 +84,7 @@ function Row({ item, edit, remove, move }: { item: QueuedPrompt; edit: () => voi
   const words = wordsOf(item.parts);
   const along = item.parts.filter((part) => part.type !== "text").length;
   const offered = item.state === "offered";
-  const state = offered ? "Being told to the agent" : item.from ? `From ${item.from.lane}` : "";
+  const state = offered ? "Being told to the agent" : item.from ? `${item.from.kind ? "Answer from" : "From"} ${item.from.lane}` : "";
   const text = [words, along ? `${along} added` : ""].filter(Boolean).join(" · ");
   return (
     <div role="listitem">

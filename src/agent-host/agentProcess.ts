@@ -20,6 +20,8 @@ export interface Run {
   log: string[];
   /** This app ended it. */
   stopping: boolean;
+  /** The tools this app has for it. */
+  tools?: { close(): void };
 }
 
 export const newRun = (): Run => ({ log: [], opened: false, stopping: false });
@@ -53,6 +55,7 @@ export function inText({ uri, text }: ContentPart & { type: "resource" }): Conte
 /** Ends the process, if it runs. */
 export function closeRun(run: Run): void {
   run.rpc?.close();
+  run.tools?.close();
   if (run.process !== undefined) void agentStop(run.process).catch(() => undefined);
 }
 

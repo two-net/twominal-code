@@ -6,6 +6,7 @@ import { effect, untracked } from "@preact/signals";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { isPermissionGranted, requestPermission, sendNotification } from "@tauri-apps/plugin-notification";
 import type { AgentSession, SessionStatus } from "../../agent-host/session";
+import type { TurnEntry } from "../../agent-host/transcript";
 import { settingValue } from "../config/settingValue";
 import { notifications } from "../notifications/notifications";
 import { viewContainerVisible } from "../views/views";
@@ -35,9 +36,15 @@ const HEADLINE: Record<News, (agent: string) => string> = {
   failed: (agent) => `${agent} has a problem`,
 };
 
-function stopReasonOf(thread: AgentSession): string | undefined {
+function lastTurn(thread: AgentSession): TurnEntry | undefined {
   const last = thread.transcript.items.at(-1)?.entry.peek();
-  return last?.type === "turn" ? last.stopReason : undefined;
+  return last?.type === "turn" ? last : undefined;
+}
+
+/** It did something for another lane, which goes on now. The user hears when that one is done. */
+function wasForLane(thread: AgentSession, turn: TurnEntry | undefined): boolean {
+  const from = turn?.began === undefined ? undefined : thread.transcript.senderOf(turn.began);
+  return from !== undefined && from.kind === undefined;
 }
 
 async function bySystem(title: string, body: string): Promise<void> {
@@ -87,8 +94,9 @@ export function startNotifying(): void {
         if (toasts.get(thread.id)?.news === "permission" || now === "busy") close(thread.id);
         // How the turn ended is written down right after the status.
         queueMicrotask(() => {
-          const news = newsOf(was, now, stopReasonOf(thread));
-          if (!news || thread.status.peek() !== now || (news === "finished" && thread.goesOn)) return;
+          const turn = lastTurn(thread);
+          const news = newsOf(was, now, turn?.stopReason);
+          if (!news || thread.status.peek() !== now || (news === "finished" && (thread.goesOn || wasForLane(thread, turn)))) return;
           void tell(thread, news);
         });
       }

@@ -16,7 +16,7 @@ import { ModeBadge, StatusIcon } from "./parts";
 import { PermissionCard } from "./PermissionCard";
 import { QueueView } from "./QueueView";
 import { ChangesBar } from "./review/ThreadChanges";
-import { Action, hasBegun, PlanView, ProblemView, threadMenu, useDrop } from "./ThreadParts";
+import { Action, hasBegun, PlanView, ProblemView, threadMenu, useDrop, WaitView } from "./ThreadParts";
 import { TranscriptView } from "./TranscriptView";
 import { deleteThread, PlaceChoice, WorktreeBadge } from "./worktree";
 
@@ -164,7 +164,7 @@ function ThreadView({ thread }: { thread: AgentSession }) {
               <span>{title}</span>
               <Codicon name="chevron-down" />
             </button>
-            <ModeBadge mode={thread.mode.value} />
+            <ModeBadge mode={thread.rights.value} />
           </div>
           <div class="agent-thread-detail" role="status">
             {thread.agentName} · {STATUS[status].label}
@@ -187,6 +187,7 @@ function ThreadView({ thread }: { thread: AgentSession }) {
       {thread.loaded.value ? <TranscriptView thread={thread} /> : <div class="agent-transcript" />}
       {problem && <ProblemView problem={problem} thread={thread} place="view" />}
       {pending.length > 0 && <PermissionCard key={pending[0].id} request={pending[0]} thread={thread} waiting={pending.length} back={() => focusComposer("view")} />}
+      <WaitView thread={thread} back={() => focusComposer("view")} />
       <ChangesBar thread={thread} />
       <QueueView thread={thread} back={() => focusComposer("view")} />
       <Composer thread={thread} />

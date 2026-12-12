@@ -8,6 +8,7 @@
 
 import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { createServer, type AddressInfo, type Server, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { createInterface } from "node:readline";
@@ -39,11 +40,55 @@ export function eachTestAnew(): void {
   afterEach(() => {
     for (const child of processes.values()) child.kill();
     processes.clear();
+    laneSessions.clear();
     rmSync(base, { recursive: true, force: true });
   });
 }
 
+// ---- Lane tools, as platform/lane_tools.rs does them ----
+
+type LaneToolsEvent = { kind: "opened" | "closed"; connection: number } | { kind: "message"; connection: number; body: string };
+const laneSessions = new Map<string, (event: LaneToolsEvent) => void>();
+const laneSockets = new Map<number, { token: string; socket: Socket }>();
+let laneServer: Promise<Server> | undefined;
+let nextConnection = 1;
+/** How many sessions could be reached by an agent now. */
+export const openLaneTokens = () => laneSessions.size;
+
+function listen(): Promise<Server> {
+  return new Promise((resolve) => {
+    const server = createServer((socket) => {
+      const connection = nextConnection++;
+      let on: ((event: LaneToolsEvent) => void) | undefined;
+      createInterface({ input: socket }).on("line", (body) => {
+        if (on) return on({ kind: "message", connection, body });
+        on = laneSessions.get(body);
+        if (!on) return socket.destroy();
+        laneSockets.set(connection, { token: body, socket });
+        on({ kind: "opened", connection });
+      });
+      socket.on("error", () => undefined);
+      socket.on("close", () => {
+        laneSockets.delete(connection);
+        on?.({ kind: "closed", connection });
+      });
+    });
+    server.unref();
+    server.listen(0, "127.0.0.1", () => resolve(server));
+  });
+}
+
 export const ipc = {
+  laneToolsOpen: async (token: string, on: (event: LaneToolsEvent) => void) => {
+    laneSessions.set(token, on);
+    const { port } = (await (laneServer ??= listen())).address() as AddressInfo;
+    return { command: process.execPath, args: [join(__dirname, "laneRelay.mjs")], env: { TWOMINAL_LANE_TOOLS: `${port}:${token}` } };
+  },
+  laneToolsSend: async (connection: number, message: string) => void laneSockets.get(connection)?.socket.write(`${message}\n`),
+  laneToolsClose: async (token: string) => {
+    laneSessions.delete(token);
+    for (const other of laneSockets.values()) if (other.token === token) other.socket.destroy();
+  },
   errorMessage: (error: unknown) => (error as { message?: string })?.message ?? String(error),
   isPlatformError: (error: unknown, code?: string) => typeof (error as { code?: unknown })?.code === "string" && (code === undefined || (error as { code: string }).code === code),
   agentStart: async (launch: { command: string; args: string[]; env: Record<string, string>; cwd: string }, on: (event: unknown) => void) => {

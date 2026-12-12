@@ -4,9 +4,10 @@
 
 import { useComputed } from "@preact/signals";
 import { useLayoutEffect, useReducer, useRef, useState } from "preact/hooks";
+import { object } from "../../agent-host/protocol/read";
 import type { ContentPart, ToolCall, ToolContent, ToolKind, ToolStatus } from "../../agent-host/protocol/types";
 import type { AgentSession } from "../../agent-host/session";
-import type { AccessEntry, Entry, Item, PermissionEntry, ToolEntry, TurnEntry } from "../../agent-host/transcript";
+import type { AccessEntry, Entry, Item, PermissionEntry, Sender, ToolEntry, TurnEntry } from "../../agent-host/transcript";
 import { PERMISSION_MODES } from "../../agent-host/permissions";
 import { Codicon } from "../ui/labels";
 import { fileOfLink } from "./agentText";
@@ -135,9 +136,10 @@ function EntryView({ item, index, thread }: { item: Item; index: number; thread:
   switch (entry.type) {
     case "user":
       return (
-        <div class="agent-entry agent-user" aria-label="You">
+        <div class={`agent-entry agent-user${entry.from ? " agent-from-lane" : ""}`} aria-label={entry.from ? undefined : "You"}>
           {entry.steered && <div class="agent-label">Said while it worked</div>}
-          <Parts parts={entry.parts} thread={thread} plain />
+          {entry.from && <FromLane from={entry.from} />}
+          <Parts parts={entry.parts} thread={thread} plain={!entry.from} />
         </div>
       );
     case "agent":
@@ -160,6 +162,20 @@ function EntryView({ item, index, thread }: { item: Item; index: number; thread:
     case "turn":
       return <TurnLine entry={entry} thread={thread} />;
   }
+}
+
+/** A message that another lane sent, not the user (SRS HAR-8). */
+function FromLane({ from: { lane, kind, mode } }: { from: Sender }) {
+  const limit = kind === undefined && mode !== "bypass" ? PERMISSION_MODES.find(({ id }) => id === mode) : undefined;
+  return (
+    <div class="agent-label">
+      <Codicon name={kind === "failure" ? "warning" : kind ? "reply" : "comment-discussion"} />
+      <span>
+        {kind === "answer" ? `Answer from ${lane}` : kind === "failure" ? `${lane} could not answer` : `From ${lane}`}
+        {limit && <span title={`This turn may not do more than ${lane} may. ${limit.label}: ${limit.description}.`}> · at most “{limit.label}”</span>}
+      </span>
+    </div>
+  );
 }
 
 /** The last entry may still grow while the agent works. Draws again only when that changes. */
@@ -357,6 +373,19 @@ export function ToolContentView({ content, thread }: { content: readonly ToolCon
 }
 
 const RAW_LIMIT = 20_000;
+
+/** What a tool gets. Plain values by their names, as text with lines is hard to read in JSON. */
+export function ToolInput({ input }: { input: unknown }) {
+  const given = Object.entries(object(input) ?? {});
+  if (!given.length || given.some(([, value]) => typeof value === "object" && value !== null)) return <Raw label="Input" value={input} />;
+  return (
+    <>
+      {given.map(([name, value]) => (
+        <Raw key={name} label={name} value={String(value)} />
+      ))}
+    </>
+  );
+}
 
 function Raw({ label, value }: { label: string; value: unknown }) {
   const text = typeof value === "string" ? value : (JSON.stringify(value, null, 2) ?? "");

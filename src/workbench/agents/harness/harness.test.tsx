@@ -178,6 +178,51 @@ describe("the Harness", () => {
     expect(box().value).toBe("draft");
   });
 
+  it("says whom a lane waits for, and ends the wait (HAR-4, HAR-8)", async () => {
+    const [one, two] = await open("claude", "gpt");
+    const name = agentHost().harness.laneOf(two)!.name;
+    const lane = () => $(".harness-lane")[0];
+    const ask = () => act(() => void agentHost().messages.send(one, name, "Look at a.txt"));
+    ask();
+    expect(submits.mock.contexts).toEqual([two]);
+    expect(lane().getAttribute("aria-label")).toContain(", Waiting for another lane");
+    expect($(".agent-wait", lane())[0].textContent).toBe(`Waiting for ${name} · 0:00Stop Waiting`);
+    act(() => agentHost().harness.activate(one));
+    box().focus();
+    expect(press("ctrl+escape")).toBe(true);
+    expect([$(".agent-wait").length, one.status.peek(), $(".agent-note", lane())[0].textContent]).toEqual([0, "idle", `You ended the wait for ${name}.`]);
+    expect(cancels).not.toHaveBeenCalled();
+    // The same with the mouse. The focus does not get lost with the button.
+    ask();
+    const stop = $(".agent-wait button")[0];
+    stop.focus();
+    act(() => stop.click());
+    await settled();
+    expect([$(".agent-wait").length, document.activeElement]).toEqual([0, box()]);
+  });
+
+  it("shows who a message is from, if not from the user (HAR-8)", async () => {
+    const [one] = await open("claude");
+    const from = { thread: "t", lane: "GPT-1" };
+    act(() => {
+      one.transcript.add({ type: "user", parts: [{ type: "text", text: "Look" }], from: { ...from, mode: "ask" } });
+      one.transcript.add({ type: "user", parts: [{ type: "text", text: "It is fine" }], from: { ...from, kind: "answer" } });
+      one.transcript.add({ type: "user", parts: [{ type: "text", text: "It ended" }], from: { ...from, kind: "failure" } });
+      say(one, "Thanks");
+    });
+    expect($(".agent-user .agent-label").map((label) => label.textContent)).toEqual(["From GPT-1 · at most “Ask”", "Answer from GPT-1", "GPT-1 could not answer"]);
+    expect($(".agent-user").map((entry) => entry.getAttribute("aria-label"))).toEqual([null, null, null, "You"]);
+  });
+
+  it("shows what a tool gets, if nothing else says what it does (HAR-8)", async () => {
+    const [one] = await open("claude");
+    const input = { lane: "GPT-1", message: "Look at this:\nand that" };
+    act(() => void (one.pending.value = [{ id: 900, operation: { kind: "other", title: "send_message", targets: [], input }, content: [], turnLabel: "Allow This Tool for This Turn", canReject: true, more: [], answer: () => undefined }]));
+    const card = $(".agent-permission-body")[0];
+    expect($(".agent-label", card).map((label) => label.textContent)).toEqual(["lane", "message"]);
+    expect($("pre", card).map((value) => value.textContent)).toEqual(["GPT-1", input.message]);
+  });
+
   it("closes a lane without its thread, and deletes one in which nothing was said", async () => {
     const [one, two] = await open("claude", "gpt");
     act(() => void say(one, "Hello"));

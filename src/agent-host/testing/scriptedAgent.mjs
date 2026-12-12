@@ -12,6 +12,7 @@
 // read PATH · run COMMAND · sneak-run COMMAND · told COMMAND (that it ran itself) ·
 // touched PATH · changed PATH TEXT (both without asking) · replace PATH OLD=>NEW ·
 // edit PATH TEXT · delete PATH · move PATH TO (these three ask, and then use tools of its own) · plan · usage · choose · mode NAME · context (tells what went along) · heard (tells the whole message) · vendor · flood COUNT · wait MILLISECONDS · deaf · crash ·
+// lanes · tell LANE TEXT (these two use the lane tools of the app, and ask) · tools (names those it has) ·
 // play FILE (does the steps in a file of the workspace; one digit alone
 // plays the file of that name)
 //
@@ -23,9 +24,11 @@
 // Codex do; STEER=miss says it can and never does; STEER=silent does not answer.
 
 import * as acp from "@agentclientprotocol/sdk";
+import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { createInterface } from "node:readline";
 import { Readable, Writable } from "node:stream";
 
 const keep = process.env.KEEP;
@@ -57,6 +60,37 @@ function open(id) {
   const session = { model: "small", effort: "low", fast: false, mode: "auto", ...JSON.parse(readFileSync(file(id), "utf8")) };
   sessions.set(id, session);
   return session;
+}
+
+/** The tool (MCP) server with the lane tools, started as real agents do it. */
+function laneTools(session) {
+  if (session.lanes) return session.lanes;
+  const server = session.setup?.mcpServers.find(({ name }) => name === "twominal-lanes");
+  if (!server) throw new Error("no lane tools");
+  const child = spawn(server.command, server.args, { env: { ...process.env, ...Object.fromEntries(server.env.map(({ name, value }) => [name, value])) }, stdio: ["pipe", "pipe", "inherit"] });
+  const waiting = new Map();
+  let last = 0;
+  const changes = [];
+  const send = (message) => child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", ...message })}\n`);
+  createInterface({ input: child.stdout }).on("line", (line) => {
+    const message = JSON.parse(line);
+    if (message.id === undefined) changes.push(message.method);
+    waiting.get(message.id)?.(message);
+    waiting.delete(message.id);
+  });
+  const request = (method, params) =>
+    new Promise((resolve, reject) => {
+      const id = ++last;
+      waiting.set(id, ({ result, error }) => (error ? reject(new Error(error.message)) : resolve(result)));
+      send({ id, method, params });
+    });
+  const ready = request("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "scripted", version: "1.0.0" } }).then(() => send({ method: "notifications/initialized" }));
+  session.lanes = {
+    changes,
+    tools: () => ready.then(() => request("tools/list", {})).then(({ tools }) => tools.map(({ name }) => name)),
+    call: (name, input) => ready.then(() => request("tools/call", { name, arguments: input })),
+  };
+  return session.lanes;
 }
 
 /** Raw: the SDK would not let an unknown message out. */
@@ -184,6 +218,22 @@ async function turn(session, text, client) {
       case "context":
         await say(`${session.along.map((block) => (block.type === "resource" ? `resource ${block.resource.uri} ${block.resource.text}` : block.type === "resource_link" ? `link ${block.uri}` : `${block.type} ${block.mimeType}`)).join("\n")}\n`);
         break;
+      case "tools":
+        await say(`tools: ${(await laneTools(session).tools()).join(", ") || "none"}; told of changes: ${laneTools(session).changes.length}\n`);
+        break;
+      case "lanes":
+      case "tell": {
+        const [name, input] = step === "lanes" ? ["list_lanes", {}] : ["send_message", { lane: path, message: body.replaceAll("\\n", "\n") }];
+        if ((await ask({ toolCallId, title: `twominal-lanes: ${name}`, kind: "other", rawInput: input })) !== "yes") {
+          await done(toolCallId, "failed");
+          break;
+        }
+        const { content, isError } = await laneTools(session).call(name, input);
+        await done(toolCallId, isError ? "failed" : "completed", { content: content.map((block) => ({ type: "content", content: block })) });
+        // Said before the turn ends, as agents do; the answer to another lane is what comes after the last tool.
+        await say(`${isError ? "refused: " : ""}${content[0].text}\n`);
+        break;
+      }
       case "plan":
         await update({ sessionUpdate: "plan", entries: [{ content: "Look", priority: "high", status: "completed" }, { content: "Do", priority: "medium", status: "in_progress" }, { content: "Check", priority: "low", status: "pending" }] });
         break;
@@ -276,13 +326,13 @@ acp
     return { sessionId: session.id, configOptions: options(session) };
   })
   .onRequest("session/load", async ({ params, client }) => {
-    const session = open(params.sessionId);
+    const session = Object.assign(open(params.sessionId), { setup: params });
     for (const { role, text } of session.history) {
       await client.notify("session/update", { sessionId: session.id, update: { sessionUpdate: `${role}_message_chunk`, content: { type: "text", text } } });
     }
     return { configOptions: options(session) };
   })
-  .onRequest("session/resume", ({ params }) => ({ configOptions: options(open(params.sessionId)) }))
+  .onRequest("session/resume", ({ params }) => ({ configOptions: options(Object.assign(open(params.sessionId), { setup: params })) }))
   .onRequest("session/list", ({ params }) => ({
     sessions: (keep && existsSync(keep) ? readdirSync(keep) : [])
       .map((name) => JSON.parse(readFileSync(join(keep, name), "utf8")))

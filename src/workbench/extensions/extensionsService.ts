@@ -2,12 +2,13 @@
 // disabling and removing them, with the questions and messages that go with
 // it (SRS EXT-2, SEC-5). The extensions themselves are in src/extension-host.
 
-import { signal } from "@preact/signals";
+import { effect, signal, untracked } from "@preact/signals";
 import { message, open } from "@tauri-apps/plugin-dialog";
 import { ExtensionCatalog, chooseVersion, type ExtensionEntry, type Plan } from "../../extension-host/client/catalog";
 import { compareVersions, engineProblem } from "../../extension-host/manifest/engine";
 import { extensionKey, manifestId } from "../../extension-host/manifest/manifest";
 import { errorMessage, extensionsVersions, type ExtensionVersion } from "../../platform/ipc";
+import { configuration } from "../config/configuration";
 import { settingValue } from "../config/settingValue";
 import { dialogFolder } from "../editor/editorActions";
 import { notifications } from "../notifications/notifications";
@@ -15,12 +16,14 @@ import { mainLog } from "../output/output";
 import { product } from "../product";
 import { quickInput } from "../quickinput/quickinput";
 import { workspaceMemento } from "../session/session";
+import { restrictedByExtensions, workspaceTrusted } from "../trust/trust";
 
 export const extensionCatalog = new ExtensionCatalog();
 
 const ENABLEMENT_KEY = "extensions.enablement";
 export const AUTO_CHECK_SETTING = "extensions.autoCheckUpdates";
 export const AUTO_UPDATE_SETTING = "extensions.autoUpdate";
+export const UNTRUSTED_SETTING = "extensions.supportUntrustedWorkspaces";
 const SOURCE = "Extensions";
 
 /** Why the last attempt to install an extension failed, by its id in lower case. */
@@ -41,6 +44,15 @@ async function ask(text: string, ok: string): Promise<boolean> {
 /** Reads what is installed. A window without it still starts. */
 export async function loadExtensions(): Promise<void> {
   extensionCatalog.safeMode.value = product.safeMode;
+  effect(() => void (extensionCatalog.trusted.value = workspaceTrusted.value));
+  effect(() => void (restrictedByExtensions.value = extensionCatalog.restrictedSettings.value));
+  effect(() => {
+    void configuration.version.value;
+    const said = Object.entries(settingValue<Record<string, { supported?: unknown } | null>>(UNTRUSTED_SETTING, {}));
+    untracked(() => {
+      extensionCatalog.untrustedSupport.value = new Map(said.flatMap(([id, entry]) => (entry && (typeof entry.supported === "boolean" || entry.supported === "limited") ? [[extensionKey(id), entry.supported] as const] : [])));
+    });
+  });
   extensionCatalog.restoreWorkspace(workspaceMemento.get(ENABLEMENT_KEY));
   extensionCatalog.saveWorkspace = (enablement) => workspaceMemento.set(ENABLEMENT_KEY, Object.keys(enablement).length ? enablement : undefined);
   try {

@@ -97,7 +97,7 @@ async function lookUp(ids: readonly string[]): Promise<void> {
 export function extensionMenu(entry: ExtensionEntry): ContextMenuItem[] {
   const { off } = entry;
   const usable = off?.kind !== "problem" && off?.kind !== "safeMode";
-  const on = !off || off.kind === "dependency";
+  const on = !off || off.kind === "dependency" || off.kind === "untrusted";
   const workspace = workspaceFolders.peek().length > 0;
   const registry = entry.installed.source.kind === "registry";
   const { preRelease } = entry.installed;
@@ -149,7 +149,7 @@ export function ExtensionActions({ id, name, large }: { id: string; name: string
           Enable
         </button>
       )}
-      {large && (!kind || kind === "dependency") && (
+      {large && (!kind || kind === "dependency" || kind === "untrusted") && (
         <button type="button" class="button secondary" onClick={() => void setEnabled(entry, false, "everywhere")}>
           Disable
         </button>

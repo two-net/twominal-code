@@ -11,6 +11,8 @@ import { extensionKey, manifestId, readManifest, type ExtensionManifest } from "
 /** Why an extension does not run in this window. */
 export type Off =
   | { kind: "safeMode" }
+  /** The workspace is not trusted, and it does not say that it is safe there (EXT-10). */
+  | { kind: "untrusted"; text: string | undefined }
   /** It cannot run in this app, or its files are damaged. */
   | { kind: "problem"; text: string }
   | { kind: "everywhere" }
@@ -89,6 +91,10 @@ export class ExtensionCatalog {
   private readonly workspace = signal<Readonly<Record<string, boolean>>>({});
   private readonly updates = signal<ReadonlyMap<string, string>>(new Map());
   readonly safeMode = signal(false);
+  /** Whether the user trusts this window's workspace (EXT-10). */
+  readonly trusted = signal(true);
+  /** What the user says about extensions in workspaces that are not trusted, by id in lower case, against their authors. */
+  readonly untrustedSupport = signal<ReadonlyMap<string, boolean | "limited">>(new Map());
   /** The list of installed extensions has been read. */
   readonly loaded = signal(false);
   /** By id in lower case. */
@@ -139,8 +145,20 @@ export class ExtensionCatalog {
     if (this.safeMode.value) return { kind: "safeMode" };
     const here = this.workspace.value[key];
     if (here === false) return { kind: "workspace" };
-    return here === undefined && this.disabled.value.has(key) ? { kind: "everywhere" } : undefined;
+    if (here === undefined && this.disabled.value.has(key)) return { kind: "everywhere" };
+    if (!this.trusted.value && this.untrusted(key, manifest) === false) return { kind: "untrusted", text: manifest.untrustedWorkspaces?.description };
+    return undefined;
   }
+
+  /** Whether an extension works in a workspace that is not trusted. One without a program has nothing that could run there. */
+  private untrusted(key: string, manifest: ExtensionManifest): boolean | "limited" {
+    return this.untrustedSupport.value.get(key) ?? manifest.untrustedWorkspaces?.supported ?? !(manifest.main || manifest.browser);
+  }
+
+  /** Settings that extensions do not want from a workspace that is not trusted. */
+  readonly restrictedSettings = computed<ReadonlySet<string>>(
+    () => new Set(this.installed.value.flatMap(({ installed, manifest }) => (manifest && this.untrusted(extensionKey(installed.id), manifest) === "limited" ? manifest.untrustedWorkspaces?.restrictedConfigurations ?? [] : []))),
+  );
 
   entry(id: string): ExtensionEntry | undefined {
     const key = extensionKey(id);
@@ -332,6 +350,8 @@ export function offText(off: Off | undefined): string {
       return "";
     case "safeMode":
       return "Off in safe mode.";
+    case "untrusted":
+      return `Off in Restricted Mode.${off.text ? ` ${off.text}` : ""}`;
     case "problem":
       return off.text;
     case "everywhere":

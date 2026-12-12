@@ -52,7 +52,7 @@ export interface AgentServices {
   updateOf(agentId: string): string | undefined;
   /** The user's tool (MCP) servers for a workspace folder. `place` is where the agent works: the folder, or the same folder in a worktree. `skipped` says which are left out, and why. */
   toolServers(folder: string, place: string): Promise<{ servers: ToolServer[]; skipped: string[] }>;
-  /** Whether Bypass may be chosen here (SEC-2; workspace trust will decide, #11). */
+  /** Whether Bypass may be chosen here: only in a trusted workspace (SEC-2). */
   bypassAllowed(): boolean;
   /** The Git program, for finding what commands change. Undefined if there is none or the user does not want it used. */
   git(): Promise<string | undefined>;

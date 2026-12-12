@@ -602,6 +602,14 @@ export const agentsRemove = (id: string) => invoke<void>("agents_remove", { id }
 /** Calls `listener` when any window installed, updated or removed an agent. */
 export const onAgentsChanged = (listener: () => void): Promise<() => void> => listen("agents-changed", listener);
 
+// ---- Workspace trust ----
+
+/** The folders and workspace files the user trusts, with all that is inside them. */
+export const trustList = () => invoke<string[]>("trust_list");
+export const trustChange = (add: string[], remove: string[]) => invoke<void>("trust_change", { add, remove });
+/** Calls `listener` when any window changed the list. */
+export const onTrustChanged = (listener: () => void): Promise<() => void> => listen("trust-changed", listener);
+
 // ---- Extensions ----
 
 /** An extension in the registry's list. */

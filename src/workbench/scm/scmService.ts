@@ -2,7 +2,7 @@
 // of each workspace folder, keeps their status current, and opens changes
 // as diffs.
 
-import { effect, signal } from "@preact/signals";
+import { effect, signal, untracked } from "@preact/signals";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { basename, isEqualOrParent } from "../../base/paths";
@@ -15,12 +15,13 @@ import { decorationsChanged, registerDecorationProvider } from "../decorations/d
 import { editors, inputPath, type DiffInput } from "../editor/editors";
 import { mainLog } from "../output/output";
 import { quickInput } from "../quickinput/quickinput";
+import { workspaceTrusted } from "../trust/trust";
 import { tildify } from "../ui/paths";
 import { onDidFilesChange, workspaceFolders } from "../workspace";
 import { isIgnored, type GitColor, type GitResource } from "./gitModel";
 import { logGitLine, Repository, showGitError } from "./repository";
 
-export type ScmState = "loading" | "disabled" | "noGit" | "noFolder" | "noRepo" | "ready";
+export type ScmState = "loading" | "disabled" | "untrusted" | "noGit" | "noFolder" | "noRepo" | "ready";
 
 export const scm = {
   state: signal<ScmState>("loading"),
@@ -92,6 +93,11 @@ export async function openRepositories(): Promise<void> {
   const run = ++opening;
   const stale = () => run !== opening;
   if (!settingValue("git.enabled", true)) return setRepositories([], "disabled");
+  // A repository's own configuration can name programs that even `git status` runs.
+  if (!workspaceTrusted.peek()) {
+    scm.git.value = null;
+    return setRepositories([], "untrusted");
+  }
   const setting = settingValue<string | string[] | null>("git.path", null);
   const candidates = Array.isArray(setting) ? setting : setting ? [setting] : [];
   const found = await gitFind(candidates).catch(() => null);
@@ -143,7 +149,10 @@ export async function initRepository(folder?: string): Promise<void> {
 
 export function startScmService(): void {
   void listen<string>("git-log", (event) => logGitLine(event.payload));
-  void openRepositories();
+  effect(() => {
+    void workspaceTrusted.value;
+    untracked(() => void openRepositories());
+  });
   configuration.onDidChange((e) => {
     if (e.affects("git.enabled") || e.affects("git.path")) void openRepositories();
     else if (e.affects("git.untrackedChanges")) scheduleRefresh(0);

@@ -46,6 +46,7 @@ function registerTerminalSettings(): void {
     default: DEFAULT_PROFILES[key],
     description: `The ${name} profiles to present when creating a new terminal. Set a profile to null to hide it. Each has a \`path\` (or a \`source\` on Windows), optional \`args\`, \`env\` and \`icon\`.`,
     category: SECTION,
+    restricted: true,
   });
   const defaultProfile = (key: string, name: string) => ({
     key: `terminal.integrated.defaultProfile.${key}`,
@@ -53,6 +54,7 @@ function registerTerminalSettings(): void {
     default: null,
     description: `The default terminal profile on ${name}. When unset, the user's login shell is used.`,
     category: SECTION,
+    restricted: true,
   });
   const env = (key: string, name: string) => ({
     key: `terminal.integrated.env.${key}`,
@@ -60,6 +62,7 @@ function registerTerminalSettings(): void {
     default: {},
     description: `Object with environment variables that will be added to the terminal process on ${name}. Set to \`null\` to delete the environment variable. \`\${env:NAME}\` is replaced with the variable's value.`,
     category: SECTION,
+    restricted: true,
   });
   const automationProfile = (key: string, name: string) => ({
     key: `terminal.integrated.automationProfile.${key}`,
@@ -67,6 +70,7 @@ function registerTerminalSettings(): void {
     default: null,
     description: `The terminal profile tasks and debugging use on ${name}: an object with a \`path\` and optional \`args\`. When unset, the default profile is used.`,
     category: SECTION,
+    restricted: true,
   });
   registerSettings([
     automationProfile("osx", "macOS"),

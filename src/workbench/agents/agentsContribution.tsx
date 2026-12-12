@@ -21,6 +21,7 @@ import { notifications } from "../notifications/notifications";
 import { mainLog } from "../output/output";
 import { quickInput } from "../quickinput/quickinput";
 import { registerFlushParticipant, registerLeaveParticipant } from "../session/session";
+import { workspaceTrusted } from "../trust/trust";
 import { registerViewContainer } from "../views/views";
 import { onDidFilesChange } from "../workspace";
 import { AgentsActions, AgentsView } from "./AgentsView";
@@ -164,7 +165,7 @@ function registerCommands(): void {
       const named = PERMISSION_MODES.find(({ id }) => id === mode);
       if (named) return thread?.setMode(named.id);
       const picked = await quickInput.pick(
-        PERMISSION_MODES.map(({ id, label, description }) => ({ label, description, mode: id })),
+        PERMISSION_MODES.filter(({ id }) => id !== "bypass" || workspaceTrusted.peek()).map(({ id, label, description }) => ({ label, description, mode: id })),
         { placeholder: "What this thread may do without asking", keepOrder: true },
       );
       if (picked) thread?.setMode(picked.mode);
@@ -275,6 +276,12 @@ export function startAgents(): void {
   readSettings();
   configuration.onDidChange((e) => {
     if (e.keys.some((key) => key === SERVERS_SETTING || key.startsWith(`${SERVERS_SETTING}.`))) readSettings();
+  });
+
+  // Bypass ends with the trust that allowed it (SEC-2).
+  effect(() => {
+    if (workspaceTrusted.value) return;
+    for (const thread of agentHost().threads.value) if (thread.mode.value === "bypass") thread.setMode("ask");
   });
 
   const shown = createContextKey("twominal.agents.threadShown", false);

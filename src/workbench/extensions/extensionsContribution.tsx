@@ -13,7 +13,7 @@ import { workspaceMemento } from "../session/session";
 import { openViewContainer, registerViewContainer } from "../views/views";
 import { ExtensionPage } from "./ExtensionPage";
 import { openExtensionPage, setExtensionPage } from "./extensionPages";
-import { AUTO_CHECK_SETTING, AUTO_UPDATE_SETTING, checkDaily, checkForUpdates, extensionCatalog, installExtension, installFromVsix, loadExtensions, updateAll } from "./extensionsService";
+import { AUTO_CHECK_SETTING, AUTO_UPDATE_SETTING, UNTRUSTED_SETTING, checkDaily, checkForUpdates, extensionCatalog, installExtension, installFromVsix, loadExtensions, updateAll } from "./extensionsService";
 import { ExtensionsView, ExtensionsViewActions, focusExtensionSearch, searchExtensions } from "./ExtensionsView";
 import { configureRecommendations, recommendations, refreshRecommendations, watchRecommendations } from "./recommendations";
 
@@ -47,6 +47,14 @@ export function startExtensions(): void {
       type: "boolean",
       default: false,
       description: "When enabled, updates that the daily check finds are installed. Otherwise the Extensions view shows them.",
+      category: "Features › Extensions",
+    },
+    {
+      key: UNTRUSTED_SETTING,
+      type: "object",
+      default: {},
+      description: 'Whether extensions run in folders that you have not trusted, by extension id, against what their authors say: `{ "publisher.name": { "supported": true } }`. `supported` is true, false or "limited".',
+      scope: "application",
       category: "Features › Extensions",
     },
     {

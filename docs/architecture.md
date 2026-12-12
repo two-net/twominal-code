@@ -212,6 +212,14 @@ A turn that another lane began has `limit`, a permission mode that it cannot go 
 
 To try things without an account, add `testing/scriptedAgent.mjs` as a custom agent. Its header lists what it can be told to do.
 
+## Workspace trust
+
+`workspaceTrusted` in `src/workbench/trust/trust.ts` is the one answer to whether this window's folders are trusted. It is a signal, and what depends on it follows at once, in both directions. Rust only keeps the list (`trust.json`).
+
+**Anything new that runs a program because a file in the workspace says so must ask first:** `requestTrust(reason)` if the user started it, or `workspaceTrusted` if nobody did. A setting that can name a program gets `restricted: true` in its schema. `Configuration.restrict` then ignores the workspace's value.
+
+A layer's forbidden settings are removed from the values after a file is read (`parseSettings`), not matched against its keys, because `"git": { "path": … }` means the same as `"git.path"`.
+
 ## Extensions
 
 - **`src/extension-host/manifest/`** is pure code. It reads `package.json` with its translations, compares `engines.vscode` with `API_VERSION`, and knows the extensions that cannot run here (`incompatible.json`). `API_VERSION` is the one place that says which VS Code API this app has.

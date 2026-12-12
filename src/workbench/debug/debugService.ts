@@ -27,6 +27,7 @@ import { configureTasks, launchVariableContext, runTaskForDebug } from "../tasks
 import { resolveVariables, VariableCancelled, VariableError } from "../tasks/variables";
 import type { TerminalInstance, TerminalLaunch } from "../terminal/terminalInstance";
 import { automationShell, createTerminal, setActiveTerminal, TERMINAL_VIEW_ID } from "../terminal/terminalService";
+import { requestTrust } from "../trust/trust";
 import { openPanel, openViewContainer } from "../views/views";
 import { workspaceData, workspaceFile, workspaceFolders } from "../workspace";
 import { pickWorkspaceFolder } from "../workspacePicker";
@@ -183,6 +184,7 @@ async function saveBeforeStart(): Promise<void> {
  * active file with a debugger that can, or to create launch.json.
  */
 export async function startDebugging(options: { noDebug?: boolean; name?: string; source?: string } = {}): Promise<boolean> {
+  if (!(await requestTrust("Debugging runs programs of this workspace."))) return false;
   const set = await refreshLaunchChoices();
   reportIssues(set.issues);
   const wanted = options.name !== undefined ? { name: options.name, source: options.source } : selectedChoice.peek();

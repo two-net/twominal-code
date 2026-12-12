@@ -33,6 +33,7 @@ vi.mock("../terminal/terminalService", () => ({ activeTerminal: world.terminal }
 vi.mock("../workspace", () => ({ relativeLabel: (path: string) => path.replace(/^\/work\/?/, ""), workspaceFolders: { peek: () => [{ path: "/work" }] } }));
 vi.mock("../../platform/ipc", () => ({ errorMessage: (error: Error) => error.message, stat: async (path: string) => ({ kind: path.endsWith("src") ? "directory" : "file" }), fileIndexQuery: async () => ({ matches: world.index.map((path) => ({ path })) }) }));
 vi.mock("./agentsService", () => ({ openPath: vi.fn() }));
+vi.mock("../trust/trust", () => ({ workspaceTrusted: { value: true } }));
 vi.mock("./parts", () => ({ MODE_ICONS: {}, usageText: () => "" }));
 
 import type { AgentSession } from "../../agent-host/session";

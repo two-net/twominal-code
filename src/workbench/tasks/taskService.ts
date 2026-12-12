@@ -26,6 +26,7 @@ import { workspaceMemento } from "../session/session";
 import type { TerminalInstance, TerminalLaunch } from "../terminal/terminalInstance";
 import { formatTerminalMessage } from "../terminal/terminalModel";
 import { automationShell, createTerminal, focusWhenShown, setActiveTerminal, TERMINAL_VIEW_ID, withTerminalEnv } from "../terminal/terminalService";
+import { requestTrust, workspaceTrusted } from "../trust/trust";
 import { openPanel } from "../views/views";
 import { workbenchState, workspaceData, workspaceFile, workspaceFolders, workspaceRelative } from "../workspace";
 import { pickWorkspaceFolder } from "../workspacePicker";
@@ -267,6 +268,7 @@ function findDependency(reference: TaskReference, from: Task, set: TaskSet): Tas
 
 /** Runs a task the person chose: saves first (`task.saveBeforeRun`), then runs it and what it depends on. */
 export async function runTask(task: Task, options: { set?: TaskSet; asked?: Map<string, string> } = {}): Promise<boolean> {
+  if (!(await requestTrust(`The task '${task.label}' runs a program that this workspace names.`))) return false;
   const set = options.set ?? (await loadTasks());
   const save = settingValue<string>("task.saveBeforeRun", "always");
   if (textFiles.dirtyFiles.peek().length) {
@@ -567,6 +569,7 @@ export async function runTaskForDebug(reference: TaskReference, folder: string |
   }
   exitCodes.delete(key);
   lastCancelled = false;
+  // Debugging has asked already. If trust went meanwhile, the session ends quietly.
   const ok = await runTask(task, { set });
   if (lastCancelled) return { exitCode: undefined, cancelled: true };
   if (exitCodes.has(key)) return { exitCode: exitCodes.get(key) };
@@ -790,6 +793,7 @@ const AUTOMATIC_KEY = "tasks.allowAutomatic";
 
 /** Runs the tasks marked `runOn: folderOpen`, once the person has allowed it for this workspace. */
 export async function runAutomaticTasks(): Promise<void> {
+  if (!workspaceTrusted.peek()) return;
   if (settingValue<string>("task.allowAutomaticTasks", "on") === "off") return;
   const set = await loadTasks();
   const automatic = set.tasks.filter((t) => t.runOn === "folderOpen" && !t.unsupported);

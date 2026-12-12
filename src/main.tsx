@@ -21,6 +21,8 @@ import { startAutomaticTasks, startTasks } from "./workbench/tasks/tasksContribu
 import { startSnippets } from "./workbench/snippets/snippets";
 import { afterExtensionsStart, announceRecommendations, announceSafeMode, startExtensions } from "./workbench/extensions/extensionsContribution";
 import { loadExtensions } from "./workbench/extensions/extensionsService";
+import { askForTrust, startTrust } from "./workbench/trust/trust";
+import { startTrustViews } from "./workbench/trust/trustContribution";
 import { mainLog, startMainLog } from "./workbench/output/output";
 import { startExplorer } from "./workbench/explorer/explorerContribution";
 import { registerDefaultKeybindings } from "./workbench/keybindings/defaults";
@@ -83,6 +85,8 @@ export async function start(): Promise<void> {
     .loadUser(join(context.paths.userDir, "settings.json"))
     .catch((err) => notifications.error(`Cannot read your settings: ${err?.message ?? err}`));
   splash.stage("Opening the workspace");
+  // What the user trusts decides which of the workspace's settings count.
+  await startTrust();
   await startWorkspace();
   startMonaco(() => editors.activeCodeEditor() ?? null);
   startMotion();
@@ -91,6 +95,7 @@ export async function start(): Promise<void> {
   const saved = await loadWorkspaceState();
   restoreMemento(saved);
 
+  startTrustViews();
   startLayout();
   startCommandsQuickAccess();
   startWindowCommands();
@@ -150,7 +155,7 @@ async function afterStart(filesToOpen: readonly string[]): Promise<void> {
   announceSafeMode();
   void loadAgents();
   await openStartupFiles(filesToOpen);
-  startAutomaticTasks();
+  void askForTrust().then(startAutomaticTasks);
   void announceRecommendations();
   void afterExtensionsStart();
   startImport();

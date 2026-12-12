@@ -61,6 +61,7 @@ pub fn run() {
         .manage(platform::lane_tools::LaneTools::default())
         .manage(platform::agents::Agents::default())
         .manage(platform::extensions::Extensions::default())
+        .manage(platform::trust::Trust::default())
         .menu(menu::build)
         .on_menu_event(menu::handle_event)
         .on_window_event(|window, event| {
@@ -206,6 +207,8 @@ pub fn run() {
             platform::extensions::extensions_remove,
             platform::extensions::extensions_disable,
             platform::transcripts::transcript_list,
+            platform::trust::trust_list,
+            platform::trust::trust_change,
             platform::transcripts::transcript_write_meta,
             platform::transcripts::transcript_append,
             platform::transcripts::transcript_read,

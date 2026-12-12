@@ -11,6 +11,7 @@ import type { PermissionMode } from "../../agent-host/transcript";
 import { isMac } from "../../base/os";
 import { errorMessage } from "../../platform/ipc";
 import { notifications } from "../notifications/notifications";
+import { workspaceTrusted } from "../trust/trust";
 import { Codicon } from "../ui/labels";
 import { openPath } from "./agentsService";
 import { attach, attachmentsOf, droppedAttachments, findMentions, forgetAttachments, iconOf, keyOf, labelOf, partOf, type Attachment, type Mention } from "./context";
@@ -345,8 +346,8 @@ function ModePicker({ thread }: { thread: AgentSession }) {
       <Codicon name={MODE_ICONS[mode]} />
       <select class="agent-select" aria-label="Permission mode" value={mode} onChange={(e) => thread.setMode(e.currentTarget.value as PermissionMode)}>
         {PERMISSION_MODES.map(({ id, label, description }) => (
-          <option key={id} value={id} title={description}>
-            {label}
+          <option key={id} value={id} title={description} disabled={id === "bypass" && !workspaceTrusted.value}>
+            {id === "bypass" && !workspaceTrusted.value ? `${label} (only in a trusted folder)` : label}
           </option>
         ))}
       </select>

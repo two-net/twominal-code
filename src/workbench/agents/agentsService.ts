@@ -27,6 +27,7 @@ import type { InputConfig } from "../tasks/taskConfig";
 import { launchVariableContext } from "../tasks/taskService";
 import { resolveString, resolveVariables, VariableCancelled } from "../tasks/variables";
 import { createTerminal } from "../terminal/terminalService";
+import { workspaceTrusted } from "../trust/trust";
 import { openViewContainer, type ViewLocation } from "../views/views";
 import { workspaceFolders } from "../workspace";
 import { pickWorkspaceFolder } from "../workspacePicker";
@@ -99,7 +100,7 @@ async function gitProgram(): Promise<string | undefined> {
       });
     });
   }
-  return scm.state.peek() === "disabled" ? undefined : scm.git.peek()?.path;
+  return scm.state.peek() === "disabled" || !workspaceTrusted.peek() ? undefined : scm.git.peek()?.path;
 }
 
 const APPROVALS = "agents.toolServers";
@@ -123,10 +124,12 @@ async function resolveServer(server: ToolServer, inputs: InputConfig[], folder: 
   }
 }
 
-const toolServers = (folder: string, place: string) =>
-  collectServers(folder, join(folder, ".vscode", "mcp.json"), {
+const toolServers = (folder: string, place: string) => {
+  const own = join(folder, ".vscode", "mcp.json");
+  return collectServers(folder, own, {
     userFile: join(product.paths.userDir, "mcp.json"),
-    read: (path) => readTextFile(path).catch(() => undefined),
+    // A workspace that is not trusted has none (SRS EXT-10).
+    read: async (path) => (path === own && !workspaceTrusted.peek() ? undefined : readTextFile(path).catch(() => undefined)),
     resolve: (server, inputs, from) => resolveServer(server, inputs, from, folder, place),
     approve: askAboutServers,
     decisions: {
@@ -134,6 +137,7 @@ const toolServers = (folder: string, place: string) =>
       set: (file, value) => workspaceMemento.set(APPROVALS, { ...workspaceMemento.get<Approvals>(APPROVALS), [file]: value }),
     },
   });
+};
 
 /** Asks again about the workspace's tool servers with the next agent that starts. */
 export function forgetToolServers(): void {
@@ -153,8 +157,7 @@ function createHost(): AgentHost {
     ...(product.paths.homeDir ? { home: product.paths.homeDir } : {}),
     roots: () => workspaceFolders.peek().map((folder) => folder.path),
     toolServers,
-    // Every workspace is trusted until there is workspace trust (SRS EXT-10, SEC-2).
-    bypassAllowed: () => true,
+    bypassAllowed: () => workspaceTrusted.peek(),
     git: gitProgram,
     runInTerminal,
     signInTerminal,

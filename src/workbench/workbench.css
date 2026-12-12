@@ -3278,6 +3278,99 @@ ins.search-replacement {
   padding-top: 8px;
 }
 
+/* ---- Workspace trust ---- */
+
+.trust-page {
+  height: 100%;
+  padding: 20px 24px;
+  overflow: auto;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.trust-page > * {
+  max-width: 860px;
+}
+
+.trust-page h1 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 8px;
+  font-size: 22px;
+  font-weight: 600;
+}
+
+.trust-page h1 .codicon {
+  font-size: 26px;
+}
+
+.trust-page h2 {
+  margin: 20px 0 6px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.trust-page p {
+  margin: 0 0 6px;
+}
+
+.trust-path {
+  font-family: var(--tc-font-code);
+  overflow-wrap: anywhere;
+}
+
+.trust-none {
+  color: var(--wb-fg-muted);
+}
+
+.trust-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 12px 0;
+}
+
+.trust-page .button {
+  width: auto;
+  min-width: 0;
+}
+
+.trust-columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 0 32px;
+}
+
+.trust-page ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.trust-means li {
+  display: flex;
+  gap: 8px;
+  padding: 3px 0;
+}
+
+.trust-means .codicon {
+  flex: none;
+}
+
+.trust-list {
+  margin-bottom: 10px;
+}
+
+.trust-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 2px 0;
+  border-bottom: 1px solid var(--wb-border);
+}
+
 /* ---- Run and Debug ---- */
 
 body.debugging .statusbar {

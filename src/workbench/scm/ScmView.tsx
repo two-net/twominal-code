@@ -132,6 +132,14 @@ function EmptyState() {
           </button>
         </>
       )}
+      {state === "untrusted" && (
+        <>
+          <p>Source control is off in Restricted Mode, because a repository can have Git run programs.</p>
+          <button class="button" onClick={() => void executeCommand("workbench.trust.manage")}>
+            Manage Workspace Trust
+          </button>
+        </>
+      )}
       {state === "disabled" && <p>Git is disabled ("git.enabled": false).</p>}
     </div>
   );

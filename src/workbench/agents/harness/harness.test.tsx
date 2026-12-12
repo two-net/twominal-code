@@ -32,6 +32,7 @@ const { startEditors } = await import("../../editor/editorContribution");
 const { quickInput } = await import("../../quickinput/quickinput");
 const { workspaceFolders } = await import("../../workspace");
 const { workspaceMemento } = await import("../../session/session");
+const { trustedPaths } = await import("../../trust/trust");
 const { CommandsRegistry } = await import("monaco-editor/platform/commands/common/commands");
 const { AgentSession } = await import("../../../agent-host/session");
 const { registerDefaultKeybindings } = await import("../../keybindings/defaults");
@@ -443,9 +444,18 @@ describe("the keys of the Harness (HAR-5)", () => {
     two.options.value = [{ id: "model", name: "Model", category: "model", type: "select", value: "a", values: [{ value: "a", name: "A" }, { value: "b", name: "B" }] }] as never;
     const set = vi.spyOn(two, "setOption").mockResolvedValue(undefined);
     const pick = vi.spyOn(quickInput, "pick").mockImplementation(async (items) => (items as readonly unknown[]).at(-1) as never);
+    // The last one offered: Bypass is there only if the folder is trusted, and ends with the trust (SEC-2).
+    press("cmd+.");
+    await settled();
+    expect([one.mode.peek(), two.mode.peek()]).toEqual(["ask", "acceptEdits"]);
+    two.setMode("bypass");
+    expect(two.mode.peek()).toBe("acceptEdits");
+    trustedPaths.value = ["/"];
     press("cmd+.");
     await settled();
     expect([one.mode.peek(), two.mode.peek()]).toEqual(["ask", "bypass"]);
+    trustedPaths.value = [];
+    expect(two.mode.peek()).toBe("ask");
     press("cmd+alt+.");
     await settled();
     expect(set.mock.calls.map(([option, value]) => [option.id, value])).toEqual([["model", "b"]]);

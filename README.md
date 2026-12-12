@@ -24,6 +24,7 @@ Twominal Code is a local-first desktop code editor. It runs VS Code extensions, 
 - the Harness: several agents at work on one project, side by side, with one box to write in. They can ask each other, review each other's changes and hand work over; see [The Harness](#the-harness)
 - Vim mode, built in and off by default: modes, motions, operators, text objects, registers, macros and `:` commands, with Vim keys for the editor's language features and for moving in lists; see [Vim mode](#vim-mode)
 - snippets from your snippet files and `.vscode/*.code-snippets`
+- workspace trust: a folder runs nothing of its own until you say that you trust it; see [Workspace trust](#workspace-trust)
 - VS Code extensions, installed from [Open VSX](https://open-vsx.org) or a VSIX file, updated, and turned on and off for everything or one workspace. They can be installed but do not run yet; see [Extensions](#extensions)
 - importing your settings, keyboard shortcuts and snippets from VS Code (or VS Code Insiders, or VSCodium): offered on the first launch, and later with **Import Settings from VS Code...** in the Command Palette
 
@@ -73,6 +74,22 @@ Known limits, until later work:
 - Files dragged in from Finder are not opened yet; drag and drop works within the app (tabs, the explorer, editor groups).
 - It has been built and tested on macOS only so far ([#18](https://github.com/two-net/twominal-code/issues/18)).
 - On macOS, the first time a debugger starts a program, the system asks for permission to use the developer tools. Until that is allowed, a C, C++, Rust or Swift debug session waits at the start.
+
+## Workspace trust
+
+A folder can bring programs along: tasks, debug configurations, Git hooks, settings that name a shell, and files that extensions run. So Twominal Code asks once, when you first open a folder, whether you trust its authors. You can trust that folder, or everything in the folder around it.
+
+Until then the window is in **Restricted Mode**, and the status bar says so. Reading, searching and editing work as always. What changes:
+
+- A task or a debug session asks for your trust first. Tasks that would run by themselves do not.
+- Source control is off, because a repository's own configuration can have Git run programs.
+- Extensions that do not say they are safe in such a folder are off. Themes and other extensions without a program stay on.
+- Settings of the folder that name a program or a shell are ignored. So are its tool servers for agents.
+- Agents cannot be put in Bypass mode.
+
+You can still open a terminal, and it is an ordinary shell in that folder: what you run there, runs.
+
+**Manage Workspace Trust** in the Command Palette, or a click on **Restricted Mode**, shows what you trust and lets you change your mind. `security.workspace.trust.enabled` turns this off, and `security.workspace.trust.startupPrompt` says when to ask. Only your own settings count for these.
 
 ## Extensions
 
@@ -158,7 +175,7 @@ The **permission mode** below the box is for one thread. New threads, and thread
 | --- | --- | --- | --- |
 | Ask | asks | asks | asks |
 | Accept Edits | allowed, except files that can run something or change what agents may do, such as those in `.git` and `.vscode` | asks | asks |
-| Bypass | allowed | allowed | asks |
+| Bypass (only in a folder you trust) | allowed | allowed | asks |
 
 A request shows the operation, its target and, for an edit, the difference. **Allow Once** is for this one, **Allow … for This Turn** for the same kind of operation until the agent is done (outside the workspace: for the same file only), and **Reject** refuses. What was decided stays in the transcript.
 
@@ -400,6 +417,7 @@ The app's own state, in the data folder (on macOS the same folder as above, on L
 - `workspaceStorage/<id>/agents/`: the workspace's agent threads, for each a `.json` file with its title and a `.jsonl` file with its transcript. Handoffs are in `handoffs/`, each a `.md` file
 - `agents/`: the agents you installed, and the last copy of the registry
 - `extensions/`: the extensions you installed, each in a folder of its own, and `installed.json`, which lists them. A folder that is no longer used goes when the windows that loaded it are closed
+- `trust.json`: the folders you trust
 - `backups/<id>/`: unsaved changes (hot exit), kept until you save or revert
 - `Workspaces/<id>/workspace.code-workspace`: workspaces made by adding a folder to a window, before you save them anywhere
 

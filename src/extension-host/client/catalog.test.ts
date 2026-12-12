@@ -118,6 +118,30 @@ describe("which extensions may run", () => {
   });
 });
 
+describe("workspaces that are not trusted (EXT-10)", () => {
+  it("turns off what does not say that it is safe there", async () => {
+    const says = (supported?: unknown, more: object = {}) => ({ manifest: { ...(supported === undefined ? {} : { capabilities: { untrustedWorkspaces: { supported, ...more } } }), ...more } });
+    const catalog = await catalogWith(
+      installed("a.silent", says()),
+      installed("a.theme", says(undefined, { main: undefined })),
+      installed("a.yes", says(true)),
+      installed("a.no", says(false, { description: "It runs your linter." })),
+      installed("a.some", says("limited", { restrictedConfigurations: ["some.path"] })),
+    );
+    expect(catalog.enabled.value).toHaveLength(5);
+    catalog.trusted.value = false;
+    expect(offs(catalog)).toEqual({ "a.silent": "untrusted", "a.theme": undefined, "a.yes": undefined, "a.no": "untrusted", "a.some": undefined });
+    expect(offText(catalog.entry("a.no")!.off)).toBe("Off in Restricted Mode. It runs your linter.");
+    expect([...catalog.restrictedSettings.value]).toEqual(["some.path"]);
+    // The user knows better.
+    catalog.untrustedSupport.value = new Map<string, boolean | "limited">([["a.silent", true], ["a.yes", false]]);
+    expect(offs(catalog)).toMatchObject({ "a.silent": undefined, "a.yes": "untrusted" });
+    // Disabled stays disabled.
+    await catalog.enable("a.no", false, "everywhere");
+    expect(offs(catalog)).toMatchObject({ "a.no": "everywhere" });
+  });
+});
+
 describe("choosing a version", () => {
   it("looks further back for one that is final and fits", async () => {
     registry["a.b"] = [{ version: "4.0.0", engine: "^9.0.0" }, { version: "3.0.0", preRelease: true }, { version: "2.0.0", engine: "^9.0.0" }, { version: "1.0.0" }];

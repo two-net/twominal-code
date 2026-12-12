@@ -84,7 +84,8 @@ export function Workbench() {
   ));
 
   return (
-    <div class={`workbench os-${os()}${right ? " sidebar-right" : ""}`} ref={root}>
+    // Toasts keep clear of a secondary side bar at their side: the message to an agent is written there.
+    <div class={`workbench os-${os()}${right ? " sidebar-right" : ""}`} style={{ "--wb-toasts-right": `${showAuxiliary && !right ? layout.auxiliaryBarWidth.value : 0}px` }} ref={root}>
       <div class="workbench-body">
         {activityBarVisible.value && !right && <ActivityBar />}
         {right ? auxiliaryBar : sideBar}

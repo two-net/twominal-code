@@ -933,6 +933,11 @@ mark.highlight {
   gap: 8px;
 }
 
+.notifications-toasts {
+  right: calc(var(--wb-toasts-right, 0px) + 12px);
+  width: min(450px, calc(100vw - var(--wb-toasts-right, 0px) - 24px));
+}
+
 .notifications-center[data-leaving] {
   z-index: 90;
 }

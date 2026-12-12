@@ -1,7 +1,9 @@
 // Settings for files, the editor area and the text editor. Defaults are
-// VS Code's. Any other `editor.*` key in a settings file still reaches the
-// editor, since Monaco's options have the same names.
+// VS Code's, except for the font and its ligatures (SRS FNT-3, FNT-5). Any
+// other `editor.*` key in a settings file still reaches the editor, since
+// Monaco's options have the same names.
 
+import { CODE_FONT } from "../../editor-core/fontFeatures";
 import { registerSettings, type SettingSchema } from "../config/schema";
 
 const isMac = navigator.userAgent.includes("Mac");
@@ -229,9 +231,9 @@ const WORKBENCH_EDITOR: SettingSchema[] = [
 ];
 
 const EDITOR: SettingSchema[] = [
-  { key: "editor.fontFamily", type: "string", default: isMac ? "Menlo, Monaco, 'Courier New', monospace" : "Consolas, 'Courier New', monospace", description: "Controls the font family.", category: "Text Editor › Font" },
+  { key: "editor.fontFamily", type: "string", default: `'${CODE_FONT}', ${isMac ? "Menlo, Monaco" : "Consolas"}, 'Courier New', monospace`, description: "Controls the font family.", category: "Text Editor › Font" },
   { key: "editor.fontSize", type: "number", default: isMac ? 12 : 14, minimum: 6, maximum: 100, description: "Controls the font size in pixels.", category: "Text Editor › Font" },
-  { key: "editor.fontLigatures", type: "boolean", default: false, description: "Configures font ligatures.", category: "Text Editor › Font" },
+  { key: "editor.fontLigatures", type: "boolean", default: true, description: "Configures font ligatures. Besides on and off, `settings.json` takes a string here: the value of the CSS `font-feature-settings` property. To change the features of one font everywhere, use `twominal.font.features`.", category: "Text Editor › Font" },
   { key: "editor.lineHeight", type: "number", default: 0, description: "Controls the line height. Use 0 to automatically compute the line height from the font size.", category: "Text Editor › Font" },
   { key: "editor.tabSize", type: "number", default: 4, minimum: 1, description: "The number of spaces a tab is equal to. This setting is overridden based on the file contents when `editor.detectIndentation` is on.", scope: "language-overridable", category: "Text Editor" },
   { key: "editor.insertSpaces", type: "boolean", default: true, description: "Insert spaces when pressing `Tab`. This setting is overridden based on the file contents when `editor.detectIndentation` is on.", scope: "language-overridable", category: "Text Editor" },

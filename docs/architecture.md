@@ -87,6 +87,18 @@ A theme is data, keyed by VS Code's colour ids (`src/workbench/themes/`). The da
 
 To add a colour, give it an id in both shipped themes. `themes.test.ts` checks that every `--wb-*` variable is defined, and that text has a contrast of at least 4.5:1.
 
+## Fonts
+
+`src/editor-core/fonts.ts` says which font code is shown in, and with which features: the ligature setting, plus what `twominal.font.features` has for the font in use. The ligature setting wins over the features. `main.tsx` loads the bundled font before the first render, because Monaco and xterm measure a font once.
+
+- **Monaco** gets the features from `editorOptions()`, as its `fontLigatures` option.
+- **CSS** uses `--tc-font-code` and `--tc-code-features`, which follow the editor's settings. **Every new view that shows code uses both**, agent transcripts included.
+- **The terminal** draws cell by cell, so it has to be told which characters to draw together. `terminalLigatures.ts` finds them by drawing a run joined and one character at a time, and comparing the cells. That works with any font and without reading its file.
+
+WebKit gives installed fonts and font features only to a canvas that is in the page. `fontProbe.ts` therefore measures on a hidden one. xterm would use canvases outside the page, so `terminalInstance.ts` and `terminalGlyphs.ts` work around it. Terminals with the same options share one glyph atlas: **never clear it for one terminal alone**, or the others draw the wrong glyphs.
+
+Cascadia Code is a reserved font name, so the files in `src/assets/fonts/` stay exactly as Microsoft releases them: no subsetting and no conversion.
+
 ## Files on disk
 
 All local and human-readable (ARC-6). The README lists them, under "Where Twominal Code keeps its files". Writes are atomic. JSONC files are changed with `jsonc-parser` edits, so their comments survive.

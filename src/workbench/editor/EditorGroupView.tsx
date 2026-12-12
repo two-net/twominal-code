@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useRef, useState } from "preact/hooks";
 import { useDragEnd } from "../ui/useDragEnd";
 import { untracked, useSignalEffect } from "@preact/signals";
+import { FONT_FEATURES_SETTING } from "../../editor-core/fonts";
 import { editorOptions, monaco } from "../../editor-core/monaco";
 import { textFiles } from "../../editor-core/textFiles";
 import { configuration } from "../config/configuration";
@@ -79,7 +80,7 @@ export function EditorGroupView({ group }: { group: EditorGroup }) {
         if (entry?.preview && entry.input.kind === "text" && entry.input.file.dirty.value) editors.pin(group, entry);
       }),
       configuration.onDidChange((e) => {
-        if (e.affects("editor") || e.affects("workbench")) {
+        if (e.affects("editor") || e.affects("workbench") || e.affects(FONT_FEATURES_SETTING)) {
           editor.updateOptions(optionsFor(shown.current));
           diffRef.current?.updateOptions(optionsFor(shown.current));
         }

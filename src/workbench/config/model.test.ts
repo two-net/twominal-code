@@ -85,4 +85,20 @@ describe("change detection", () => {
     expect(affects(changed, "editor.tabSize")).toBe(true);
     expect(affects(changed, "files")).toBe(false);
   });
+
+  it("sees changes under keys that contain dots", () => {
+    const tree = (text: string) => parseSettings(text).values;
+    const exclude = (on: boolean) => tree(`{ "files.exclude": { "**/.git": ${on}, "**/*.o": true } }`);
+    expect(changedKeys(exclude(true), exclude(false))).toEqual(["files.exclude.**/.git"]);
+    expect(affects(changedKeys(exclude(true), exclude(false)), "files.exclude")).toBe(true);
+    expect(changedKeys(tree("{}"), exclude(true))).toEqual(["files.exclude.**/.git", "files.exclude.**/*.o"]);
+  });
+
+  it("names a key whose value turns into an object, or is an empty one", () => {
+    const tree = (text: string) => parseSettings(text).values;
+    expect(changedKeys(tree('{ "a.b": null }'), tree('{ "a.b": { "path": "zsh" } }'))).toEqual(["a.b", "a.b.path"]);
+    expect(changedKeys(tree("{}"), tree('{ "a.b": {} }'))).toEqual(["a.b"]);
+    // Only the order differs.
+    expect(changedKeys(tree('{ "a": { "x": 1, "y": 2 } }'), tree('{ "a": { "y": 2, "x": 1 } }'))).toEqual([]);
+  });
 });

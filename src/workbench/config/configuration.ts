@@ -186,12 +186,14 @@ class Configuration {
   /**
    * Writes a value to the user or workspace settings file, keeping its
    * comments and formatting. `undefined` removes the key. With `language`,
-   * it goes in that language's section ("[python]").
+   * it goes in that language's section ("[python]"). A path, such as
+   * `["twominal.font.features", "Fira Code", "ss01"]`, changes one entry
+   * inside an object setting and leaves the rest of it as it is written.
    */
-  async update(key: string, value: unknown, target: ConfigTarget = "user", language?: string, folder?: string): Promise<void> {
+  async update(key: string | readonly string[], value: unknown, target: ConfigTarget = "user", language?: string, folder?: string): Promise<void> {
     const file = target === "folder" ? (folder ? this.folderFiles.get(folder) : undefined) : this.files[target];
     if (!file) throw new Error(`There are no ${target} settings to change.`);
-    const path = [...(file.section ? [file.section] : []), ...(language ? [`[${language}]`] : []), key];
+    const path = [...(file.section ? [file.section] : []), ...(language ? [`[${language}]`] : []), ...(typeof key === "string" ? [key] : key)];
     // Workspace files use tabs, as VS Code writes them.
     const formattingOptions: FormattingOptions = file.section ? { insertSpaces: false, tabSize: 4, eol: "\n" } : { insertSpaces: true, tabSize: 4, eol: "\n" };
     const edits = modify(file.text || "{}", path, value, { formattingOptions });

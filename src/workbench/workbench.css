@@ -829,6 +829,7 @@ mark.highlight {
   padding: 4px 12px;
   overflow: auto;
   font-family: var(--tc-font-code);
+  font-feature-settings: var(--tc-code-features);
   font-size: 12px;
   line-height: 18px;
   white-space: pre;
@@ -1932,7 +1933,8 @@ ins.search-replacement {
 .setting-description code,
 .setting-checkbox code,
 .setting-enum-description code {
-  font-family: var(--wb-mono-font, ui-monospace, Menlo, monospace);
+  font-family: var(--tc-font-code);
+  font-feature-settings: var(--tc-code-features);
   font-size: 0.92em;
   background: var(--wb-list-hover);
   padding: 0 3px;
@@ -2295,6 +2297,7 @@ ins.search-replacement {
   flex: none;
   color: var(--wb-fg-muted);
   font-family: var(--tc-font-code);
+  font-feature-settings: var(--tc-code-features);
   font-size: 12px;
 }
 
@@ -2912,7 +2915,8 @@ body.debugging .statusbar {
 
 .debug-value,
 .repl-text {
-  font-family: var(--wb-font-mono, ui-monospace, Menlo, monospace);
+  font-family: var(--tc-font-code);
+  font-feature-settings: var(--tc-code-features);
 }
 
 .debug-value-string {
@@ -3218,7 +3222,8 @@ body.repl-nowrap .repl-text {
   border: none;
   background: transparent;
   color: var(--wb-fg);
-  font-family: var(--wb-font-mono, ui-monospace, Menlo, monospace);
+  font-family: var(--tc-font-code);
+  font-feature-settings: var(--tc-code-features);
   font-size: inherit;
   line-height: 19px;
   outline: none;

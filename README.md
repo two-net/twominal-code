@@ -11,6 +11,7 @@ Twominal Code is a local-first desktop code editor. It runs VS Code extensions, 
 - search and replace across the folder
 - the Settings and Keyboard Shortcuts editors, with `settings.json` and `keybindings.json`
 - Dark, Light and System appearance, under **View › Appearance**. System, the default, follows the operating system. **Color Theme** (<kbd>⌘K</kbd> <kbd>⌘T</kbd>, or <kbd>Ctrl+K</kbd> <kbd>Ctrl+T</kbd>) chooses the theme for each
+- programming ligatures (`=>`, `!==`) in the editor, diffs and the terminal, with Cascadia Code included as the default font; see [Fonts and ligatures](#fonts-and-ligatures)
 - session restore with hot exit: windows, editors and unsaved changes come back after a quit or a crash
 - the integrated terminal: your login shell, several terminals and side-by-side splits, and terminal profiles from `terminal.integrated.*` settings
 - Git source control: stage, commit and switch branches from the Source Control view, with Git colours in the explorer and change bars in the editor (it uses your installed `git`)
@@ -66,6 +67,31 @@ Known limits, until later work:
 - Files dragged in from Finder are not opened yet; drag and drop works within the app (tabs, the explorer, editor groups).
 - It has been built and tested on macOS only so far ([#18](https://github.com/two-net/twominal-code/issues/18)).
 - On macOS, the first time a debugger starts a program, the system asks for permission to use the developer tools. Until that is allowed, a C, C++, Rust or Swift debug session waits at the start.
+
+## Fonts and ligatures
+
+Code is shown in Cascadia Code, which comes with the app. Any installed font works too, and its ligatures appear if it has them. A ligature only changes how characters are drawn: each one keeps its column, and the cursor and selection still go through it character by character.
+
+| Setting | What it does | Default |
+| --- | --- | --- |
+| `editor.fontFamily` | The font for the editor, diffs, Output and other code | Cascadia Code, then the system's monospaced fonts |
+| `terminal.integrated.fontFamily` | The font for the terminal | the editor's |
+| `editor.fontLigatures` | Ligatures everywhere but the terminal. VS Code's text form (`"'calt' on, 'ss01' on"`) works as well | `true` |
+| `terminal.integrated.fontLigatures.enabled` | Ligatures in the terminal | `true` |
+| `twominal.font.features` | Features of each font, such as stylistic sets | none |
+
+**Preferences: Font Features** in the Command Palette lists the features the font you use has, and turns them on and off. It saves them by font, so each font keeps its own:
+
+```json
+"twominal.font.features": {
+    "Cascadia Code": { "zero": true, "ss01": true },
+    "Fira Code": { "ss02": true }
+}
+```
+
+The names are OpenType feature tags: `zero` is the slashed zero, `ss01` to `ss20` are stylistic sets and `cv01` to `cv99` are character variants. A font's own page says what each of its sets changes.
+
+In the terminal, a long run such as a line of dashes is drawn as plain characters when joining it would move it off the grid. The terminal does not join letters, which a few fonts do (Monaspace's "texture healing").
 
 ## Where Twominal Code keeps its files
 

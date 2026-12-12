@@ -67,4 +67,21 @@ describe("configuration layers", () => {
     expect(configuration.get("test.win", { resource: "/work/app/x.py", language: "python" })).toBe(true);
     expect(configuration.get("test.res", { resource: "/work/app/x.py" })).toBe(false);
   });
+
+  it("changes one entry inside an object setting", async () => {
+    const USER = "/user/settings.json";
+    const key = "test.features";
+    files.set(USER, '{\n    "test.features": {\n        // For reading\n        "Fira Code": { "zero": true },\n        "M+ 1.2": { "ss01": true }\n    }\n}\n');
+    await configuration.loadUser(USER);
+    const changes: boolean[] = [];
+    const listener = configuration.onDidChange((e) => changes.push(e.affects(key)));
+    await configuration.update([key, "Fira Code", "ss02"], true);
+    await configuration.update([key, "M+ 1.2", "ss01"], false);
+    expect(configuration.get(key)).toEqual({ "Fira Code": { zero: true, ss02: true }, "M+ 1.2": { ss01: false } });
+    await configuration.update([key, "Fira Code", "zero"], undefined);
+    expect(configuration.get(key)).toEqual({ "Fira Code": { ss02: true }, "M+ 1.2": { ss01: false } });
+    expect(files.get(USER)).toContain("// For reading");
+    expect(changes).toEqual([true, true, true]);
+    listener.dispose();
+  });
 });

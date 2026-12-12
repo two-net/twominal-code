@@ -63,4 +63,4 @@ The bright ember and amber are for the mark and other graphics. Don't use them f
 
 ## Type
 
-The interface uses the operating system's UI font, and code uses the system monospaced font (`--tc-font-ui`, `--tc-font-code`). The wordmark is the product name set in the UI font at weight 600. A bundled ligature font is a separate requirement (FNT-5).
+The interface uses the operating system's UI font (`--tc-font-ui`). Code uses the font of the editor's settings (`--tc-font-code`, with `--tc-code-features`), which is the bundled Cascadia Code by default. The wordmark is the product name set in the UI font at weight 600.

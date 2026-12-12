@@ -15,6 +15,8 @@ import { Terminal, type ILink } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
 import { StandardKeyboardEvent } from "monaco-editor/base/browser/keyboardEvent";
 import { isMac } from "../../base/os";
+import { fontAdvance, joinedCells } from "../../editor-core/fontProbe";
+import { featureSettingsFor } from "../../editor-core/fonts";
 import {
   errorMessage,
   stat,
@@ -31,6 +33,8 @@ import { keybindingService } from "../services";
 import { activeTheme } from "../themes/themeService";
 import { resolveColor } from "../themes/workbenchColors";
 import { findPathCandidates, formatTerminalMessage, formatTitle, programName, resolveOutputPath } from "./terminalModel";
+import { fontWithFeatures, redrawNewAtlas, renderers } from "./terminalGlyphs";
+import { LigatureFinder, longestLigature } from "./terminalLigatures";
 import { terminalTheme } from "./terminalTheme";
 
 export interface TerminalLaunch {
@@ -79,6 +83,9 @@ export class TerminalInstance {
   private readonly fit = new FitAddon();
   private readonly search = new SearchAddon({ highlightLimit: 1000 });
   private webgl: WebglAddon | undefined;
+  private ligatures: { joiner: number; finder: LigatureFinder } | undefined;
+  private longestLigature = 0;
+  private pixelRatio = window.devicePixelRatio;
   private opened = false;
   private ptyId: number | undefined;
   private starting: Promise<void> | undefined;
@@ -153,6 +160,7 @@ export class TerminalInstance {
       this.hasSelection.value = selected;
       if (selected && settingValue("terminal.integrated.copyOnSelection", false)) void writeText(this.xterm.getSelection());
     });
+    this.xterm.onRender(() => this.onRendered());
     this.xterm.buffer.onBufferChange((buffer) => (this.altBuffer.value = buffer.type === "alternate"));
     this.search.onDidChangeResults(({ resultIndex, resultCount }) => (this.findResults.value = { index: resultIndex, count: resultCount }));
     this.element.addEventListener("contextmenu", (e) => this.onContextMenu(e));
@@ -166,10 +174,11 @@ export class TerminalInstance {
     if (this.element.parentElement !== parent) parent.appendChild(this.element);
     if (!this.opened) {
       this.opened = true;
-      this.xterm.open(this.element);
+      openMeasuredInPage(this.xterm, this.element);
       this.xterm.textarea?.addEventListener("focus", () => this.host.focused(this, true));
       this.xterm.textarea?.addEventListener("blur", () => this.host.focused(this, false));
       this.loadRenderer();
+      this.applyFontFeatures();
     }
     this.fitNow();
     this.xterm.refresh(0, this.xterm.rows - 1);
@@ -497,11 +506,44 @@ export class TerminalInstance {
       (this.xterm.options as Record<string, unknown>)[key] = value;
     }
     if (!this.webgl && this.opened) this.loadRenderer();
-    if (this.webgl && settingValue<string>("terminal.integrated.gpuAcceleration", "auto") === "off") {
-      this.webgl.dispose();
-      this.webgl = undefined;
-    }
+    if (this.webgl && settingValue<string>("terminal.integrated.gpuAcceleration", "auto") === "off") this.unloadRenderer(this.webgl);
+    this.applyFontFeatures();
     this.scheduleFit();
+  }
+
+  /** Ligatures and the font's other features, from the settings. */
+  private applyFontFeatures(): void {
+    if (!this.opened) return;
+    const { font, features, ligatures } = terminalFont();
+    // The glyphs take it from here: those in the page, and those on xterm's canvas.
+    this.element.style.fontFeatureSettings = features;
+    const finder = ligatures ? ligatureFinder(font, features) : undefined;
+    if (finder !== this.ligatures?.finder) {
+      if (this.ligatures) this.xterm.deregisterCharacterJoiner(this.ligatures.joiner);
+      this.ligatures = finder && { finder, joiner: this.xterm.registerCharacterJoiner((text) => finder.ranges(text, this.longestLigature)) };
+      this.xterm.refresh(0, this.xterm.rows - 1);
+    }
+    this.measureLigatures();
+  }
+
+  /** Ligatures only as long as they stay in their cells, which depend on the size and the screen. */
+  private measureLigatures(): void {
+    const screen = this.xterm.element?.querySelector(".xterm-screen");
+    if (!screen || !this.ligatures) return;
+    const characterWidth = fontAdvance(terminalFont().font) * (this.xterm.options.fontSize ?? 12);
+    const longest = longestLigature(characterWidth, screen.getBoundingClientRect().width / this.xterm.cols);
+    if (longest === this.longestLigature) return;
+    this.longestLigature = longest;
+    this.xterm.refresh(0, this.xterm.rows - 1);
+  }
+
+  private onRendered(): void {
+    if (this.webgl) redrawNewAtlas(this.xterm, this.webgl);
+    // Moved to a screen with other pixels, and so other cells.
+    if (this.pixelRatio !== window.devicePixelRatio) {
+      this.pixelRatio = window.devicePixelRatio;
+      this.measureLigatures();
+    }
   }
 
   private loadRenderer(): void {
@@ -512,15 +554,21 @@ export class TerminalInstance {
       webgl.onContextLoss(() => {
         // Fall back to the DOM renderer for good.
         webglFailed = true;
-        webgl.dispose();
-        if (this.webgl === webgl) this.webgl = undefined;
+        this.unloadRenderer(webgl);
       });
       this.xterm.loadAddon(webgl);
+      renderers.add(webgl);
       this.webgl = webgl;
     } catch {
       webglFailed = true;
       this.webgl = undefined;
     }
+  }
+
+  private unloadRenderer(webgl: WebglAddon): void {
+    renderers.delete(webgl);
+    webgl.dispose();
+    if (this.webgl === webgl) this.webgl = undefined;
   }
 
   private scheduleFit(): void {
@@ -538,6 +586,7 @@ export class TerminalInstance {
     } catch {
       // Not measured yet.
     }
+    this.measureLigatures();
   }
 
   dispose(): void {
@@ -549,9 +598,37 @@ export class TerminalInstance {
     this.observer.disconnect();
     if (this.ptyId !== undefined) void terminalKill(this.ptyId).catch(() => undefined);
     this.ptyId = undefined;
+    if (this.webgl) renderers.delete(this.webgl);
     this.xterm.dispose();
     this.element.remove();
   }
+}
+
+/**
+ * Opens a terminal with its font measured in the page. xterm would rather use
+ * an OffscreenCanvas, but WebKit does not give one the fonts the user
+ * installed, so the cells would have the width of another font. It falls back
+ * to the page when there is no such canvas.
+ */
+function openMeasuredInPage(xterm: Terminal, parent: HTMLElement): void {
+  const scope = globalThis as { OffscreenCanvas?: unknown };
+  const { OffscreenCanvas } = scope;
+  scope.OffscreenCanvas = undefined;
+  try {
+    xterm.open(parent);
+  } finally {
+    scope.OffscreenCanvas = OffscreenCanvas;
+  }
+}
+
+let lastFinder: { font: string; features: string; finder: LigatureFinder } | undefined;
+
+/** The ligatures of a font; every terminal has the same one, and shares what it found. */
+function ligatureFinder(font: string, features: string): LigatureFinder {
+  if (lastFinder?.font !== font || lastFinder.features !== features) {
+    lastFinder = { font, features, finder: new LigatureFinder((run) => joinedCells(font, features, run)) };
+  }
+  return lastFinder.finder;
 }
 
 function findDecorations(): ISearchOptions["decorations"] {
@@ -563,13 +640,20 @@ function findDecorations(): ISearchOptions["decorations"] {
   };
 }
 
+/** The font of every terminal: its family list, its features, and whether to look for ligatures. */
+function terminalFont(): { font: string; features: string; ligatures: boolean } {
+  const font = settingValue("terminal.integrated.fontFamily", "") || settingValue("editor.fontFamily", "monospace");
+  const ligatures = settingValue("terminal.integrated.fontLigatures.enabled", true);
+  const switched = ligatures && (settingValue("terminal.integrated.fontLigatures.featureSettings", "") || true);
+  return { font, features: featureSettingsFor(font, switched), ligatures };
+}
+
 /** xterm options from the settings and the current colours. */
 function terminalOptions() {
-  const fontFamily =
-    settingValue("terminal.integrated.fontFamily", "") || settingValue("editor.fontFamily", "Menlo, Monaco, 'Courier New', monospace");
+  const { font, features } = terminalFont();
   const sensitivity = settingValue("terminal.integrated.mouseWheelScrollSensitivity", 1);
   return {
-    fontFamily,
+    fontFamily: fontWithFeatures(font, features),
     fontSize: settingValue("terminal.integrated.fontSize", isMac() ? 12 : 14),
     lineHeight: settingValue("terminal.integrated.lineHeight", 1),
     letterSpacing: settingValue("terminal.integrated.letterSpacing", 0),

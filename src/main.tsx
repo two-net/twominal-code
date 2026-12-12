@@ -28,7 +28,9 @@ import { Workbench } from "./workbench/layout/Workbench";
 import { h } from "preact";
 import { setEditorSettings } from "./editor-core/settings";
 import { startMonaco } from "./editor-core/monaco";
+import { loadCodeFont } from "./editor-core/fonts";
 import { startThemes } from "./workbench/themes/themesContribution";
+import { startFonts } from "./workbench/fonts/fontsContribution";
 import { startWorkspace } from "./workbench/workspace";
 import { startEditors } from "./workbench/editor/editorContribution";
 import { startEditorStatus } from "./workbench/editor/editorStatus";
@@ -72,6 +74,8 @@ window.addEventListener("unhandledrejection", (e) => {
 });
 
 async function start(): Promise<void> {
+  // The rest of the start does not wait for it; what is drawn does.
+  const codeFont = loadCodeFont().catch((err) => mainLog.error(`Cannot load the code font: ${err?.message ?? err}`));
   const context = await windowContext();
   setOS(context.os);
   setProduct(context);
@@ -115,6 +119,8 @@ async function start(): Promise<void> {
   await startUserPreferences();
   startKeyboardDispatcher();
 
+  await codeFont;
+  startFonts();
   restoreLayout(saved);
   render(h(Workbench, {}), document.getElementById("workbench")!);
   mainLog.info(`Window ${context.label} started`);

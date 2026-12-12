@@ -1,3 +1,20 @@
+/* The font for code (SRS FNT-5), as Microsoft releases it: "Cascadia Code" is a
+   reserved name, so the files must not be changed. Each has every weight. */
+@font-face {
+  font-family: "Cascadia Code";
+  src: url("./assets/fonts/CascadiaCode.woff2") format("woff2");
+  font-weight: 200 700;
+  font-display: block;
+}
+
+@font-face {
+  font-family: "Cascadia Code";
+  src: url("./assets/fonts/CascadiaCodeItalic.woff2") format("woff2");
+  font-style: italic;
+  font-weight: 200 700;
+  font-display: block;
+}
+
 /* Twominal Code brand tokens. Values and usage: branding/README.md.
    The roles colour the page until the theme does (workbench/themes/). The
    appearance setting decides what prefers-color-scheme is. */
@@ -23,8 +40,10 @@
   --tc-accent: var(--tc-ember-700);
 
   --tc-font-ui: system-ui, -apple-system, "Segoe UI", Ubuntu, Cantarell, "Noto Sans", sans-serif;
-  --tc-font-code: ui-monospace, "SF Mono", "Cascadia Code", "JetBrains Mono", Menlo, Consolas,
-    monospace;
+  /* Wherever code is shown. Both follow the editor's font settings once those
+     are read (workbench/fonts/), so use them together. */
+  --tc-font-code: "Cascadia Code", ui-monospace, Menlo, Consolas, monospace;
+  --tc-code-features: "liga" on, "calt" on;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -60,6 +79,7 @@ body {
 code,
 kbd {
   font-family: var(--tc-font-code);
+  font-feature-settings: var(--tc-code-features);
   font-size: 0.95em;
 }
 

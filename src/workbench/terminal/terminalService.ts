@@ -5,6 +5,7 @@
 import { batch, computed, effect, signal, untracked } from "@preact/signals";
 import { message } from "@tauri-apps/plugin-dialog";
 import { os } from "../../base/os";
+import { FONT_FEATURES_SETTING } from "../../editor-core/fonts";
 import { terminalDefaultShell, terminalKillWindow, terminalWhich } from "../../platform/ipc";
 import { executeCommand } from "../commands";
 import { configuration } from "../config/configuration";
@@ -391,7 +392,7 @@ export function startTerminalSettings(): void {
     if (e.affects("terminal.integrated.commandsToSkipShell")) {
       skipShell = commandsToSkipShell(settingValue("terminal.integrated.commandsToSkipShell", []));
     }
-    if (e.affects("terminal.integrated") || e.affects("editor.fontFamily")) {
+    if (e.affects("terminal.integrated") || e.affects("editor.fontFamily") || e.affects(FONT_FEATURES_SETTING)) {
       for (const instance of allTerminals.peek()) instance.applySettings();
     }
   });

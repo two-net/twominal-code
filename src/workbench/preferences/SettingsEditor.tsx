@@ -125,7 +125,8 @@ function TextControl({ setting, value, onCommit, numeric }: { setting: SettingSc
 }
 
 function Control({ setting, value, onCommit }: { setting: SettingSchema; value: unknown; onCommit: (v: unknown) => void }) {
-  if (setting.type === "boolean") {
+  // A few settings also take a string, as VS Code's `editor.fontLigatures`: that is for the file.
+  if (setting.type === "boolean" && typeof value !== "string") {
     return (
       <label class="setting-checkbox">
         <input type="checkbox" checked={value === true} onChange={(e) => onCommit((e.currentTarget as HTMLInputElement).checked)} />
@@ -201,7 +202,7 @@ function SettingItem({ setting, target, language }: { setting: SettingSchema; ta
           <Codicon name="gear" />
         </button>
       </div>
-      {setting.type !== "boolean" && (
+      {(setting.type !== "boolean" || typeof value === "string") && (
         <div class="setting-description">
           <Description text={setting.description} />
         </div>

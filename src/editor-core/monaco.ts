@@ -12,6 +12,7 @@ import { StandaloneServices } from "monaco-editor/editor/standalone/browser/stan
 import { ICodeEditorService } from "monaco-editor/editor/browser/services/codeEditorService";
 import { basename } from "../base/paths";
 import { matchGlob } from "../base/glob";
+import { featureSettingsFor } from "./fonts";
 import { settings, type SettingsScope } from "./settings";
 
 export { monaco };
@@ -154,6 +155,8 @@ export function editorOptions(scope: SettingsScope = {}): monaco.editor.IEditorO
   for (const key of ["tabSize", "insertSpaces", "detectIndentation", "trimAutoWhitespace", "defaultFormatter", "formatOnSave"]) {
     delete options[key];
   }
+  // Monaco takes the ligature setting as a list of font features, too.
+  if (typeof options.fontFamily === "string") options.fontLigatures = featureSettingsFor(options.fontFamily, options.fontLigatures);
   return options as monaco.editor.IEditorOptions;
 }
 

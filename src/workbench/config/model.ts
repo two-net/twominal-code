@@ -105,27 +105,23 @@ export function resolve(layers: Layers, language?: string): ValueTree {
   return result;
 }
 
-/** Every dotted key that leads to a non-object value, e.g. "editor.fontSize". */
-export function leafKeys(tree: ValueTree, prefix = "", out = new Set<string>()): Set<string> {
-  for (const [key, value] of Object.entries(tree)) {
-    const full = prefix ? `${prefix}.${key}` : key;
-    if (isObject(value) && Object.keys(value).length > 0) {
-      leafKeys(value, full, out);
-    } else {
-      out.add(full);
-    }
-  }
-  return out;
-}
-
-/** The dotted keys whose values differ between two trees. */
-export function changedKeys(before: ValueTree, after: ValueTree): string[] {
-  const keys = new Set([...leafKeys(before), ...leafKeys(after)]);
+/**
+ * The dotted keys whose values differ between two trees. They are compared
+ * node by node, because a key inside an object setting may itself contain
+ * dots: a glob in "files.exclude", a font's name.
+ */
+export function changedKeys(before: ValueTree, after: ValueTree, prefix = ""): string[] {
   const changed: string[] = [];
-  for (const key of keys) {
-    if (JSON.stringify(getFromTree(before, key)) !== JSON.stringify(getFromTree(after, key))) {
-      changed.push(key);
-    }
+  for (const key of new Set([...Object.keys(before), ...Object.keys(after)])) {
+    const full = prefix ? `${prefix}.${key}` : key;
+    const [a, b] = [before[key], after[key]];
+    if (JSON.stringify(a) === JSON.stringify(b)) continue;
+    const inside = changedKeys(isObject(a) ? a : {}, isObject(b) ? b : {}, full);
+    // Two objects differ only by what is in them; otherwise the key itself
+    // changed, unless what an object added or took away already says so.
+    const plain = [a, b].some((v) => v !== undefined && !isObject(v));
+    if (plain || (inside.length === 0 && !(isObject(a) && isObject(b)))) changed.push(full);
+    changed.push(...inside);
   }
   return changed;
 }

@@ -305,7 +305,7 @@ export function ExtensionsView() {
         />
       </div>
       {product.safeMode && <p class="extensions-note">Safe mode: every extension is off. Quit {product.name} and open it again to turn them back on.</p>}
-      {!!entries.length && <p class="extensions-note">Themes and languages of extensions work. Their programs do not run yet.</p>}
+      {!!entries.length && <p class="extensions-note">Themes, languages and settings of extensions work. Their programs do not run yet.</p>}
       {searches ? (
         <>
           {searchError.value ? (

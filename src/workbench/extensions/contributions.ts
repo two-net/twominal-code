@@ -23,6 +23,8 @@ export interface Contributor {
   readonly path: string;
   /** A file of the extension, by its path in the manifest. Undefined for one that is not inside its folder. */
   file(path: unknown): string | undefined;
+  /** The same for a full path, as from a file of the extension that names others. */
+  owns(path: string): string | undefined;
   /** Tells the log that something in the manifest is wrong. The rest still counts. */
   warn(message: string): void;
 }
@@ -51,6 +53,7 @@ export async function readExtensionFile(path: string): Promise<string> {
 
 export function contributorOf(entry: Pick<ExtensionEntry, "id" | "name" | "builtin" | "installed">): Contributor {
   const { path } = entry.installed;
+  const owns = (full: string) => (isEqualOrParent(full, path) ? full : undefined);
   return {
     id: entry.id,
     name: entry.name,
@@ -58,9 +61,9 @@ export function contributorOf(entry: Pick<ExtensionEntry, "id" | "name" | "built
     path,
     file: (inside) => {
       if (typeof inside !== "string" || !inside) return undefined;
-      const full = resolvePath(path, inside.replace(/^\/+/, ""));
-      return isEqualOrParent(full, path) ? full : undefined;
+      return owns(resolvePath(path, inside.replace(/^\/+/, "")));
     },
+    owns,
     warn: (message) => mainLog.warn(`Extension ${entry.id}: ${message}`),
   };
 }

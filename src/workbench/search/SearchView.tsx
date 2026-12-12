@@ -7,7 +7,7 @@ import { useLayoutEffect, useRef, useState } from "preact/hooks";
 import { basename, dirname } from "../../base/paths";
 import { executeCommand } from "../commands";
 import { keybindingLabel } from "../keybindings/defaults";
-import { fileIcon } from "../ui/fileIcons";
+import { FileIcon } from "../ui/FileIcon";
 import { Codicon } from "../ui/labels";
 import { vimActive } from "../vim/vimMode";
 import { folderOf, relativeLabel, workspaceFolders } from "../workspace";
@@ -278,7 +278,7 @@ function Row({ row, focused }: { row: ResultRow; focused: boolean }) {
         <span class="search-twistie">
           <Codicon name={row.expanded ? "chevron-down" : "chevron-right"} />
         </span>
-        <Codicon name={fileIcon(path)} class="search-file-icon" />
+        <FileIcon path={path} class="search-file-icon" />
         <span class="search-file-name">{basename(path)}</span>
         {dir && dirname(path) !== folder && <span class="search-file-dir">{dir}</span>}
         <span class="search-row-actions" onClick={(e) => e.stopPropagation()}>

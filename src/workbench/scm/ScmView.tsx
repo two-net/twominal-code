@@ -4,14 +4,14 @@
 
 import { signal } from "@preact/signals";
 import { useLayoutEffect, useRef } from "preact/hooks";
-import { basename, dirname } from "../../base/paths";
+import { basename, dirname, join } from "../../base/paths";
 import { executeCommand } from "../commands";
 import { createContextKey } from "../context";
 import { configuration } from "../config/configuration";
 import { settingValue } from "../config/settingValue";
 import { keybindingLabel } from "../keybindings/defaults";
 import { showContextMenu, type ContextMenuItem } from "../ui/contextMenu";
-import { fileIcon } from "../ui/fileIcons";
+import { FileIcon } from "../ui/FileIcon";
 import { Codicon } from "../ui/labels";
 import { moveBetweenRows } from "../ui/rowKeys";
 import { branchLabel, statusColor, statusLetter, statusText, type GitResource, type GroupId } from "./gitModel";
@@ -315,7 +315,7 @@ function ResourceRow({ repository, resource }: { repository: Repository; resourc
         void showContextMenu(resourceMenu(repository, resource));
       }}
     >
-      <Codicon name={fileIcon(name)} class="scm-file-icon" />
+      <FileIcon path={join(repository.root, resource.rel)} class="scm-file-icon" />
       <span class={`scm-name${deleted ? " deleted" : ""}`} style={{ color }}>
         {name}
       </span>

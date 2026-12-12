@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "preact/hooks";
 import { useSignalEffect } from "@preact/signals";
-import { Codicon, Highlighted } from "../ui/labels";
+import { AnyIcon } from "../ui/FileIcon";
+import { Highlighted } from "../ui/labels";
 import { usePresence } from "../ui/motion";
 import { currentQuickInput, hideQuickInput, type QuickInputSession } from "./quickinput";
 import { createContextKey } from "../context";
@@ -159,7 +160,7 @@ function QuickInputBox({ session }: { session: QuickInputSession }) {
               }}
             >
               <div class="quick-input-item-main">
-                {item.icon && <Codicon name={item.icon} class="quick-input-item-icon" />}
+                {item.icon && <AnyIcon icon={item.icon} class="quick-input-item-icon" />}
                 <span class="quick-input-item-label">
                   <Highlighted text={item.label} ranges={item.highlights?.label} />
                 </span>

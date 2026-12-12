@@ -11,7 +11,8 @@ import { EDITOR_DRAG_TYPE, RESOURCES_DRAG_TYPE } from "../editor/Tabs";
 import { settingValue } from "../config/settingValue";
 import { fileDecoration } from "../decorations/decorations";
 import { Codicon } from "../ui/labels";
-import { fileIcon } from "../ui/fileIcons";
+import { explorerIcons } from "../themes/fileIcons";
+import { FileIcon } from "../ui/FileIcon";
 import { showContextMenu, type ContextMenuItem } from "../ui/contextMenu";
 import { notifications } from "../notifications/notifications";
 import { vimActive } from "../vim/vimMode";
@@ -92,7 +93,7 @@ function InlineInput({ initial, siblings, current, isDirectory, depth, onCommit 
   return (
     <div class="explorer-row editing" style={{ paddingLeft: `${depth * INDENT + 8}px` }}>
       <span class="explorer-twistie" />
-      <Codicon name={isDirectory ? "folder" : fileIcon(value || "file")} class="explorer-icon" />
+      <FileIcon path={value || "file"} kind={isDirectory ? "folder" : "file"} class="explorer-icon" />
       <div class="explorer-input-wrap">
         <input
           ref={input}
@@ -139,6 +140,7 @@ export function ExplorerView() {
 
   // Rows plus the new-entry row, where it goes.
   type Row = { item: ExplorerItem } | { create: { parent: ExplorerItem; isDirectory: boolean } };
+  const icons = explorerIcons.value;
   const display: Row[] = rows.map((item) => ({ item }));
   if (edit?.kind === "new") {
     const at = edit.parent === model.root ? 0 : rows.indexOf(edit.parent) + 1;
@@ -449,10 +451,10 @@ export function ExplorerView() {
               onDragOver={(e) => onDragOver(e, item)}
               onDrop={(e) => onDrop(e, item)}
             >
-              <span class="explorer-twistie">
-                {item.isDirectory && <Codicon name={item.expanded ? "chevron-down" : "chevron-right"} />}
-              </span>
-              {!item.isDirectory && <Codicon name={fileIcon(item.name)} class="explorer-icon" />}
+              {icons.arrows && <span class="explorer-twistie">{item.isDirectory && <Codicon name={item.expanded ? "chevron-down" : "chevron-right"} />}</span>}
+              {(icons.folders || !item.isDirectory) && (
+                <FileIcon path={item.path} kind={!item.isDirectory ? "file" : model.multiRoot && item.depth === 0 ? "rootFolder" : "folder"} expanded={item.expanded} class="explorer-icon" />
+              )}
               <span class={`explorer-label${decoration?.strikethrough ? " deco-strike" : ""}`} style={colors ? { color: decoration!.color } : undefined}>
                 {item.name}
               </span>

@@ -107,6 +107,8 @@ To add a colour, give it an id in both shipped themes. `themes.test.ts` checks t
 
 An extension's theme is read when it is first used (`ThemeEntry.load`). `loadChosenThemes()` reads the chosen ones before the first frame.
 
+Draw the icon of a file or folder with `<FileIcon path=… />`, never with a codicon of your choice: the file icon theme decides (`themes/fileIcons.ts`). The app's own icons are codicons. `themes/productIcons.ts` writes a rule of CSS for each one that an extension adds or changes, so `<Codicon name=… />` and Monaco show those without knowing of it.
+
 ## Languages
 
 `src/editor-core/languages.ts` says which language a file is in. Languages that extensions contribute, VS Code's own included, come first. Monaco's are what is left: for safe mode, and for files that no extension knows. Ask this module, not `monaco.languages.getLanguages()`.

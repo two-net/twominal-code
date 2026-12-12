@@ -8,13 +8,13 @@
 
 import { signal, type Signal } from "@preact/signals";
 import { fuzzyMatch, type Range } from "../../base/filters";
+import type { ItemIcon } from "../ui/FileIcon";
 
 export interface QuickPickItem {
   label: string;
   description?: string;
   detail?: string;
-  /** Codicon name. */
-  icon?: string;
+  icon?: ItemIcon;
   /** Right-aligned text, e.g. a keybinding. */
   keybinding?: string;
   /** Highlights from a provider that matched the filter itself. */

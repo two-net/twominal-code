@@ -9,7 +9,7 @@ import { matchGlob } from "../../base/glob";
 import { executeCommand } from "../commands";
 import { editors, inputPath } from "../editor/editors";
 import { showContextMenu } from "../ui/contextMenu";
-import { fileIcon } from "../ui/fileIcons";
+import { FileIcon } from "../ui/FileIcon";
 import { Codicon } from "../ui/labels";
 import { moveBetweenRows } from "../ui/rowKeys";
 import { vimActive } from "../vim/vimMode";
@@ -178,7 +178,7 @@ function FileGroup({ group, first }: { group: MarkerGroup; first: boolean }) {
         }}
       >
         <Codicon name={isCollapsed ? "chevron-right" : "chevron-down"} class="problems-twistie" />
-        <Codicon name={fileIcon(group.path)} class="problems-file-icon" />
+        <FileIcon path={group.path} class="problems-file-icon" />
         <span class="problems-file-name">{basename(group.path)}</span>
         {dir && dirname(group.path) !== group.path && <span class="problems-file-dir">{dir}</span>}
         <span class="problems-count">{group.markers.length}</span>

@@ -25,7 +25,7 @@ Twominal Code is a local-first desktop code editor. It runs VS Code extensions, 
 - Vim mode, built in and off by default: modes, motions, operators, text objects, registers, macros and `:` commands, with Vim keys for the editor's language features and for moving in lists; see [Vim mode](#vim-mode)
 - snippets from your snippet files and `.vscode/*.code-snippets`
 - workspace trust: a folder runs nothing of its own until you say that you trust it; see [Workspace trust](#workspace-trust)
-- VS Code extensions, installed from [Open VSX](https://open-vsx.org) or a VSIX file, updated, and turned on and off for everything or one workspace. Color themes and languages work; programs do not run yet. See [Extensions](#extensions)
+- VS Code extensions, installed from [Open VSX](https://open-vsx.org) or a VSIX file, updated, and turned on and off for everything or one workspace. Themes, languages and settings work; programs do not run yet. See [Extensions](#extensions)
 - importing your settings, keyboard shortcuts and snippets from VS Code (or VS Code Insiders, or VSCodium): offered on the first launch, and later with **Import Settings from VS Code...** in the Command Palette
 
 See [SRS.md](SRS.md) for what it will do, and the issues for progress.
@@ -69,7 +69,6 @@ Known limits, until later work:
 
 - VS Code extensions can be installed, but their programs do not run yet ([#11](https://github.com/two-net/twominal-code/issues/11)). Until then:
   - Syntax colouring and typing rules are VS Code's, for all of its languages. Completions and checks are what the Monaco editor has built in: for TypeScript, JavaScript, JSON, CSS and HTML. TypeScript and JavaScript type checks are off, because without a project's own language server they would report false errors.
-  - Icon themes from extensions do not apply.
   - Anything only an extension provides is reported as needing one rather than run. That covers task types other than `shell`, `process`, `npm` and `typescript`, debug types other than the built-in ones (such as `node` or `cppdbg`), and `${command:...}` variables that name an extension's command.
 - Files dragged in from Finder are not opened yet; drag and drop works within the app (tabs, the explorer, editor groups).
 - It has been built and tested on macOS only so far ([#18](https://github.com/two-net/twominal-code/issues/18)).

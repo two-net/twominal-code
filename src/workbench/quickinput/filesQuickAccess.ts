@@ -9,7 +9,6 @@ import { registerCommand } from "../commands";
 import { settingValue } from "../config/settingValue";
 import { editors } from "../editor/editors";
 import { recentlyOpened } from "../editor/history";
-import { fileIcon } from "../ui/fileIcons";
 import { tildify } from "../ui/paths";
 import { product } from "../product";
 import { folderOf, workspaceFolders, workspaceRelative } from "../workspace";
@@ -46,7 +45,7 @@ function shifted(path: string, ranges: { label?: Range[]; description?: Range[] 
 }
 
 function item(path: string, ranges?: { label?: Range[]; description?: Range[] }): FileItem {
-  return { path, label: basename(path), description: describe(path), icon: fileIcon(path), highlights: ranges };
+  return { path, label: basename(path), description: describe(path), icon: { path }, highlights: ranges };
 }
 
 async function provide(filter: string, token: { cancelled: boolean }): Promise<QuickPickItem[]> {

@@ -20,6 +20,13 @@ declare module "monaco-editor/editor/standalone/browser/standaloneServices" {
   }
 }
 
+declare module "monaco-editor/base/common/codicons" {}
+
+declare module "monaco-editor/base/common/codiconsUtil" {
+  /** The characters of the codicon font, by the names of the icons. */
+  export function getCodiconFontCharacters(): Record<string, number>;
+}
+
 declare module "monaco-editor/base/common/lifecycle" {
   export interface IDisposable {
     dispose(): void;

@@ -6,6 +6,7 @@ import { FILE_PRIORITY, parseLanguageConfiguration, setLanguageConfiguration } f
 import { registerLanguage, whenLanguageUsed } from "../../editor-core/languages";
 import { registerGrammar } from "../../editor-core/textmate";
 import { errorMessage } from "../../platform/ipc";
+import { registerLanguageIcon } from "../themes/fileIcons";
 import { contributionPoint, isObject, objects, readExtensionFile, text, texts, type Contributor } from "./contributions";
 
 const record = (value: unknown): Record<string, string> | undefined =>
@@ -49,6 +50,9 @@ export function registerLanguagePoints(): void {
           mimetypes: texts(language.mimetypes),
         }),
       );
+      const icon = isObject(language.icon) ? language.icon : {};
+      const [light, dark] = [extension.file(icon.light), extension.file(icon.dark)];
+      if (light || dark) store.add(registerLanguageIcon(id, { light: (light ?? dark)!, dark: (dark ?? light)! }));
       const path = extension.file(language.configuration);
       if (path) store.add(configurationFile(extension, id, path));
       else if (language.configuration) extension.warn(`The configuration of ${id} is not a file of the extension.`);

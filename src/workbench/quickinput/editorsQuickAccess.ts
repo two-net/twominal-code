@@ -6,7 +6,6 @@ import { fuzzyMatch } from "../../base/filters";
 import { dirname } from "../../base/paths";
 import { registerCommand } from "../commands";
 import { editors, inputFile, inputName, inputPath, type EditorEntry, type EditorGroup } from "../editor/editors";
-import { fileIcon } from "../ui/fileIcons";
 import { relativeLabel } from "../workspace";
 import { currentQuickInput, quickInput, registerQuickAccessProvider, type QuickPickItem } from "./quickinput";
 
@@ -27,7 +26,7 @@ function toItem(group: EditorGroup, entry: EditorEntry, withGroup: boolean): Edi
   return {
     label: `${dirty ? "● " : ""}${inputName(entry.input)}`,
     description: [withGroup ? `Group ${index}` : undefined, where].filter(Boolean).join(" • ") || undefined,
-    icon: entry.input.kind === "diff" ? "diff" : entry.input.kind === "custom" ? entry.input.icon : fileIcon(path ?? inputName(entry.input)),
+    icon: entry.input.kind === "diff" ? "diff" : entry.input.kind === "custom" ? entry.input.icon : { path: path ?? inputName(entry.input) },
     group,
     entry,
   };

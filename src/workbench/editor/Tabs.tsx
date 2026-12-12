@@ -11,7 +11,7 @@ import { useActiveLine, useGlide } from "../ui/motion";
 import { showContextMenu, type ContextMenuItem } from "../ui/contextMenu";
 import { editors, inputFile, inputName, inputPath, type EditorEntry, type EditorGroup } from "./editors";
 import { closeEntries } from "./editorActions";
-import { fileIcon } from "../ui/fileIcons";
+import { AnyIcon } from "../ui/FileIcon";
 import { dirname, basename } from "../../base/paths";
 import { tildify } from "../ui/paths";
 
@@ -172,7 +172,7 @@ export function Tabs({ group }: { group: EditorGroup }) {
           const decoColor = decoration?.color && settingValue("workbench.editor.decorations.colors", true) ? decoration.color : undefined;
           const decoLetter = decoration?.letter && settingValue("workbench.editor.decorations.badges", false) ? decoration.letter : undefined;
           const icon =
-            entry.input.kind === "diff" ? "diff" : entry.input.kind === "image" ? "file-media" : entry.input.kind === "custom" ? entry.input.icon : fileIcon(path ?? name);
+            entry.input.kind === "diff" ? "diff" : entry.input.kind === "image" ? "file-media" : entry.input.kind === "custom" ? entry.input.icon : { path: path ?? name };
           return (
             <div
               key={entry.input.id}
@@ -215,7 +215,7 @@ export function Tabs({ group }: { group: EditorGroup }) {
                 onDrop(e, e.clientX > rect.left + rect.width / 2 ? index + 1 : index);
               }}
             >
-              <Codicon name={icon} class="tab-icon" />
+              <AnyIcon icon={icon} class="tab-icon" />
               <span class="tab-label" style={decoColor ? { color: decoColor } : undefined}>
                 {name}
               </span>

@@ -1,5 +1,5 @@
-// A codicon for a file, by name. A file icon theme replaces this with
-// extensions (#11).
+// The app's own file icons: a codicon for a file, by name. A file icon theme
+// takes their place (themes/fileIcons.ts).
 
 import { basename, extname } from "../../base/paths";
 
@@ -35,7 +35,7 @@ const CODE = new Set([
   ".sh", ".zsh", ".bash", ".fish", ".ps1", ".lua", ".sql", ".toml", ".yaml", ".yml", ".xml", ".dart", ".scala", ".zig",
 ]);
 
-export function fileIcon(path: string): string {
+export function codiconFor(path: string): string {
   const name = basename(path).toLowerCase();
   if (name === ".gitignore" || name === ".gitattributes" || name === ".gitmodules") return "source-control";
   if (name === "license" || name.startsWith("license.")) return "law";

@@ -12,6 +12,7 @@ import { isMac } from "../../base/os";
 import { errorMessage } from "../../platform/ipc";
 import { notifications } from "../notifications/notifications";
 import { workspaceTrusted } from "../trust/trust";
+import { AnyIcon, type ItemIcon } from "../ui/FileIcon";
 import { Codicon } from "../ui/labels";
 import { openPath } from "./agentsService";
 import { attach, attachmentsOf, droppedAttachments, findMentions, forgetAttachments, iconOf, keyOf, labelOf, partOf, type Attachment, type Mention } from "./context";
@@ -36,7 +37,7 @@ interface Suggestion {
   label: string;
   hint?: string;
   description?: string;
-  icon?: string;
+  icon?: ItemIcon;
   accept(): void;
 }
 
@@ -284,7 +285,7 @@ function Suggestions({ id, list, active, label }: { id: string; list: readonly S
     <div class="agent-commands" role="listbox" id={id} aria-label={label} ref={box}>
       {list.map((item, index) => (
         <div key={item.key} id={`${id}-${index}`} role="option" aria-selected={index === active} class={`agent-command-row${index === active ? " active" : ""}`} onMouseDown={(e) => (e.preventDefault(), item.accept())}>
-          {item.icon && <Codicon name={item.icon} />}
+          {item.icon && <AnyIcon icon={item.icon} />}
           <span class="agent-command-name">
             {item.label}
             {item.hint && <span class="agent-command-hint"> {item.hint}</span>}
@@ -306,7 +307,7 @@ function Chips({ list, back }: { list: Signal<readonly Attachment[]>; back: () =
         const open = item.kind === "file" ? () => openPath(item.path) : item.kind === "part" ? () => openPath(item.path, item.lines.start) : undefined;
         return (
           <span key={keyOf(item)} class="agent-chip" role="listitem" title={"path" in item ? item.path : label}>
-            {item.kind === "image" ? <img src={`data:${item.mimeType};base64,${item.data}`} alt="" /> : <Codicon name={iconOf(item)} />}
+            {item.kind === "image" ? <img src={`data:${item.mimeType};base64,${item.data}`} alt="" /> : <AnyIcon icon={iconOf(item)} />}
             {open ? (
               <button class="agent-chip-name" onClick={() => void open()}>
                 {label}

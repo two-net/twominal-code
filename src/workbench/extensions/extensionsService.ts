@@ -17,6 +17,7 @@ import { mainLog } from "../output/output";
 import { product } from "../product";
 import { quickInput } from "../quickinput/quickinput";
 import { workspaceMemento } from "../session/session";
+import { loadChosenFileIcons } from "../themes/fileIcons";
 import { loadChosenThemes } from "../themes/themeService";
 import { restrictedByExtensions, workspaceTrusted } from "../trust/trust";
 import { startContributions } from "./contributions";
@@ -72,8 +73,8 @@ export async function loadExtensions(): Promise<void> {
   registerThemePoints();
   registerSettingPoints();
   startContributions(extensionCatalog.enabled);
-  // The first frame has the chosen theme's colours.
-  await loadChosenThemes();
+  // The first frame has the chosen theme's colours and icons.
+  await Promise.all([loadChosenThemes(), loadChosenFileIcons()]);
 }
 
 const names = (list: readonly string[]) => (list.length < 3 ? list.join(" and ") : `${list.slice(0, -1).join(", ")} and ${list.at(-1)}`);

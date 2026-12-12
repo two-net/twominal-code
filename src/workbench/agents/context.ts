@@ -17,7 +17,7 @@ import { notifications } from "../notifications/notifications";
 import { workspaceSymbols } from "../quickinput/editorQuickAccess";
 import type { TerminalInstance } from "../terminal/terminalInstance";
 import { activeTerminal } from "../terminal/terminalService";
-import { fileIcon } from "../ui/fileIcons";
+import type { ItemIcon } from "../ui/FileIcon";
 import { relativeLabel, workspaceFolders } from "../workspace";
 import { picture } from "./pictures";
 
@@ -90,12 +90,11 @@ export function labelOf(item: Attachment): string {
   }
 }
 
-export function iconOf(item: Attachment): string {
+export function iconOf(item: Attachment): ItemIcon {
   switch (item.kind) {
     case "file":
-      return fileIcon(item.path);
     case "folder":
-      return "folder";
+      return { path: item.path, kind: item.kind };
     case "part":
       return item.name ? "symbol-method" : "selection";
     case "text":
@@ -212,7 +211,7 @@ export interface Mention {
   attachment: Attachment;
   label: string;
   description: string;
-  icon: string;
+  icon: ItemIcon;
 }
 
 const FILES = 20;
@@ -221,7 +220,7 @@ const SHOWN = 30;
 function mentionOf(path: string, kind: "file" | "folder" = "file"): Mention {
   const around = dirname(path);
   const top = workspaceFolders.peek().some((folder) => folder.path === around);
-  return { attachment: { kind, path }, label: basename(path), description: top ? "" : relativeLabel(around), icon: kind === "folder" ? "folder" : fileIcon(path) };
+  return { attachment: { kind, path }, label: basename(path), description: top ? "" : relativeLabel(around), icon: { path, kind } };
 }
 
 /** What `@` can mean, best first. */

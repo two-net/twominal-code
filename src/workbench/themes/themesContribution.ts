@@ -6,7 +6,10 @@ import { executeCommand, registerCommand } from "../commands";
 import { registerSettings } from "../config/schema";
 import { notifications } from "../notifications/notifications";
 import { quickInput, type QuickPickItem } from "../quickinput/quickinput";
+import { configuration } from "../config/configuration";
 import { slotOf, type Slot } from "./colorTheme";
+import { chosenFileIcons, FILE_ICONS_SETTING, fileIconThemes, previewFileIcons, SHIPPED_FILE_ICONS, startFileIcons } from "./fileIcons";
+import { chosenProductIcons, PRODUCT_ICONS_SETTING, previewProductIcons, productIconThemes, SHIPPED_PRODUCT_ICONS, startProductIcons } from "./productIcons";
 import { activeTheme, chooseTheme, colorThemes, currentSlot, endPreview, MODE_SETTING, previewTheme, registerSlotSettings, setAppearanceMode, startThemeService, type ThemeEntry } from "./themeService";
 
 registerSettings([
@@ -64,13 +67,54 @@ export async function selectTheme(): Promise<void> {
   });
 }
 
+/** Chooses among themes of icons, showing each one on the way. */
+async function selectIcons<T extends string | null>(options: { key: string; placeholder: string; items: { id: T; label: string }[]; current: unknown; preview: (id: T | undefined) => void }): Promise<void> {
+  const items = options.items.map(({ id, label }) => ({ label, id }));
+  const chosen = await quickInput.pick(items, {
+    placeholder: options.placeholder,
+    keepOrder: true,
+    activeItem: items.find((item) => item.id === options.current),
+    onActive: (item) => options.preview(item?.id),
+  });
+  try {
+    const { workspace, default: usual } = configuration.inspect(options.key);
+    if (chosen) await configuration.update(options.key, workspace === undefined && chosen.id === usual ? undefined : chosen.id, workspace === undefined ? "user" : "workspace");
+  } finally {
+    options.preview(undefined);
+  }
+}
+
+const byLabel = <T extends { label: string }>(list: readonly T[]) => [...list].sort((a, b) => a.label.localeCompare(b.label));
+
+const selectFileIcons = () =>
+  selectIcons<string | null>({
+    key: FILE_ICONS_SETTING,
+    placeholder: "Select File Icon Theme (Up/Down Keys to Preview)",
+    items: [{ id: SHIPPED_FILE_ICONS, label: "Twominal" }, ...byLabel(fileIconThemes.peek()), { id: null, label: "None" }],
+    current: chosenFileIcons.peek(),
+    preview: (id) => (previewFileIcons.value = id === undefined ? undefined : { id }),
+  });
+
+const selectProductIcons = () =>
+  selectIcons({
+    key: PRODUCT_ICONS_SETTING,
+    placeholder: "Select Product Icon Theme (Up/Down Keys to Preview)",
+    items: [{ id: SHIPPED_PRODUCT_ICONS, label: "Default" }, ...byLabel(productIconThemes.peek())],
+    current: chosenProductIcons.peek(),
+    preview: (id) => (previewProductIcons.value = id),
+  });
+
 export function startThemes(): void {
   startThemeService();
+  startFileIcons();
+  startProductIcons();
   const category = "Preferences";
   for (const { mode, command, title } of MODES) {
     registerCommand({ id: command, title, category, run: () => setAppearanceMode(mode) });
   }
   registerCommand({ id: "workbench.action.selectTheme", title: "Color Theme", category, run: selectTheme });
+  registerCommand({ id: "workbench.action.selectIconTheme", title: "File Icon Theme", category, run: selectFileIcons });
+  registerCommand({ id: "workbench.action.selectProductIconTheme", title: "Product Icon Theme", category, run: selectProductIcons });
   registerCommand({
     id: "workbench.action.toggleLightDarkThemes",
     title: "Toggle between Light/Dark Themes",

@@ -11,7 +11,7 @@ import { basename, dirname } from "../../../base/paths";
 import { textFiles } from "../../../editor-core/textFiles";
 import { presentText } from "../../../editor-core/workspaceEdit";
 import { errorMessage } from "../../../platform/ipc";
-import { fileIcon } from "../../ui/fileIcons";
+import { FileIcon } from "../../ui/FileIcon";
 import { Codicon } from "../../ui/labels";
 import { moveBetweenRows } from "../../ui/rowKeys";
 import { onDidFilesChange } from "../../workspace";
@@ -206,7 +206,7 @@ function FileRow({ thread, file, first, open, changed }: { thread: AgentSession;
         }}
       >
         <Codicon name={open ? "chevron-down" : "chevron-right"} class="scm-twistie" />
-        <Codicon name={fileIcon(name)} class="scm-file-icon" />
+        <FileIcon path={path} class="scm-file-icon" />
         <span class={`scm-name${file.last === null && !opaque ? " deleted" : ""}`}>
           <ExactText text={name} />
         </span>

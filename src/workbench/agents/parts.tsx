@@ -7,6 +7,7 @@ import { renderMarkdown } from "monaco-editor/base/browser/markdownRenderer";
 import type { AgentSession, SessionStatus } from "../../agent-host/session";
 import { PERMISSION_MODES } from "../../agent-host/permissions";
 import type { PermissionMode } from "../../agent-host/transcript";
+import { findLanguage } from "../../editor-core/languages";
 import { monaco } from "../../editor-core/monaco";
 import { Codicon } from "../ui/labels";
 import { openLink } from "./agentsService";
@@ -136,9 +137,10 @@ function codeBlock(language: string, text: string, colour: boolean): HTMLElement
   copy.innerHTML = '<span class="codicon codicon-copy" aria-hidden="true"></span>';
   copy.addEventListener("click", () => void writeText(text));
   block.append(code, copy);
-  if (colour && language && text.length < 50_000 && monaco.languages.getLanguages().some((l) => l.id === language || l.aliases?.some((alias) => alias.toLowerCase() === language))) {
+  const known = colour && language && text.length < 50_000 ? findLanguage(language) : undefined;
+  if (known) {
     // Monaco escapes the text it colours.
-    void monaco.editor.colorize(text, language, {}).then(
+    void monaco.editor.colorize(text, known.id, {}).then(
       (html) => (code.innerHTML = html.replace(/<br\/?>$/, "")),
       () => undefined,
     );

@@ -93,6 +93,17 @@ for (const [theme, base] of [
       }
     });
 
+    it("does so for what TextMate grammars colour", () => {
+      const used = theme.tokenColors.filter((rule) => rule.settings.foreground);
+      expect(used.length).toBeGreaterThan(20);
+      for (const { scope, settings } of used) {
+        expect(settings.foreground, String(scope)).toMatch(/^#[0-9a-f]{6}$/);
+        for (const id of ["editor.background", "editor.lineHighlightBackground"]) {
+          expect(contrast(settings.foreground!, theme.colors["editor.background"], theme.colors[id]), `${scope} on ${id}`).toBeGreaterThanOrEqual(MINIMUM);
+        }
+      }
+    });
+
     it("keeps a selected row readable in the editor's own lists", () => {
       const text = theme.colors["list.activeSelectionForeground"];
       expect(contrast(text, theme.colors["editorWidget.background"], theme.colors["list.activeSelectionBackground"])).toBeGreaterThanOrEqual(MINIMUM);
@@ -120,7 +131,7 @@ describe("theme CSS", () => {
 });
 
 describe("a theme with few colours", () => {
-  const sparse: ColorTheme = { id: "Sparse", label: "Sparse", type: "dark", colors: { "editor.background": "#101010", "editor.foreground": "#eeeeee" }, rules: [] };
+  const sparse: ColorTheme = { id: "Sparse", label: "Sparse", type: "dark", colors: { "editor.background": "#101010", "editor.foreground": "#eeeeee" }, tokenColors: [], rules: [] };
 
   it("uses its nearest colour, then the shipped theme's for its appearance", () => {
     expect(resolveColor(sparse, ...WORKBENCH_COLORS["--wb-sidebar-bg"])).toBe("#101010");

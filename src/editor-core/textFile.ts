@@ -13,7 +13,8 @@ import { basename } from "../base/paths";
 import { isWindows } from "../base/os";
 import { isPlatformError, readFile, stat, writeFile } from "../platform/ipc";
 import { decode, encode, encodingFromBOM, sniff } from "./encoding";
-import { applyModelOptions, languageFor, monaco } from "./monaco";
+import { languageFor } from "./languages";
+import { applyModelOptions, monaco } from "./monaco";
 import { runSaveParticipants, type SaveReason } from "./saveFlow";
 import { settings } from "./settings";
 import { minimalLineEdit } from "./textEdits";
@@ -43,6 +44,8 @@ export class TextFile {
   readonly path: string | undefined;
   readonly name = signal("");
   readonly dirty = signal(false);
+  /** The language its name and text stand for. The user can have chosen another. */
+  private guess: string | undefined;
   /** The file was deleted on disk while open. */
   readonly orphaned = signal(false);
   readonly readonly = signal(false);
@@ -85,6 +88,7 @@ export class TextFile {
     const uri = monaco.Uri.file(path);
     const model = monaco.editor.createModel(decoded.text, languageFor(path, firstLine), uri);
     const file = new TextFile(model, path, basename(path));
+    file.guess = model.getLanguageId();
     file.encoding.value = decoded.encoding;
     file.bom = encodingFromBOM(bytes) !== undefined;
     file.version = { mtime: info.mtime, size: info.size };
@@ -98,6 +102,7 @@ export class TextFile {
   static missing(path: string): TextFile {
     const model = monaco.editor.createModel("", languageFor(path), monaco.Uri.file(path));
     const file = new TextFile(model, path, basename(path));
+    file.guess = model.getLanguageId();
     file.encoding.value = settings().get<string>("files.encoding", { resource: path }) ?? "utf8";
     file.isNew = true;
     file.setDefaultEOL();
@@ -117,6 +122,13 @@ export class TextFile {
     // An untitled file with text is unsaved work.
     file.updateDirty();
     return file;
+  }
+
+  /** There are other languages now. A language that the user chose stays. */
+  guessAgain(): void {
+    if (this.path === undefined || this.model.getLanguageId() !== this.guess) return;
+    monaco.editor.setModelLanguage(this.model, languageFor(this.path, this.model.getLineContent(1).slice(0, 200)) ?? "plaintext");
+    this.guess = this.model.getLanguageId();
   }
 
   private setDefaultEOL(): void {

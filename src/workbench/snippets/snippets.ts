@@ -5,7 +5,8 @@
 
 import { effect } from "@preact/signals";
 import { join } from "../../base/paths";
-import { languageName, monaco } from "../../editor-core/monaco";
+import { knownLanguages, languageName } from "../../editor-core/languages";
+import { monaco } from "../../editor-core/monaco";
 import { writeFileThroughEditor } from "../../editor-core/workspaceEdit";
 import { errorMessage, listDir, readTextFile } from "../../platform/ipc";
 import { registerCommand } from "../commands";
@@ -232,8 +233,7 @@ async function configureSnippets(): Promise<void> {
     })),
   ];
   const have = new Set(files.filter((f) => f.source === "user").map((f) => fileLanguage(f.path)));
-  const languages: Item[] = monaco.languages
-    .getLanguages()
+  const languages: Item[] = knownLanguages()
     .filter((l) => !have.has(l.id))
     .map((l) => ({ id: l.id, name: languageName(l.id) }))
     .sort((a, b) => a.name.localeCompare(b.name))

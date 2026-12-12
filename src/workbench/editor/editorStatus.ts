@@ -4,8 +4,9 @@
 import { effect } from "@preact/signals";
 import { activeEditorTick, trackActiveEditor } from "./activeEditor";
 import { ENCODINGS, encodingInfo } from "../../editor-core/encoding";
-import { languageName, monaco } from "../../editor-core/monaco";
-import { extname, basename } from "../../base/paths";
+import { knownLanguages, languageFor, languageName } from "../../editor-core/languages";
+import { monaco } from "../../editor-core/monaco";
+import { extname } from "../../base/paths";
 import { registerCommand } from "../commands";
 import { configuration } from "../config/configuration";
 import { notifications } from "../notifications/notifications";
@@ -107,8 +108,7 @@ async function changeLanguageMode(): Promise<void> {
   const file = inputFile(editors.activeInput!);
   const ext = file?.path ? extname(file.path) : "";
   type Item = QuickPickItem & { languageId?: string; action?: "auto" | "associate" };
-  const languages: Item[] = monaco.languages
-    .getLanguages()
+  const languages: Item[] = knownLanguages()
     .filter((l) => l.aliases?.length)
     .map((l) => ({
       label: l.aliases![0],
@@ -124,8 +124,7 @@ async function changeLanguageMode(): Promise<void> {
   });
   if (!chosen) return;
   if (chosen.action === "auto") {
-    const guess = monaco.languages.getLanguages().find((l) => l.extensions?.includes(ext) || l.filenames?.includes(basename(file?.path ?? "")));
-    monaco.editor.setModelLanguage(model, guess?.id ?? "plaintext");
+    monaco.editor.setModelLanguage(model, languageFor(file?.path ?? "", model.getLineContent(1)) ?? "plaintext");
     return;
   }
   if (chosen.action === "associate") {

@@ -652,7 +652,7 @@ export interface RegistryExtensionDetails extends RegistryExtension, ExtensionVe
   checksum: boolean;
 }
 
-export type ExtensionSource = { kind: "registry"; address: string } | { kind: "file" };
+export type ExtensionSource = { kind: "registry"; address: string } | { kind: "file" } | { kind: "builtin" };
 
 export interface InstalledExtension {
   id: string;
@@ -680,7 +680,7 @@ export const extensionsVersions = (id: string, offset = 0) => invoke<{ versions:
 export const extensionsDetails = (id: string, version: string) => invoke<RegistryExtensionDetails>("extensions_details", { id, version });
 /** A README, a changelog or an icon of the registry. */
 export const extensionsAsset = (url: string) => invoke<ArrayBuffer>("extensions_asset", { url });
-/** What is installed. The files stay while this window is open; `anew` says that it has just started. */
+/** What is installed, and what comes with the app. The files stay while this window is open; `anew` says that it has just started. */
 export const extensionsInstalled = (anew: boolean) => invoke<{ extensions: InstalledExtension[]; disabled: string[] }>("extensions_installed", { anew });
 /** Installs a version, or updates to it. Fails with `ENOCHECKSUM` if the registry has no checksum and `allowUnverified` is off. */
 export function extensionsInstall(id: string, version: string, options: { preRelease: boolean; allowUnverified: boolean }, onProgress: (event: ExtensionProgress) => void): Promise<void> {

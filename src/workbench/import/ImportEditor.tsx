@@ -154,7 +154,7 @@ export function ImportEditor({ onClose }: { onClose: () => void }) {
               })}
             </fieldset>
             {editing}
-            <p class="import-muted">Extensions and themes are not imported: Twominal Code cannot run VS Code extensions yet.</p>
+            <p class="import-muted">Extensions and themes are not imported. Install them in the Extensions view.</p>
             <div class="import-actions">
               <button class="button" type="submit" disabled={busy || !chosen.length} data-autofocus>
                 {busy ? "Importing…" : "Import"}

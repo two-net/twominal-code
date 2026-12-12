@@ -3,6 +3,7 @@
 // that fall below 4.5:1 here made lighter (SRS TH-5; see themes.test.ts).
 
 import type { ColorTheme } from "./colorTheme";
+import { syntaxColors } from "./syntax";
 
 const CREAM = "#f4eee4";
 const MUTED = "#b7afc9";
@@ -122,6 +123,31 @@ export const twominalDark: ColorTheme = {
     "debugTokenExpression.number": "#b5cea8",
     "debugTokenExpression.boolean": "#68a4d5",
   },
+  tokenColors: syntaxColors({
+    text: CREAM,
+    comment: "#6d945c",
+    string: "#ce9178",
+    escape: "#d7ba7d",
+    regexp: "#d7848c",
+    number: "#b5cea8",
+    constant: "#569cd6",
+    named: "#4fc1ff",
+    keyword: "#569cd6",
+    control: "#c586c0",
+    type: "#4ec9b0",
+    function: "#dcdcaa",
+    variable: "#9cdcfe",
+    tag: "#569cd6",
+    bracket: "#8a8a8a",
+    attribute: "#9cdcfe",
+    key: "#9cdcfe",
+    selector: "#d7ba7d",
+    link: "#ce9178",
+    inserted: "#b5cea8",
+    deleted: "#ce9178",
+    changed: "#569cd6",
+    invalid: "#f44e4e",
+  }),
   rules: [
     { token: "invalid", foreground: "f44e4e" },
     { token: "variable.predefined", foreground: "7489be" },

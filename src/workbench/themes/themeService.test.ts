@@ -39,8 +39,8 @@ const { twominalLight } = await import("./twominalLight");
 
 const USER = "/user/settings.json";
 const WORKSPACE = "/work/.vscode/settings.json";
-const midnight: ColorTheme = { id: "Midnight", label: "Midnight", type: "dark", colors: { "editor.background": "#000", "sideBar.background": "#010101" }, rules: [] };
-const chalk: ColorTheme = { id: "Chalk", label: "Chalk", type: "light", colors: { "editor.background": "#ffffff" }, rules: [] };
+const midnight: ColorTheme = { id: "Midnight", label: "Midnight", type: "dark", colors: { "editor.background": "#000", "sideBar.background": "#010101" }, tokenColors: [], rules: [] };
+const chalk: ColorTheme = { id: "Chalk", label: "Chalk", type: "light", colors: { "editor.background": "#ffffff" }, tokenColors: [], rules: [] };
 
 async function userSettings(settings: object): Promise<void> {
   files.set(USER, JSON.stringify(settings));
@@ -119,10 +119,27 @@ describe("the theme of each appearance", () => {
 
   it("is the shipped one when the named theme is missing or of the other kind", () => {
     const themes = service.colorThemes.value;
-    expect(service.themeForSlot(themes, "dark", "Midnight").id).toBe("Midnight");
-    expect(service.themeForSlot(themes, "dark", "Chalk")).toBe(twominalDark);
-    expect(service.themeForSlot(themes, "light", "Dark Modern")).toBe(twominalLight);
-    expect(service.themeForSlot(themes, "light", undefined)).toBe(twominalLight);
+    expect(service.entryForSlot(themes, "dark", "Midnight")?.id).toBe("Midnight");
+    for (const [slot, id] of [["dark", "Chalk"], ["light", "Dark Modern"], ["light", undefined]] as const) expect(service.entryForSlot(themes, slot, id)).toBeUndefined();
+    expect(service.activeTheme.value).toBe(twominalLight);
+  });
+
+  it("is read when it is first used, with the shipped one until then (EXT-11)", async () => {
+    let arrive = (_: ColorTheme) => {};
+    const read = vi.fn(() => new Promise<ColorTheme>((resolve) => (arrive = resolve)));
+    const broken = vi.fn(async (): Promise<ColorTheme> => Promise.reject(new Error("no such file")));
+    disposables.push(service.registerColorTheme({ id: "Late", label: "Late", type: "dark", read }), service.registerColorTheme({ id: "Broken", label: "Broken", type: "light", read: broken }));
+    expect(read).not.toHaveBeenCalled();
+    systemIs(true);
+    await userSettings({ [service.SLOT_SETTINGS.dark]: "Late", [service.SLOT_SETTINGS.light]: "Broken" });
+    expect(service.activeTheme.value).toBe(twominalDark);
+    arrive({ ...midnight, id: "Late", label: "Late" });
+    await service.loadChosenThemes();
+    expect(service.activeTheme.value).toMatchObject({ id: "Late", colors: { "editor.background": "#000000" } });
+    expect(read).toHaveBeenCalledOnce();
+    // One that cannot be read leaves the shipped one.
+    systemIs(false);
+    expect(service.activeTheme.value).toBe(twominalLight);
   });
 
   it("goes back to the shipped one when its theme is removed, and keeps the setting", async () => {

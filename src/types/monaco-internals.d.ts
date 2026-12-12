@@ -320,3 +320,78 @@ declare module "monaco-editor/platform/actions/common/actions" {
     appendMenuItem(menu: MenuId, item: { command: { id: string; title: string }; when?: ContextKeyExpression; group?: string; order?: number }): { dispose(): void };
   };
 }
+
+declare module "monaco-editor/editor/common/languages/modesRegistry" {
+  import type { languages } from "monaco-editor";
+  export const ModesRegistry: { registerLanguage(language: languages.ILanguageExtensionPoint): { dispose(): void } };
+}
+
+declare module "monaco-editor/editor/common/languages/language" {
+  import type { ServiceIdentifier } from "monaco-editor/platform/instantiation/common/instantiation";
+  export interface ILanguageService {
+    readonly languageIdCodec: { encodeLanguageId(language: string): number; decodeLanguageId(id: number): string };
+    onDidRequestBasicLanguageFeatures(listener: (language: string) => void): { dispose(): void };
+    requestBasicLanguageFeatures(language: string): void;
+  }
+  export const ILanguageService: ServiceIdentifier<ILanguageService>;
+}
+
+declare module "monaco-editor/editor/common/languages/languageConfigurationRegistry" {
+  import type { languages } from "monaco-editor";
+  import type { ServiceIdentifier } from "monaco-editor/platform/instantiation/common/instantiation";
+  export interface ILanguageConfigurationService {
+    register(language: string, configuration: languages.LanguageConfiguration, priority?: number): { dispose(): void };
+  }
+  export const ILanguageConfigurationService: ServiceIdentifier<ILanguageConfigurationService>;
+}
+
+declare module "monaco-editor/editor/common/languages" {
+  export interface IState {
+    clone(): IState;
+    equals(other: IState): boolean;
+  }
+  export class EncodedTokenizationResult {
+    constructor(tokens: Uint32Array, fonts: readonly unknown[], endState: IState);
+    readonly tokens: Uint32Array;
+    readonly endState: IState;
+  }
+  export interface ITokenizationSupport {
+    getInitialState(): IState;
+    tokenize(line: string, hasEOL: boolean, state: IState): unknown;
+    tokenizeEncoded(line: string, hasEOL: boolean, state: IState): EncodedTokenizationResult;
+  }
+  export const TokenizationRegistry: {
+    get(language: string): ITokenizationSupport | null;
+    getOrCreate(language: string): Promise<ITokenizationSupport | null>;
+    registerFactory(language: string, factory: { readonly tokenizationSupport: Promise<ITokenizationSupport | null> }): { dispose(): void };
+    getColorMap(): unknown[] | null;
+  };
+}
+
+declare module "monaco-editor/languages/features/json/jsonMode" {
+  import type { json } from "monaco-editor";
+  export function setupMode(defaults: typeof json.jsonDefaults): void;
+}
+
+declare module "monaco-editor/languages/features/typescript/tsMode" {
+  import type { languages, typescript, Uri } from "monaco-editor";
+  type Worker = (...uris: Uri[]) => Promise<unknown>;
+  export class WorkerManager {
+    constructor(mode: string, defaults: typescript.LanguageServiceDefaults);
+    getLanguageServiceWorker(...uris: Uri[]): Promise<unknown>;
+  }
+  export class LibFiles {
+    constructor(worker: Worker);
+  }
+  export const SuggestAdapter: new (worker: Worker) => languages.CompletionItemProvider;
+  export const SignatureHelpAdapter: new (worker: Worker) => languages.SignatureHelpProvider;
+  export const QuickInfoAdapter: new (worker: Worker) => languages.HoverProvider;
+  export const DocumentHighlightAdapter: new (worker: Worker) => languages.DocumentHighlightProvider;
+  export const DefinitionAdapter: new (libraries: LibFiles, worker: Worker) => languages.DefinitionProvider;
+  export const ReferenceAdapter: new (libraries: LibFiles, worker: Worker) => languages.ReferenceProvider;
+  export const OutlineAdapter: new (worker: Worker) => languages.DocumentSymbolProvider;
+  export const RenameAdapter: new (libraries: LibFiles, worker: Worker) => languages.RenameProvider;
+  export const FormatAdapter: new (worker: Worker) => languages.DocumentRangeFormattingEditProvider;
+  export const FormatOnTypeAdapter: new (worker: Worker) => languages.OnTypeFormattingEditProvider;
+  export const DiagnosticsAdapter: new (libraries: LibFiles, defaults: typescript.LanguageServiceDefaults, selector: string, worker: Worker) => { dispose(): void };
+}

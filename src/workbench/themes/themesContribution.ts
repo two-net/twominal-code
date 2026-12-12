@@ -1,12 +1,13 @@
 // Settings and commands for the appearance (SRS TH-1, TH-2, TH-6, TH-7).
 
+import { effect } from "@preact/signals";
 import type { AppearanceMode } from "../../platform/ipc";
 import { executeCommand, registerCommand } from "../commands";
 import { registerSettings } from "../config/schema";
 import { notifications } from "../notifications/notifications";
 import { quickInput, type QuickPickItem } from "../quickinput/quickinput";
-import { slotOf, type ColorTheme, type Slot } from "./colorTheme";
-import { activeTheme, chooseTheme, colorThemes, currentSlot, endPreview, MODE_SETTING, previewTheme, registerSlotSettings, setAppearanceMode, startThemeService } from "./themeService";
+import { slotOf, type Slot } from "./colorTheme";
+import { activeTheme, chooseTheme, colorThemes, currentSlot, endPreview, MODE_SETTING, previewTheme, registerSlotSettings, setAppearanceMode, startThemeService, type ThemeEntry } from "./themeService";
 
 registerSettings([
   {
@@ -21,7 +22,7 @@ registerSettings([
     category: "Workbench › Appearance",
   },
 ]);
-registerSlotSettings();
+effect(registerSlotSettings);
 
 const MODES: { mode: AppearanceMode; command: string; title: string }[] = [
   { mode: "system", command: "twominal.appearance.useSystem", title: "Use System Appearance" },
@@ -31,10 +32,10 @@ const MODES: { mode: AppearanceMode; command: string; title: string }[] = [
 
 const SLOT_NAMES: Readonly<Record<Slot, string>> = { dark: "Dark", light: "Light" };
 
-type ThemeItem = QuickPickItem & { theme: ColorTheme };
+type ThemeItem = QuickPickItem & { theme: ThemeEntry };
 
 /** The installed themes, those for the appearance in use first. */
-export function themeItems(themes: readonly ColorTheme[], current: Slot): ThemeItem[] {
+export function themeItems(themes: readonly ThemeEntry[], current: Slot): ThemeItem[] {
   const order: Slot[] = current === "dark" ? ["dark", "light"] : ["light", "dark"];
   return order.flatMap((slot) =>
     themes
@@ -50,7 +51,7 @@ export async function selectTheme(): Promise<void> {
   const before = activeTheme.peek();
   const chosen = await quickInput.pick(items, {
     placeholder: "Select Color Theme (Up/Down Keys to Preview)",
-    activeItem: items.find((i) => i.theme === before),
+    activeItem: items.find((i) => i.theme.id === before.id),
     onActive: (item) => (previewTheme.value = item?.theme),
   });
   await endPreview(chosen && (() => chooseTheme(chosen.theme)));

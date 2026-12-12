@@ -6,6 +6,7 @@ import { computed, signal } from "@preact/signals";
 import { Emitter, type Disposable } from "../base/event";
 import { isEqualOrParent, join, relative } from "../base/paths";
 import { isPlatformError, type FileChange } from "../platform/ipc";
+import { onDidChangeLanguages } from "./languages";
 import { settings } from "./settings";
 import { TextFile } from "./textFile";
 import type { SaveReason } from "./saveFlow";
@@ -32,6 +33,10 @@ class TextFiles {
   readonly onDidFailAutoSave = this.failEmitter.event;
   /** Which lines have a cursor, so automatic saves leave their whitespace. */
   cursorLines: (file: TextFile) => number[] = () => [];
+
+  constructor() {
+    onDidChangeLanguages(() => this.files.peek().forEach((file) => file.guessAgain()));
+  }
 
   /** The open file at `path`, if any. */
   get(path: string): TextFile | undefined {

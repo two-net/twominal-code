@@ -105,6 +105,16 @@ A theme is data, keyed by VS Code's colour ids (`src/workbench/themes/`). The da
 
 To add a colour, give it an id in both shipped themes. `themes.test.ts` checks that every `--wb-*` variable is defined, and that text has a contrast of at least 4.5:1.
 
+An extension's theme is read when it is first used (`ThemeEntry.load`). `loadChosenThemes()` reads the chosen ones before the first frame.
+
+## Languages
+
+`src/editor-core/languages.ts` says which language a file is in. Languages that extensions contribute, VS Code's own included, come first. Monaco's are what is left: for safe mode, and for files that no extension knows. Ask this module, not `monaco.languages.getLanguages()`.
+
+`textmate.ts` colours text with the grammars of extensions. Monaco keeps a theme's colours in a table, and a token holds the number of a row. Both the grammar engine and Monaco need the same numbers, so the engine makes the table and Monaco's theme starts with it (`setEditorTheme`). Monaco keeps only `#rrggbb` apart: any other form of colour in a theme would shift every number after it. `themeFile.ts` sees to that.
+
+`monacoServices.ts` joins VS Code's languages to Monaco's own help with JSON and TypeScript, until the extensions with that job can run.
+
 ## Motion
 
 `twominal.motion.level` (System, Full, Reduced or Off) becomes the `motionLevel` signal in `src/base/motion.ts`, and `data-motion` on `<html>` for the style sheet. System follows `prefers-reduced-motion`.
@@ -226,6 +236,10 @@ A layer's forbidden settings are removed from the values after a file is read (`
 - **`src/extension-host/client/catalog.ts`** is the list of installed extensions. `entries` says for each why it is off, if it is. `plan()` finds out everything that has to be installed for one extension before anything is downloaded, so that there is one question at most.
 - **`src/workbench/extensions/`** draws the view and the pages, asks the questions and keeps what a workspace says about an extension in its memento.
 - **`src-tauri/src/platform/extensions/`** talks to the registry, checks downloads and unpacks them. The web view names an extension by id and version. It never names an address to install from, and the registry's address is read here, from the user's settings only.
+
+- **`src/workbench/extensions/contributions.ts`** puts in what manifests declare, and takes it out again when an extension is turned off. Each kind is a contribution point, registered with `contributionPoint(key, add)`. `add` gives back how to undo it, so whatever a point registers with needs a `dispose`.
+
+Extensions that come with the app are ordinary ones, with `source.kind` "builtin". `scripts/builtin-extensions.mjs` names them and the commit of VS Code they are from. They are not in this repository.
 
 `installed.json` is the truth about what is installed. An update unpacks beside the old version and then changes that file, so a window that runs the old version keeps its files. Folders that the file does not name go when no window uses them (`sweep`).
 

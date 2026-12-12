@@ -27,6 +27,8 @@ export interface ExtensionEntry {
   name: string;
   version: string;
   installed: InstalledExtension;
+  /** It comes with the app: it can be disabled, but not updated or removed. */
+  builtin: boolean;
   manifest: ExtensionManifest | undefined;
   off: Off | undefined;
   /** The version to update to. */
@@ -58,7 +60,10 @@ export interface Plan {
   left: { id: string; reason: string }[];
 }
 
-/** The extensions that come with VS Code have this publisher. They are never in the registry's hands. */
+/**
+ * The extensions that come with VS Code have this publisher. They are never in
+ * the registry's hands: the app has most of them, and does without the rest.
+ */
 export const isBuiltin = (id: string) => extensionKey(id).startsWith("vscode.");
 
 /** How many pages of old versions are looked through for one that fits. */
@@ -112,7 +117,7 @@ export class ExtensionCatalog {
       const off = own.get(key);
       if (off) return off;
       for (const id of all.get(key)?.manifest?.extensionDependencies ?? []) {
-        if (isBuiltin(id) || above.has(id)) continue;
+        if (above.has(id) || (isBuiltin(id) && !all.has(id))) continue;
         if (!all.has(id)) return { kind: "dependency", id, missing: true };
         if (reason(id, new Set([...above, key]))) return { kind: "dependency", id: all.get(id)!.installed.id, missing: false };
       }
@@ -127,6 +132,7 @@ export class ExtensionCatalog {
           name: manifest?.displayName ?? installed.id,
           version: installed.version,
           installed,
+          builtin: installed.source.kind === "builtin",
           manifest,
           off: reason(key, new Set()),
           update: update && compareVersions(update, installed.version) > 0 ? update : undefined,
@@ -140,7 +146,7 @@ export class ExtensionCatalog {
 
   private ownReason(key: string, { installed, manifest }: { installed: InstalledExtension; manifest: ExtensionManifest | undefined }): Off | undefined {
     if (!manifest) return { kind: "problem", text: installed.problem ? `It cannot be loaded: ${installed.problem}.` : "Its package.json is not that of an extension." };
-    const problem = problemWith(installed.id, manifest);
+    const problem = installed.source.kind !== "builtin" && problemWith(installed.id, manifest);
     if (problem) return { kind: "problem", text: problem };
     if (this.safeMode.value) return { kind: "safeMode" };
     const here = this.workspace.value[key];
@@ -216,6 +222,7 @@ export class ExtensionCatalog {
    * itself, then the rest of its pack. With `version`, that one.
    */
   async plan(id: string, options: { version?: string; preRelease?: boolean } = {}): Promise<Plan> {
+    if (isBuiltin(id)) throw new Error(`${id} is part of this app.`);
     const plan: Plan = { steps: [], left: [] };
     const seen = new Set<string>();
     const add = async (wanted: string, optional: boolean, version?: string, preRelease = false): Promise<void> => {

@@ -17,6 +17,7 @@ vi.mock("./worktree", () => worktree);
 vi.mock("./harness/harnessService", () => ({ openHarness: vi.fn(), openAsLane: vi.fn(), closeLane: vi.fn(), addLane: vi.fn() }));
 vi.mock("../ui/contextMenu", () => menu);
 vi.mock("../../editor-core/monaco", () => ({ monaco: { languages: { getLanguages: () => [] }, editor: {} } }));
+vi.mock("../../editor-core/languages", () => ({ findLanguage: () => undefined, onDidChangeLanguages: () => undefined }));
 vi.mock("@tauri-apps/plugin-clipboard-manager", () => ({ writeText: vi.fn() }));
 vi.mock("../../platform/ipc", () => ({ errorMessage: String }));
 

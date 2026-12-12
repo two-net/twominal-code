@@ -25,7 +25,7 @@ Twominal Code is a local-first desktop code editor. It runs VS Code extensions, 
 - Vim mode, built in and off by default: modes, motions, operators, text objects, registers, macros and `:` commands, with Vim keys for the editor's language features and for moving in lists; see [Vim mode](#vim-mode)
 - snippets from your snippet files and `.vscode/*.code-snippets`
 - workspace trust: a folder runs nothing of its own until you say that you trust it; see [Workspace trust](#workspace-trust)
-- VS Code extensions, installed from [Open VSX](https://open-vsx.org) or a VSIX file, updated, and turned on and off for everything or one workspace. They can be installed but do not run yet; see [Extensions](#extensions)
+- VS Code extensions, installed from [Open VSX](https://open-vsx.org) or a VSIX file, updated, and turned on and off for everything or one workspace. Color themes and languages work; programs do not run yet. See [Extensions](#extensions)
 - importing your settings, keyboard shortcuts and snippets from VS Code (or VS Code Insiders, or VSCodium): offered on the first launch, and later with **Import Settings from VS Code...** in the Command Palette
 
 See [SRS.md](SRS.md) for what it will do, and the issues for progress.
@@ -67,9 +67,9 @@ It changes one of these files only when you change a setting or a key binding th
 
 Known limits, until later work:
 
-- VS Code extensions can be installed, but do not run yet ([#11](https://github.com/two-net/twominal-code/issues/11)). Until then:
-  - Language support is what the Monaco editor has built in: syntax colouring for many languages, plus completions and checks for TypeScript, JavaScript, JSON, CSS and HTML. TypeScript and JavaScript type checks are off, because without a project's own language server they would report false errors.
-  - Colour themes and icon themes from extensions do not apply. The dark and the light appearance each have one built-in theme.
+- VS Code extensions can be installed, but their programs do not run yet ([#11](https://github.com/two-net/twominal-code/issues/11)). Until then:
+  - Syntax colouring and typing rules are VS Code's, for all of its languages. Completions and checks are what the Monaco editor has built in: for TypeScript, JavaScript, JSON, CSS and HTML. TypeScript and JavaScript type checks are off, because without a project's own language server they would report false errors.
+  - Icon themes from extensions do not apply.
   - Anything only an extension provides is reported as needing one rather than run. That covers task types other than `shell`, `process`, `npm` and `typescript`, debug types other than the built-in ones (such as `node` or `cppdbg`), and `${command:...}` variables that name an extension's command.
 - Files dragged in from Finder are not opened yet; drag and drop works within the app (tabs, the explorer, editor groups).
 - It has been built and tested on macOS only so far ([#18](https://github.com/two-net/twominal-code/issues/18)).
@@ -102,6 +102,8 @@ The search box knows VS Code's filters, such as `@installed`, `@disabled`, `@upd
 **What is checked.** A download is compared with the checksum that the registry publishes. If there is none, Twominal Code says so and asks. An extension is a program that runs with your rights, as in VS Code, so install only those whose publisher you trust. A checksum shows that the file is the publisher's, not that the publisher means well.
 
 **Which ones fit.** Twominal Code has the extension API of VS Code 1.150. If the newest version of an extension needs a later one, the newest that fits is installed. If none fits, it says why. Some extensions cannot work here. Microsoft's license keeps a few to its own products (C/C++, Pylance, C# Dev Kit, Live Share), and extensions for working on another computer or in a container need parts that this app does not have. The view names what you could use instead.
+
+**What comes with the app.** VS Code's own languages, with their grammars, snippets and typing rules, and its themes. Type `@builtin` in the search box to see them. They can be disabled, but not removed.
 
 **Updates.** Once a day Twominal Code asks the registry for newer versions, and the view shows them. It installs them when you choose **Update**, or by itself if you turn on `extensions.autoUpdate`. `extensions.autoCheckUpdates` turns the daily check off.
 
@@ -439,6 +441,8 @@ Requires Rust, Node.js 22 or later with npm, and the [Tauri prerequisites](https
 npm install
 npm run tauri dev       # the app, reloading as the code changes
 ```
+
+Both this and the build first run `npm run resources`, which fetches VS Code's built-in extensions from GitHub with Git. It does so once, and again when `scripts/builtin-extensions.mjs` changes.
 
 Checks, as for every commit:
 

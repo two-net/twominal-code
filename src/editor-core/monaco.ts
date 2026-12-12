@@ -1,6 +1,5 @@
 // Monaco as the editor core uses it: workers for the bundled language
-// services, the editor's theme, language detection with
-// `files.associations`, and editor options from `editor.*` settings.
+// services, the editor's theme, and editor options from `editor.*` settings.
 
 import * as monaco from "monaco-editor";
 import EditorWorker from "monaco-editor/editor/editor.worker?worker";
@@ -10,11 +9,12 @@ import HtmlWorker from "monaco-editor/language/html/html.worker?worker";
 import TsWorker from "monaco-editor/language/typescript/ts.worker?worker";
 import { StandaloneServices } from "monaco-editor/editor/standalone/browser/standaloneServices";
 import { ICodeEditorService } from "monaco-editor/editor/browser/services/codeEditorService";
-import { basename } from "../base/paths";
-import { matchGlob } from "../base/glob";
 import { caretBlinks, motionLevel } from "../base/motion";
 import { featureSettingsFor } from "./fonts";
+import { watchLanguages } from "./languages";
+import { startMonacoServices } from "./monacoServices";
 import { settings, type SettingsScope } from "./settings";
+import { setTokenColors, type TokenColor } from "./textmate";
 
 export { monaco };
 
@@ -23,6 +23,7 @@ function startWorkers(): void {
     getWorker(_id: string, label: string) {
       switch (label) {
         case "json":
+        case "jsonc":
           return new JsonWorker();
         case "css":
         case "scss":
@@ -47,7 +48,9 @@ export interface EditorTheme {
   readonly type: "light" | "dark" | "hcLight" | "hcDark";
   /** By VS Code's colour ids, as `#rrggbb` or `#rrggbbaa`; the rest are Monaco's defaults. */
   readonly colors: Readonly<Record<string, string>>;
-  /** Syntax colours over Monaco's own for the type. */
+  /** Syntax colours for text that a TextMate grammar colours; each a `#rrggbb`. */
+  readonly tokenColors: readonly TokenColor[];
+  /** The same for Monaco's own languages, over Monaco's colours for the type. */
   readonly rules: readonly monaco.editor.ITokenThemeRule[];
 }
 
@@ -56,43 +59,11 @@ const BASE_THEMES = { light: "vs", dark: "vs-dark", hcLight: "hc-light", hcDark:
 
 /** Colours every editor; decorations with theme colours follow. */
 export function setEditorTheme(theme: EditorTheme): void {
-  monaco.editor.defineTheme(THEME_NAME, { base: BASE_THEMES[theme.type], inherit: true, rules: [...theme.rules], colors: { ...theme.colors } });
+  const dark = theme.type === "dark" || theme.type === "hcDark";
+  const colour = (id: string, otherwise: string) => (theme.colors[id] ?? otherwise).slice(0, 7);
+  const encodedTokensColors = setTokenColors(theme.tokenColors, colour("editor.foreground", dark ? "#d4d4d4" : "#000000"), colour("editor.background", dark ? "#1e1e1e" : "#ffffff"));
+  monaco.editor.defineTheme(THEME_NAME, { base: BASE_THEMES[theme.type], inherit: true, rules: [...theme.rules], colors: { ...theme.colors }, encodedTokensColors });
   monaco.editor.setTheme(THEME_NAME);
-}
-
-/** VS Code's "JSON with Comments" files, which Monaco's JSON mode also serves. */
-const JSONC_FILENAMES = [
-  "settings.json",
-  "keybindings.json",
-  "launch.json",
-  "tasks.json",
-  "extensions.json",
-  "tsconfig.json",
-  "jsconfig.json",
-  ".eslintrc.json",
-  "devcontainer.json",
-];
-
-function configureLanguages(): void {
-  // Without the project's types and modules, TypeScript's semantic checks
-  // would flag every import; syntax errors are still shown. Real language
-  // support arrives with extensions (#11).
-  const quiet = { noSemanticValidation: true, noSyntaxValidation: false };
-  monaco.typescript.typescriptDefaults.setDiagnosticsOptions(quiet);
-  monaco.typescript.javascriptDefaults.setDiagnosticsOptions(quiet);
-  monaco.typescript.typescriptDefaults.setCompilerOptions({
-    target: monaco.typescript.ScriptTarget.ESNext,
-    allowNonTsExtensions: true,
-    jsx: monaco.typescript.JsxEmit.Preserve,
-  });
-  // Comments and trailing commas are fine in VS Code's JSONC files, which
-  // share the JSON language here.
-  monaco.json.jsonDefaults.setDiagnosticsOptions({
-    ...monaco.json.jsonDefaults.diagnosticsOptions,
-    comments: "ignore",
-    trailingCommas: "ignore",
-  });
-  monaco.languages.register({ id: "json", filenames: JSONC_FILENAMES, extensions: [".jsonc", ".code-workspace", ".code-snippets"] });
 }
 
 let started = false;
@@ -102,50 +73,13 @@ export function startMonaco(activeEditor: () => monaco.editor.ICodeEditor | null
   if (started) return;
   started = true;
   startWorkers();
-  configureLanguages();
+  watchLanguages();
+  startMonacoServices();
   // Menu items and keybindings act on the active editor even when focus is
   // elsewhere, as in VS Code. Standalone Monaco only knows the focused one.
   const service = StandaloneServices.get(ICodeEditorService);
   const original = service.getActiveCodeEditor.bind(service);
   service.getActiveCodeEditor = () => original() ?? activeEditor();
-}
-
-/**
- * The language for a file: `files.associations` first (a pattern with a `/`
- * matches the whole path, others the file name), then Monaco's own rules.
- */
-export function languageFor(path: string, firstLine?: string): string | undefined {
-  const associations = settings().get<Record<string, string>>("files.associations", { resource: path }) ?? {};
-  const name = basename(path);
-  const normalized = path.replace(/\\/g, "/");
-  for (const [pattern, language] of Object.entries(associations)) {
-    const target = pattern.includes("/") ? normalized : name;
-    if (matchGlob(pattern, target) || (pattern.includes("/") && matchGlob(`**/${pattern}`, normalized))) {
-      return language;
-    }
-  }
-  return guessLanguage(path, firstLine);
-}
-
-function guessLanguage(path: string, firstLine?: string): string | undefined {
-  const name = basename(path).toLowerCase();
-  let best: { id: string; score: number } | undefined;
-  for (const language of monaco.languages.getLanguages()) {
-    let score = 0;
-    if (language.filenames?.some((f) => f.toLowerCase() === name)) score = 3;
-    else if (language.extensions?.some((ext) => name.endsWith(ext.toLowerCase()))) {
-      // The longest matching extension wins: ".d.ts" over ".ts".
-      score = 1 + Math.max(...language.extensions.filter((e) => name.endsWith(e.toLowerCase())).map((e) => e.length)) / 100;
-    } else if (language.filenamePatterns?.some((p) => matchGlob(p.toLowerCase(), name))) score = 2;
-    else if (firstLine && language.firstLine && new RegExp(language.firstLine).test(firstLine)) score = 0.5;
-    if (score > 0 && (!best || score > best.score)) best = { id: language.id, score };
-  }
-  return best?.id;
-}
-
-export function languageName(id: string): string {
-  const language = monaco.languages.getLanguages().find((l) => l.id === id);
-  return language?.aliases?.[0] ?? id;
 }
 
 /** The options that animate the editor: the user's, as far as the motion level goes (SRS ANI-2, ANI-4). */

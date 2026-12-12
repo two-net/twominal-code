@@ -112,7 +112,7 @@ export function extensionMenu(entry: ExtensionEntry): ContextMenuItem[] {
     { label: preRelease ? "Switch to Release Version" : "Switch to Pre-Release Version", enabled: registry, run: () => void switchPreRelease(entry, !preRelease) },
     { label: "Copy Extension ID", run: () => void executeCommand("workbench.extensions.action.copyExtensionId", entry.id) },
     "-",
-    { label: "Uninstall", run: () => void removeExtension(entry) },
+    { label: "Uninstall", enabled: !entry.builtin, run: () => void removeExtension(entry) },
   ];
 }
 
@@ -154,7 +154,7 @@ export function ExtensionActions({ id, name, large }: { id: string; name: string
           Disable
         </button>
       )}
-      {large && (
+      {large && !entry.builtin && (
         <button type="button" class="button secondary" onClick={() => void removeExtension(entry)}>
           Uninstall
         </button>
@@ -262,7 +262,8 @@ const matching = (text: string) => {
 export function ExtensionsView() {
   const box = useRef<HTMLInputElement>(null);
   const query = parseQuery(searchText.value);
-  const entries = extensionCatalog.entries.value;
+  // Those that come with the app are shown only if asked for.
+  const entries = extensionCatalog.entries.value.filter((entry) => entry.builtin === (query.filter === "builtin") || (query.filter === "disabled" && entry.off));
   const recommended = recommendations.value;
   useEffect(() => void lookUp(recommended.map((r) => r.id)), [recommended]);
   const own = query.filter ? entries.filter(matching(query.text)) : entries;
@@ -278,6 +279,7 @@ export function ExtensionsView() {
   const updates = entries.filter((entry) => entry.update);
   const local = {
     installed: { title: "Installed", rows: own },
+    builtin: { title: "Built-in", rows: own },
     enabled: { title: "Enabled", rows: own.filter((entry) => !entry.off) },
     disabled: { title: "Disabled", rows: own.filter((entry) => entry.off) },
     updates: { title: "Updates", rows: own.filter((entry) => entry.update) },
@@ -303,7 +305,7 @@ export function ExtensionsView() {
         />
       </div>
       {product.safeMode && <p class="extensions-note">Safe mode: every extension is off. Quit {product.name} and open it again to turn them back on.</p>}
-      {!!entries.length && <p class="extensions-note">Extensions can be installed, but do not run yet.</p>}
+      {!!entries.length && <p class="extensions-note">Themes and languages of extensions work. Their programs do not run yet.</p>}
       {searches ? (
         <>
           {searchError.value ? (
@@ -363,6 +365,7 @@ export function ExtensionsViewActions() {
   };
   const filter = (): ContextMenuItem[] => [
     { label: "Installed", run: () => searchExtensions("@installed ", true) },
+    { label: "Built-in", run: () => searchExtensions("@builtin ", true) },
     { label: "Updates", run: () => searchExtensions("@updates ", true) },
     { label: "Enabled", run: () => searchExtensions("@enabled ", true) },
     { label: "Disabled", run: () => searchExtensions("@disabled ", true) },

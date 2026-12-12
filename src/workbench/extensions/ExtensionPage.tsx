@@ -90,7 +90,7 @@ export function ExtensionPage({ id }: { id: string }) {
   const [tab, setTab] = useState<Tab>("readme");
   const [text, setText] = useState<{ of: string; text?: string; error?: string }>();
   const folder = entry?.installed.path;
-  const fromFile = entry?.installed.source.kind === "file";
+  const fromFile = !!entry && entry.installed.source.kind !== "registry";
 
   useEffect(() => {
     // One from a file is not looked up: the registry need not know about it.
@@ -135,7 +135,7 @@ export function ExtensionPage({ id }: { id: string }) {
     ["Newest", entry?.update],
     ["Published", details?.date && new Date(details.date).toLocaleDateString()],
     ["Made for VS Code", manifest?.engine ?? details?.engine],
-    ["Source", entry ? (entry.installed.source.kind === "file" ? "VSIX file" : entry.installed.source.address) : undefined],
+    ["Source", entry ? (entry.installed.source.kind === "file" ? "VSIX file" : entry.installed.source.kind === "builtin" ? `Part of ${product.name}` : entry.installed.source.address) : undefined],
   ];
   const categories = manifest?.categories ?? details?.categories ?? [];
   return (

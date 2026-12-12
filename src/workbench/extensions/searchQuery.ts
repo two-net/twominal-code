@@ -4,7 +4,7 @@
 import type { ExtensionSort } from "../../platform/ipc";
 
 /** Filters over what is installed or recommended. Without one, the registry is searched. */
-export type LocalFilter = "installed" | "enabled" | "disabled" | "updates" | "recommended";
+export type LocalFilter = "installed" | "builtin" | "enabled" | "disabled" | "updates" | "recommended";
 
 export interface ExtensionQuery {
   text: string;
@@ -15,6 +15,7 @@ export interface ExtensionQuery {
 
 const FILTERS: Readonly<Record<string, LocalFilter>> = {
   installed: "installed",
+  builtin: "builtin",
   enabled: "enabled",
   disabled: "disabled",
   updates: "updates",

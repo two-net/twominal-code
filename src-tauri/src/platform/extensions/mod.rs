@@ -3,6 +3,8 @@
 //! - `<data>/extensions/installed.json`: which extensions are installed, which
 //!   version, where each came from, and which are disabled everywhere.
 //! - `<data>/extensions/<publisher>.<name>-<version>/`: the files of one.
+//! - `resources/extensions/<name>/` in the app: those that come with it
+//!   (scripts/builtin-extensions.mjs). They can be disabled, not removed.
 //!
 //! An update unpacks beside the old version and then switches
 //! `installed.json`, so a failed one changes nothing, and a window that runs
@@ -45,8 +47,12 @@ const MAX_DOWNLOAD: u64 = 2 * 1024 * 1024 * 1024;
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", tag = "kind")]
 pub enum Source {
-    Registry { address: String },
+    Registry {
+        address: String,
+    },
     File,
+    /// It comes with the app.
+    Builtin,
 }
 
 /// One extension in `installed.json`.
@@ -166,6 +172,36 @@ fn read_list(dir: &Path) -> Result<List> {
     Ok(list)
 }
 
+/// The extensions that come with the app.
+fn builtin(dir: &Path) -> Vec<Extension> {
+    let mut found: Vec<Extension> = std::fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|entry| {
+            let path = entry.path();
+            let read = install::read_folder(&path).ok()?;
+            let (id, version) = install::identity(&read.manifest).ok()?;
+            Some(Extension {
+                installed: Installed {
+                    id,
+                    version,
+                    folder: entry.file_name().to_string_lossy().into_owned(),
+                    source: Source::Builtin,
+                    pre_release: false,
+                    installed_at: 0,
+                },
+                path,
+                manifest: Some(read.manifest),
+                nls: read.nls,
+                problem: None,
+            })
+        })
+        .collect();
+    found.sort_by(|a, b| a.installed.id.cmp(&b.installed.id));
+    found
+}
+
 fn load(dir: &Path) -> Result<Extensions_> {
     let list = read_list(dir)?;
     let extensions = list
@@ -253,6 +289,11 @@ fn folder<R: Runtime>(app: &AppHandle<R>) -> PathBuf {
     app.state::<AppPaths>().data_dir.join("extensions")
 }
 
+fn builtin_folder<R: Runtime>(app: &AppHandle<R>) -> Option<PathBuf> {
+    let resources = app.path().resource_dir().ok()?;
+    Some(resources.join("resources").join("extensions"))
+}
+
 fn open_registry<R: Runtime>(app: &AppHandle<R>) -> Result<Registry<Network>> {
     let setting = user_setting(&app.state::<AppPaths>(), registry::SETTING);
     Ok(Registry {
@@ -305,8 +346,9 @@ pub async fn extensions_asset<R: Runtime>(app: AppHandle<R>, url: String) -> Res
     blocking(move || Ok(Response::new(open_registry(&app)?.asset(&url)?))).await
 }
 
-/// What is installed. The window loads extensions from these folders, so
-/// they stay until it is closed or asks `anew`.
+/// What is installed, and what comes with the app. The window loads
+/// extensions from these folders, so they stay until it is closed or asks
+/// `anew`.
 #[tauri::command]
 pub async fn extensions_installed<R: Runtime>(
     app: AppHandle<R>,
@@ -319,9 +361,11 @@ pub async fn extensions_installed<R: Runtime>(
         let found = {
             // Nothing is swept away between reading the list and noting its folders.
             let _held = extensions.list.lock().unwrap_or_else(|e| e.into_inner());
-            let found = load(&dir)?;
+            let mut found = load(&dir)?;
             let folders = found.extensions.iter().map(|e| e.installed.folder.clone());
             extensions.uses(window.label(), folders, anew);
+            let own = builtin_folder(&app).map_or_else(Vec::new, |dir| builtin(&dir));
+            found.extensions.splice(0..0, own);
             found
         };
         if anew {
@@ -507,6 +551,32 @@ mod tests {
             })
             .unwrap();
         folder
+    }
+
+    #[test]
+    fn finds_what_comes_with_the_app() {
+        let dir = tempfile::tempdir().unwrap();
+        for (folder, text) in [
+            (
+                "rust",
+                r#"{"publisher":"vscode","name":"rust","version":"10.0.0"}"#,
+            ),
+            (
+                "bat",
+                r#"{"publisher":"vscode","name":"bat","version":"10.0.0"}"#,
+            ),
+            ("broken", "{"),
+        ] {
+            std::fs::create_dir(dir.path().join(folder)).unwrap();
+            std::fs::write(dir.path().join(folder).join("package.json"), text).unwrap();
+        }
+        std::fs::write(dir.path().join("LICENSE.txt"), "MIT").unwrap();
+        let found = builtin(dir.path());
+        let ids: Vec<_> = found.iter().map(|e| &*e.installed.id).collect();
+        assert_eq!(ids, ["vscode.bat", "vscode.rust"]);
+        assert_eq!(found[0].installed.source, Source::Builtin);
+        // Without them the app still starts.
+        assert!(builtin(&dir.path().join("missing")).is_empty());
     }
 
     #[test]

@@ -1,6 +1,5 @@
 // What a colour theme is: colours under VS Code's colour ids, and colours
-// for syntax. The shipped themes and, later, those of extensions (#11) have
-// the same shape.
+// for syntax. The shipped themes and those of extensions have the same shape.
 
 import type { EditorTheme } from "../../editor-core/monaco";
 
@@ -10,12 +9,16 @@ export interface ColorTheme extends EditorTheme {
   /** What the settings say: VS Code's theme ids, such as "Twominal Dark". */
   readonly id: string;
   readonly label: string;
+  /** Whether tokens from a language's program are coloured, unless the user says otherwise. */
+  readonly semanticHighlighting?: boolean;
+  /** Colours for those tokens, by selector, as the theme's author wrote them. */
+  readonly semanticTokenColors?: Readonly<Record<string, unknown>>;
 }
 
 /** The appearance a theme is for. */
 export type Slot = "dark" | "light";
 
-export const slotOf = (theme: ColorTheme): Slot => (theme.type === "dark" || theme.type === "hcDark" ? "dark" : "light");
+export const slotOf = (theme: Pick<ColorTheme, "type">): Slot => (theme.type === "dark" || theme.type === "hcDark" ? "dark" : "light");
 
 /** `#rgb`, `#rgba`, `#rrggbb` or `#rrggbbaa`, as the long form; undefined for anything else. */
 export function normalizeHex(value: unknown): string | undefined {

@@ -2,6 +2,7 @@
 // workbench.css uses, and the colours of editor decorations.
 
 import { slotOf, withAlpha, type ColorTheme } from "./colorTheme";
+import { contributedColors } from "./contributedColors";
 import { twominalDark } from "./twominalDark";
 import { twominalLight } from "./twominalLight";
 
@@ -115,5 +116,5 @@ export function editorColors(theme: ColorTheme): Record<string, string> {
     added[`editorOverviewRuler.${kind}Foreground`] = withAlpha(gutter, 0.6);
     added[`minimapGutter.${kind}Background`] = gutter;
   }
-  return { ...added, ...theme.colors };
+  return { ...added, ...contributedColors(theme, shippedFor(theme)), ...theme.colors };
 }

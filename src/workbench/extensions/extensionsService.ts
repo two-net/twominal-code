@@ -9,6 +9,7 @@ import { compareVersions, engineProblem } from "../../extension-host/manifest/en
 import { extensionKey, manifestId } from "../../extension-host/manifest/manifest";
 import { errorMessage, extensionsVersions, type ExtensionVersion } from "../../platform/ipc";
 import { configuration } from "../config/configuration";
+import { setGrammarReporter } from "../../editor-core/textmate";
 import { settingValue } from "../config/settingValue";
 import { dialogFolder } from "../editor/editorActions";
 import { notifications } from "../notifications/notifications";
@@ -16,7 +17,11 @@ import { mainLog } from "../output/output";
 import { product } from "../product";
 import { quickInput } from "../quickinput/quickinput";
 import { workspaceMemento } from "../session/session";
+import { loadChosenThemes } from "../themes/themeService";
 import { restrictedByExtensions, workspaceTrusted } from "../trust/trust";
+import { startContributions } from "./contributions";
+import { registerLanguagePoints } from "./languagePoints";
+import { registerThemePoints } from "./themePoints";
 
 export const extensionCatalog = new ExtensionCatalog();
 
@@ -61,6 +66,12 @@ export async function loadExtensions(): Promise<void> {
     mainLog.error(`Cannot read the installed extensions: ${errorMessage(error)}`);
     notifications.error(`Cannot read the installed extensions: ${errorMessage(error)}`, { source: SOURCE });
   }
+  setGrammarReporter((text) => mainLog.warn(text));
+  registerLanguagePoints();
+  registerThemePoints();
+  startContributions(extensionCatalog.enabled);
+  // The first frame has the chosen theme's colours.
+  await loadChosenThemes();
 }
 
 const names = (list: readonly string[]) => (list.length < 3 ? list.join(" and ") : `${list.slice(0, -1).join(", ")} and ${list.at(-1)}`);

@@ -15,6 +15,8 @@ Twominal Code includes the open-source software listed here. Each part stays und
 | [@replit/codemirror-vim-core](https://github.com/replit/codemirror-vim), the engine of Vim mode | 0.1.0 | MIT | Marijn Haverbeke and others |
 | [Preact](https://github.com/preactjs/preact) | 11.3.0 | MIT | Jason Miller |
 | [@preact/signals](https://github.com/preactjs/signals) and @preact/signals-core | 2.12.0, 1.15.0 | MIT | Preact Team |
+| [vscode-textmate](https://github.com/microsoft/vscode-textmate) | 9.4.1 | MIT | Microsoft Corporation |
+| [vscode-oniguruma](https://github.com/microsoft/vscode-oniguruma), with [Oniguruma](https://github.com/kkos/oniguruma) compiled into it | 2.0.1 | MIT; Oniguruma: BSD-2-Clause | Microsoft Corporation; K. Kosako |
 | [jsonc-parser](https://github.com/microsoft/node-jsonc-parser) | 3.3.1 | MIT | Microsoft |
 | [DOMPurify](https://github.com/cure53/DOMPurify), used by Monaco | 3.5.1 | Apache-2.0 (or MPL-2.0); used under Apache-2.0 | Cure53 and other contributors |
 | [@tauri-apps/api](https://github.com/tauri-apps/tauri) and the clipboard-manager, dialog, log, notification and opener plugins | 2.x | MIT or Apache-2.0; used under MIT | Tauri Apps Contributors |
@@ -27,6 +29,10 @@ Some parts of the workbench are taken or adapted from [Visual Studio Code](https
 - the built-in problem matchers, and `$tsc` and `$tsc-watch` from VS Code's TypeScript extension (`src/workbench/tasks/problemMatcher.ts`)
 - the default values and descriptions of VS Code settings
 - the rules for reading `tasks.json` and `launch.json`, resolving their variables, and running debug sessions over the Debug Adapter Protocol, and the messages shown for them
+
+### Extensions that come with the app
+
+The languages, grammars, snippets and themes in `resources/extensions` are the built-in extensions of [Visual Studio Code](https://github.com/microsoft/vscode) 1.150.0, unmodified, under the MIT licence, Copyright (c) 2015 - present Microsoft Corporation. Many of the grammars come from other projects. Their notices are in `resources/extensions/ThirdPartyNotices.txt`, which is part of the app.
 
 ### In the app's Rust program
 
@@ -254,6 +260,34 @@ TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; 
 BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
 CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN
 ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
+
+## Oniguruma
+
+```text
+Copyright (c) 2002-2020  K.Kosako  <kkosako0@gmail.com>
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions
+are met:
+1. Redistributions of source code must retain the above copyright
+   notice, this list of conditions and the following disclaimer.
+2. Redistributions in binary form must reproduce the above copyright
+   notice, this list of conditions and the following disclaimer in the
+   documentation and/or other materials provided with the distribution.
+
+THIS SOFTWARE IS PROVIDED BY THE AUTHOR AND CONTRIBUTORS ``AS IS'' AND
+ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+ARE DISCLAIMED.  IN NO EVENT SHALL THE AUTHOR OR CONTRIBUTORS BE LIABLE
+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS
+OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION)
+HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT
+LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY
+OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
+SUCH DAMAGE.
 ```
 
 ## AWS-LC

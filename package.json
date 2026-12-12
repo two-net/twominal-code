@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "resources": "node scripts/builtin-extensions.mjs",
     "build": "npm run check && vite build",
     "check": "tsc --noEmit && tsc --noEmit -p tsconfig.node.json",
     "test": "vitest run",
@@ -27,7 +28,9 @@
     "@xterm/xterm": "^6.0.0",
     "jsonc-parser": "^3.3.1",
     "monaco-editor": "0.58.0",
-    "preact": "^11.3.0"
+    "preact": "^11.3.0",
+    "vscode-oniguruma": "2.0.1",
+    "vscode-textmate": "9.4.1"
   },
   "devDependencies": {
     "@agentclientprotocol/sdk": "2.15.0",

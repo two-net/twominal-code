@@ -94,6 +94,9 @@ function inputPaths(input: unknown, keys: RegExp): string[] {
   return found;
 }
 
+/** Whether a tool call is one that changes files, by what it says of itself. */
+export const changesFiles = (call: ToolCall): boolean => ["edit", "delete", "move"].includes(call.kind) || call.content.some((item) => item.type === "diff");
+
 /** The command line of a tool call that runs one. */
 export function commandOf(call: Pick<ToolCall, "kind" | "title" | "rawInput">): string | undefined {
   const input = object(call.rawInput);

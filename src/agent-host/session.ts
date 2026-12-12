@@ -6,13 +6,14 @@ import { computed, signal } from "@preact/signals";
 import { hunksOf } from "../base/lines";
 import { basename, isEqualOrParent, join, relative } from "../base/paths";
 import { currentText, presentText, replaceFileText } from "../editor-core/workspaceEdit";
-import { agentSend, agentStart, agentStop, realPaths, transcriptAppend, transcriptRead, transcriptWriteMeta, errorMessage, isPlatformError } from "../platform/ipc";
-import { operationOf, resolveTargets, type Boundary, type Operation, type Target } from "./operations";
+import { realPaths, transcriptAppend, transcriptRead, transcriptWriteMeta, errorMessage, isPlatformError } from "../platform/ipc";
+import { closeRun, inText, newRun, openConnection, placeOf, type Run } from "./agentProcess";
+import { changesFiles, operationOf, resolveTargets, type Boundary, type Operation, type Target } from "./operations";
 import { allowedBy, choicesOf, PERMISSION_MODES, turnLabel, turnScope, type Choices } from "./permissions";
 import type { FileStep } from "./changes";
 import { endedProblem, ProblemError, problemOf, type Problem } from "./problems";
+import { askingMode } from "./profiles";
 import type { LaunchPlan } from "./catalog";
-import { connect } from "./protocol/connect";
 import {
   AuthRequiredError,
   type AgentCommand,
@@ -32,7 +33,6 @@ import {
 } from "./protocol/types";
 import { ChangeRecorder, type KnownTexts, type ToldDiff, type Version } from "./recorder";
 import { Review } from "./review";
-import { RpcPeer } from "./rpc";
 import { AgentTerminals, type RunInTerminal } from "./terminals";
 import { Transcript, TranscriptWriter, type AccessEntry, type PermissionEntry, type PermissionMode, type TurnEntry } from "./transcript";
 import { exists, type Worktree } from "./worktrees";
@@ -112,47 +112,9 @@ interface Decision {
   own?: boolean;
 }
 
-/** One agent process and the conversation with it. */
-interface Run {
-  process?: number;
-  rpc?: RpcPeer;
-  connection?: AgentConnection;
-  sessionId?: string;
-  /** The session is open: prompts can be sent. */
-  opened: boolean;
-  log: string[];
-  /** This app ended it. */
-  stopping: boolean;
-}
-
-const HANDSHAKE_LIMIT = 120_000;
 const CANCEL_LIMIT = 15_000;
 
-function within<T>(work: Promise<T>, ms: number, message: string): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const late = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error(message)), ms);
-  });
-  return Promise.race([work, late]).finally(() => clearTimeout(timer));
-}
-
 const nameOfPart = (part: ContentPart) => (part.type === "link" ? part.name : part.type === "resource" ? placeOf(part.uri) : "Picture");
-
-/** A file's path with its lines, or another address, to be read by people. */
-function placeOf(uri: string): string {
-  try {
-    return decodeURIComponent(uri.replace(/^[a-z]+:\/\/(?:\/(?=[a-z]:))?/i, ""));
-  } catch {
-    return uri;
-  }
-}
-
-/** Text that goes along, for an agent that takes only messages. */
-function inText({ uri, text }: ContentPart & { type: "resource" }): ContentPart {
-  // Longer than any fence in the text itself.
-  const fence = "`".repeat(Math.max(3, ...(text.match(/`{3,}/g) ?? []).map((ticks) => ticks.length + 1)));
-  return { type: "text", text: `\n\n${placeOf(uri)}:\n${fence}\n${text}${text.endsWith("\n") ? "" : "\n"}${fence}\n` };
-}
 
 export class AgentSession {
   readonly transcript = new Transcript();
@@ -334,7 +296,7 @@ export class AgentSession {
 
   private async doStart(): Promise<void> {
     if (this.run) return;
-    const run: Run = { log: [], opened: false, stopping: false };
+    const run = newRun();
     this.run = run;
     this.phase.value = "starting";
     this.problem.value = undefined;
@@ -753,25 +715,20 @@ export class AgentSession {
    * with a request is for this session's mode to say (see `profiles.ts`).
    */
   private async holdAskMode(run: Run): Promise<void> {
-    const modes = this.plan?.askModes ?? [];
-    const option = this.options.peek().find((o) => o.category === "mode" && o.type === "select");
-    if (option?.type !== "select" || !modes.length) {
-      this.decidesItself.value = !this.plan?.asks || this.askSetting !== undefined;
+    const { change, decidesItself } = askingMode(this.plan, this.options.peek());
+    if (!change) {
+      this.decidesItself.value = decidesItself;
       return;
     }
-    if (modes.includes(option.value)) {
-      this.decidesItself.value = this.askSetting !== undefined;
-      return;
-    }
-    const target = modes.find((mode) => option.values.some((value) => value.value === mode));
+    const { option, target } = change;
     const from = option.values.find((value) => value.value === option.value)?.name ?? option.value;
-    if (target === undefined || ++this.modeResets > 5 || !run.connection || !run.sessionId) {
+    if (++this.modeResets > 5 || !run.connection || !run.sessionId) {
       this.decidesItself.value = true;
       return;
     }
     try {
       await run.connection.setOption(run.sessionId, option, target);
-      this.decidesItself.value = this.askSetting !== undefined;
+      this.decidesItself.value = decidesItself;
       if (this.phase.peek() === "busy") {
         const name = option.values.find((value) => value.value === target)?.name ?? target;
         this.transcript.notice("info", `${this.agentName} changed to its mode “${from}”. Twominal Code set it back to “${name}”, so that it keeps asking.`);
@@ -1066,91 +1023,5 @@ export class AgentSession {
     this.writer.clear();
     clearTimeout(this.metaTimer);
     await this.writes;
-  }
-}
-
-const changesFiles = (call: ToolCall): boolean => ["edit", "delete", "move"].includes(call.kind) || call.content.some((item) => item.type === "diff");
-
-function closeRun(run: Run): void {
-  run.rpc?.close();
-  if (run.process !== undefined) void agentStop(run.process).catch(() => undefined);
-}
-
-/** Starts an agent and shakes hands with it. */
-async function openConnection(
-  run: Run,
-  plan: LaunchPlan,
-  cwd: string,
-  services: AgentServices,
-  name: string,
-  requests: AgentRequests,
-  onEvent: (sessionId: string, event: SessionEvent) => void,
-  onExit: (code: number | null, signal: number | null) => void,
-): Promise<AgentConnection> {
-  const onMessage: ((message: string) => void)[] = [];
-  const exited = new Promise<never>((_, reject) => {
-    const process = agentStart({ command: plan.command, args: plan.args, env: plan.env, cwd }, (event) => {
-      if (event.kind === "message") for (const listener of onMessage) listener(event.body);
-      else if (event.kind === "log") {
-        run.log.push(event.text);
-        if (run.log.length > 50) run.log.shift();
-        services.log(name, event.text);
-      } else {
-        run.rpc?.close();
-        reject(new ProblemError(endedProblem(name, event.code, event.signal, run.log)));
-        if (run.connection) onExit(event.code, event.signal);
-      }
-    });
-    process.then((id) => {
-      run.process = id;
-      // Ended while it was starting.
-      if (run.stopping) void agentStop(id).catch(() => undefined);
-    }, reject);
-    run.rpc = new RpcPeer({
-      send: (message) => void process.then((id) => agentSend(id, message)).catch(() => undefined),
-      onMessage: (listener) => onMessage.push(listener),
-      onClose: () => undefined,
-      close: () => undefined,
-    });
-  });
-  // Nobody may be waiting for this any more when it happens.
-  exited.catch(() => undefined);
-  const shaken = connect(run.rpc!, { version: services.version }, requests, onEvent);
-  // The process ending closes the conversation; why it ended says more.
-  shaken.catch(() => undefined);
-  return within(Promise.race([exited, shaken.catch((error: unknown) => Promise.race([exited, later(error)]))]), HANDSHAKE_LIMIT, `${name} did not answer. It may not be an agent that speaks the Agent Client Protocol.`);
-}
-
-/** Rejects a moment later, so that a better reason can come first. */
-const later = (error: unknown) => new Promise<never>((_, reject) => setTimeout(() => reject(error), 200));
-
-/** A short conversation that opens no session: to list sessions, or to sign in. */
-export async function withAgent<T>(
-  agent: { id: string; name: string },
-  cwd: string,
-  services: AgentServices,
-  work: (connection: AgentConnection, plan: LaunchPlan) => Promise<T>,
-): Promise<T> {
-  const run: Run = { log: [], opened: false, stopping: false };
-  const no = () => {
-    throw new Error("There is no session.");
-  };
-  const requests: AgentRequests = {
-    permission: async () => undefined,
-    readTextFile: async () => no(),
-    writeTextFile: async () => no(),
-    createTerminal: async () => no(),
-    terminalOutput: no,
-    waitForTerminal: async () => no(),
-    killTerminal: no,
-    releaseTerminal: no,
-  };
-  try {
-    const plan = await services.launchPlan(agent.id);
-    const connection = await openConnection(run, plan, cwd, services, agent.name, requests, () => undefined, () => undefined);
-    return await work(connection, plan);
-  } finally {
-    run.stopping = true;
-    closeRun(run);
   }
 }

@@ -24,6 +24,8 @@ import { registerViewContainer } from "../views/views";
 import { onDidFilesChange } from "../workspace";
 import { AgentsActions, AgentsView } from "./AgentsView";
 import { AgentsPage } from "./AgentsPage";
+import { acceptAssist, discardAssist, startAssistViews } from "./assist/AssistBox";
+import { ASSIST_AGENT_SETTING, startInlineAssist } from "./assist/inlineAssist";
 import { addCustomAgent, agentHost, AGENTS_VIEW_ID, agentsLocation, confirm, forgetToolServers, LOCATION_SETTING, newThread, openAgentsPage, renameThread, resumeFromAgent, SERVERS_SETTING, setAgentsPage, showThread, shownThread, signInToAgent, stepThread, switchThread, waitingCount } from "./agentsService";
 import { composerFocus } from "./Composer";
 import { activeFileAttachment, attach, pathAttachments, selectionAttachment, terminalAttachment, type Attachment } from "./context";
@@ -55,6 +57,13 @@ registerSettings([
     enumDescriptions: ["In the window, and through the system while you are in another program.", "Only in the window.", "Not at all."],
     default: "all",
     description: "How to say that a thread you do not look at is done, has failed or needs your permission.",
+    category: "Agents",
+  },
+  {
+    key: ASSIST_AGENT_SETTING,
+    type: "string",
+    default: "",
+    description: "The agent that does inline assist, by its id. The box in the editor sets it. Empty for the one you used last.",
     category: "Agents",
   },
   {
@@ -216,8 +225,18 @@ function registerReviewCommands(): void {
   command("redoTurn", "Redo the Last Undone Turn", onTurn(true, redoTurn), "twominal.agents.threadShown");
 }
 
+/** Changing the text at the cursor with an agent (AP-8). */
+function registerAssistCommands(): void {
+  const command = (id: string, title: string, run: () => unknown, precondition?: string) => registerCommand({ id: `twominal.inlineAssist.${id}`, title, category: "Inline Assist", run, ...(precondition ? { precondition } : {}) });
+  command("start", "Change the Selection or the Text at the Cursor...", startInlineAssist);
+  command("accept", "Accept the Proposal", acceptAssist, "twominal.inlineAssist.proposed");
+  command("discard", "Stop, or Close Without Changes", discardAssist, "twominal.inlineAssist.open");
+  MenuRegistry.appendMenuItem(MenuId.EditorContext, { command: { id: "twominal.inlineAssist.start", title: "Inline Assist..." }, when: ContextKeyExpr.deserialize("!editorReadonly"), group: "1_agents", order: -1 });
+}
+
 export function startAgents(): void {
   registerCommands();
+  registerAssistCommands();
   registerReviewCommands();
   registerContextCommands();
   registerViewContainer({
@@ -247,6 +266,7 @@ export function startAgents(): void {
   const changes = createContextKey("twominal.agents.changesToReview", false);
   effect(() => changes.set(threadsWithChanges.value.length > 0));
   startEditorReview();
+  startAssistViews();
   watchWorktrees();
   startFollowing();
   startNotifying();

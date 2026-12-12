@@ -2,6 +2,9 @@
 // about an agent comes from the registry or from the agent itself: there is
 // no code for one vendor, and no list of models.
 
+import type { LaunchPlan } from "./catalog";
+import type { ConfigOption } from "./protocol/types";
+
 /** One of the agents offered first. */
 export interface AgentProfile {
   id: string;
@@ -46,3 +49,21 @@ export const ASKING: Readonly<Record<string, Asking>> = {
   // Claude Code's settings, which may let it act without asking.
   "grok-build": { args: ["--permission-mode", "default"], env: { GROK_AUTO_PERMISSION_MODE: "0", GROK_DISABLE_AUTOUPDATER: "1" } },
 };
+
+/**
+ * What has to be done so that an agent asks, by the options of its session:
+ * the mode to change to, if it is not in one that asks. `decidesItself` is
+ * set if it may act without asking even so.
+ */
+export function askingMode(
+  plan: Pick<LaunchPlan, "askModes" | "asks" | "setting"> | undefined,
+  options: readonly ConfigOption[],
+): { change?: { option: ConfigOption & { type: "select" }; target: string }; decidesItself: boolean } {
+  const modes = plan?.askModes ?? [];
+  const decidesItself = plan?.setting !== undefined;
+  const option = options.find((one): one is ConfigOption & { type: "select" } => one.category === "mode" && one.type === "select");
+  if (!option || !modes.length) return { decidesItself: !plan?.asks || decidesItself };
+  if (modes.includes(option.value)) return { decidesItself };
+  const target = modes.find((mode) => option.values.some((value) => value.value === mode));
+  return target === undefined ? { decidesItself: true } : { change: { option, target }, decidesItself };
+}

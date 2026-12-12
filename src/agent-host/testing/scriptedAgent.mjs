@@ -8,10 +8,10 @@
 //                   "args": ["<repo>/src/agent-host/testing/scriptedAgent.mjs"] }
 //   }
 //
-// Steps: say TEXT · think TEXT · write PATH TEXT · sneak-write PATH TEXT ·
+// Steps: say TEXT · propose TEXT (as inline assist wants it) · think TEXT · write PATH TEXT · sneak-write PATH TEXT ·
 // read PATH · run COMMAND · sneak-run COMMAND · told COMMAND (that it ran itself) ·
 // touched PATH · changed PATH TEXT (both without asking) · replace PATH OLD=>NEW ·
-// edit PATH TEXT · delete PATH · move PATH TO (these three ask, and then use tools of its own) · plan · usage · choose · mode NAME · context (tells what went along) · vendor · flood COUNT · wait MILLISECONDS · deaf · crash ·
+// edit PATH TEXT · delete PATH · move PATH TO (these three ask, and then use tools of its own) · plan · usage · choose · mode NAME · context (tells what went along) · heard (tells the whole message) · vendor · flood COUNT · wait MILLISECONDS · deaf · crash ·
 // play FILE (does the steps in a file of the workspace; one digit alone
 // plays the file of that name)
 //
@@ -92,6 +92,12 @@ async function turn(session, text, client) {
     switch (step) {
       case "say":
         for (const word of rest.split(/(?<= )/)) await say(word);
+        break;
+      case "propose":
+        await say(`\`\`\`replacement\n${rest.replaceAll("\\n", "\n")}\n\`\`\`\n`);
+        break;
+      case "heard":
+        await say(`heard: ${text.replace(/`{3,}/g, "'''")}\n`);
         break;
       case "think":
         await say(rest, "agent_thought_chunk");

@@ -4,11 +4,13 @@
 
 import { computed, signal } from "@preact/signals";
 import { agentKillWindow, transcriptDelete, transcriptList } from "../platform/ipc";
+import { withAgent } from "./agentProcess";
+import { AssistSession } from "./assist";
 import { Catalog } from "./catalog";
 import { problemOf } from "./problems";
 import { KnownTexts } from "./recorder";
 import type { AgentConnection, AgentStoredSession, AuthMethod } from "./protocol/types";
-import { AgentSession, withAgent, type AgentServices, type ThreadMeta } from "./session";
+import { AgentSession, type AgentServices, type ThreadMeta } from "./session";
 
 function isMeta(meta: Partial<ThreadMeta> | null): meta is ThreadMeta {
   return meta?.version === 1 && typeof meta.agent === "string" && typeof meta.folder === "string" && typeof meta.created === "number";
@@ -21,6 +23,7 @@ export class AgentHost {
   readonly threads = computed(() => [...this.all.value].sort((a, b) => b.updated.value - a.updated.value));
   readonly services: AgentServices;
   private readonly known = new KnownTexts();
+  private readonly assists = new Set<AssistSession>();
 
   constructor(services: Omit<AgentServices, "launchPlan" | "updateOf">) {
     this.services = {
@@ -63,6 +66,13 @@ export class AgentHost {
     const thread = new AgentSession(id, meta, this.services, true, this.known);
     this.all.value = [...this.all.peek(), thread];
     return thread;
+  }
+
+  /** A short conversation about a part of a file (SRS AP-8). It is not a thread: it is in no list, and nothing of it is kept. */
+  assist(agentId: string, folder: string): AssistSession {
+    const session = new AssistSession(this.name(agentId), agentId, folder, this.services, () => this.assists.delete(session));
+    this.assists.add(session);
+    return session;
   }
 
   /** Ends a thread's agent and deletes its transcript. */
@@ -135,6 +145,7 @@ export class AgentHost {
 
   /** Ends every agent: the window closes. The threads stay. */
   async stop(): Promise<void> {
+    for (const session of this.assists) session.close();
     for (const thread of this.all.peek()) thread.stop();
     await this.flush();
   }

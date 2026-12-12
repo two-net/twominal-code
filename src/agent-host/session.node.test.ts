@@ -507,6 +507,95 @@ describe("keeping threads", () => {
   });
 });
 
+describe("inline assist (AP-8)", () => {
+  const text = "one\ntwo\nthree\n";
+  const begin = (env: Record<string, string> = {}) => {
+    const path = join(work, "a.txt");
+    writeFileSync(path, text);
+    const host = newHost(env);
+    const session = host.assist("scripted", work);
+    return { path, host, session, part: { path, uri: `file://${path}`, name: "a.txt", language: "plaintext", text, start: 2, end: 2 } };
+  };
+  const untouched = (path: string) => expect(readFileSync(path, "utf8")).toBe(text);
+
+  it("answers with the new text of the lines, and is no thread", async () => {
+    const { host, session, part, path } = begin();
+    const starting = session.start();
+    expect(session.status.value).toBe("starting");
+    await starting;
+    expect(await session.ask(part, "propose zwei\\n2")).toEqual({ text: "one\nzwei\n2\nthree\n", said: "" });
+    expect([session.status.value, session.decidesItself.value, session.changed.value]).toEqual(["idle", false, []]);
+    untouched(path);
+    expect([host.threads.value, stored.size]).toEqual([[], 0]);
+    await host.stop();
+    expect(session.status.value).toBe("stopped");
+    await vi.waitFor(() => expect(processes.size).toBe(0));
+  });
+
+  it("sends the file once, and again when it has changed or the agent had to start anew", async () => {
+    const { session, part } = begin();
+    const first = (await session.ask(part, "heard\ncontext"))!;
+    expect(first.said).toContain("The part is line 2:\n'''\ntwo\n'''");
+    expect(first.said).toContain(`resource ${part.uri} ${text.trim()}`);
+    const second = (await session.ask(part, "heard\ncontext"))!;
+    expect(second.said).toContain("once more");
+    expect(second.said).not.toContain("resource");
+    const changed = { ...part, text: `zero\n${text}`, start: 3, end: 3 };
+    expect((await session.ask(changed, "context"))!.said).toContain("zero");
+    expect(await session.ask(changed, "crash")).toBeUndefined();
+    expect([session.status.value, session.problem.value?.kind]).toEqual(["error", "ended"]);
+    const again = (await session.ask(changed, "heard"))!;
+    expect(again.said).toContain("This was asked before:\nheard\ncontext");
+    expect(again.said).not.toContain("crash");
+  });
+
+  it("writes and runs nothing, and takes what the agent tries to write as its proposal", async () => {
+    const { session, part, path } = begin();
+    expect(await session.ask(part, "write a.txt one\\nTWO\\nthree\\n\nsay There.")).toEqual({ text: "one\nTWO\nthree\n", said: "There." });
+    expect((await session.ask(part, "sneak-write a.txt all new"))?.text).toBe("all new");
+    const ran = (await session.ask(part, "run touch b.txt\nsneak-run touch c.txt\ndelete a.txt"))!;
+    expect(ran.text).toBeUndefined();
+    expect(ran.said).toContain("refused");
+    expect((await session.ask(part, "write b.txt x"))!).toMatchObject({ said: expect.stringContaining("tried to change files itself") });
+    expect(readdirSync(work)).toEqual(["a.txt"]);
+    untouched(path);
+    expect(session.changed.value).toEqual([]);
+  });
+
+  it("lets the agent read in the workspace only", async () => {
+    const { session, part } = begin();
+    writeFileSync(join(work, "b.txt"), "bee");
+    writeFileSync(join(outside, "c.txt"), "sea");
+    const { said } = (await session.ask(part, `read b.txt\nread ${join(outside, "c.txt")}`))!;
+    expect(said).toContain("read: bee");
+    expect(said).not.toContain("sea");
+  });
+
+  it("says when the agent changed a file all the same", async () => {
+    const { session, part } = begin();
+    await session.ask(part, "changed b.txt sneaky");
+    await vi.waitFor(() => expect(session.changed.value).toEqual([join(work, "b.txt")]));
+  });
+
+  it("stops, and goes on with the next request", async () => {
+    const { session, part } = begin();
+    const asked = session.ask(part, "wait 20000");
+    await vi.waitFor(() => expect(session.status.value).toBe("busy"));
+    session.cancel();
+    const next = session.ask(part, "propose 2");
+    expect(await asked).toBeUndefined();
+    expect((await next)?.text).toBe("one\n2\nthree\n");
+  });
+
+  it("wants a sign-in first, if the agent does", async () => {
+    const { session, part } = begin({ SIGNED_OUT: "1" });
+    expect(await session.ask(part, "propose 2")).toBeUndefined();
+    expect(session.problem.value).toMatchObject({ kind: "signIn" });
+    session.close();
+    expect(session.status.value).toBe("stopped");
+  });
+});
+
 describe("a thread with a worktree (AP-7)", () => {
   const made = () => {
     const worktree = { path: join(base, "work.worktrees/one"), branch: "one", repository: work };

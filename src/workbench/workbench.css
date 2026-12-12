@@ -4300,6 +4300,88 @@ body.repl-nowrap .repl-text {
   font-variant-numeric: tabular-nums;
 }
 
+/* Inline assist: the box above the lines it is about. */
+
+.inline-assist {
+  box-sizing: border-box;
+  padding: 4px 0;
+  z-index: 7;
+}
+
+.inline-assist-box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 6px;
+  border: 1px solid var(--wb-border);
+  border-radius: 6px;
+  background: var(--wb-widget-bg);
+  color: var(--wb-fg);
+  box-shadow: 0 2px 8px var(--wb-widget-shadow);
+  font-family: var(--tc-font-ui);
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.inline-assist-said {
+  max-height: 160px;
+  overflow: auto;
+  padding: 0 8px;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.inline-assist-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+}
+
+.inline-assist-row .button {
+  flex: none;
+  min-width: 0;
+  padding: 2px 10px;
+}
+
+.inline-assist-state {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  color: var(--wb-fg-muted);
+}
+
+.inline-assist-state > span:last-child {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.inline-assist-box .agent-problem {
+  margin: 0;
+  max-height: 200px;
+}
+
+/* Monaco draws an outline of its own around what has the focus in an editor. */
+.inline-assist .agent-input textarea:focus {
+  outline: none !important;
+}
+
+.inline-assist textarea::placeholder {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* Beside the signs of the diff. */
+.inline-assist-mark {
+  margin-left: 14px;
+  width: 3px !important;
+  background: var(--wb-focus);
+}
+
 .agent-plan {
   flex: none;
   max-height: 30%;

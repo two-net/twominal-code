@@ -414,7 +414,8 @@ body.sash-dragging-horizontal * {
   margin: 0 0 12px;
 }
 
-.button {
+/* Only real buttons: Monaco has .button elements of its own, such as Find's arrows. */
+:where(button).button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -433,11 +434,11 @@ body.sash-dragging-horizontal * {
   width: 100%;
 }
 
-.button:hover {
+:where(button).button:hover {
   background: var(--wb-button-hover);
 }
 
-.button.secondary {
+:where(button).button.secondary {
   background: var(--wb-list-inactive);
   color: var(--wb-fg);
 }

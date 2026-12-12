@@ -197,11 +197,12 @@ async function remove(thread: AgentSession, git: string, worktree: Worktree): Pr
   return !!removed;
 }
 
+/** Nothing was said in it, and it has no worktree, so there is nothing to lose. */
+export const isEmpty = (thread: AgentSession) => thread.loaded.peek() && !thread.imported && !thread.worktree.peek() && !thread.transcript.items.some((item) => item.entry.peek().type === "user");
+
 export async function deleteThread(thread: AgentSession): Promise<void> {
   const text = `Delete the thread “${thread.title.peek() || "New Thread"}”?${works(thread) ? " The agent is still working and will be stopped." : ""}\n\nIts transcript is deleted from this computer. What the agent itself keeps is not.`;
-  // Nothing has been said in it: there is nothing to lose.
-  const empty = thread.loaded.peek() && !thread.worktree.peek() && !thread.transcript.items.some((item) => item.entry.peek().type === "user");
-  if (!empty && !(await mayDelete(thread, text))) return;
+  if (!isEmpty(thread) && !(await mayDelete(thread, text))) return;
   closeThread(thread);
   await agentHost().delete(thread).catch((error) => notifications.error(`Cannot delete the thread: ${errorMessage(error)}`));
 }
@@ -236,9 +237,10 @@ export function watchWorktrees(): void {
   const watched = new Map<string, () => void>();
   effect(() => {
     const wanted = new Set<string>();
-    for (const thread of agentHost().threads.value) {
+    const { threads, harness } = agentHost();
+    for (const thread of threads.value) {
       const worktree = thread.worktree.value;
-      const matters = worktree && (thread === shownThread.value || !["stopped", "error"].includes(thread.status.value) || thread.transcript.changes.files.value.length > 0);
+      const matters = worktree && (thread === shownThread.value || harness.lanes.value.some((lane) => lane.thread === thread) || !["stopped", "error"].includes(thread.status.value) || thread.transcript.changes.files.value.length > 0);
       if (matters) wanted.add(worktree.path);
     }
     untracked(() => {

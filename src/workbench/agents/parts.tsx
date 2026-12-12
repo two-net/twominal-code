@@ -178,6 +178,12 @@ export function Markdown({ text, streaming, thread }: { text: string; streaming:
 
 const count = (tokens: number) => (tokens < 1000 ? String(tokens) : tokens < 1_000_000 ? `${Math.round(tokens / 1000)}k` : `${(tokens / 1_000_000).toFixed(1)}M`);
 
+/** "27% context", or how many tokens if the agent does not say how many fit. */
+export function contextText({ used, size }: { used?: number; size?: number }): string {
+  if (used === undefined) return "";
+  return size ? `${Math.round((used / size) * 100)}% context` : `${count(used)} tokens`;
+}
+
 /** "53k of 200k tokens (27%) · $0.05", as far as the agent reports it (ACP-16). */
 export function usageText(usage: { used?: number; size?: number; cost?: { amount: number; currency: string } }): string {
   const parts: string[] = [];

@@ -60,8 +60,8 @@ export interface AgentServices {
   log(agent: string, line: string): void;
 }
 
-/** HAR-4 has one more, for lanes that wait for another. */
-export type SessionStatus = "starting" | "idle" | "busy" | "permission" | "error" | "stopped";
+/** "waiting": its turn is over, and it goes on when another lane answers (SRS HAR-4). */
+export type SessionStatus = "starting" | "idle" | "busy" | "permission" | "waiting" | "error" | "stopped";
 
 /** What is kept of a thread next to its transcript. */
 export interface ThreadMeta {
@@ -159,8 +159,10 @@ export class AgentSession {
   readonly onDidEndTurn = this.ends.event;
   /** The transcript was read from disk, or is new. */
   readonly loaded = signal(false);
-  private readonly phase = signal<Exclude<SessionStatus, "permission">>("stopped");
-  readonly status = computed<SessionStatus>(() => (this.pending.value.length ? "permission" : this.phase.value));
+  /** The lanes whose answers it waits for, by name. */
+  readonly waitsFor = signal<readonly string[]>([]);
+  private readonly phase = signal<Exclude<SessionStatus, "permission" | "waiting">>("stopped");
+  readonly status = computed<SessionStatus>(() => (this.pending.value.length ? "permission" : this.phase.value === "idle" && this.waitsFor.value.length ? "waiting" : this.phase.value));
 
   private run: Run | undefined;
   private starting: Promise<void> | undefined;

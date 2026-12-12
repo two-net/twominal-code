@@ -4,7 +4,8 @@ import { render } from "preact";
 import { act } from "preact/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const service = vi.hoisted(() => ({ openLink: vi.fn(), openPath: vi.fn(), agentHost: vi.fn(), shownThread: { value: undefined as unknown }, showThread: vi.fn(), renameThread: vi.fn(), switchThread: vi.fn() }));
+const harness = vi.hoisted(() => ({ lanes: { peek: () => [] }, laneOf: vi.fn((): unknown => undefined), changedBy: vi.fn((): unknown => undefined) }));
+const service = vi.hoisted(() => ({ openLink: vi.fn(), openPath: vi.fn(), agentHost: vi.fn((): unknown => ({ harness })), surface: { value: "" }, shownThread: { value: undefined as unknown }, showThread: vi.fn(), renameThread: vi.fn(), switchThread: vi.fn() }));
 const worktree = vi.hoisted(() => ({ deleteThread: vi.fn(), PlaceChoice: () => null, WorktreeBadge: () => null }));
 const menu = vi.hoisted(() => ({ showContextMenu: vi.fn() }));
 const markdown = vi.hoisted(() => ({ renderMarkdown: vi.fn((_text: unknown, _options: unknown, target: HTMLElement) => ({ element: target, dispose: vi.fn() })) }));
@@ -13,6 +14,7 @@ const markdown = vi.hoisted(() => ({ renderMarkdown: vi.fn((_text: unknown, _opt
 vi.mock("monaco-editor/base/browser/markdownRenderer", () => markdown);
 vi.mock("./agentsService", () => service);
 vi.mock("./worktree", () => worktree);
+vi.mock("./harness/harnessService", () => ({ openHarness: vi.fn(), openAsLane: vi.fn(), closeLane: vi.fn(), addLane: vi.fn() }));
 vi.mock("../ui/contextMenu", () => menu);
 vi.mock("../../editor-core/monaco", () => ({ monaco: { languages: { getLanguages: () => [] }, editor: {} } }));
 vi.mock("@tauri-apps/plugin-clipboard-manager", () => ({ writeText: vi.fn() }));
@@ -74,7 +76,7 @@ function fakeThread(change: Partial<Record<keyof AgentSession, unknown>> = {}): 
 describe("the list of threads", () => {
   it("is worked with the keyboard", () => {
     const threads = ["One", "Two", "Three"].map((title, i) => fakeThread({ title: signal(title), updated: signal(0), status: signal(["idle", "permission", "stopped"][i]) }));
-    service.agentHost.mockReturnValue({ threads: signal(threads), catalog: { ready: signal([]) } });
+    service.agentHost.mockReturnValue({ threads: signal(threads), catalog: { ready: signal([]) }, harness });
     draw(<AgentsView />);
     const rows = [...root.querySelectorAll<HTMLElement>(".agent-thread-row")];
     const press = (key: string, more: KeyboardEventInit = {}) => act(() => void document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...more })));
@@ -98,7 +100,7 @@ describe("the list of threads", () => {
 describe("a thread", () => {
   const shown = (change: Parameters<typeof fakeThread>[0] = {}) => {
     const thread = fakeThread({ title: signal("Fix it"), pending: signal([]), problem: signal(undefined), loaded: signal(true), ...change });
-    service.agentHost.mockReturnValue({ threads: signal([thread]), catalog: { ready: signal([]) } });
+    service.agentHost.mockReturnValue({ threads: signal([thread]), catalog: { ready: signal([]) }, harness });
     service.shownThread.value = thread;
     draw(<AgentsView />);
     return thread;

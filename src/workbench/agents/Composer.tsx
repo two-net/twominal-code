@@ -20,7 +20,7 @@ import { focusQueue } from "./QueueView";
 /** What was typed and not sent, by thread. Two boxes can write to one thread. */
 const drafts = new Map<string, Signal<string>>();
 
-function draftOf(thread: AgentSession): Signal<string> {
+export function draftOf(thread: AgentSession): Signal<string> {
   let draft = drafts.get(thread.id);
   if (!draft) {
     draft = signal("");
@@ -55,8 +55,8 @@ export function focusComposer(place: ComposerPlace): void {
   focusRequest.value = { place };
 }
 
-/** `thread` may change while it stays on screen. */
-export function Composer({ thread, place = "view" }: { thread: AgentSession; place?: ComposerPlace }) {
+/** `thread` may change while it stays on screen. `name` is what the box calls it. */
+export function Composer({ thread, place = "view", name = thread.agentName }: { thread: AgentSession; place?: ComposerPlace; name?: string }) {
   const input = useRef<HTMLTextAreaElement>(null);
   const id = useId();
   const draft = draftOf(thread);
@@ -170,11 +170,11 @@ export function Composer({ thread, place = "view" }: { thread: AgentSession; pla
           ref={input}
           rows={2}
           data-autofocus
-          aria-label={`Message to ${thread.agentName}`}
+          aria-label={`Message to ${name}`}
           aria-controls={suggestions.length ? `${id}-list` : undefined}
           aria-describedby={hint ? `${id}-hint` : undefined}
           aria-activedescendant={suggestions.length ? `${id}-list-${active}` : undefined}
-          placeholder={`Ask ${thread.agentName}, @ to add context${thread.commands.value.length ? ", / for commands" : ""}`}
+          placeholder={`Ask ${name}, @ to add context${thread.commands.value.length ? ", / for commands" : ""}`}
           value={text}
           onInput={(e) => change(e.currentTarget.value)}
           onSelect={(e) => setCursor(e.currentTarget.selectionStart)}

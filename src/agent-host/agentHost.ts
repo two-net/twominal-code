@@ -7,6 +7,7 @@ import { agentKillWindow, transcriptDelete, transcriptList } from "../platform/i
 import { withAgent } from "./agentProcess";
 import { AssistSession } from "./assist";
 import { Catalog } from "./catalog";
+import { Harness } from "./harness";
 import { problemOf } from "./problems";
 import { KnownTexts } from "./recorder";
 import type { AgentConnection, AgentStoredSession, AuthMethod } from "./protocol/types";
@@ -21,6 +22,8 @@ export class AgentHost {
   private readonly all = signal<readonly AgentSession[]>([]);
   /** The threads, the one used last first. */
   readonly threads = computed(() => [...this.all.value].sort((a, b) => b.updated.value - a.updated.value));
+  /** The threads that are side by side. */
+  readonly harness = new Harness(this.threads, (id) => this.catalog.entry(id)?.profile?.name ?? this.name(id));
   readonly services: AgentServices;
   private readonly known = new KnownTexts();
   private readonly assists = new Set<AssistSession>();

@@ -113,6 +113,14 @@ export interface Item {
   readonly entry: ReadonlySignal<Entry>;
 }
 
+/** The turn that runs, or the last one that did (SRS HAR-12). */
+export interface TurnFigures {
+  start: number;
+  end?: number;
+  /** How many tool calls it made. */
+  calls: number;
+}
+
 type WritableItem = { readonly id: string; readonly entry: Signal<Entry> };
 
 function appendText(parts: readonly ContentPart[], text: string): ContentPart[] {
@@ -127,6 +135,7 @@ export class Transcript {
   private readonly byId = new Map<string, WritableItem>();
   private readonly lengthSignal = signal(0);
   private readonly planSignal = signal<readonly PlanEntry[]>([]);
+  private readonly figuresSignal = signal<TurnFigures | undefined>(undefined);
   private readonly terminals = new Map<string, TerminalRecord>();
   /** Tool calls and messages by the agent's own ids, for this process of it. */
   private toolItems = new Map<string, string>();
@@ -145,6 +154,10 @@ export class Transcript {
     return this.planSignal;
   }
 
+  get figures(): ReadonlySignal<TurnFigures | undefined> {
+    return this.figuresSignal;
+  }
+
   /** The entries. Read `length` to hear of new ones. */
   get items(): readonly Item[] {
     return this.list;
@@ -152,6 +165,15 @@ export class Transcript {
 
   terminal(id: string): TerminalRecord | undefined {
     return this.terminals.get(id);
+  }
+
+  /** When the turn ended that this message began; undefined if it has not. */
+  endOf(began: string): number | undefined {
+    const end = this.list.findLast((item) => {
+      const entry = item.entry.peek();
+      return entry.type === "turn" && entry.began === began;
+    });
+    return end?.entry.peek().time;
   }
 
   /** What the agent said at the end of the turn that this message began: all after the last thing it did. */
@@ -257,6 +279,7 @@ export class Transcript {
       this.list.push(item);
       this.byId.set(entry.id, item);
       this.nextId = Math.max(this.nextId, Number(entry.id.slice(1)) || 0) + 1;
+      this.count(entry);
       this.lengthSignal.value = this.list.length;
       return;
     }
@@ -283,6 +306,14 @@ export class Transcript {
       if ("text" in record) item.entry.value = { ...entry, parts: appendText(entry.parts, record.text) };
       else if ("part" in record) item.entry.value = { ...entry, parts: [...entry.parts, record.part] };
     }
+  }
+
+  private count(entry: Entry): void {
+    const now = this.figuresSignal.peek();
+    if (entry.type === "user" && !entry.steered) this.figuresSignal.value = { start: entry.time, calls: 0 };
+    else if (!now || now.end !== undefined) return;
+    else if (entry.type === "tool") this.figuresSignal.value = { ...now, calls: now.calls + 1 };
+    else if (entry.type === "turn") this.figuresSignal.value = { ...now, end: entry.time };
   }
 
   /** Reads a log back. A line that cannot be read costs only itself. */

@@ -13,7 +13,7 @@ import { presentText } from "../../../editor-core/workspaceEdit";
 import { errorMessage } from "../../../platform/ipc";
 import { editors, type CustomInput } from "../../editor/editors";
 import { notifications } from "../../notifications/notifications";
-import { agentHost, shownThread } from "../agentsService";
+import { agentHost, currentThread, groupForFiles } from "../agentsService";
 
 /** A file with open changes, and the thread whose they are. */
 export interface Reviewed {
@@ -21,9 +21,9 @@ export interface Reviewed {
   file: ChangedFile;
 }
 
-/** Whose changes to show in a file: the shown thread's, or else those of the thread used last. Follows signals. */
+/** Whose changes to show in a file: those of the thread the user works with, or else those of the thread used last. Follows signals. */
 export function reviewFor(path: string): Reviewed | undefined {
-  const shown = shownThread.value;
+  const shown = currentThread.value;
   const threads = agentHost().threads.value;
   for (const thread of shown ? [shown, ...threads] : threads) {
     const file = thread.transcript.changes.files.value.find((other) => other.path === path);
@@ -113,9 +113,9 @@ export const lineOf = (hunk: Hunk): number => hunk.modifiedStart + (hunk.modifie
 
 export const REVIEW_PAGE_ID = "twominal.editor.agentReview";
 const asked = signal<AgentSession | undefined>(undefined);
-/** The threads with changes to review, the shown one first. */
+/** The threads with changes to review, the one the user works with first. */
 export const threadsWithChanges = computed(() => {
-  const shown = shownThread.value;
+  const shown = currentThread.value;
   const threads = agentHost().threads.value.filter((thread) => thread.transcript.changes.files.value.length);
   return shown && threads.includes(shown) ? [shown, ...threads.filter((thread) => thread !== shown)] : threads;
 });
@@ -152,8 +152,9 @@ export async function openChange(thread: AgentSession, path: string, which: "fir
   const { hunks } = openChanges(file, current);
   const hunk = which === "first" ? hunks[0] : which === "last" ? hunks.at(-1) : which;
   const line = hunk && lineOf(hunk);
+  const group = groupForFiles();
   await editors
-    .openFile(path, { preview: true, preserveFocus, ...(line === undefined ? {} : { selection: { startLineNumber: line, startColumn: 1, endLineNumber: line, endColumn: 1 } }) })
+    .openFile(path, { preview: true, preserveFocus, ...(group ? { group } : {}), ...(line === undefined ? {} : { selection: { startLineNumber: line, startColumn: 1, endLineNumber: line, endColumn: 1 } }) })
     .catch((error: unknown) => notifications.error(`Cannot open ${basename(path)}: ${errorMessage(error)}`));
 }
 

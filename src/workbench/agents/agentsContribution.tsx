@@ -9,6 +9,7 @@ import { monaco } from "../../editor-core/monaco";
 import { textFiles } from "../../editor-core/textFiles";
 import { errorMessage, onAgentsChanged } from "../../platform/ipc";
 import { PERMISSION_MODES } from "../../agent-host/permissions";
+import type { ConfigOption } from "../../agent-host/protocol/types";
 import type { AgentSession } from "../../agent-host/session";
 import { registerCommand } from "../commands";
 import { configuration } from "../config/configuration";
@@ -26,10 +27,13 @@ import { AgentsActions, AgentsView } from "./AgentsView";
 import { AgentsPage } from "./AgentsPage";
 import { acceptAssist, discardAssist, startAssistViews } from "./assist/AssistBox";
 import { ASSIST_AGENT_SETTING, startInlineAssist } from "./assist/inlineAssist";
-import { addCustomAgent, agentHost, AGENTS_VIEW_ID, agentsLocation, confirm, forgetToolServers, LOCATION_SETTING, newThread, openAgentsPage, renameThread, resumeFromAgent, SERVERS_SETTING, setAgentsPage, showThread, shownThread, signInToAgent, stepThread, switchThread, waitingCount } from "./agentsService";
+import { addCustomAgent, agentHost, AGENTS_VIEW_ID, agentsLocation, confirm, currentThread, forgetToolServers, LOCATION_SETTING, newThread, openAgentsPage, renameThread, resumeFromAgent, SERVERS_SETTING, setAgentsPage, showThread, signInToAgent, stepThread, surface, switchThread, waitingCount } from "./agentsService";
 import { focusComposer } from "./Composer";
 import { activeFileAttachment, attach, pathAttachments, selectionAttachment, terminalAttachment, type Attachment } from "./context";
 import { startFollowing, toggleFollow } from "./follow";
+import { startHarnessPage } from "./harness/harnessContribution";
+import { openAsLane, reveal } from "./harness/harnessService";
+import { answerShown, focusCard } from "./PermissionCard";
 import { NOTIFICATIONS_SETTING, startNotifying } from "./notify";
 import { activeReview, startEditorReview } from "./review/editorReview";
 import { ReviewPage } from "./review/ReviewPage";
@@ -86,26 +90,35 @@ const reviewInput = (): CustomInput => ({ kind: "custom", id: REVIEW_PAGE_ID, ti
 registerCustomEditor(REVIEW_PAGE_ID, reviewInput);
 setReviewPage(reviewInput);
 
-/** Answers what the shown thread asks, or the only thread that asks something. */
+/** Answers what the thread asks that the user works with. If it asks nothing, goes to one that does. */
 function answer(type: "once" | "turn" | "reject"): void {
-  const thread = shownThread.peek();
-  const request = thread?.pending.peek()[0];
-  // Only what can be seen is answered with a key, and a question of the agent's own has its own answers.
-  if (!request || !document.querySelector(`[data-permission="${request.id}"]`) || (request.turnLabel === undefined && type !== "reject")) {
-    focusPermission();
-    return;
-  }
-  request.answer({ type });
+  const thread = currentThread.peek();
+  if (!thread || !answerShown(thread, type)) focusPermission();
 }
 
 function focusPermission(): void {
-  const asking = shownThread.peek()?.pending.peek().length ? shownThread.peek() : agentHost().threads.peek().find((thread) => thread.pending.peek().length);
+  const { harness, threads } = agentHost();
+  const lanes = surface.peek() === "harness" ? harness.lanes.peek().map((lane) => lane.thread) : [];
+  const asking = [currentThread.peek(), ...lanes, ...threads.peek()].find((thread) => thread?.pending.peek().length);
   if (!asking) {
     notifications.info("No agent is asking for something.");
     return;
   }
-  showThread(asking, false);
-  requestAnimationFrame(() => document.querySelector<HTMLElement>("[data-permission] .agent-permission-actions button")?.focus());
+  reveal(asking, false);
+  // Opening a page gives the focus to its message box first.
+  requestAnimationFrame(() => requestAnimationFrame(() => focusCard(asking)));
+}
+
+/** Lets the user choose a model, an effort or whatever else the agent of a thread offers. */
+async function chooseOption(thread: AgentSession): Promise<void> {
+  const options = thread.choices.peek();
+  if (!options.length) return void notifications.info(`${thread.agentName} has no options to choose${thread.status.peek() === "stopped" ? " while it does not run" : ""}.`);
+  const shown = (option: ConfigOption) => (option.type === "boolean" ? (option.value ? "On" : "Off") : (option.values.find((value) => value.value === option.value)?.name ?? option.value));
+  const option = options.length === 1 ? options[0] : (await quickInput.pick(options.map((one) => ({ label: one.name, description: shown(one), detail: one.description, option: one })), { placeholder: `Options of ${thread.agentName}`, keepOrder: true }))?.option;
+  if (!option) return;
+  const values = option.type === "boolean" ? [{ label: "On", value: true }, { label: "Off", value: false }] : option.values.map((value) => ({ label: value.name, detail: value.description, value: value.value }));
+  const picked = await quickInput.pick(values.map((value) => ({ ...value, ...(value.value === option.value ? { description: "Now" } : {}) })), { placeholder: option.name, keepOrder: true });
+  if (picked) await thread.setOption(option, picked.value).catch((error) => notifications.error(`${thread.agentName} did not change “${option.name}”: ${errorMessage(error)}`));
 }
 
 function registerCommands(): void {
@@ -121,17 +134,19 @@ function registerCommands(): void {
   command("switchThread", "Switch Thread...", switchThread);
   command("nextThread", "Next Thread", () => stepThread(1));
   command("previousThread", "Previous Thread", () => stepThread(-1));
-  command("renameThread", "Rename Thread...", () => shownThread.peek() && renameThread(shownThread.peek()!), "twominal.agents.threadShown");
+  command("renameThread", "Rename Thread...", () => currentThread.peek() && renameThread(currentThread.peek()!), "twominal.agents.threadShown");
   command("manage", "Manage Agents", openAgentsPage);
   command("resume", "Resume Session From Agent...", resumeFromAgent);
   command("signIn", "Sign In to an Agent...", () => signInToAgent());
   command("addCustom", "Add Custom Agent...", addCustomAgent);
   command("resetToolServers", "Ask Again About This Workspace's Tool Servers", forgetToolServers);
   command("toggleFollow", "Follow the Agent in the Editor", toggleFollow, "twominal.agents.threadShown");
-  command("stop", "Stop the Turn", () => shownThread.peek()?.cancel(), "twominal.agents.threadShown");
-  command("deleteThread", "Delete Thread...", () => shownThread.peek() && deleteThread(shownThread.peek()!), "twominal.agents.threadShown");
-  command("mergeWorktree", "Merge Worktree Back...", () => shownThread.peek() && mergeWorktree(shownThread.peek()!), "twominal.agents.inWorktree");
-  command("discardWorktree", "Discard Worktree...", () => shownThread.peek() && discardWorktree(shownThread.peek()!), "twominal.agents.inWorktree");
+  command("stop", "Stop the Turn", () => currentThread.peek()?.cancel(), "twominal.agents.threadShown");
+  command("deleteThread", "Delete Thread...", () => currentThread.peek() && deleteThread(currentThread.peek()!), "twominal.agents.threadShown");
+  command("openAsLane", "Open the Thread as a Lane in the Harness", () => currentThread.peek() && openAsLane(currentThread.peek()!), "twominal.agents.threadShown");
+  command("openInView", "Open the Lane in the Agents View", () => currentThread.peek() && showThread(currentThread.peek()), "twominal.agents.threadShown");
+  command("mergeWorktree", "Merge Worktree Back...", () => currentThread.peek() && mergeWorktree(currentThread.peek()!), "twominal.agents.inWorktree");
+  command("discardWorktree", "Discard Worktree...", () => currentThread.peek() && discardWorktree(currentThread.peek()!), "twominal.agents.inWorktree");
   command("focusPermission", "Go to the Permission Request", focusPermission, "twominal.agents.permissionWaits");
   command("allowOnce", "Allow Once", () => answer("once"), "twominal.agents.permissionWaits");
   command("allowForTurn", "Allow for This Turn", () => answer("turn"), "twominal.agents.permissionWaits");
@@ -140,7 +155,7 @@ function registerCommands(): void {
     "setMode",
     "Set Permission Mode...",
     async (mode) => {
-      const thread = shownThread.peek();
+      const thread = currentThread.peek();
       // A key binding can name the mode: "args": "acceptEdits".
       const named = PERMISSION_MODES.find(({ id }) => id === mode);
       if (named) return thread?.setMode(named.id);
@@ -152,15 +167,17 @@ function registerCommands(): void {
     },
     "twominal.agents.threadShown",
   );
+  command("setOption", "Choose Model, Effort and Other Options...", () => currentThread.peek() && chooseOption(currentThread.peek()!), "twominal.agents.threadShown");
 }
 
-/** Adding to the message of the shown thread, or of a new one (AP-3). */
+/** Adding to the message of the thread that the user works with, or of a new one (AP-3). */
 function registerContextCommands(): void {
   const add = async (items: readonly Attachment[], nothing: string) => {
     if (!items.length) return void notifications.info(nothing);
-    const thread = shownThread.peek() ?? (await newThread());
+    const thread = currentThread.peek() ?? (await newThread());
     if (!thread) return;
     attach(thread, items);
+    if (surface.peek() === "harness") return reveal(thread);
     showThread(thread);
     focusComposer("view");
   };
@@ -206,7 +223,7 @@ function registerReviewCommands(): void {
     return thread && act(thread);
   };
   const onTurn = (undone: boolean, act: typeof undoTurn) => () => {
-    const thread = shownThread.peek();
+    const thread = currentThread.peek();
     const turn = thread && lastTurn(thread, undone);
     if (turn) return act(thread, turn);
     notifications.info(undone ? "No turn of this thread is undone." : "No turn of this thread changed files.");
@@ -258,9 +275,11 @@ export function startAgents(): void {
 
   const shown = createContextKey("twominal.agents.threadShown", false);
   const waits = createContextKey("twominal.agents.permissionWaits", false);
-  effect(() => shown.set(shownThread.value !== undefined));
+  effect(() => shown.set(currentThread.value !== undefined));
+  const lanes = createContextKey("twominal.harness.hasLanes", false);
+  effect(() => lanes.set(agentHost().harness.lanes.value.length > 0));
   const inWorktree = createContextKey("twominal.agents.inWorktree", false);
-  effect(() => inWorktree.set(shownThread.value?.worktree.value !== undefined));
+  effect(() => inWorktree.set(currentThread.value?.worktree.value !== undefined));
   effect(() => waits.set(waitingCount.value > 0));
   const changes = createContextKey("twominal.agents.changesToReview", false);
   effect(() => changes.set(threadsWithChanges.value.length > 0));
@@ -269,6 +288,7 @@ export function startAgents(): void {
   watchWorktrees();
   startFollowing();
   startNotifying();
+  startHarnessPage();
 
   textFiles.onDidSave(({ file }) => {
     if (file.path) agentHost().saved(file.path, file.model.getValue(monaco.editor.EndOfLinePreference.LF), file.model.getEOL() === "\r\n");

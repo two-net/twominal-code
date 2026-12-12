@@ -7,10 +7,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const disk = vi.hoisted(() => new Map<string, string | null>());
 const editor = vi.hoisted(() => ({ openFile: vi.fn(async () => undefined), openInput: vi.fn() }));
 const notes = vi.hoisted(() => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() }));
-const host = vi.hoisted(() => ({ agentHost: vi.fn(), shownThread: undefined as unknown, openPath: vi.fn() }));
+const host = vi.hoisted(() => ({ agentHost: vi.fn(), currentThread: undefined as unknown, openPath: vi.fn(), groupForFiles: () => undefined }));
 vi.mock("../agentsService", async () => {
   const { signal: make } = await import("@preact/signals");
-  host.shownThread = make(undefined);
+  host.currentThread = make(undefined);
   return host;
 });
 vi.mock("../../editor/editors", () => ({ editors: editor }));
@@ -60,7 +60,7 @@ function changed(files: Record<string, [string | null, string | null]>): AgentSe
   const thread = { id: `t${Math.random()}`, agentName: "Scripted", title: signal("Fix it"), transcript, review: new Review(transcript.changes, known, async () => undefined), shortPath: (path: string) => path.replace("/work/", ""), worktree: signal(undefined), isGone: () => false } as unknown as AgentSession;
   threads = [thread];
   host.agentHost.mockReturnValue({ threads: signal(threads) });
-  (host.shownThread as ReturnType<typeof signal<unknown>>).value = thread;
+  (host.currentThread as ReturnType<typeof signal<unknown>>).value = thread;
   return thread;
 }
 
@@ -165,7 +165,7 @@ describe("whose changes a file shows", () => {
     const first = changed({ "/work/a.ts": [lines(), lines([3, "x"])] });
     const second = changed({ "/work/a.ts": [lines(), lines([4, "y"])], "/work/b.ts": [null, "b"] });
     host.agentHost.mockReturnValue({ threads: signal([first, second]) });
-    const shown = host.shownThread as ReturnType<typeof signal<unknown>>;
+    const shown = host.currentThread as ReturnType<typeof signal<unknown>>;
     expect(reviewFor("/work/a.ts")?.thread).toBe(second);
     shown.value = first;
     expect(reviewFor("/work/a.ts")?.thread).toBe(first);

@@ -6,6 +6,7 @@ import { computed, effect, signal } from "@preact/signals";
 import { message } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { AgentHost } from "../../agent-host/agentHost";
+import type { AgentEntry } from "../../agent-host/catalog";
 import { installProblem } from "../../agent-host/problems";
 import type { AuthMethod, ToolServer } from "../../agent-host/protocol/types";
 import type { AgentSession } from "../../agent-host/session";
@@ -15,7 +16,7 @@ import { basename, join, resolvePath } from "../../base/paths";
 import { errorMessage, isPlatformError, loginEnv, readTextFile, terminalDefaultShell, terminalKill, terminalSpawn, terminalWhich } from "../../platform/ipc";
 import { configuration } from "../config/configuration";
 import { settingValue } from "../config/settingValue";
-import { editors } from "../editor/editors";
+import { editors, type EditorGroup } from "../editor/editors";
 import { notifications } from "../notifications/notifications";
 import { getOutputChannel } from "../output/output";
 import { product } from "../product";
@@ -34,6 +35,7 @@ import { ago, fileOfLink, splitCommandLine, STATUS } from "./agentText";
 
 export const AGENTS_VIEW_ID = "workbench.view.agents";
 export const SERVERS_SETTING = "twominal.agents.servers";
+export const HARNESS_PAGE_ID = "twominal.editor.harness";
 export const LOCATION_SETTING = "twominal.agents.location";
 
 /** Where the Agents view is docked. */
@@ -173,11 +175,18 @@ const shownId = signal<string | undefined>(undefined);
 /** The thread in the view; none shows the list. */
 export const shownThread = computed(() => (shownId.value === undefined ? undefined : agentHost().threads.value.find((thread) => thread.id === shownId.value)));
 
+/** Where the user worked with an agent last. Each surface says so when it gets the focus. */
+export const surface = signal<"view" | "harness">("view");
+
+/** The thread that commands are about: the active lane of the Harness, or the thread in the view. */
+export const currentThread = computed(() => (surface.value === "harness" ? agentHost().harness.active.value?.thread : undefined) ?? shownThread.value);
+
 /** How many threads wait for an answer, for the activity bar. */
 export const waitingCount = computed(() => agentHost().threads.value.filter((thread) => thread.status.value === "permission").length);
 
 export function showThread(thread: AgentSession | undefined, focus = true): void {
   shownId.value = thread?.id;
+  surface.value = "view";
   if (thread) void thread.load().catch((error) => notifications.error(`Cannot read the thread: ${errorMessage(error)}`));
   openViewContainer(AGENTS_VIEW_ID, focus);
 }
@@ -205,7 +214,7 @@ export function stepThread(step: 1 | -1): void {
   showThread(threads[at < 0 ? (step > 0 ? 0 : threads.length - 1) : (at + step + threads.length) % threads.length]);
 }
 
-async function chooseFolder(): Promise<string | undefined> {
+export async function chooseFolder(): Promise<string | undefined> {
   const folders = workspaceFolders.peek();
   if (!folders.length) {
     notifications.info("Open a folder first: an agent works in a folder.");
@@ -218,6 +227,9 @@ interface AgentItem extends QuickPickItem {
   id?: string;
 }
 
+/** An agent that can be started, as a choice. */
+export const agentItem = (entry: AgentEntry): AgentItem => ({ label: entry.name, description: entry.installed?.version ?? "Custom", icon: entry.profile ? "sparkle" : "hubot", id: entry.id });
+
 /** Lets the user choose an agent that can be started. Undefined if they do not, or go to the page instead. */
 async function chooseAgent(placeholder: string, canSkip: boolean): Promise<string | undefined> {
   const { catalog } = agentHost();
@@ -227,7 +239,7 @@ async function chooseAgent(placeholder: string, canSkip: boolean): Promise<strin
     return undefined;
   }
   if (canSkip && ready.length === 1) return ready[0].id;
-  const items: AgentItem[] = ready.map((entry) => ({ label: entry.name, description: entry.installed?.version ?? "Custom", icon: entry.profile ? "sparkle" : "hubot", id: entry.id }));
+  const items: AgentItem[] = ready.map(agentItem);
   items.push({ label: "Manage Agents…", icon: "gear", separator: "" });
   const picked = await quickInput.pick(items, { placeholder, keepOrder: true });
   if (picked && picked.id === undefined) openAgentsPage();
@@ -288,11 +300,18 @@ export async function renameThread(thread: AgentSession): Promise<void> {
 
 // ---- Links and paths in what an agent says ----
 
+/** Where to open a file that an agent names: beside the Harness if there is a place, so that it does not cover it. */
+export function groupForFiles(): EditorGroup | undefined {
+  const shows = (group: EditorGroup) => group.active.peek()?.input.id === HARNESS_PAGE_ID;
+  return shows(editors.activeGroup.peek()) ? editors.groups.peek().find((group) => !shows(group)) : undefined;
+}
+
 /** Opens a file, at a line if one is given. */
 export async function openPath(path: string, line?: number): Promise<void> {
   try {
     const selection = line === undefined ? undefined : { startLineNumber: line, startColumn: 1, endLineNumber: line, endColumn: 1 };
-    await editors.openFile(path, { preview: true, ...(selection ? { selection } : {}) });
+    const group = groupForFiles();
+    await editors.openFile(path, { preview: true, ...(group ? { group } : {}), ...(selection ? { selection } : {}) });
   } catch (error) {
     notifications.error(`Cannot open ${path}: ${errorMessage(error)}`);
   }

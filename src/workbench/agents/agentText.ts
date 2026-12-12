@@ -123,10 +123,19 @@ export const STATUS: Record<SessionStatus, { icon: string; label: string }> = {
   starting: { icon: "sync", label: "Starting" },
   busy: { icon: "loading", label: "Working" },
   permission: { icon: "question", label: "Needs your permission" },
+  waiting: { icon: "watch", label: "Waiting for another lane" },
   idle: { icon: "circle-outline", label: "Waiting for you" },
   error: { icon: "error", label: "Stopped by a problem" },
   stopped: { icon: "circle-slash", label: "Not running" },
 };
+
+/** "0:07", "12:05" or "1:02:03": how long something takes. */
+export function duration(milliseconds: number): string {
+  const seconds = Math.max(0, Math.floor(milliseconds / 1000));
+  const two = (value: number) => String(value).padStart(2, "0");
+  const minutes = Math.floor(seconds / 60);
+  return minutes < 60 ? `${minutes}:${two(seconds % 60)}` : `${Math.floor(minutes / 60)}:${two(minutes % 60)}:${two(seconds % 60)}`;
+}
 
 /** "3 min ago", for the list of threads. */
 export function ago(time: number, now = Date.now()): string {

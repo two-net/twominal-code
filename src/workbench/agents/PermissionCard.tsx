@@ -1,10 +1,12 @@
 // A request of an agent that waits for the user (SRS ACP-12): what it wants
 // to do, to what, and for edits a diff.
 
-import { useRef } from "preact/hooks";
+import { useLayoutEffect, useRef } from "preact/hooks";
 import type { AgentSession, PendingRequest } from "../../agent-host/session";
 import type { ToolKind } from "../../agent-host/protocol/types";
 import { Codicon } from "../ui/labels";
+import { agentHost } from "./agentsService";
+import { ago } from "./agentText";
 import { ExactText, ToolTitle } from "./parts";
 import { KIND_ICONS, ToolContentView } from "./TranscriptView";
 
@@ -22,12 +24,36 @@ const WANTS: Record<ToolKind, string> = {
 };
 
 /**
- * Cards follow each other in one place. A click this soon after a card came
- * was meant for what was there before.
+ * Cards follow each other in one place. A click or a key this soon after a
+ * card came was meant for what was there before.
  */
 const TOO_SOON = 350;
 
-export function PermissionCard({ request, thread, waiting }: { request: PendingRequest; thread: AgentSession; waiting: number }) {
+/** The requests of a thread are numbered from 1, and cards of several threads are on screen at once. */
+const keyOf = (thread: AgentSession, request: PendingRequest) => `${thread.id}:${request.id}`;
+
+function cardOf(thread: AgentSession, request: PendingRequest): HTMLElement | undefined {
+  return [...document.querySelectorAll<HTMLElement>("[data-permission]")].find((card) => card.dataset.permission === keyOf(thread, request));
+}
+
+/** Answers for a key what a thread asks. False if its card is not on screen: what cannot be seen is not answered. */
+export function answerShown(thread: AgentSession, type: "once" | "turn" | "reject"): boolean {
+  const request = thread.pending.peek()[0];
+  const card = request && cardOf(thread, request);
+  // A question of the agent's own has its own answers.
+  if (!card || (request.turnLabel === undefined && type !== "reject")) return false;
+  if (performance.now() - Number(card.dataset.since) >= TOO_SOON) request.answer({ type });
+  return true;
+}
+
+/** Goes to the card of what a thread asks first. */
+export function focusCard(thread: AgentSession): void {
+  const request = thread.pending.peek()[0];
+  if (request) cardOf(thread, request)?.querySelector<HTMLElement>(".agent-permission-actions button")?.focus();
+}
+
+/** `back` takes the focus when the card goes and had it. */
+export function PermissionCard({ request, thread, waiting, back }: { request: PendingRequest; thread: AgentSession; waiting: number; back?: () => void }) {
   const { operation, content, more } = request;
   const { kind, targets, command, title } = operation;
   const since = useRef(performance.now());
@@ -36,13 +62,24 @@ export function PermissionCard({ request, thread, waiting }: { request: PendingR
     if (e.detail > 0 && performance.now() - since.current < TOO_SOON) return;
     request.answer(answer);
   };
+  const card = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const el = card.current;
+    return () => {
+      const focused = document.activeElement;
+      // After a click the focus is on the lane: see LaneView.tsx.
+      if (focused && (el?.contains(focused) || focused === el?.closest("[data-lane]"))) back?.();
+    };
+  }, []);
+  const { harness } = agentHost();
+  const other = harness.laneOf(thread) && harness.changedBy(thread, targets.flatMap((target) => [target.file, target.real]));
   const diffs = content.filter((item) => item.type === "diff").map((item) => item.path);
   // Not what a diff below names already, nor that a command runs in the project's folder, as they all do.
   const named = targets.filter((target) => target.outside || target.guarded || !(diffs.includes(target.path) || target.file === thread.folder));
   const outside = targets.some((target) => target.outside);
   const guarded = !outside && targets.some((target) => target.guarded);
   return (
-    <section class={`agent-permission${outside ? " agent-permission-outside" : ""}`} aria-label={`${thread.agentName} ${WANTS[kind]}`} data-permission={request.id}>
+    <section ref={card} class={`agent-permission${outside ? " agent-permission-outside" : ""}`} aria-label={`${thread.agentName} ${WANTS[kind]}`} data-permission={keyOf(thread, request)} data-since={since.current}>
       <div role="alert">
         <h3>
           <Codicon name={KIND_ICONS[kind]} />
@@ -74,6 +111,14 @@ export function PermissionCard({ request, thread, waiting }: { request: PendingR
           <div class="agent-note agent-note-warning">
             <Codicon name="warning" />
             <span>This file can make programs run on your computer, or change what agents may do.</span>
+          </div>
+        )}
+        {other && (
+          <div class="agent-note agent-note-warning">
+            <Codicon name="git-compare" />
+            <span>
+              {other.lane} changed {targets.length > 1 ? "one of these files" : "this file"} {other.time === undefined ? "in the turn that still runs" : ago(other.time).replace("now", "a moment ago")}.
+            </span>
           </div>
         )}
         {named.length > 0 && (

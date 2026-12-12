@@ -69,6 +69,8 @@ export interface CustomInput {
   title: string;
   /** Codicon name. */
   icon: string;
+  /** There is one tab of it at most, in whichever group. */
+  single?: boolean;
   render(): ComponentChildren;
 }
 
@@ -103,6 +105,8 @@ export function inputName(input: EditorInput): string {
 export function inputFile(input: EditorInput): TextFile | undefined {
   return input.kind === "text" ? input.file : input.kind === "diff" ? input.modified : undefined;
 }
+
+const isSingle = (input: EditorInput) => input.kind === "custom" && !!input.single;
 
 const IMAGE_EXTENSIONS = new Set([".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".ico", ".avif"]);
 
@@ -285,7 +289,7 @@ class Editors {
   }
 
   openInput(input: EditorInput, options: OpenOptions = {}): EditorEntry {
-    const group = options.group ?? this.activeGroup.value;
+    const group = (isSingle(input) && this.groups.value.find((g) => g.find(input.id))) || (options.group ?? this.activeGroup.value);
     const enablePreview = settingValue<boolean>("workbench.editor.enablePreview", true);
     const preview = (options.preview ?? true) && enablePreview;
     let entry = group.find(input.id);
@@ -381,7 +385,7 @@ class Editors {
     const group = new EditorGroup();
     this.root.value = split(this.root.value, reference, group, direction);
     const active = reference.active.value;
-    if (copyActive && active && active.input.kind !== "diff") {
+    if (copyActive && active && active.input.kind !== "diff" && !isSingle(active.input)) {
       reference.view?.saveViewState();
       const copy = this.openInput(active.input, { group, preview: false, preserveFocus: true });
       copy.viewState = active.viewState;
@@ -418,8 +422,9 @@ class Editors {
     }
     from.view?.saveViewState();
     const existing = to.find(entry.input.id);
+    const copy = options.copy && !isSingle(entry.input);
     batch(() => {
-      if (!options.copy) {
+      if (!copy) {
         from.detach(entry);
         if (existing) releaseInput(entry.input);
       } else if (!existing) {
@@ -429,7 +434,7 @@ class Editors {
       if (!existing) to.insert(moved, options.index);
       to.activate(moved);
       to.editors.value = [...to.editors.value];
-      if (!options.copy && from.isEmpty && this.groups.value.length > 1 && settingValue<boolean>("workbench.editor.closeEmptyGroups", true)) {
+      if (!copy && from.isEmpty && this.groups.value.length > 1 && settingValue<boolean>("workbench.editor.closeEmptyGroups", true)) {
         this.removeGroup(from);
       }
     });

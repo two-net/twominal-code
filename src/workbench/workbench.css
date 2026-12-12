@@ -3643,6 +3643,7 @@ body.repl-nowrap .repl-text {
 }
 
 .agent-status-idle,
+.agent-status-waiting,
 .agent-status-stopped {
   color: var(--wb-fg-muted);
 }
@@ -4582,9 +4583,180 @@ body.repl-nowrap .repl-text {
   vertical-align: text-bottom;
 }
 
-.agent-thread.agent-drop {
+.agent-drop {
   outline: 2px solid var(--wb-focus);
   outline-offset: -2px;
+}
+
+.agents-view {
+  display: contents;
+}
+
+/* ---- The Harness: threads side by side, and one box to write in ---- */
+
+.harness,
+.harness-lane {
+  outline: none;
+}
+
+.harness {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.harness-row {
+  display: flex;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.harness-lanes {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+.harness-lane {
+  display: flex;
+  flex-direction: column;
+  flex: 1 0 320px;
+  min-width: 320px;
+  min-height: 0;
+  border-right: 1px solid var(--wb-border);
+}
+
+/* The line above shows which lane gets what is written; the box below names it. */
+.harness-lane-header {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 6px 6px 12px;
+  border-top: 2px solid transparent;
+  border-bottom: 1px solid var(--wb-border);
+}
+
+.harness-lane-header .agent-thread-text {
+  flex-basis: 0;
+}
+
+.harness-lane.agent-drop {
+  outline: 2px solid var(--wb-focus);
+}
+
+.harness-lane.active .harness-lane-header {
+  border-top-color: var(--wb-accent);
+}
+
+.harness-lane.active .harness-lane-name {
+  font-weight: 600;
+}
+
+.harness-lane-title {
+  margin-left: 4px;
+  color: var(--wb-fg-muted);
+  font-weight: 400;
+}
+
+/* A line of their own, as wide as the lane. */
+.harness-figures {
+  flex: 1 0 100%;
+  overflow: hidden;
+  margin-top: -4px;
+  padding-left: 24px;
+  color: var(--wb-fg-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.harness-note .link-button {
+  flex: none;
+  white-space: nowrap;
+}
+
+.harness-lane-shares {
+  flex: none;
+  color: var(--wb-fg-muted);
+}
+
+.harness-side {
+  flex: none;
+  padding: 8px 4px;
+}
+
+.harness-composer {
+  flex: none;
+  border-top: 1px solid var(--wb-border);
+}
+
+.harness-composer .agent-composer {
+  padding-top: 4px;
+  border-top: none;
+}
+
+.harness-to {
+  padding: 6px 10px 0;
+  color: var(--wb-fg-muted);
+  font-size: 12px;
+}
+
+.harness-to b {
+  color: var(--wb-fg);
+  font-weight: 600;
+}
+
+.harness-note {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 6px 4px 12px;
+  border-bottom: 1px solid var(--wb-border);
+  font-size: 12px;
+}
+
+.harness-note > span:not(.codicon) {
+  min-width: 0;
+}
+
+.harness-note > .codicon-warning {
+  color: var(--wb-warning);
+}
+
+.harness-note > .action-button {
+  margin-left: auto;
+}
+
+.harness-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  width: min(360px, calc(100% - 40px));
+  margin: auto;
+  padding: 20px 0;
+}
+
+.harness-empty h1 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.harness-empty p {
+  margin: 0 0 8px;
+  color: var(--wb-fg-muted);
+}
+
+.harness-empty .link-button {
+  align-self: center;
 }
 
 .agent-chips {

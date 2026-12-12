@@ -1,13 +1,14 @@
 import { signal, type Signal } from "@preact/signals";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const world = vi.hoisted(() => ({ setting: "all", focused: true, visible: true, threads: undefined as unknown, shown: undefined as unknown }));
+const world = vi.hoisted(() => ({ setting: "all", focused: true, visible: true, threads: undefined as unknown, shown: undefined as unknown, lane: undefined as { name: string } | undefined, laneInView: false }));
 vi.mock("./agentsService", async () => {
   const { signal } = await import("@preact/signals");
   world.threads = signal([]);
   world.shown = signal(undefined);
-  return { AGENTS_VIEW_ID: "agents", agentHost: () => ({ threads: world.threads }), shownThread: world.shown, showThread: vi.fn() };
+  return { AGENTS_VIEW_ID: "agents", agentHost: () => ({ threads: world.threads, harness: { laneOf: () => world.lane, active: signal(undefined) } }), shownThread: world.shown };
 });
+vi.mock("./harness/harnessService", () => ({ harnessVisible: { value: true }, laneInView: () => world.laneInView, reveal: vi.fn() }));
 vi.mock("../config/settingValue", () => ({ settingValue: () => world.setting }));
 vi.mock("../views/views", () => ({ viewContainerVisible: () => world.visible }));
 vi.mock("@tauri-apps/api/window", () => ({ getCurrentWindow: () => ({ isFocused: async () => world.focused }) }));
@@ -17,7 +18,7 @@ vi.mock("../../editor-core/monaco", () => ({ monaco: {} }));
 import { sendNotification } from "@tauri-apps/plugin-notification";
 import type { AgentSession, SessionStatus } from "../../agent-host/session";
 import { notificationList } from "../notifications/notifications";
-import { showThread } from "./agentsService";
+import { reveal } from "./harness/harnessService";
 import { startNotifying } from "./notify";
 
 interface Fake {
@@ -41,7 +42,7 @@ describe("news of a thread (AP-11)", () => {
     threads.value = [];
     shown.value = undefined;
     notificationList.value = [];
-    Object.assign(world, { setting: "all", focused: true, visible: true });
+    Object.assign(world, { setting: "all", focused: true, visible: true, lane: undefined, laneInView: false });
     vi.mocked(sendNotification).mockClear();
   });
 
@@ -57,7 +58,7 @@ describe("news of a thread (AP-11)", () => {
     await settled();
     expect(toasts()).toEqual(["info Scripted has finished: “Fix it”"]);
     notificationList.value[0].actions[0].run();
-    expect(showThread).toHaveBeenCalledWith(one);
+    expect(reveal).toHaveBeenCalledWith(one);
     shown.value = one;
     expect([toasts(), vi.mocked(sendNotification).mock.calls]).toEqual([[], []]);
   });
@@ -85,6 +86,27 @@ describe("news of a thread (AP-11)", () => {
     one.status.value = "idle";
     await settled();
     expect([toasts(), vi.mocked(sendNotification).mock.calls]).toEqual([[], [[{ title: "Scripted has finished", body: "Fix it" }]]]);
+  });
+
+  it("does not tell that a turn is done when the next one follows by itself", async () => {
+    const one = Object.assign(thread(), { goesOn: true });
+    threads.value = [one];
+    one.status.value = "idle";
+    await settled();
+    expect(toasts()).toEqual([]);
+  });
+
+  it("calls a lane by its name, and says nothing of one that is in view", async () => {
+    const [one, two] = [thread(), thread()];
+    threads.value = [one, two];
+    world.lane = { name: "Claude-1" };
+    one.status.value = "permission";
+    await settled();
+    expect(toasts()).toEqual(["warning Claude-1 needs your permission: “Fix it”"]);
+    world.laneInView = true;
+    two.status.value = "permission";
+    await settled();
+    expect(toasts().length).toBe(1);
   });
 
   it("does as the setting says", async () => {

@@ -17,6 +17,12 @@ import { TurnChangesView } from "./review/ThreadChanges";
 /** How many entries are drawn at first, and added each time the user reaches the top. */
 const PAGE = 200;
 
+/** Scrolls a transcript that does not have the focus, as a key would in it. */
+export function scrollTranscript(element: HTMLElement, key: "PageUp" | "PageDown" | "Home" | "End"): void {
+  steppers.get(element)?.(key);
+}
+const steppers = new WeakMap<HTMLElement, (key: string) => boolean>();
+
 export function TranscriptView({ thread }: { thread: AgentSession }) {
   const { transcript } = thread;
   const length = transcript.length.value;
@@ -72,6 +78,16 @@ export function TranscriptView({ thread }: { thread: AgentSession }) {
   const acted = () => {
     moved.current = { ...moved.current, at: performance.now() };
   };
+  /** True if the key scrolls. */
+  const step = (key: string): boolean => {
+    const el = list.current!;
+    const by = { ArrowDown: 40, ArrowUp: -40, PageDown: el.clientHeight - 40, PageUp: 40 - el.clientHeight, Home: -el.scrollHeight, End: el.scrollHeight }[key];
+    if (by === undefined) return false;
+    acted();
+    el.scrollTop += by;
+    return true;
+  };
+  useLayoutEffect(() => void steppers.set(list.current!, step), []);
 
   return (
     <div
@@ -97,11 +113,7 @@ export function TranscriptView({ thread }: { thread: AgentSession }) {
       onKeyDown={(e) => {
         acted();
         if (e.target !== e.currentTarget || e.metaKey || e.ctrlKey || e.altKey) return;
-        const el = e.currentTarget;
-        const step = { ArrowDown: 40, ArrowUp: -40, PageDown: el.clientHeight - 40, PageUp: 40 - el.clientHeight, Home: -el.scrollHeight, End: el.scrollHeight }[e.key];
-        if (step === undefined) return;
-        e.preventDefault();
-        el.scrollTop += step;
+        if (step(e.key)) e.preventDefault();
       }}
     >
       <div class="agent-entries">

@@ -24,6 +24,7 @@ import { mainLog, startMainLog } from "./workbench/output/output";
 import { startExplorer } from "./workbench/explorer/explorerContribution";
 import { registerDefaultKeybindings } from "./workbench/keybindings/defaults";
 import defaultKeybindings from "./workbench/keybindings/defaultKeybindings.json";
+import { harnessKeys } from "./workbench/agents/harness/harnessKeys";
 import { startKeyboardDispatcher } from "./workbench/keybindings/dispatcher";
 import { Workbench } from "./workbench/layout/Workbench";
 import { h } from "preact";
@@ -113,7 +114,7 @@ export async function start(): Promise<void> {
   startExtensions();
   startAgents();
   startVim();
-  registerDefaultKeybindings(defaultKeybindings);
+  registerDefaultKeybindings([...defaultKeybindings, ...harnessKeys]);
   await startUserPreferences();
   startKeyboardDispatcher();
 

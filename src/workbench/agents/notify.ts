@@ -9,13 +9,14 @@ import type { AgentSession, SessionStatus } from "../../agent-host/session";
 import { settingValue } from "../config/settingValue";
 import { notifications } from "../notifications/notifications";
 import { viewContainerVisible } from "../views/views";
-import { agentHost, AGENTS_VIEW_ID, showThread, shownThread } from "./agentsService";
+import { agentHost, AGENTS_VIEW_ID, shownThread } from "./agentsService";
+import { harnessVisible, laneInView, reveal } from "./harness/harnessService";
 
 export const NOTIFICATIONS_SETTING = "twominal.agents.notifications";
 
 type News = "permission" | "finished" | "failed";
 
-const inView = (thread: AgentSession) => shownThread.value === thread && viewContainerVisible(AGENTS_VIEW_ID);
+const inView = (thread: AgentSession) => (shownThread.value === thread && viewContainerVisible(AGENTS_VIEW_ID)) || laneInView(thread);
 
 /** What a change of the status means to somebody who does not look. */
 export function newsOf(before: SessionStatus | undefined, now: SessionStatus, stopReason: string | undefined): News | undefined {
@@ -57,11 +58,11 @@ export function startNotifying(): void {
   const tell = async (thread: AgentSession, news: News) => {
     const wanted = settingValue<string>(NOTIFICATIONS_SETTING, "all");
     if (wanted === "off") return;
-    const headline = HEADLINE[news](thread.agentName);
+    const headline = HEADLINE[news](agentHost().harness.laneOf(thread)?.name ?? thread.agentName);
     const title = thread.title.peek() || "New Thread";
     if (!untracked(() => inView(thread))) {
       close(thread.id);
-      const id = notifications.notify(news === "finished" ? "info" : "warning", `${headline}: “${title}”`, { actions: [{ label: "Show", run: () => showThread(thread) }] });
+      const id = notifications.notify(news === "finished" ? "info" : "warning", `${headline}: “${title}”`, { actions: [{ label: "Show", run: () => reveal(thread) }] });
       toasts.set(thread.id, { id, news });
     }
     if (wanted !== "all") return;
@@ -97,5 +98,10 @@ export function startNotifying(): void {
   effect(() => {
     const thread = shownThread.value;
     if (thread && inView(thread)) untracked(() => close(thread.id));
+  });
+  effect(() => {
+    // Going to a lane brings it into view.
+    const lane = agentHost().harness.active.value;
+    if (lane && harnessVisible.value) untracked(() => close(lane.thread.id));
   });
 }

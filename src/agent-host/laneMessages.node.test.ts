@@ -94,7 +94,10 @@ describe("messages between lanes (HAR-8)", () => {
     expect(said(two)).toContain("refused: Scripted-1 waits for your answer");
     // Also not through others.
     expect(said(three)).toContain("refused: Scripted-1 waits for your answer");
-    expect(turns(one)).toBe(1 + 1);
+    // The turn with the answer is the last one.
+    await eventually(() => expect(turns(one)).toBe(1 + 1));
+    await until(one, "idle");
+    expect([told(one).length, turns(one)]).toEqual([1, 1 + 1]);
   });
 
   it("end at a limit, if two lanes go on and on", async () => {

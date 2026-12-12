@@ -1,5 +1,15 @@
-import { containersIn } from "../views/views";
+import { containersIn, type ViewContainer } from "../views/views";
 import { layout } from "./layout";
+
+function ContainerTitle({ container }: { container: ViewContainer }) {
+  const subtitle = container.subtitle?.();
+  return (
+    <h2>
+      {container.title}
+      {subtitle && `: ${subtitle}`}
+    </h2>
+  );
+}
 
 export function SideBar() {
   const containers = containersIn("sideBar");
@@ -8,7 +18,7 @@ export function SideBar() {
   return (
     <aside class="sidebar" data-part="sidebar" aria-label={container.title}>
       <header class="part-title">
-        <h2>{container.title}</h2>
+        <ContainerTitle container={container} />
         <div class="part-actions">{container.actions?.()}</div>
       </header>
       <div class="sidebar-content">{container.render()}</div>
@@ -25,7 +35,7 @@ export function AuxiliaryBar() {
     <aside class="sidebar" data-part="auxiliarybar" aria-label={container.title}>
       <header class="part-title">
         {containers.length === 1 ? (
-          <h2>{container.title}</h2>
+          <ContainerTitle container={container} />
         ) : (
           <div class="panel-tabs" role="tablist">
             {containers.map(({ id, title }) => (

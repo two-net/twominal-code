@@ -1,8 +1,7 @@
 // The Run and Debug view (SRS WB-13): the configuration to start, then the
 // Variables, Watch, Call Stack and Breakpoints sections, as in VS Code.
 
-import { signal, type Signal } from "@preact/signals";
-import type { ComponentChildren } from "preact";
+import { signal } from "@preact/signals";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { basename, dirname } from "../../base/paths";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
@@ -13,6 +12,7 @@ import { editors } from "../editor/editors";
 import { keybindingLabel } from "../keybindings/defaults";
 import { quickInput } from "../quickinput/quickinput";
 import { contextMenu } from "../menus";
+import { Panes, Welcomes, type OwnPane } from "../views/Panes";
 import { showContextMenu, type ContextMenuItem } from "../ui/contextMenu";
 import { Codicon } from "../ui/labels";
 import { moveBetweenRows } from "../ui/rowKeys";
@@ -22,6 +22,7 @@ import {
   addWatch,
   breakpoints,
   copyValue,
+  DEBUG_VIEW_ID,
   debugState,
   editWatch,
   focus,
@@ -92,44 +93,6 @@ export function DebugActions() {
 
 // ---- Sections ----
 
-interface SectionProps {
-  title: string;
-  expanded: Signal<boolean>;
-  actions?: ComponentChildren;
-  children: ComponentChildren;
-  grow?: boolean;
-}
-
-function Section({ title, expanded, actions, children }: SectionProps) {
-  const toggle = () => (expanded.value = !expanded.value);
-  return (
-    <div class={`debug-section${expanded.value ? " expanded" : ""}`}>
-      <div
-        class="pane-header"
-        role="button"
-        tabIndex={0}
-        aria-expanded={expanded.value}
-        onClick={toggle}
-        onKeyDown={(e) => {
-          if (e.key === "Enter" || e.key === " ") {
-            e.preventDefault();
-            toggle();
-          }
-        }}
-      >
-        <Codicon name={expanded.value ? "chevron-down" : "chevron-right"} />
-        <h3>{title}</h3>
-        {actions && (
-          <div class="pane-actions" onClick={(e) => e.stopPropagation()}>
-            {actions}
-          </div>
-        )}
-      </div>
-      {expanded.value && <div class="debug-section-body">{children}</div>}
-    </div>
-  );
-}
-
 const sectionState = {
   variables: signal(true),
   watch: signal(true),
@@ -145,52 +108,50 @@ function ActionButton({ icon, title, command, onClick, checked }: { icon: string
   );
 }
 
+const startExpanded = signal(true);
+
 export function DebugView() {
   const hasConfigs = launchChoices.value.length > 0;
   const active = sessions.value.length > 0;
-  if (!hasConfigs && !active) {
-    return (
-      <div class="debug-view">
-        <div class="view-empty">
-          <p>
-            <button class="button" data-autofocus onClick={() => void executeCommand("workbench.action.debug.start")}>
-              Run and Debug
-            </button>
-          </p>
-          <p>
-            To customize Run and Debug,{" "}
-            <a href="#" onClick={(e) => (e.preventDefault(), void executeCommand("workbench.action.debug.configure"))}>
-              create a launch.json file
-            </a>
-            .
-          </p>
-        </div>
-        <BreakpointsSection />
-      </div>
-    );
-  }
+  const own: OwnPane[] =
+    !hasConfigs && !active
+      ? [{ id: "workbench.debug.welcome", title: "Run", expanded: startExpanded, body: () => <DebugWelcome /> }]
+      : [
+          { id: "workbench.debug.variablesView", title: "Variables", expanded: sectionState.variables, actions: <ActionButton icon="collapse-all" title="Collapse All" onClick={() => collapseAll("variables")} />, body: () => <VariablesView /> },
+          {
+            id: "workbench.debug.watchExpressionsView",
+            title: "Watch",
+            expanded: sectionState.watch,
+            actions: (
+              <>
+                <ActionButton icon="add" title="Add Expression" command="workbench.debug.viewlet.action.addWatchExpression" />
+                <ActionButton icon="collapse-all" title="Collapse All" onClick={() => collapseAll("watch")} />
+                <ActionButton icon="close-all" title="Remove All Expressions" command="workbench.debug.viewlet.action.removeAllWatchExpressions" />
+              </>
+            ),
+            body: () => <WatchView />,
+          },
+          { id: "workbench.debug.callStackView", title: "Call Stack", expanded: sectionState.callStack, body: () => <CallStackView /> },
+        ];
+  return <Panes container={DEBUG_VIEW_ID} own={[...own, breakpointsPane()]} />;
+}
+
+function DebugWelcome() {
   return (
-    <div class="debug-view">
-      <Section title="Variables" expanded={sectionState.variables} actions={<ActionButton icon="collapse-all" title="Collapse All" onClick={() => collapseAll("variables")} />}>
-        <VariablesView />
-      </Section>
-      <Section
-        title="Watch"
-        expanded={sectionState.watch}
-        actions={
-          <>
-            <ActionButton icon="add" title="Add Expression" command="workbench.debug.viewlet.action.addWatchExpression" />
-            <ActionButton icon="collapse-all" title="Collapse All" onClick={() => collapseAll("watch")} />
-            <ActionButton icon="close-all" title="Remove All Expressions" command="workbench.debug.viewlet.action.removeAllWatchExpressions" />
-          </>
-        }
-      >
-        <WatchView />
-      </Section>
-      <Section title="Call Stack" expanded={sectionState.callStack}>
-        <CallStackView />
-      </Section>
-      <BreakpointsSection />
+    <div class="view-empty">
+      <p>
+        <button class="button" data-autofocus onClick={() => void executeCommand("workbench.action.debug.start")}>
+          Run and Debug
+        </button>
+      </p>
+      <p>
+        To customize Run and Debug,{" "}
+        <a href="#" onClick={(e) => (e.preventDefault(), void executeCommand("workbench.action.debug.configure"))}>
+          create a launch.json file
+        </a>
+        .
+      </p>
+      <Welcomes view="debug" />
     </div>
   );
 }
@@ -666,7 +627,26 @@ function Check({ checked, label, onChange }: { checked: boolean; label: string; 
   return <input type="checkbox" class="debug-check" checked={checked} aria-label={label} onClick={(e) => e.stopPropagation()} onChange={(e) => onChange((e.currentTarget as HTMLInputElement).checked)} />;
 }
 
-function BreakpointsSection() {
+const breakpointsPane = (): OwnPane => ({
+  id: "workbench.debug.breakPointsView",
+  title: "Breakpoints",
+  expanded: sectionState.breakpoints,
+  actions: (
+    <>
+      <ActionButton icon="add" title="Add Function Breakpoint" command="workbench.debug.viewlet.action.addFunctionBreakpointAction" />
+      <ActionButton
+        icon="activate-breakpoints"
+        title="Toggle Activate Breakpoints"
+        command="workbench.debug.viewlet.action.toggleBreakpointsActivatedAction"
+        checked={!breakpoints.activated.value}
+      />
+      <ActionButton icon="close-all" title="Remove All Breakpoints" command="workbench.debug.viewlet.action.removeAllBreakpoints" />
+    </>
+  ),
+  body: () => <BreakpointsView />,
+});
+
+function BreakpointsView() {
   const source = breakpoints.source.value;
   const functions = breakpoints.functions.value;
   const exceptions = breakpoints.exceptions.value;
@@ -674,17 +654,6 @@ function BreakpointsSection() {
   const activated = breakpoints.activated.value;
   const multiRoot = workspaceFolders.value.length > 1;
   return (
-    <Section
-      title="Breakpoints"
-      expanded={sectionState.breakpoints}
-      actions={
-        <>
-          <ActionButton icon="add" title="Add Function Breakpoint" command="workbench.debug.viewlet.action.addFunctionBreakpointAction" />
-          <ActionButton icon="activate-breakpoints" title="Toggle Activate Breakpoints" command="workbench.debug.viewlet.action.toggleBreakpointsActivatedAction" checked={!activated} />
-          <ActionButton icon="close-all" title="Remove All Breakpoints" command="workbench.debug.viewlet.action.removeAllBreakpoints" />
-        </>
-      }
-    >
       <div class="debug-tree" role="tree" aria-label="Breakpoints" data-vim-keys onKeyDown={(e) => moveBetweenRows(e, ".debug-row")}>
         {exceptions.map((e) => (
           <div key={e.filter} class="debug-row" role="treeitem" tabIndex={0} title={e.description ?? e.label} onClick={() => breakpoints.setException(e.filter, { enabled: !e.enabled })}>
@@ -727,7 +696,6 @@ function BreakpointsSection() {
           );
         })}
       </div>
-    </Section>
   );
 }
 

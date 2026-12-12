@@ -4,6 +4,7 @@
 
 import { computed, effect, signal, untracked, type ReadonlySignal } from "@preact/signals";
 import type { ComponentChildren } from "preact";
+import { DisposableStore, toDisposable, type Disposable } from "../../base/event";
 import { registerCommand } from "../commands";
 import { layout } from "../layout/layout";
 import { createContextKey } from "../context";
@@ -13,9 +14,13 @@ export type ViewLocation = "sideBar" | "secondarySideBar" | "panel";
 export interface ViewContainer {
   id: string;
   title: string;
-  /** Codicon name, e.g. "files". */
-  icon: string;
+  /** After the title, when what is in it has a name of its own. */
+  subtitle?: () => string | undefined;
+  /** Codicon name, e.g. "files", or a picture of which the shape counts. */
+  icon: string | { image: string };
   order: number;
+  /** While false, it is nowhere. */
+  available?: () => boolean;
   /** Where it is; the primary side bar if left out. When it changes, a visible container moves. */
   location?: ReadonlySignal<ViewLocation>;
   render: () => ComponentChildren;
@@ -37,7 +42,10 @@ export interface PanelView {
   badge?: () => number;
 }
 
-export const viewContainers = signal<ViewContainer[]>([]);
+const registeredContainers = signal<readonly ViewContainer[]>([]);
+export const viewContainers = computed(() => registeredContainers.value.filter((container) => container.available?.() ?? true));
+/** Whether there is a container with this id, also one that has nothing to show yet. */
+export const isViewContainer = (id: string): boolean => registeredContainers.peek().some((container) => container.id === id);
 const registeredPanelViews = signal<PanelView[]>([]);
 
 const byOrder = <T extends { order: number }>(a: T, b: T) => a.order - b.order;
@@ -65,20 +73,24 @@ export function viewContainerVisible(id: string): boolean {
  * Registers a side bar container and its "open" command (`container.id`,
  * e.g. `workbench.view.explorer`).
  */
-export function registerViewContainer(container: ViewContainer): void {
-  viewContainers.value = [...viewContainers.value.filter((c) => c.id !== container.id), container].sort(byOrder);
+export function registerViewContainer(container: ViewContainer): Disposable {
+  const store = new DisposableStore();
+  registeredContainers.value = [...registeredContainers.peek().filter((c) => c.id !== container.id), container].sort(byOrder);
+  store.add(toDisposable(() => (registeredContainers.value = registeredContainers.peek().filter((c) => c !== container))));
   // VS Code's keybindings for opening a container test this key.
-  createContextKey(`viewContainer.${container.id}.enabled`, true);
-  registerCommand({
+  const enabled = createContextKey(`viewContainer.${container.id}.enabled`, true);
+  store.add(toDisposable(() => enabled.reset()));
+  const command = registerCommand({
     id: container.id,
     title: `Show ${container.title}`,
     category: "View",
     run: () => openViewContainer(container.id, true),
   });
+  store.add(command);
   const { location } = container;
-  if (!location) return;
+  if (!location) return store;
   let before = location.peek();
-  effect(() => {
+  const stop = effect(() => {
     const now = location.value;
     if (now === before) return;
     const visible = untracked(() => visibleAt(container.id, before));
@@ -86,6 +98,8 @@ export function registerViewContainer(container: ViewContainer): void {
     before = now;
     if (visible) untracked(() => openViewContainer(container.id, false));
   });
+  store.add(toDisposable(stop));
+  return store;
 }
 
 /** Registers a panel view. `toggleCommand` opens it, or closes the panel when it is showing. */

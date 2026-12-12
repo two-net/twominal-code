@@ -5,6 +5,7 @@
 // rules for custom matchers in tasks.json, and the same handling of
 // background (watch) tasks.
 
+import { toDisposable, type Disposable } from "../../base/event";
 import { resolvePath } from "../../base/paths";
 
 export type FileLocation = "absolute" | "relative" | "autoDetect" | "search";
@@ -133,6 +134,43 @@ export const NAMED_MATCHERS: Record<string, NamedMatcher> = Object.fromEntries(
   ].map((m) => [m.name, m]),
 );
 
+// ---- Those of extensions ----
+
+/** Names that can be given more than once: the last one counts, and an earlier one is back when it goes. */
+class Names<T> {
+  private readonly given = new Map<string, { value: T }[]>();
+
+  constructor(private readonly own: Readonly<Record<string, T>>) {}
+
+  get(name: string): T | undefined {
+    return this.given.get(name)?.at(-1)?.value ?? (Object.hasOwn(this.own, name) ? this.own[name] : undefined);
+  }
+
+  add(name: string, value: T): Disposable {
+    const entry = { value };
+    this.given.set(name, [...(this.given.get(name) ?? []), entry]);
+    return toDisposable(() => this.given.set(name, (this.given.get(name) ?? []).filter((other) => other !== entry)));
+  }
+}
+
+const patterns = new Names(NAMED_PATTERNS);
+const matchers = new Names(NAMED_MATCHERS);
+
+/** An entry of `contributes.problemPatterns`: one pattern, or several lines under `patterns`. */
+export function contributePattern(entry: PatternConfig & { name?: unknown; patterns?: unknown }, report: (message: string) => void): Disposable | undefined {
+  if (typeof entry.name !== "string" || !entry.name) return void report("A problem pattern needs a name.");
+  const pattern = patternOf(Array.isArray(entry.patterns) ? (entry.patterns as PatternConfig[]) : entry, report);
+  return pattern && patterns.add(entry.name, pattern);
+}
+
+/** An entry of `contributes.problemMatchers`. Tasks name it with a `$`. */
+export function contributeMatcher(entry: MatcherConfig & { name?: unknown; label?: unknown }, report: (message: string) => void): Disposable | undefined {
+  const { name } = entry;
+  if (typeof name !== "string" || !name) return void report("A problem matcher needs a name.");
+  const matcher = parseMatcher(entry, report);
+  return matcher && matchers.add(name, { ...matcher, name, label: typeof entry.label === "string" ? entry.label : name });
+}
+
 // ---- Matchers written in tasks.json ----
 
 /** A problem matcher as tasks.json writes it. */
@@ -225,12 +263,12 @@ function validPatterns(values: ProblemPattern[], report: (message: string) => vo
 
 function patternOf(value: MatcherConfig["pattern"], report: (message: string) => void): ProblemPattern | ProblemPattern[] | undefined {
   if (typeof value === "string") {
-    const found = value.startsWith("$") ? NAMED_PATTERNS[value.slice(1)] : undefined;
+    const found = value.startsWith("$") ? patterns.get(value.slice(1)) : undefined;
     if (!found) report(`Error: the pattern with the identifier ${value} doesn't exist.`);
     return found;
   }
   if (Array.isArray(value)) {
-    const patterns: ProblemPattern[] = [];
+    const lines: ProblemPattern[] = [];
     for (const [i, p] of value.entries()) {
       const pattern = parsePattern(p, false, report);
       if (!pattern) return undefined;
@@ -238,11 +276,11 @@ function patternOf(value: MatcherConfig["pattern"], report: (message: string) =>
         pattern.loop = false;
         report("The loop property is only supported on the last line matcher.");
       }
-      patterns.push(pattern);
+      lines.push(pattern);
     }
-    if (patterns.length === 0) return undefined;
-    patterns[0]!.kind ??= "location";
-    return validPatterns(patterns, report) ? patterns : undefined;
+    if (lines.length === 0) return undefined;
+    lines[0]!.kind ??= "location";
+    return validPatterns(lines, report) ? lines : undefined;
   }
   if (value && typeof value === "object") {
     const pattern = parsePattern(value, true, report);
@@ -287,7 +325,7 @@ function watchingOf(value: BackgroundConfig | undefined, report: (message: strin
 /** A matcher from tasks.json (`"$tsc"`, or an object, possibly with a `base`). */
 export function parseMatcher(value: string | MatcherConfig, report: (message: string) => void = () => {}): ProblemMatcher | undefined {
   if (typeof value === "string") {
-    const found = value.startsWith("$") ? NAMED_MATCHERS[value.slice(1)] : undefined;
+    const found = value.startsWith("$") ? matchers.get(value.slice(1)) : undefined;
     if (!found) report(`Error: the problem matcher ${value} is unknown.`);
     return found ? { ...found } : undefined;
   }
@@ -326,7 +364,7 @@ export function parseMatcher(value: string | MatcherConfig, report: (message: st
   const watching = watchingOf(value.background ?? value.watching, report);
   let result: ProblemMatcher | undefined;
   if (typeof value.base === "string") {
-    const base = value.base.startsWith("$") ? NAMED_MATCHERS[value.base.slice(1)] : undefined;
+    const base = value.base.startsWith("$") ? matchers.get(value.base.slice(1)) : undefined;
     if (!base) {
       report(`Error: the problem matcher ${value.base} is unknown.`);
       return undefined;

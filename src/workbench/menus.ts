@@ -64,7 +64,7 @@ export function registerMenuItems(menu: string, items: readonly MenuItem[]): Dis
       menusVersion.value++;
     }),
   );
-  for (const item of added) expression(item.when)?.keys().forEach((key) => keys.add(key));
+  for (const item of added) watchContextKeys(item.when);
   // An item may come before its command, so Monaco's get theirs when they are looked at.
   if (MONACO[menu]) store.add(addToMonaco(MONACO[menu], added));
   menusVersion.value++;
@@ -188,6 +188,11 @@ export function followContext(base: IContextKeyService, changed: () => void): Di
   return base.onDidChangeContext((e) => {
     if (e.affectsSome(keys)) changed();
   });
+}
+
+/** Has `menusVersion` follow the context keys of a `when` clause. */
+export function watchContextKeys(when: string | undefined): void {
+  expression(when)?.keys().forEach((key) => keys.add(key));
 }
 
 export function startMenus(): void {

@@ -6,7 +6,7 @@
 import { parse, type ParseError } from "jsonc-parser";
 import { basename } from "../../base/paths";
 
-export type SnippetSource = "user" | "workspace";
+export type SnippetSource = "user" | "workspace" | "extension";
 
 export interface Snippet {
   name: string;
@@ -18,6 +18,8 @@ export interface Snippet {
   scopes: string[];
   source: SnippetSource;
   file: string;
+  /** The extension's name. */
+  extension?: string;
 }
 
 interface SnippetJson {
@@ -41,12 +43,13 @@ export function isSnippetFile(path: string): boolean {
   return path.endsWith(".json") || path.endsWith(".code-snippets");
 }
 
-export function parseSnippetFile(text: string, file: string, source: SnippetSource): { snippets: Snippet[]; errors: ParseError[] } {
+/** `from`: for a file of an extension, its name and the language that the manifest has the file for. */
+export function parseSnippetFile(text: string, file: string, source: SnippetSource, from?: { extension: string; language?: string }): { snippets: Snippet[]; errors: ParseError[] } {
   const errors: ParseError[] = [];
   const data = parse(text, errors, { allowTrailingComma: true }) as unknown;
   const snippets: Snippet[] = [];
   if (!isObject(data)) return { snippets, errors };
-  const language = fileLanguage(file);
+  const language = source === "extension" ? undefined : fileLanguage(file);
   const add = (name: string, entry: SnippetJson) => {
     const body = lines(entry.body);
     if (body === undefined) return;
@@ -58,8 +61,10 @@ export function parseSnippetFile(text: string, file: string, source: SnippetSour
             .split(",")
             .map((s) => s.trim())
             .filter(Boolean)
-        : [];
-    snippets.push({ name, prefixes, body, description: lines(entry.description), scopes, source, file });
+        : from?.language
+          ? [from.language]
+          : [];
+    snippets.push({ name, prefixes, body, description: lines(entry.description), scopes, source, file, ...(from && { extension: from.extension }) });
   };
   for (const [name, value] of Object.entries(data)) {
     if (isSnippet(value)) add(name, value);

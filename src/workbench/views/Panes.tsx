@@ -1,0 +1,203 @@
+// Draws the views of a container under one another, each with a title that
+// folds it, and lets the user share out the height (SRS EXT-5).
+
+import type { Signal } from "@preact/signals";
+import { openUrl } from "@tauri-apps/plugin-opener";
+import type { ComponentChildren } from "preact";
+import { useEffect, useRef } from "preact/hooks";
+import { executeCommand } from "../commands";
+import { Sash } from "../layout/Sash";
+import { holds, menusVersion } from "../menus";
+import { showContextMenu } from "../ui/contextMenu";
+import { Codicon, IconLabel } from "../ui/labels";
+import { MenuActions } from "../ui/MenuActions";
+import { commandOfLink, isCollapsed, isHidden, panesIn, paneShown, paneStates, paneTitle, parseWelcome, possiblePanes, setPaneState, welcomesFor, type Pane, type Welcome } from "./paneRegistry";
+
+/** A part of a container that is the app's own. */
+export interface OwnPane {
+  id: string;
+  title: string;
+  expanded: Signal<boolean>;
+  actions?: ComponentChildren;
+  /** It has a title also when it is the only one. */
+  titled?: boolean;
+  body: () => ComponentChildren;
+}
+
+function follow(target: string): void {
+  const command = commandOfLink(target);
+  if (command) void executeCommand(command.id, ...command.args);
+  else if (/^https?:/i.test(target)) void openUrl(target);
+}
+
+function WelcomeText({ welcome }: { welcome: Welcome }) {
+  const enabled = holds(welcome.enablement);
+  return (
+    <>
+      {parseWelcome(welcome.contents).map((line, i) =>
+        "button" in line ? (
+          <button key={i} type="button" class="button" disabled={!enabled} onClick={() => follow(line.button.target)}>
+            <IconLabel text={line.button.label} />
+          </button>
+        ) : (
+          <p key={i}>
+            {line.text.map((part, j) =>
+              typeof part === "string" ? (
+                <IconLabel key={j} text={part} />
+              ) : (
+                <button key={j} type="button" class="link-button" title={part.target} onClick={() => follow(part.target)}>
+                  <IconLabel text={part.label} />
+                </button>
+              ),
+            )}
+          </p>
+        ),
+      )}
+    </>
+  );
+}
+
+/** What extensions say where a view has nothing to show. */
+export function Welcomes({ view }: { view: string }) {
+  void menusVersion.value;
+  return (
+    <>
+      {welcomesFor(view).map((welcome) => (
+        <WelcomeText key={welcome.contents} welcome={welcome} />
+      ))}
+    </>
+  );
+}
+
+function PaneBody({ pane }: { pane: Pane }) {
+  useEffect(() => paneShown(pane.id), [pane.id]);
+  const content = pane.content.value;
+  const message = content?.message?.value;
+  const empty = !content || content.isEmpty?.value;
+  return (
+    <>
+      {message && <div class="pane-message">{message}</div>}
+      {empty && !message && (
+        <div class="view-empty">
+          <Welcomes view={pane.id} />
+        </div>
+      )}
+      {content?.render()}
+    </>
+  );
+}
+
+const viewContext = (pane: Pane) => ({ view: pane.id });
+
+export function PaneActions({ pane }: { pane: Pane }) {
+  return <MenuActions menu="view/title" context={viewContext(pane)} />;
+}
+
+/** The menu that says which views a container shows. */
+export function showPaneMenu(container: string): void {
+  const all = possiblePanes(container);
+  const shown = all.filter((pane) => !isHidden(pane)).length;
+  void showContextMenu(all.map((pane) => ({ label: pane.name, checked: !isHidden(pane), enabled: isHidden(pane) || shown > 1, run: () => setPaneState(pane.id, { hidden: !isHidden(pane) }) })));
+}
+
+interface Shown {
+  id: string;
+  title: string;
+  description?: string;
+  expanded: boolean;
+  size: number;
+  toggle: () => void;
+  actions: ComponentChildren;
+  body: () => ComponentChildren;
+  menu?: () => void;
+}
+
+const MIN_HEIGHT = 60;
+
+export function Panes({ container, own = [] }: { container: string; own?: readonly OwnPane[] }) {
+  const root = useRef<HTMLDivElement>(null);
+  const start = useRef<{ heights: Map<string, number>; above: string; below: string } | undefined>(undefined);
+  const others = panesIn(container);
+  if (own.length + others.length === 1) {
+    if (own[0] && !own[0].titled) return <>{own[0].body()}</>;
+    if (others[0]) {
+      return (
+        <div class="panes" data-pane={others[0].id}>
+          <div class="pane-body">
+            <PaneBody key={others[0].id} pane={others[0]} />
+          </div>
+        </div>
+      );
+    }
+  }
+  const sizeOf = (id: string, usual = 1) => paneStates.value[id]?.size ?? usual;
+  const list: Shown[] = [
+    ...own.map(({ id, title, expanded, actions, body }) => ({ id, title, expanded: expanded.value, size: sizeOf(id), toggle: () => (expanded.value = !expanded.value), actions, body })),
+    ...others.map((pane) => ({
+      id: pane.id,
+      title: paneTitle(pane),
+      description: pane.content.value?.description?.value,
+      expanded: !isCollapsed(pane),
+      size: sizeOf(pane.id, pane.size),
+      toggle: () => setPaneState(pane.id, { collapsed: !isCollapsed(pane) }),
+      actions: <PaneActions pane={pane} />,
+      body: () => <PaneBody pane={pane} />,
+      menu: () => showPaneMenu(container),
+    })),
+  ];
+  const open = list.filter((pane) => pane.expanded);
+  const heightOf = (id: string) => root.current?.querySelector(`[data-pane="${CSS.escape(id)}"]`)?.getBoundingClientRect().height ?? 0;
+  const drag = (above: string, below: string) => ({
+    onDragStart: () => (start.current = { heights: new Map(open.map(({ id }) => [id, heightOf(id)])), above, below }),
+    onDrag: (delta: number) => {
+      const from = start.current;
+      if (!from) return;
+      const [a, b] = [from.heights.get(above)!, from.heights.get(below)!];
+      const move = Math.max(MIN_HEIGHT - a, Math.min(b - MIN_HEIGHT, delta));
+      const states = { ...paneStates.peek() };
+      // The sizes are shares, so all of them are written in the same measure.
+      for (const [id, height] of from.heights) states[id] = { ...states[id], size: height + (id === above ? move : id === below ? -move : 0) };
+      paneStates.value = states;
+    },
+  });
+  return (
+    <div class="panes" ref={root}>
+      {list.map((pane, i) => {
+        const before = list.slice(0, i).findLast((other) => other.expanded);
+        return (
+          <section key={pane.id} class={`pane${pane.expanded ? " expanded" : ""}`} data-pane={pane.id} style={pane.expanded ? { flexGrow: pane.size } : undefined} aria-label={pane.title}>
+            {pane.expanded && before && <Sash orientation="horizontal" {...drag(before.id, pane.id)} />}
+            <div
+              class="pane-header"
+              role="button"
+              tabIndex={0}
+              aria-expanded={pane.expanded}
+              onClick={pane.toggle}
+              onContextMenu={(e) => {
+                if (!pane.menu) return;
+                e.preventDefault();
+                pane.menu();
+              }}
+              onKeyDown={(e) => {
+                if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) {
+                  e.preventDefault();
+                  pane.toggle();
+                }
+              }}
+            >
+              <Codicon name={pane.expanded ? "chevron-down" : "chevron-right"} />
+              <h3>
+                {pane.title}
+                {pane.description && <span class="pane-description"> {pane.description}</span>}
+              </h3>
+              <div class="pane-actions" onClick={(e) => e.stopPropagation()}>
+                {pane.expanded && pane.actions}
+              </div>
+            </div>
+            {pane.expanded && <div class="pane-body">{pane.body()}</div>}
+          </section>
+        );
+      })}
+    </div>
+  );
+}

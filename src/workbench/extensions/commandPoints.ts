@@ -16,6 +16,9 @@ export function setCommandRunner(run: CommandRunner | undefined): void {
   runner = run;
 }
 
+/** Whether programs of extensions can run. What is of no use without one is left out until then. */
+export const programsRun = (): boolean => runner !== undefined;
+
 /** An icon as a manifest names it: "$(name)", or one file or two. */
 export function commandIcon(extension: Pick<Contributor, "file">, value: unknown): CommandIcon | undefined {
   const codicon = typeof value === "string" ? /^\$\(([a-z0-9-]+)(?:~spin)?\)$/i.exec(value)?.[1] : undefined;

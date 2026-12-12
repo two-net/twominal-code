@@ -243,7 +243,11 @@ A layer's forbidden settings are removed from the values after a file is read (`
 
 A menu that extensions add to has a name of VS Code's, such as "explorer/context". The place that shows it calls `contextMenu(name, its own items, { context, args })`, or draws `<MenuActions menu=name />` in a toolbar (`src/workbench/menus.ts`). `context` has the keys that hold only for what the menu is about; `holds()` tests `when` clauses with them. The app's settings are there as `config.*`.
 
-Commands, menus and keys of an extension are left out until `setCommandRunner` has been called, because only the extension's program can run them.
+A container in a side bar or the panel can hold several views. `<Panes container=id own={…} />` (`src/workbench/views/Panes.tsx`) draws the app's own, then those that extensions register (`paneRegistry.ts`). Such a view has no content until the extension's program sets `pane.content`; until then it shows its welcome text. What the user hides, folds or resizes is kept with the workspace.
+
+Commands, menus, keys and views of an extension are left out until `setCommandRunner` has been called, because only the extension's program can run or fill them.
+
+JSON schemas of extensions are files that `src/workbench/jsonSchemas.ts` gives to Monaco's JSON language, once a JSON file is open. Schemas at web addresses are not loaded.
 
 Extensions that come with the app are ordinary ones, with `source.kind` "builtin". `scripts/builtin-extensions.mjs` names them and the commit of VS Code they are from. They are not in this repository.
 

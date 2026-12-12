@@ -1,7 +1,15 @@
 import { executeCommand } from "../commands";
 import { keybindingLabel } from "../keybindings/defaults";
 import { Codicon } from "../ui/labels";
+import { picture } from "../ui/pictures";
 import { hideViewContainer, viewContainers, viewContainerVisible } from "../views/views";
+
+/** A picture in the colour of the bar's other icons: only its shape counts, as in VS Code. */
+function ShapeIcon({ path }: { path: string }) {
+  const address = picture(path).value;
+  const image = address && `url("${address}")`;
+  return <span class="activitybar-picture" style={image ? { maskImage: image, WebkitMaskImage: image } : undefined} />;
+}
 
 export function ActivityBar() {
   return (
@@ -29,7 +37,7 @@ export function ActivityBar() {
                   else void executeCommand(container.id);
                 }}
               >
-                <Codicon name={container.icon} />
+                {typeof container.icon === "string" ? <Codicon name={container.icon} /> : <ShapeIcon path={container.icon.image} />}
                 {badge > 0 && (
                   <span class="activitybar-badge" aria-hidden="true">
                     {badge > 999 ? "1k+" : badge}

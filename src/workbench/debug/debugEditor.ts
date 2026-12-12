@@ -2,7 +2,7 @@
 // (click to toggle, a hint where one would go, a menu with conditions and
 // logpoints), the current and focused frames' lines, and the debug hover.
 
-import { effect } from "@preact/signals";
+import { effect, untracked } from "@preact/signals";
 import { textFiles } from "../../editor-core/textFiles";
 import { monaco } from "../../editor-core/monaco";
 import type { TextFile } from "../../editor-core/textFile";
@@ -11,7 +11,7 @@ import { editors } from "../editor/editors";
 import { quickInput } from "../quickinput/quickinput";
 import { contextMenu, contextOfEditor } from "../menus";
 import { showContextMenu, type ContextMenuItem } from "../ui/contextMenu";
-import { debuggers } from "./adapters";
+import { canDebugLanguage } from "./adapters";
 import { breakpointIcon, breakpointMessage, type SourceBreakpoint } from "./breakpoints";
 import { breakpoints, debugState, focusedFrame, focusedSession, focusedThread, runToCursor } from "./debugService";
 import type { DebugSession } from "./debugSession";
@@ -23,8 +23,7 @@ import type { Variable } from "./protocol";
 export function canSetBreakpointsIn(model: monaco.editor.ITextModel | null | undefined): boolean {
   if (!model || model.uri.scheme !== "file") return false;
   if (settingValue<boolean>("debug.allowBreakpointsEverywhere", false)) return true;
-  const language = model.getLanguageId();
-  return debuggers.peek().some((d) => d.languages.length === 0 || d.languages.includes(language));
+  return untracked(() => canDebugLanguage(model.getLanguageId()));
 }
 
 const pathOf = (model: monaco.editor.ITextModel) => model.uri.fsPath || model.uri.path;

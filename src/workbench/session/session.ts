@@ -26,7 +26,8 @@ import { layout } from "../layout/layout";
 import { mainLog } from "../output/output";
 import { product } from "../product";
 import { searchModel } from "../search/searchModel";
-import { panelViews, viewContainers } from "../views/views";
+import { paneStates } from "../views/paneRegistry";
+import { isViewContainer, panelViews } from "../views/views";
 
 const SAVE_DELAY = 1000;
 const STATE_VERSION = 1;
@@ -119,7 +120,17 @@ export const workspaceMemento = {
 /** The memento from the saved state; before anything reads it. */
 export function restoreMemento(state: WorkspaceState | undefined): void {
   for (const [key, value] of Object.entries(state?.memento ?? {})) memento.set(key, value);
+  const views = memento.get(VIEWS_KEY);
+  if (typeof views === "object" && views !== null) paneStates.value = views as typeof paneStates.value;
+  // Only changes are kept: a save now, before the editors are back, would be one without them.
+  const restored = paneStates.peek();
+  paneStates.subscribe((states) => {
+    if (states !== restored) workspaceMemento.set(VIEWS_KEY, states);
+  });
 }
+
+/** What the user did with the views of extensions. */
+const VIEWS_KEY = "views.state";
 
 /** Reads this workspace's saved state; none for a first start. */
 export async function loadWorkspaceState(): Promise<WorkspaceState | undefined> {
@@ -151,8 +162,9 @@ export function restoreLayout(state: WorkspaceState | undefined): void {
   layout.sideBarVisible.value = saved.sideBarVisible !== false;
   layout.sideBarWidth.value = num(saved.sideBarWidth, layout.sideBarWidth.peek());
   layout.panelHeight.value = num(saved.panelHeight, layout.panelHeight.peek());
-  if (viewContainers.peek().some((c) => c.id === saved.activeViewContainer)) layout.activeViewContainer.value = saved.activeViewContainer;
-  if (saved.activePanel && panelViews.peek().some((v) => v.id === saved.activePanel)) layout.activePanel.value = saved.activePanel;
+  // That of an extension may have something to show only once its program runs.
+  if (isViewContainer(saved.activeViewContainer)) layout.activeViewContainer.value = saved.activeViewContainer;
+  if (saved.activePanel && (isViewContainer(saved.activePanel) || panelViews.peek().some((v) => v.id === saved.activePanel))) layout.activePanel.value = saved.activePanel;
   layout.auxiliaryBarVisible.value = saved.auxiliaryBarVisible === true;
   layout.auxiliaryBarWidth.value = num(saved.auxiliaryBarWidth, layout.auxiliaryBarWidth.peek());
   layout.activeAuxiliary.value = saved.activeAuxiliary;

@@ -29,6 +29,16 @@ describe("snippet files", () => {
     expect(snippetsFor(shared.snippets, "typescript").map((s) => s.name)).toEqual(["a", "b"]);
   });
 
+  it("takes the language of an extension's file from the manifest (EXT-5)", () => {
+    const text = `{"a": {"prefix": "a", "body": "A"}, "b": {"prefix": "b", "body": "B", "scope": "python"}}`;
+    const { snippets } = parseSnippetFile(text, "/x/snippets/all.json", "extension", { extension: "Ext", language: "rust" });
+    expect(snippets.map((s) => [s.name, s.scopes, s.source, s.extension])).toEqual([
+      ["a", ["rust"], "extension", "Ext"],
+      ["b", ["python"], "extension", "Ext"],
+    ]);
+    expect(parseSnippetFile(text, "/x/all.json", "extension", { extension: "Ext" }).snippets[0]!.scopes).toEqual([]);
+  });
+
   it("finds where a completion starts", () => {
     expect(completionStart("  con", "console")).toBe(2);
     expect(completionStart("  ", "log")).toBe(2);

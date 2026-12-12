@@ -15,6 +15,7 @@ import { contextMenu, type MenuContext } from "../menus";
 import { resourceContext } from "../resourceContext";
 import { showContextMenu, type ContextMenuItem } from "../ui/contextMenu";
 import { MenuActions } from "../ui/MenuActions";
+import { Panes, Welcomes } from "../views/Panes";
 import { FileIcon } from "../ui/FileIcon";
 import { Codicon } from "../ui/labels";
 import { moveBetweenRows } from "../ui/rowKeys";
@@ -37,6 +38,12 @@ const toggle = (key: string) => (collapsed.value = { ...collapsed.value, [key]: 
 let inputKey: ReturnType<typeof createContextKey<boolean>> | undefined;
 
 export function ScmView() {
+  return <Panes container="workbench.view.scm" own={[{ id: "workbench.scm", title: "Changes", expanded: changesExpanded, body: () => <ChangesView /> }]} />;
+}
+
+const changesExpanded = signal(true);
+
+function ChangesView() {
   const state = scm.state.value;
   const repositories = scm.repositories.value;
   if (state === "loading") return <div class="scm-view" />;
@@ -146,6 +153,7 @@ function EmptyState() {
         </>
       )}
       {state === "disabled" && <p>Git is disabled ("git.enabled": false).</p>}
+      <Welcomes view="scm" />
     </div>
   );
 }

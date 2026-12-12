@@ -6,11 +6,11 @@ import { createContextKey } from "../context";
 import { settingValue } from "../config/settingValue";
 import { editors, inputPath } from "../editor/editors";
 import { layout } from "../layout/layout";
+import { Panes, Welcomes } from "../views/Panes";
 import { openViewContainer, registerViewContainer } from "../views/views";
 import { folderOf, onDidFilesChange, workbenchState, workspaceFolders, workspaceName } from "../workspace";
 import { explorer } from "./explorer";
 import { ExplorerActions, ExplorerView } from "./ExplorerView";
-import { Codicon } from "../ui/labels";
 import { signal } from "@preact/signals";
 
 const EXPLORER_ID = "workbench.view.explorer";
@@ -24,6 +24,7 @@ function EmptyExplorer() {
         <button class="button" data-autofocus onClick={() => void executeCommand("workbench.action.addRootFolder")}>
           Add Folder
         </button>
+        <Welcomes view="explorer" />
       </div>
     );
   }
@@ -33,34 +34,27 @@ function EmptyExplorer() {
       <button class="button" data-autofocus onClick={() => void executeCommand("workbench.action.files.openFolder")}>
         Open Folder
       </button>
+      <Welcomes view="explorer" />
     </div>
   );
 }
 
-function FolderExplorer() {
+function ExplorerPanes() {
+  const has = !!explorer.model;
   return (
-    <div class="explorer">
-      <div
-        class="pane-header"
-        role="button"
-        tabIndex={0}
-        aria-expanded={sectionExpanded.value}
-        onClick={() => (sectionExpanded.value = !sectionExpanded.value)}
-        onKeyDown={(e) => {
-          if (e.key === "Enter" || e.key === " ") {
-            e.preventDefault();
-            sectionExpanded.value = !sectionExpanded.value;
-          }
-        }}
-      >
-        <Codicon name={sectionExpanded.value ? "chevron-down" : "chevron-right"} />
-        <h3>{workspaceName()}</h3>
-        <div class="pane-actions" onClick={(e) => e.stopPropagation()}>
-          <ExplorerActions />
-        </div>
-      </div>
-      {sectionExpanded.value && <ExplorerView />}
-    </div>
+    <Panes
+      container={EXPLORER_ID}
+      own={[
+        {
+          id: "workbench.explorer.fileView",
+          title: has ? workspaceName() || "Files" : "No Folder Opened",
+          titled: has,
+          expanded: sectionExpanded,
+          actions: has && <ExplorerActions />,
+          body: () => (has ? <ExplorerView /> : <EmptyExplorer />),
+        },
+      ]}
+    />
   );
 }
 
@@ -177,7 +171,7 @@ export function startExplorer(): void {
     title: "Explorer",
     icon: "files",
     order: 0,
-    render: () => (explorer.model ? <FolderExplorer /> : <EmptyExplorer />),
+    render: () => <ExplorerPanes />,
   });
   registerExplorerCommands();
   startContextKeys();

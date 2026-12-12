@@ -4,6 +4,7 @@
 // Snippets, as in VS Code.
 
 import { effect } from "@preact/signals";
+import { toDisposable, type Disposable } from "../../base/event";
 import { join } from "../../base/paths";
 import { knownLanguages, languageName } from "../../editor-core/languages";
 import { monaco } from "../../editor-core/monaco";
@@ -60,16 +61,48 @@ export function allSnippets(): Promise<Snippet[]> {
   return cache;
 }
 
+interface ContributedFile {
+  extension: string;
+  path: string;
+  /** Read only when a file in this language asks. All, if it is left out. */
+  language?: string;
+  snippets?: Promise<Snippet[]>;
+}
+const contributed = new Set<ContributedFile>();
+
+/** A file of snippets that an extension brings (SRS EXT-5). */
+export function contributeSnippets(file: Omit<ContributedFile, "snippets">): Disposable {
+  const own: ContributedFile = { ...file };
+  contributed.add(own);
+  return toDisposable(() => contributed.delete(own));
+}
+
+async function read(file: ContributedFile): Promise<Snippet[]> {
+  try {
+    return parseSnippetFile((await readTextFile(file.path)) ?? "", file.path, "extension", file).snippets;
+  } catch (error) {
+    mainLog.warn(`Cannot read the snippets of ${file.extension}: ${errorMessage(error)}`);
+    return [];
+  }
+}
+
+/** The snippets for a language: the user's, the workspace's and those of extensions. */
+export async function languageSnippets(language: string): Promise<Snippet[]> {
+  const files = [...contributed].filter((file) => file.language === undefined || file.language === language);
+  const all = await Promise.all([allSnippets(), ...files.map((file) => (file.snippets ??= read(file)))]);
+  return snippetsFor(all.flat(), language);
+}
+
 function invalidate(): void {
   cache = undefined;
 }
 
-const sourceLabel = (s: Snippet) => (s.source === "user" ? "User Snippets" : "Workspace Snippets");
+const sourceLabel = (s: Snippet) => s.extension ?? (s.source === "user" ? "User Snippets" : "Workspace Snippets");
 
 function provider(): monaco.languages.CompletionItemProvider {
   return {
     async provideCompletionItems(model, position, context) {
-      const snippets = snippetsFor(await allSnippets(), model.getLanguageId());
+      const snippets = await languageSnippets(model.getLanguageId());
       const lineBefore = model.getLineContent(position.lineNumber).slice(0, position.column - 1);
       const suggestions: monaco.languages.CompletionItem[] = [];
       const trigger = context.triggerCharacter?.toLowerCase();
@@ -115,7 +148,7 @@ async function insertSnippet(args?: { snippet?: string; name?: string; langId?: 
     return;
   }
   const language = args?.langId ?? model.getLanguageId();
-  const snippets = snippetsFor(await allSnippets(), language);
+  const snippets = await languageSnippets(language);
   if (typeof args?.name === "string") {
     const found = snippets.find((s) => s.name === args.name);
     if (found) insertIn(editor, found.body);
@@ -128,6 +161,7 @@ async function insertSnippet(args?: { snippet?: string; name?: string; langId?: 
   }
   const user = snippets.filter((s) => s.source === "user");
   const workspace = snippets.filter((s) => s.source === "workspace");
+  const others = snippets.filter((s) => s.source === "extension");
   const item = (s: Snippet, i: number, separator: string): QuickPickItem & { snippet: Snippet } => ({
     label: s.prefixes[0] ?? s.name,
     description: s.name,
@@ -135,7 +169,7 @@ async function insertSnippet(args?: { snippet?: string; name?: string; langId?: 
     separator: i === 0 ? separator : undefined,
     snippet: s,
   });
-  const picked = await quickInput.pick([...user.map((s, i) => item(s, i, "User Snippets")), ...workspace.map((s, i) => item(s, i, "Workspace Snippets"))], {
+  const picked = await quickInput.pick([...user.map((s, i) => item(s, i, "User Snippets")), ...workspace.map((s, i) => item(s, i, "Workspace Snippets")), ...others.map((s, i) => item(s, i, "Extension Snippets"))], {
     placeholder: "Select a snippet",
     matchOnDescription: true,
     keepOrder: true,

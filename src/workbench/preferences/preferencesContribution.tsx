@@ -11,6 +11,7 @@ import { textFiles } from "../../editor-core/textFiles";
 import { errorMessage, menuSetAccelerators, mkdir, readTextFile, watch, writeTextFile, type FileChange } from "../../platform/ipc";
 import { commandLabel, executeCommand, registerCommand, titledCommands } from "../commands";
 import { configuration, type ConfigTarget } from "../config/configuration";
+import { setOwnJsonSchemas } from "../jsonSchemas";
 import { allSettings, onDidRegisterSettings, registerSettings, settingSchema, typesOf } from "../config/schema";
 import { settingValue } from "../config/settingValue";
 import { editors, registerCustomEditor, type CustomInput } from "../editor/editors";
@@ -209,18 +210,10 @@ function keybindingsJsonSchema(): object {
 function setJsonSchemas(): void {
   // The JSON worker matches patterns against unencoded URIs ("Application Support", not "%20").
   const uri = (path: string) => monaco.Uri.file(path).toString(true);
-  monaco.json.jsonDefaults.setDiagnosticsOptions({
-    ...monaco.json.jsonDefaults.diagnosticsOptions,
-    validate: true,
-    schemas: [
-      {
-        uri: "twominal://schemas/settings",
-        fileMatch: [uri(userSettingsPath()), ".vscode/settings.json"],
-        schema: settingsJsonSchema(),
-      },
-      { uri: "twominal://schemas/keybindings", fileMatch: [uri(keybindingsFilePath())], schema: keybindingsJsonSchema() },
-    ],
-  });
+  setOwnJsonSchemas([
+    { uri: "twominal://schemas/settings", fileMatch: [uri(userSettingsPath()), ".vscode/settings.json"], schema: settingsJsonSchema() },
+    { uri: "twominal://schemas/keybindings", fileMatch: [uri(keybindingsFilePath())], schema: keybindingsJsonSchema() },
+  ]);
 }
 
 // ---- Watching the user folder ----

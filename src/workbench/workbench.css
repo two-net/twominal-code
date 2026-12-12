@@ -243,6 +243,18 @@ body.sash-dragging-horizontal * {
   cursor: pointer;
 }
 
+/* Only the shape of the picture counts. */
+.activitybar-picture {
+  width: 24px;
+  height: 24px;
+  background: currentColor;
+  mask: center / contain no-repeat;
+}
+
+.activitybar-picture:not([style]) {
+  visibility: hidden;
+}
+
 .activitybar-item .codicon[class*="codicon-"] {
   font-size: 24px;
 }
@@ -1468,10 +1480,55 @@ kbd {
 
 /* ---- Explorer ---- */
 
-.explorer {
+/* Views under one another in a side bar or the panel. */
+.panes {
   display: flex;
   flex-direction: column;
   height: 100%;
+  min-height: 0;
+}
+
+.pane {
+  position: relative;
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  min-height: 22px;
+}
+
+.pane + .pane {
+  border-top: 1px solid var(--wb-border);
+}
+
+.pane.expanded {
+  flex: 1 1 0;
+}
+
+.pane > .sash {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  z-index: 2;
+}
+
+.pane-body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  overflow: auto;
+}
+
+.pane-message {
+  flex: none;
+  padding: 6px 20px;
+}
+
+.pane-description {
+  font-weight: 400;
+  opacity: 0.7;
+  text-transform: none;
 }
 
 .pane-header {
@@ -1506,7 +1563,7 @@ kbd {
   visibility: hidden;
 }
 
-.explorer:hover .pane-actions,
+.pane:hover .pane-actions,
 .pane-header:focus-within .pane-actions {
   visibility: visible;
 }
@@ -3419,44 +3476,6 @@ ins.search-replacement {
 body.debugging .statusbar {
   background: var(--wb-statusbar-debugging-bg);
   color: var(--wb-statusbar-debugging-fg);
-}
-
-.debug-view {
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-  min-height: 0;
-}
-
-.debug-section {
-  display: flex;
-  flex-direction: column;
-  flex: none;
-  min-height: 0;
-  border-top: 1px solid var(--wb-border);
-}
-
-.debug-section:first-child {
-  border-top: none;
-}
-
-.debug-section.expanded {
-  flex: 1 1 0;
-}
-
-.debug-section .pane-actions {
-  visibility: hidden;
-}
-
-.debug-section:hover .pane-actions,
-.debug-section .pane-header:focus-within .pane-actions {
-  visibility: visible;
-}
-
-.debug-section-body {
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow: auto;
 }
 
 .debug-start {

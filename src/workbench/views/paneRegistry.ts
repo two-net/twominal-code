@@ -1,0 +1,174 @@
+// The views of extensions inside view containers (SRS EXT-5, EXT-6): a
+// container shows several under one another, also beside what the app itself
+// has in the Explorer, Source Control and Run and Debug.
+
+import { computed, signal, type ReadonlySignal, type Signal } from "@preact/signals";
+import type { ComponentChildren } from "preact";
+import { DisposableStore, Emitter, toDisposable, type Disposable } from "../../base/event";
+import { registerCommand } from "../commands";
+import { createContextKey } from "../context";
+import { holds, menusVersion, watchContextKeys } from "../menus";
+import { focusPart, openViewContainer, viewContainers } from "./views";
+
+/** What a view shows. It comes from the extension's program. */
+export interface PaneContent {
+  render: () => ComponentChildren;
+  /** Instead of the name in the manifest. */
+  title?: ReadonlySignal<string | undefined>;
+  /** Beside the title. */
+  description?: ReadonlySignal<string | undefined>;
+  /** A line above the content. */
+  message?: ReadonlySignal<string | undefined>;
+  badge?: ReadonlySignal<{ value: number; tooltip: string } | undefined>;
+  /** It has nothing to show, so the view shows its welcome text. */
+  isEmpty?: ReadonlySignal<boolean>;
+  focus?: () => void;
+}
+
+export interface Pane {
+  id: string;
+  container: string;
+  name: string;
+  when?: string;
+  /** How it starts. */
+  visibility?: "visible" | "collapsed" | "hidden";
+  /** Its part of the height, next to the others. */
+  size?: number;
+  content: Signal<PaneContent | undefined>;
+}
+
+/** What the user did with a view. */
+export interface PaneState {
+  collapsed?: boolean;
+  hidden?: boolean;
+  size?: number;
+}
+
+const panes = signal<readonly Pane[]>([]);
+/** Kept with the workspace. */
+export const paneStates = signal<Readonly<Record<string, PaneState>>>({});
+
+export function setPaneState(id: string, change: PaneState): void {
+  const states = paneStates.peek();
+  paneStates.value = { ...states, [id]: { ...states[id], ...change } };
+}
+
+const opened = new Emitter<string>();
+/** A view came on the screen: its extension starts with that. */
+export const onDidShowPane = opened.event;
+export const paneShown = (id: string): void => opened.fire(id);
+
+export const paneOf = (id: string): Pane | undefined => panes.value.find((pane) => pane.id === id);
+/** Those a container can show now. The user may have hidden some. */
+export const possiblePanes = (container: string): Pane[] => {
+  void menusVersion.value;
+  return panes.value.filter((pane) => pane.container === container && holds(pane.when));
+};
+export const isHidden = (pane: Pane): boolean => paneStates.value[pane.id]?.hidden ?? pane.visibility === "hidden";
+export const isCollapsed = (pane: Pane): boolean => paneStates.value[pane.id]?.collapsed ?? pane.visibility === "collapsed";
+export const panesIn = (container: string): Pane[] => possiblePanes(container).filter((pane) => !isHidden(pane));
+
+export const paneTitle = (pane: Pane): string => pane.content.value?.title?.value ?? pane.name;
+
+/** The sum of what the views of a container count. */
+export function paneBadge(container: string): { value: number; tooltip: string } | undefined {
+  const badges = panesIn(container).flatMap((pane) => pane.content.value?.badge?.value ?? []);
+  return badges.length ? { value: badges.reduce((sum, badge) => sum + badge.value, 0), tooltip: badges.map((badge) => badge.tooltip).filter(Boolean).join("\n") } : undefined;
+}
+
+/** Shows a view and puts the focus in it. */
+export function revealPane(id: string, focus = true): void {
+  const pane = paneOf(id);
+  if (!pane) return;
+  setPaneState(id, { hidden: false, collapsed: false });
+  openViewContainer(pane.container, false);
+  if (!focus) return;
+  requestAnimationFrame(() => {
+    const take = pane.content.peek()?.focus;
+    if (take) return take();
+    const element = document.querySelector<HTMLElement>(`[data-pane="${CSS.escape(id)}"]`);
+    const target = element?.querySelector<HTMLElement>("[data-autofocus], .pane-body button, .pane-body [tabindex]") ?? element?.querySelector<HTMLElement>(".pane-header");
+    if (target) target.focus();
+    else focusPart("sidebar");
+  });
+}
+
+export function registerPane(pane: Pane): Disposable {
+  const store = new DisposableStore();
+  panes.value = [...panes.peek().filter((other) => other.id !== pane.id), pane];
+  store.add(toDisposable(() => (panes.value = panes.peek().filter((other) => other !== pane))));
+  watchContextKeys(pane.when);
+  const category = viewContainers.peek().find((container) => container.id === pane.container)?.title;
+  const visible = createContextKey(`view.${pane.id}.visible`, false);
+  const shown = computed(() => panesIn(pane.container).includes(pane));
+  store.add(toDisposable(shown.subscribe((now) => visible.set(now))));
+  store.add(registerCommand({ id: `${pane.id}.focus`, title: `Focus on ${pane.name} View`, category, precondition: pane.when, run: (options?: { preserveFocus?: boolean }) => revealPane(pane.id, options?.preserveFocus !== true) }));
+  store.add(registerCommand({ id: `${pane.id}.open`, title: `Open ${pane.name} View`, f1: false, run: (options?: { preserveFocus?: boolean }) => revealPane(pane.id, options?.preserveFocus !== true) }));
+  store.add(registerCommand({ id: `${pane.id}.removeView`, title: `Hide ${pane.name}`, f1: false, run: () => setPaneState(pane.id, { hidden: true }) }));
+  store.add(registerCommand({ id: `${pane.id}.toggleVisibility`, title: `Toggle ${pane.name}`, f1: false, run: () => setPaneState(pane.id, { hidden: !isHidden(pane) }) }));
+  return store;
+}
+
+// ---- Welcome texts ----
+
+export interface Welcome {
+  /** The view it is for. */
+  view: string;
+  contents: string;
+  when?: string;
+  /** Its buttons work only while this holds. */
+  enablement?: string;
+  group?: string;
+}
+
+const welcomes = signal<readonly Welcome[]>([]);
+
+export function registerWelcome(welcome: Welcome): Disposable {
+  welcomes.value = [...welcomes.peek(), welcome];
+  watchContextKeys(welcome.when);
+  watchContextKeys(welcome.enablement);
+  return toDisposable(() => (welcomes.value = welcomes.peek().filter((one) => one !== welcome)));
+}
+
+export function welcomesFor(view: string): Welcome[] {
+  void menusVersion.value;
+  return welcomes.value.filter((one) => one.view === view && holds(one.when)).sort((a, b) => ((a.group ?? "") < (b.group ?? "") ? -1 : 1));
+}
+
+export type WelcomePart = string | { label: string; target: string };
+export type WelcomeLine = { button: { label: string; target: string } } | { text: WelcomePart[] };
+
+/** Reads a welcome text: a link alone on its line is a button. */
+export function parseWelcome(contents: string): WelcomeLine[] {
+  const LINK = /\[((?:\\.|[^\]\\])+)\]\(([^\s)]+)(?:\s+"[^"]*")?\)/g;
+  return contents.split(/\r?\n/).flatMap((line): WelcomeLine[] => {
+    const text = line.trim();
+    if (!text) return [];
+    const parts: WelcomePart[] = [];
+    let last = 0;
+    for (const found of text.matchAll(LINK)) {
+      if (found.index > last) parts.push(text.slice(last, found.index));
+      parts.push({ label: found[1]!, target: found[2]! });
+      last = found.index + found[0].length;
+    }
+    if (last < text.length) parts.push(text.slice(last));
+    const only = parts.length === 1 ? parts[0] : undefined;
+    return [typeof only === "object" ? { button: only } : { text: parts }];
+  });
+}
+
+/** What a `command:` link runs: `command:id?["argument"]`. */
+export function commandOfLink(target: string): { id: string; args: unknown[] } | undefined {
+  const found = /^command:([^?]+)(?:\?(.*))?$/s.exec(target);
+  if (!found) return undefined;
+  let args: unknown[] = [];
+  if (found[2]) {
+    try {
+      const read: unknown = JSON.parse(decodeURIComponent(found[2]));
+      args = Array.isArray(read) ? read : [read];
+    } catch {
+      // It runs without.
+    }
+  }
+  return { id: decodeURIComponent(found[1]!), args };
+}

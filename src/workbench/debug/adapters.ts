@@ -5,6 +5,7 @@
 // adds more.
 
 import { computed, signal } from "@preact/signals";
+import { toDisposable, type Disposable } from "../../base/event";
 import { debugFindAdapter, type AdapterLaunch } from "../../platform/ipc";
 import { settingValue } from "../config/settingValue";
 import type { LaunchConfig } from "./launchConfig";
@@ -109,6 +110,20 @@ const found = signal<Debugger[]>([]);
 /** Debuggers the extension host adds (none until #11). */
 export const contributedDebuggers = signal<Debugger[]>([]);
 const settingsVersion = signal(0);
+
+const breakpointLanguages = signal<readonly string[]>([]);
+/** A language that breakpoints can be set in, whichever debugger uses them: an entry of `contributes.breakpoints`. */
+export function contributeBreakpoints(language: string): Disposable {
+  breakpointLanguages.value = [...breakpointLanguages.peek(), language];
+  return toDisposable(() => {
+    const rest = [...breakpointLanguages.peek()];
+    rest.splice(rest.indexOf(language), 1);
+    breakpointLanguages.value = rest;
+  });
+}
+
+/** Whether something can stop at breakpoints in files of this language. */
+export const canDebugLanguage = (language: string): boolean => breakpointLanguages.value.includes(language) || debuggers.value.some((d) => d.languages.length === 0 || d.languages.includes(language));
 
 function fromSettings(): Debugger[] {
   void settingsVersion.value;

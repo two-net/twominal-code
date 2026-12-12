@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { LineSplitter, NAMED_MATCHERS, parseMatcher, ProblemCollector, Severity, stripAnsi, type MarkerData, type MarkerSink, type ProblemMatcher } from "./problemMatcher";
+import { contributeMatcher, contributePattern, LineSplitter, NAMED_MATCHERS, parseMatcher, ProblemCollector, Severity, stripAnsi, type MarkerData, type MarkerSink, type ProblemMatcher } from "./problemMatcher";
 
 /** A marker store like the app's: markers by owner and file. */
 function sink(existing: Record<string, Record<string, MarkerData[]>> = {}, open: string[] = [], files: string[] = []) {
@@ -125,6 +125,28 @@ describe("problem matchers", () => {
     await c["tail"];
     expect(Object.keys(s.get("typescript"))).toEqual(["/w/a.ts"]);
     expect(events).toEqual(["begin", "end 2", "begin", "end 1"]);
+  });
+});
+
+describe("matchers of extensions (EXT-5)", () => {
+  it("are there by name, over those of the app, until they go", () => {
+    const issues: string[] = [];
+    const report = (text: string) => issues.push(text);
+    const pattern = contributePattern({ name: "rustc", patterns: [{ regexp: "^(error): (.*)$", severity: 1, message: 2 }, { regexp: "^ --> (.*):(\\d+):(\\d+)$", file: 1, line: 2, column: 3 }] }, report)!;
+    const matcher = contributeMatcher({ name: "rustc", owner: "rustc", fileLocation: ["autoDetect", "${workspaceRoot}"], pattern: "$rustc" }, report)!;
+    expect(parseMatcher("$rustc")).toMatchObject({ owner: "rustc", label: "rustc", fileLocation: "autoDetect", pattern: [{ severity: 1 }, { character: 3 }] });
+    expect(parseMatcher({ base: "$rustc", owner: "mine" })).toMatchObject({ owner: "mine", fileLocation: "autoDetect" });
+    const other = contributeMatcher({ name: "tsc", label: "Other", owner: "x", pattern: "$tsc" }, report)!;
+    expect(parseMatcher("$tsc")).toMatchObject({ owner: "x", label: "Other" });
+    for (const one of [other, matcher, pattern]) one.dispose();
+    expect(parseMatcher("$tsc")).toMatchObject({ owner: "typescript" });
+    expect(parseMatcher("$rustc")).toBeUndefined();
+    expect(parseMatcher("$constructor")).toBeUndefined();
+    expect(issues).toEqual([]);
+    expect(contributeMatcher({ owner: "x", pattern: "$tsc" }, report)).toBeUndefined();
+    expect(contributePattern({ name: "bad", regexp: "(" }, report)).toBeUndefined();
+    expect(issues[0]).toBe("A problem matcher needs a name.");
+    expect(issues).toHaveLength(2);
   });
 });
 

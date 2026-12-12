@@ -6,6 +6,8 @@ import { FILE_PRIORITY, parseLanguageConfiguration, setLanguageConfiguration } f
 import { registerLanguage, whenLanguageUsed } from "../../editor-core/languages";
 import { registerGrammar } from "../../editor-core/textmate";
 import { errorMessage } from "../../platform/ipc";
+import { contributeJsonSchema } from "../jsonSchemas";
+import { contributeSnippets } from "../snippets/snippets";
 import { registerLanguageIcon } from "../themes/fileIcons";
 import { contributionPoint, isObject, objects, readExtensionFile, text, texts, type Contributor } from "./contributions";
 
@@ -56,6 +58,34 @@ export function registerLanguagePoints(): void {
       const path = extension.file(language.configuration);
       if (path) store.add(configurationFile(extension, id, path));
       else if (language.configuration) extension.warn(`The configuration of ${id} is not a file of the extension.`);
+    }
+    return store;
+  });
+
+  contributionPoint("snippets", (extension, value) => {
+    const store = new DisposableStore();
+    for (const entry of objects(value)) {
+      const path = extension.file(entry.path);
+      if (!path) extension.warn("Snippets need a file of the extension.");
+      else for (const language of entry.language === undefined ? [undefined] : texts(entry.language)) store.add(contributeSnippets({ extension: extension.name, path, language }));
+    }
+    return store;
+  });
+
+  contributionPoint("jsonValidation", (extension, value) => {
+    const store = new DisposableStore();
+    for (const entry of objects(value)) {
+      const fileMatch = texts(entry.fileMatch);
+      const address = text(entry.url);
+      if (!fileMatch.length || !address) {
+        extension.warn("A JSON schema needs a fileMatch and a url.");
+        continue;
+      }
+      // Other addresses are for VS Code's JSON extension, which loads them itself.
+      if (/^[a-z][\w+.-]+:/i.test(address)) continue;
+      const path = extension.file(address);
+      if (path) store.add(contributeJsonSchema({ fileMatch, path }));
+      else extension.warn(`The JSON schema ${address} is not a file of the extension.`);
     }
     return store;
   });

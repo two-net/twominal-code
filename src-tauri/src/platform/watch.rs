@@ -117,11 +117,14 @@ fn excluded(path: &Path, root: &Path, exclude: &GlobSet) -> bool {
 
 /// Turns a batch of events into one change per path.
 ///
-/// Events for the same path merge as in VS Code: added then deleted is
-/// nothing, deleted then added is a change, added then changed stays added.
-/// The result is then checked against the disk (`exists`), because the
-/// events of a rename or an atomic save do not always say which side is
-/// which.
+/// Events for the same path merge: deleted then added is a change, and what
+/// was added stays added. The result is then checked against the disk
+/// (`exists`), because the events of a rename or an atomic save do not always
+/// say which side is which.
+///
+/// What is gone is always told as deleted, also when it was added in the same
+/// batch. FSEvents repeats the creation of a young file when it is deleted or
+/// moved away, so the window may well know it.
 pub fn changes(
     events: &[Event],
     root: &Path,
@@ -129,24 +132,24 @@ pub fn changes(
     exists: impl Fn(&Path) -> bool,
 ) -> Vec<Change> {
     let mut order: Vec<PathBuf> = Vec::new();
-    let mut merged: HashMap<PathBuf, Option<ChangeKind>> = HashMap::new();
+    let mut merged: HashMap<PathBuf, ChangeKind> = HashMap::new();
     let mut record = |path: &Path, kind: ChangeKind| {
         if excluded(path, root, exclude) {
             return;
         }
-        let entry = merged.entry(path.to_path_buf()).or_insert_with(|| {
-            order.push(path.to_path_buf());
-            None
-        });
-        *entry = match (*entry, kind) {
-            (None, kind) => Some(kind),
-            (Some(ChangeKind::Added), ChangeKind::Deleted) => None,
-            (Some(ChangeKind::Added), _) => Some(ChangeKind::Added),
-            (Some(ChangeKind::Deleted), ChangeKind::Added | ChangeKind::Changed) => {
-                Some(ChangeKind::Changed)
-            }
-            (Some(_), kind) => Some(kind),
-        };
+        merged
+            .entry(path.to_path_buf())
+            .and_modify(|known| {
+                *known = match (*known, kind) {
+                    (ChangeKind::Added, _) => ChangeKind::Added,
+                    (ChangeKind::Deleted, ChangeKind::Added) => ChangeKind::Changed,
+                    (_, kind) => kind,
+                }
+            })
+            .or_insert_with(|| {
+                order.push(path.to_path_buf());
+                kind
+            });
     };
 
     for event in events {
@@ -192,18 +195,13 @@ pub fn changes(
 
     order
         .into_iter()
-        .filter_map(|path| {
-            let kind = merged[&path]?;
-            let kind = match (kind, exists(&path)) {
-                (ChangeKind::Deleted, true) => ChangeKind::Changed,
-                (ChangeKind::Added, false) => return None,
+        .map(|path| Change {
+            kind: match (merged[&path], exists(&path)) {
                 (_, false) => ChangeKind::Deleted,
+                (ChangeKind::Deleted, true) => ChangeKind::Changed,
                 (kind, true) => kind,
-            };
-            Some(Change {
-                kind,
-                path: path.to_string_lossy().into_owned(),
-            })
+            },
+            path: path.to_string_lossy().into_owned(),
         })
         .collect()
 }
@@ -255,9 +253,29 @@ mod tests {
     }
 
     #[test]
-    fn a_file_created_and_removed_is_nothing() {
-        let events = [event(CREATE, &["/root/a"]), event(REMOVE, &["/root/a"])];
-        assert_eq!(run(&events, &[]), vec![]);
+    fn a_file_that_is_gone_is_deleted_even_if_it_was_created_just_now() {
+        // FSEvents tells of the creation once more when a young file goes.
+        let rename = EventKind::Modify(ModifyKind::Name(RenameMode::Any));
+        for gone in [rename, REMOVE] {
+            let events = [event(CREATE, &["/root/a"]), event(gone, &["/root/a"])];
+            assert_eq!(
+                run(&events, &[]),
+                vec![(ChangeKind::Deleted, "/root/a".into())]
+            );
+        }
+    }
+
+    #[test]
+    fn a_new_file_removed_and_made_again_is_added() {
+        let events = [
+            event(CREATE, &["/root/a"]),
+            event(REMOVE, &["/root/a"]),
+            event(CREATE, &["/root/a"]),
+        ];
+        assert_eq!(
+            run(&events, &["/root/a"]),
+            vec![(ChangeKind::Added, "/root/a".into())]
+        );
     }
 
     #[test]
@@ -328,11 +346,16 @@ mod tests {
         );
     }
 
-    #[test]
-    fn watches_a_real_folder() {
+    /// Something to do in a folder, and what the watcher may tell of it.
+    type Step = (fn(&Path), &'static [ChangeKind]);
+
+    /// Does each step in a real folder, and waits after it until the watcher
+    /// tells what is expected of `new.txt`.
+    fn told(steps: &[Step]) -> bool {
         use tempfile::tempdir;
         let dir = tempdir().unwrap();
-        let root = std::fs::canonicalize(dir.path()).unwrap();
+        let root = std::fs::canonicalize(dir.path()).unwrap().join("root");
+        std::fs::create_dir(&root).unwrap();
         let (tx, rx) = std::sync::mpsc::channel();
         let mut debouncer = new_debouncer(
             Duration::from_millis(50),
@@ -347,21 +370,36 @@ mod tests {
         debouncer.watch(&root, RecursiveMode::Recursive).unwrap();
         // FSEvents needs a moment before it reports anything.
         std::thread::sleep(Duration::from_millis(300));
-        std::fs::write(root.join("new.txt"), "x").unwrap();
-        let deadline = std::time::Instant::now() + Duration::from_secs(5);
-        let mut seen = Vec::new();
-        while std::time::Instant::now() < deadline {
-            if let Ok(events) = rx.recv_timeout(Duration::from_millis(200)) {
-                seen.extend(changes(&events, &root, &GlobSet::empty(), |p| p.exists()));
-                if seen.iter().any(|c| c.path.ends_with("new.txt")) {
-                    break;
+        steps.iter().all(|(act, expected)| {
+            act(&root);
+            let deadline = std::time::Instant::now() + Duration::from_secs(5);
+            while std::time::Instant::now() < deadline {
+                let Ok(events) = rx.recv_timeout(Duration::from_millis(200)) else {
+                    continue;
+                };
+                if changes(&events, &root, &GlobSet::empty(), |p| p.exists())
+                    .iter()
+                    .any(|c| c.path.ends_with("new.txt") && expected.contains(&c.kind))
+                {
+                    return true;
                 }
             }
-        }
-        let change = seen
-            .iter()
-            .find(|c| c.path.ends_with("new.txt"))
-            .expect("an event for new.txt");
-        assert_ne!(change.kind, ChangeKind::Deleted);
+            false
+        })
+    }
+
+    #[test]
+    fn watches_a_real_folder() {
+        assert!(told(&[
+            (
+                |root| std::fs::write(root.join("new.txt"), "x").unwrap(),
+                &[ChangeKind::Added, ChangeKind::Changed],
+            ),
+            // As when it goes to the trash, soon after it was made.
+            (
+                |root| std::fs::rename(root.join("new.txt"), root.with_file_name("gone")).unwrap(),
+                &[ChangeKind::Deleted],
+            ),
+        ]));
     }
 }

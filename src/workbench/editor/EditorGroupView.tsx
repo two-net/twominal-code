@@ -2,7 +2,8 @@
 // group owns one Monaco editor (and a diff editor when needed); switching
 // tabs swaps the model and restores that tab's view state.
 
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useCallback, useEffect, useRef, useState } from "preact/hooks";
+import { useDragEnd } from "../ui/useDragEnd";
 import { untracked, useSignalEffect } from "@preact/signals";
 import { editorOptions, monaco } from "../../editor-core/monaco";
 import { textFiles } from "../../editor-core/textFiles";
@@ -41,6 +42,7 @@ export function EditorGroupView({ group }: { group: EditorGroup }) {
   const diffRef = useRef<monaco.editor.IStandaloneDiffEditor | undefined>(undefined);
   const shown = useRef<EditorEntry | undefined>(undefined);
   const [zone, setZone] = useState<DropZone | undefined>();
+  useDragEnd(useCallback(() => setZone(undefined), []));
 
   const saveViewState = () => {
     const entry = shown.current;
@@ -181,6 +183,10 @@ export function EditorGroupView({ group }: { group: EditorGroup }) {
     } else if (diffRef.current) {
       diffRef.current.setModel(null);
     }
+    // What codeEditor() returns follows the tab shown. The active-editor
+    // tracking may have looked before this ran (a file opened from the
+    // Welcome page or a Settings tab): have it look again.
+    group.viewVersion.value++;
   }
 
   const entry = group.active.value;

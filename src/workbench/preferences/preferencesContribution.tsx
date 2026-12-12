@@ -261,32 +261,22 @@ async function watchUserFolder(): Promise<void> {
 const MENU_KEYS = new Set(["cmd+x", "cmd+c", "cmd+v", "cmd+a", "cmd+h", "alt+cmd+h", "cmd+q", "cmd+m"]);
 
 /**
- * The keys menu items show: a single key bound with no `when`, which no
- * other binding uses, also as the first key of a chord. Such a key runs the
- * same command whether the menu or the webview takes it.
+ * The key each command's menu item shows: its primary keybinding, as in
+ * VS Code's menu bar, when that is a single chord the menu can show. WebKit
+ * offers a key to the page first and to the menu only if the page leaves it,
+ * so a binding whose `when` does not hold (F5 while stopped is Continue)
+ * still goes where the page sends it.
  */
 export function menuAccelerators(): Record<string, string> {
-  const items = keybindingService().getKeybindings();
-  const users = new Map<string, Set<string>>();
-  for (const item of items) {
-    if (!item.command || item.command.startsWith("-") || !item.resolvedKeybinding) continue;
-    const first = item.resolvedKeybinding.getUserSettingsLabel()?.split(" ")[0];
-    if (!first) continue;
-    const key = item.resolvedKeybinding.hasMultipleChords() ? `${first} …` : first;
-    if (!users.has(first)) users.set(first, new Set());
-    users.get(first)!.add(key === first ? item.command : `${item.command} (chord)`);
-  }
+  const service = keybindingService();
   const result: Record<string, string> = {};
-  for (const item of items) {
-    if (!item.command || item.command.startsWith("-") || !item.resolvedKeybinding || item.when) continue;
-    if (item.resolvedKeybinding.hasMultipleChords()) continue;
-    const key = item.resolvedKeybinding.getUserSettingsLabel();
-    const accelerator = item.resolvedKeybinding.getElectronAccelerator();
-    if (!key || !accelerator || MENU_KEYS.has(key)) continue;
-    const used = users.get(key);
-    if (!used || used.size !== 1) continue;
-    // Later items win, as they do in the resolver.
-    result[item.command] = accelerator;
+  for (const command of new Set(service.getKeybindings().map((item) => item.command))) {
+    if (!command || command.startsWith("-")) continue;
+    const binding = service.lookupKeybinding(command);
+    if (!binding || binding.hasMultipleChords()) continue;
+    const key = binding.getUserSettingsLabel();
+    const accelerator = binding.getElectronAccelerator();
+    if (key && accelerator && !MENU_KEYS.has(key)) result[command] = accelerator;
   }
   return result;
 }

@@ -1,7 +1,8 @@
 // A group's tab bar: one tab per editor, the dirty marker, preview tabs in
 // italics, drag to reorder or to another group, and the group's actions.
 
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useCallback, useEffect, useRef, useState } from "preact/hooks";
+import { useDragEnd } from "../ui/useDragEnd";
 import { executeCommand } from "../commands";
 import { settingValue } from "../config/settingValue";
 import { fileDecoration } from "../decorations/decorations";
@@ -87,6 +88,7 @@ export function Tabs({ group }: { group: EditorGroup }) {
   const active = group.active.value;
   const strip = useRef<HTMLDivElement>(null);
   const [dropIndex, setDropIndex] = useState<number>();
+  useDragEnd(useCallback(() => setDropIndex(undefined), []));
   const labels = descriptions(list);
 
   // Keep the active tab in view.

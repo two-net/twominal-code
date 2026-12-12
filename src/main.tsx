@@ -47,6 +47,17 @@ import { startDebug } from "./workbench/debug/debugContribution";
 import { startImport } from "./workbench/import/importContribution";
 import { error as logError } from "@tauri-apps/plugin-log";
 
+// Files dragged in from Finder are not opened yet. Refuse them where no view
+// accepts them, or WebKit would load the file in place of the workbench.
+window.addEventListener("dragover", (e) => {
+  if (e.defaultPrevented || !e.dataTransfer?.types.includes("Files")) return;
+  e.preventDefault();
+  e.dataTransfer.dropEffect = "none";
+});
+window.addEventListener("drop", (e) => {
+  if (e.dataTransfer?.types.includes("Files")) e.preventDefault();
+});
+
 // Uncaught errors go to the app log (stderr and the log file) as well as the console.
 window.addEventListener("error", (e) => void logError(`Uncaught: ${e.error?.stack ?? e.message}`));
 window.addEventListener("unhandledrejection", (e) => {

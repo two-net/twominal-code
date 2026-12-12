@@ -1,7 +1,8 @@
 // The explorer's tree view. Only the rows in view are rendered, so large
 // folders stay fast.
 
-import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
+import { useDragEnd } from "../ui/useDragEnd";
 import { isMac } from "../../base/os";
 import { dirname } from "../../base/paths";
 import { executeCommand } from "../commands";
@@ -127,6 +128,7 @@ export function ExplorerView() {
   const [scrollTop, setScrollTop] = useState(0);
   const [height, setHeight] = useState(400);
   const [dropTarget, setDropTarget] = useState<string>();
+  useDragEnd(useCallback(() => setDropTarget(undefined), []));
   const typed = useRef({ text: "", at: 0 });
 
   // Rows plus the new-entry row, where it goes.

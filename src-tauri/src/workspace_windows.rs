@@ -684,7 +684,10 @@ fn build_window<R: Runtime>(
     let mut builder = WebviewWindowBuilder::new(app, label, WebviewUrl::App("index.html".into()))
         .title(title)
         .inner_size(1200.0, 800.0)
-        .min_inner_size(640.0, 400.0);
+        .min_inner_size(640.0, 400.0)
+        // Tauri's handler takes every drag on macOS, so the page never saw a
+        // tab or explorer drag. The workbench's own HTML5 drag and drop needs it off.
+        .disable_drag_drop_handler();
     if let Some(bounds) = frame.bounds {
         builder = builder.inner_size(bounds.width.max(640.0), bounds.height.max(400.0));
         // A frame no longer on screen keeps its size but not its place.

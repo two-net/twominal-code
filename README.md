@@ -62,6 +62,7 @@ Known limits, until later work:
   - Language support is what the Monaco editor has built in: syntax colouring for many languages, plus completions and checks for TypeScript, JavaScript, JSON, CSS and HTML. TypeScript and JavaScript type checks are off, because without a project's own language server they would report false errors.
   - Colour themes and icon themes from extensions do not apply.
   - Anything only an extension provides is reported as needing one rather than run. That covers task types other than `shell`, `process`, `npm` and `typescript`, debug types other than the built-in ones (such as `node` or `cppdbg`), and `${command:...}` variables that name an extension's command.
+- Files dragged in from Finder are not opened yet; drag and drop works within the app (tabs, the explorer, editor groups).
 - The app follows the system's light or dark appearance ([#3](https://github.com/two-net/twominal-code/issues/3)).
 - It has been built and tested on macOS only so far ([#18](https://github.com/two-net/twominal-code/issues/18)).
 - On macOS, the first time a debugger starts a program, the system asks for permission to use the developer tools. Until that is allowed, a C, C++, Rust or Swift debug session waits at the start.

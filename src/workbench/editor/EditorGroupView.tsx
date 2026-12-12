@@ -6,7 +6,7 @@ import { useCallback, useEffect, useRef, useState } from "preact/hooks";
 import { useDragEnd } from "../ui/useDragEnd";
 import { untracked, useSignalEffect } from "@preact/signals";
 import { FONT_FEATURES_SETTING } from "../../editor-core/fonts";
-import { editorOptions, monaco } from "../../editor-core/monaco";
+import { editorMotionOptions, editorOptions, monaco } from "../../editor-core/monaco";
 import { textFiles } from "../../editor-core/textFiles";
 import { configuration } from "../config/configuration";
 import { readFile } from "../../platform/ipc";
@@ -52,10 +52,15 @@ export function EditorGroupView({ group }: { group: EditorGroup }) {
     if (entry.input.kind === "diff" && diffRef.current) entry.viewState = diffRef.current.saveViewState();
   };
 
+  const scopeFor = (entry: EditorEntry | undefined) => {
+    const file = entry && inputFile(entry.input);
+    return { resource: file?.path, language: file?.model.getLanguageId() };
+  };
+
   const optionsFor = (entry: EditorEntry | undefined): monaco.editor.IEditorOptions => {
-    const file = entry && (entry.input.kind === "text" ? entry.input.file : entry.input.kind === "diff" ? entry.input.modified : undefined);
+    const file = entry && inputFile(entry.input);
     const options: monaco.editor.IEditorOptions = {
-      ...editorOptions({ resource: file?.path, language: file?.model.getLanguageId() }),
+      ...editorOptions(scopeFor(entry)),
       readOnly: file?.readonly.value ?? false,
     };
     const wrap = file && wordWrapOverrides.get(file.model);
@@ -130,6 +135,15 @@ export function EditorGroupView({ group }: { group: EditorGroup }) {
     void (entry && inputFile(entry.input))?.readonly.value;
     // Monaco calls below run listeners that update other signals.
     untracked(() => show(entry));
+  });
+
+  // The motion level, or the caret coming to rest, changes only these.
+  useSignalEffect(() => {
+    const options = editorMotionOptions(scopeFor(shown.current));
+    untracked(() => {
+      editorRef.current?.updateOptions(options);
+      diffRef.current?.updateOptions(options);
+    });
   });
 
   function applyPendingSelection(entry: EditorEntry | undefined, smooth = false) {

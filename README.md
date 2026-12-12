@@ -12,6 +12,7 @@ Twominal Code is a local-first desktop code editor. It runs VS Code extensions, 
 - the Settings and Keyboard Shortcuts editors, with `settings.json` and `keybindings.json`
 - Dark, Light and System appearance, under **View › Appearance**. System, the default, follows the operating system. **Color Theme** (<kbd>⌘K</kbd> <kbd>⌘T</kbd>, or <kbd>Ctrl+K</kbd> <kbd>Ctrl+T</kbd>) chooses the theme for each
 - programming ligatures (`=>`, `!==`) in the editor, diffs and the terminal, with Cascadia Code included as the default font; see [Fonts and ligatures](#fonts-and-ligatures)
+- animated state changes, with a Full, Reduced or Off setting that follows the operating system by default; see [Motion](#motion)
 - session restore with hot exit: windows, editors and unsaved changes come back after a quit or a crash
 - the integrated terminal: your login shell, several terminals and side-by-side splits, and terminal profiles from `terminal.integrated.*` settings
 - Git source control: stage, commit and switch branches from the Source Control view, with Git colours in the explorer and change bars in the editor (it uses your installed `git`)
@@ -92,6 +93,30 @@ Code is shown in Cascadia Code, which comes with the app. Any installed font wor
 The names are OpenType feature tags: `zero` is the slashed zero, `ss01` to `ss20` are stylistic sets and `cv01` to `cv99` are character variants. A font's own page says what each of its sets changes.
 
 In the terminal, a long run such as a line of dashes is drawn as plain characters when joining it would move it off the grid. The terminal does not join letters, which a few fonts do (Monaspace's "texture healing").
+
+## Motion
+
+The side bar, the panel, tabs, splits, palettes, notifications and the switch between dark and light are animated, each for less than 200 ms. Nothing waits for an animation: you can type or click straight away, and a change made halfway turns it around.
+
+**Preferences: Motion** in the Command Palette chooses how much moves:
+
+| Level | What it does |
+| --- | --- |
+| System | Reduced if the operating system asks for reduced motion, otherwise Full. This is the default |
+| Full | Everything moves |
+| Reduced | Parts fade instead of moving. Spinners and progress bars stand still |
+| Off | Nothing is animated, and the caret does not blink |
+
+| Setting | What it does | Default |
+| --- | --- | --- |
+| `twominal.motion.level` | The level: `system`, `full`, `reduced` or `off` | `system` |
+| `editor.cursorSmoothCaretAnimation` | The editor's caret glides to its new place: `off`, `explicit` (only when you move it yourself) or `on` | `off` |
+| `editor.smoothScrolling` | The editor scrolls smoothly | `false` |
+| `terminal.integrated.smoothScrolling` | The terminal scrolls smoothly | `false` |
+
+The three smooth settings need the Full level. If you imported VS Code's `workbench.reduceMotion`, System goes by it when it is `on` or `off`.
+
+Carets stop blinking after 10 seconds without input, and start again with the next key or movement of the mouse. A terminal program that asks for a blinking cursor itself keeps it.
 
 ## Where Twominal Code keeps its files
 

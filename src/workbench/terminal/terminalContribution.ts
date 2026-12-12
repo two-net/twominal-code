@@ -179,7 +179,7 @@ function registerTerminalSettings(): void {
     { key: "terminal.integrated.drawBoldTextInBrightColors", type: "boolean", default: true, description: "Controls whether bold text in the terminal will always use the \"bright\" ANSI color variant.", category: SECTION },
     { key: "terminal.integrated.mouseWheelScrollSensitivity", type: "number", default: 1, description: "A multiplier to be used on the `deltaY` of mouse wheel scroll events.", category: SECTION },
     { key: "terminal.integrated.fastScrollSensitivity", type: "number", default: 5, description: "Scrolling speed multiplier when pressing `Alt`.", category: SECTION },
-    { key: "terminal.integrated.smoothScrolling", type: "boolean", default: false, description: "Controls whether the terminal will scroll using an animation.", category: SECTION },
+    { key: "terminal.integrated.smoothScrolling", type: "boolean", default: false, description: "Controls whether the terminal will scroll using an animation. It needs full motion (`twominal.motion.level`).", category: SECTION },
     { key: "terminal.integrated.macOptionIsMeta", type: "boolean", default: false, description: "Controls whether to treat the option key as the meta key in the terminal on macOS.", category: SECTION },
     { key: "terminal.integrated.macOptionClickForcesSelection", type: "boolean", default: false, description: "Controls whether to force selection when using Option+click on macOS.", category: SECTION },
     {

@@ -2,6 +2,7 @@
 
 import { useRef } from "preact/hooks";
 import { Sash } from "../layout/Sash";
+import { useSplitMotion } from "../ui/motion";
 import { EditorGroupView } from "./EditorGroupView";
 import { editors, type EditorGroup } from "./editors";
 import type { Branch, GridNode } from "./grid";
@@ -69,10 +70,18 @@ function NodeView({ node }: { node: GridNode<EditorGroup> }) {
   return node.type === "leaf" ? <EditorGroupView key={node.group.id} group={node.group} /> : <BranchView branch={node} />;
 }
 
+/** How the grid is split, whatever the sizes: dragging a sash does not change it. */
+function shapeOf(node: GridNode<EditorGroup>): string {
+  return node.type === "leaf" ? `${node.group.id}` : `${node.orientation}(${node.children.map((c) => shapeOf(c.node)).join()})`;
+}
+
 export function EditorArea() {
+  const grid = useRef<HTMLDivElement>(null);
+  const root = editors.root.value;
+  useSplitMotion(grid, shapeOf(root), "data-group", "var(--wb-editor-bg)");
   return (
-    <div class="editor-grid">
-      <NodeView node={editors.root.value} />
+    <div class="editor-grid" ref={grid}>
+      <NodeView node={root} />
     </div>
   );
 }

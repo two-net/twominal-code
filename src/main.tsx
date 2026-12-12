@@ -5,6 +5,7 @@ import "./workbench/workbench.css";
 import { render } from "preact";
 import { windowContext } from "./platform/ipc";
 import { setOS } from "./base/os";
+import { allowAnimation } from "./base/motion";
 import { join } from "./base/paths";
 import { setProduct } from "./workbench/product";
 import { startServices } from "./workbench/services";
@@ -30,6 +31,7 @@ import { setEditorSettings } from "./editor-core/settings";
 import { startMonaco } from "./editor-core/monaco";
 import { loadCodeFont } from "./editor-core/fonts";
 import { startThemes } from "./workbench/themes/themesContribution";
+import { startMotion } from "./workbench/motion/motionContribution";
 import { startFonts } from "./workbench/fonts/fontsContribution";
 import { startWorkspace } from "./workbench/workspace";
 import { startEditors } from "./workbench/editor/editorContribution";
@@ -89,6 +91,7 @@ async function start(): Promise<void> {
     .catch((err) => notifications.error(`Cannot read your settings: ${err?.message ?? err}`));
   await startWorkspace();
   startMonaco(() => editors.activeCodeEditor() ?? null);
+  startMotion();
   startThemes();
   const saved = await loadWorkspaceState();
   restoreMemento(saved);
@@ -125,6 +128,8 @@ async function start(): Promise<void> {
   render(h(Workbench, {}), document.getElementById("workbench")!);
   mainLog.info(`Window ${context.label} started`);
   await restoreEditors(saved);
+  // What was restored is drawn before the next frame, and is not a change.
+  requestAnimationFrame(allowAnimation);
   startSession();
   await openStartupFiles(context.filesToOpen);
   startAutomaticTasks();

@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "preact/hooks";
 import { useSignalEffect } from "@preact/signals";
 import { Codicon, Highlighted } from "../ui/labels";
+import { usePresence } from "../ui/motion";
 import { currentQuickInput, hideQuickInput, type QuickInputSession } from "./quickinput";
 import { createContextKey } from "../context";
 import { isMac } from "../../base/os";
@@ -12,8 +13,17 @@ export function QuickInput() {
   const session = currentQuickInput.value;
   inQuickOpenKey ??= createContextKey("inQuickOpen", false);
   inQuickOpenKey.set(!!session);
-  if (!session) return null;
-  return <QuickInputBox key={session as unknown as string} session={session} />;
+  // One place for every session: a picker that opens from another takes over without moving.
+  const layers = usePresence(session ? [session] : [], () => "quick-input", { translate: "0 -8px", opacity: 0 });
+  return (
+    <>
+      {layers.map(({ key, item, ref }) => (
+        <div key={key} ref={ref} class="quick-input-layer">
+          <QuickInputBox key={item as unknown as string} session={item} />
+        </div>
+      ))}
+    </>
+  );
 }
 
 function QuickInputBox({ session }: { session: QuickInputSession }) {

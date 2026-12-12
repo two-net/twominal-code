@@ -188,6 +188,14 @@ declare module "monaco-editor/platform/notification/common/notification" {
   export class NoOpNotification {}
 }
 
+declare module "monaco-editor/platform/configuration/common/configuration" {
+  import type { ServiceIdentifier } from "monaco-editor/platform/instantiation/common/instantiation";
+  export interface IConfigurationService {
+    updateValue(key: string, value: unknown): Promise<void>;
+  }
+  export const IConfigurationService: ServiceIdentifier<IConfigurationService>;
+}
+
 declare module "monaco-editor/editor/standalone/common/standaloneTheme" {
   import type { ServiceIdentifier } from "monaco-editor/platform/instantiation/common/instantiation";
   import type { IDisposable } from "monaco-editor/base/common/lifecycle";

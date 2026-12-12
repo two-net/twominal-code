@@ -12,6 +12,7 @@ import { StandaloneServices } from "monaco-editor/editor/standalone/browser/stan
 import { ICodeEditorService } from "monaco-editor/editor/browser/services/codeEditorService";
 import { basename } from "../base/paths";
 import { matchGlob } from "../base/glob";
+import { caretBlinks, motionLevel } from "../base/motion";
 import { featureSettingsFor } from "./fonts";
 import { settings, type SettingsScope } from "./settings";
 
@@ -147,6 +148,16 @@ export function languageName(id: string): string {
   return language?.aliases?.[0] ?? id;
 }
 
+/** The options that animate the editor: the user's, as far as the motion level goes (SRS ANI-2, ANI-4). */
+export function editorMotionOptions(scope: SettingsScope = {}): monaco.editor.IEditorOptions {
+  const full = motionLevel.value === "full";
+  return {
+    cursorSmoothCaretAnimation: full ? settings().get("editor.cursorSmoothCaretAnimation", scope) : "off",
+    smoothScrolling: full && settings().get<boolean>("editor.smoothScrolling", scope),
+    cursorBlinking: caretBlinks.value ? settings().get("editor.cursorBlinking", scope) : "solid",
+  };
+}
+
 /** VS Code's `editor.*` settings, as Monaco's editor options (same names). */
 export function editorOptions(scope: SettingsScope = {}): monaco.editor.IEditorOptions {
   // VS Code's default, which Monaco's standalone build lowers to 2 and VS Code does not offer as a setting.
@@ -157,7 +168,7 @@ export function editorOptions(scope: SettingsScope = {}): monaco.editor.IEditorO
   }
   // Monaco takes the ligature setting as a list of font features, too.
   if (typeof options.fontFamily === "string") options.fontLigatures = featureSettingsFor(options.fontFamily, options.fontLigatures);
-  return options as monaco.editor.IEditorOptions;
+  return Object.assign(options, editorMotionOptions(scope));
 }
 
 /** Indentation and whitespace options for a model, from settings. */

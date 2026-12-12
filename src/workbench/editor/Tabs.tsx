@@ -7,6 +7,7 @@ import { executeCommand } from "../commands";
 import { settingValue } from "../config/settingValue";
 import { fileDecoration } from "../decorations/decorations";
 import { Codicon } from "../ui/labels";
+import { useActiveLine, useGlide } from "../ui/motion";
 import { showContextMenu, type ContextMenuItem } from "../ui/contextMenu";
 import { editors, inputFile, inputName, inputPath, type EditorEntry, type EditorGroup } from "./editors";
 import { closeEntries } from "./editorActions";
@@ -90,6 +91,8 @@ export function Tabs({ group }: { group: EditorGroup }) {
   const [dropIndex, setDropIndex] = useState<number>();
   useDragEnd(useCallback(() => setDropIndex(undefined), []));
   const labels = descriptions(list);
+  useGlide(strip, list.map((e) => e.input.id).join("\n"));
+  useActiveLine(strip, active?.input.id);
 
   // Keep the active tab in view.
   useEffect(() => {

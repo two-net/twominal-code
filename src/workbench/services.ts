@@ -12,6 +12,7 @@ import { IContextKeyService } from "monaco-editor/platform/contextkey/common/con
 import type { IContextKeyService as ContextKeyService } from "monaco-editor/platform/contextkey/common/contextkey";
 import { ICommandService } from "monaco-editor/platform/commands/common/commands";
 import type { ICommandService as CommandService } from "monaco-editor/platform/commands/common/commands";
+import { IConfigurationService } from "monaco-editor/platform/configuration/common/configuration";
 import { IStandaloneThemeService } from "monaco-editor/editor/standalone/common/standaloneTheme";
 
 let started = false;
@@ -32,3 +33,11 @@ export function startServices(notificationService: object): void {
 export const keybindingService = (): KeybindingService => StandaloneServices.get(IKeybindingService);
 export const contextKeyService = (): ContextKeyService => StandaloneServices.get(IContextKeyService);
 export const commandService = (): CommandService => StandaloneServices.get(ICommandService);
+
+/**
+ * Monaco reads this setting from its own configuration. There it has no
+ * default, not even "auto", so without this Monaco never reduces motion.
+ */
+export function reduceMonacoMotion(reduce: boolean): void {
+  void StandaloneServices.get(IConfigurationService).updateValue("workbench.reduceMotion", reduce ? "on" : "off");
+}

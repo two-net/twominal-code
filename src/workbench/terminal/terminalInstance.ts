@@ -14,6 +14,7 @@ import { WebglAddon } from "@xterm/addon-webgl";
 import { Terminal, type ILink } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
 import { StandardKeyboardEvent } from "monaco-editor/base/browser/keyboardEvent";
+import { caretBlinks, motionLevel } from "../../base/motion";
 import { isMac } from "../../base/os";
 import { fontAdvance, joinedCells } from "../../editor-core/fontProbe";
 import { featureSettingsFor } from "../../editor-core/fonts";
@@ -228,7 +229,7 @@ export class TerminalInstance {
     this.pendingInput = [];
     this.exitCode.value = undefined;
     this.processName.value = undefined;
-    this.xterm.options.cursorBlink = settingValue("terminal.integrated.cursorBlinking", false);
+    this.applyMotion();
     this.launchState.value = launch;
     this.cwd.value = launch.cwd;
     this.starting = this.spawn();
@@ -511,6 +512,13 @@ export class TerminalInstance {
     this.scheduleFit();
   }
 
+  /** The motion level changed, or the cursor comes to rest or wakes. */
+  applyMotion(): void {
+    const { cursorBlink, smoothScrollDuration } = motionOptions();
+    this.xterm.options.cursorBlink = cursorBlink && this.exitCode.peek() === undefined;
+    this.xterm.options.smoothScrollDuration = smoothScrollDuration;
+  }
+
   /** Ligatures and the font's other features, from the settings. */
   private applyFontFeatures(): void {
     if (!this.opened) return;
@@ -648,6 +656,14 @@ function terminalFont(): { font: string; features: string; ligatures: boolean } 
   return { font, features: featureSettingsFor(font, switched), ligatures };
 }
 
+/** The options that animate a terminal: the user's, as far as the motion level goes. */
+function motionOptions() {
+  return {
+    cursorBlink: caretBlinks.peek() && settingValue("terminal.integrated.cursorBlinking", false),
+    smoothScrollDuration: motionLevel.peek() === "full" && settingValue("terminal.integrated.smoothScrolling", false) ? 125 : 0,
+  };
+}
+
 /** xterm options from the settings and the current colours. */
 function terminalOptions() {
   const { font, features } = terminalFont();
@@ -660,7 +676,6 @@ function terminalOptions() {
     fontWeight: settingValue<"normal" | "bold">("terminal.integrated.fontWeight", "normal"),
     fontWeightBold: settingValue<"normal" | "bold">("terminal.integrated.fontWeightBold", "bold"),
     cursorStyle: cursorStyle(settingValue<string>("terminal.integrated.cursorStyle", "block")),
-    cursorBlink: settingValue("terminal.integrated.cursorBlinking", false),
     cursorWidth: settingValue("terminal.integrated.cursorWidth", 1),
     scrollback: settingValue("terminal.integrated.scrollback", 1000),
     minimumContrastRatio: settingValue("terminal.integrated.minimumContrastRatio", 4.5),
@@ -671,7 +686,7 @@ function terminalOptions() {
     macOptionClickForcesSelection: settingValue("terminal.integrated.macOptionClickForcesSelection", false),
     rightClickSelectsWord: settingValue<string>("terminal.integrated.rightClickBehavior", isMac() ? "selectWord" : "copyPaste") === "selectWord",
     wordSeparator: settingValue("terminal.integrated.wordSeparators", " ()[]{}',\"`─‘’“”|"),
-    smoothScrollDuration: settingValue("terminal.integrated.smoothScrolling", false) ? 125 : 0,
+    ...motionOptions(),
     customGlyphs: settingValue("terminal.integrated.customGlyphs", true),
     rescaleOverlappingGlyphs: settingValue("terminal.integrated.rescaleOverlappingGlyphs", true),
     theme: terminalTheme(activeTheme.peek()),

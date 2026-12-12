@@ -1,6 +1,81 @@
 /* The workbench's colours, --wb-*, come from the colour theme:
    themes/workbenchColors.ts maps each to a VS Code colour. */
 
+/* ---- Motion ----
+   <html data-motion> is the motion level (motion/motionContribution.ts). Parts
+   that come, go or change places are animated by base/motion.ts and
+   ui/motion.ts; the rest are the transitions here, of at most 200 ms. What
+   runs for as long as something is busy also needs a still form, below. */
+
+/* Off: nothing, Monaco's own included. */
+:root[data-motion="off"] *,
+:root[data-motion="off"] *::before,
+:root[data-motion="off"] *::after {
+  animation: none !important;
+  transition: none !important;
+}
+
+:root:not([data-motion="full"]) :is(.codicon-modifier-spin, .codicon-loading) {
+  animation: none;
+}
+
+:root:not([data-motion="full"]) .codicon-tree-item-loading::before {
+  animation: none;
+}
+
+:root:not([data-motion="full"]) :is(.quick-input-progress, .scm-progress)::after {
+  animation: none;
+  left: 0;
+  width: 100%;
+  opacity: 0.6;
+}
+
+:root:not([data-motion="full"]) .monaco-progress-container.infinite .progress-bit {
+  animation: none;
+  left: 0;
+  width: 100%;
+  opacity: 0.6;
+}
+
+:root:not([data-motion="full"]) .editor-drop-overlay {
+  transition: none;
+}
+
+/* Monaco's and xterm's transitions that take longer than 200 ms. ":root" puts
+   these before theirs, which are as specific and load later. */
+:root .monaco-scrollable-element > .invisible.fade,
+:root .monaco-editor .margin-view-overlays :is(.codicon-folding-manual-collapsed, .codicon-folding-manual-expanded, .codicon-folding-expanded, .codicon-folding-collapsed),
+:root .monaco-editor .minimap:is(.minimap-autohide-mouseover, .minimap-autohide-scroll),
+:root .monaco-diff-editor .gutter .gutterItem,
+:root.monaco-enable-motion .monaco-tree-type-filter,
+:root .xterm .xterm-scrollable-element > .invisible.fade {
+  transition-duration: 200ms;
+}
+
+/* Going: out of the layout, but still where it was (ui/motion.ts). */
+[data-leaving] {
+  position: absolute !important;
+  inset: var(--leaving-top) auto auto var(--leaving-left) !important;
+  width: var(--leaving-width) !important;
+  height: var(--leaving-height) !important;
+  margin: 0 !important;
+  box-sizing: border-box;
+  /* Over all of an editor: its minimap has 5, its sashes 35, its hovers 50. */
+  z-index: 60;
+  pointer-events: none;
+}
+
+.motion-cover {
+  position: fixed;
+  z-index: 60;
+  pointer-events: none;
+}
+
+.motion-cover.window {
+  inset: 0;
+  z-index: 1000;
+}
+
 /* ---- Frame ---- */
 
 .workbench {
@@ -14,6 +89,9 @@
 }
 
 .workbench-body {
+  position: relative;
+  /* Parts slide in from beyond its edges. Not "hidden", which could scroll. */
+  overflow: clip;
   display: flex;
   flex: 1 1 auto;
   min-height: 0;
@@ -21,6 +99,7 @@
 
 .workbench-main {
   position: relative;
+  overflow: clip;
   display: flex;
   flex-direction: column;
   flex: 1 1 auto;
@@ -102,6 +181,9 @@ body.sash-dragging-horizontal * {
 /* ---- Activity bar ---- */
 
 .activitybar {
+  position: relative;
+  /* Over the side bar as it slides in; and out, below. */
+  z-index: 2;
   flex: none;
   width: 48px;
   display: flex;
@@ -109,6 +191,10 @@ body.sash-dragging-horizontal * {
   justify-content: space-between;
   background: var(--wb-activitybar-bg);
   border-right: 1px solid var(--wb-border);
+}
+
+.workbench-body:has(> .part-sidebar[data-leaving]) > .activitybar {
+  z-index: 61;
 }
 
 .sidebar-right .activitybar {
@@ -254,12 +340,21 @@ body.sash-dragging-horizontal * {
   letter-spacing: 0.04em;
   color: var(--wb-fg-muted);
   border-bottom: 1px solid transparent;
+  position: relative;
   cursor: pointer;
 }
 
 .panel-tab.active {
   color: var(--wb-fg);
-  border-bottom-color: var(--wb-accent);
+}
+
+.panel-tab.active::before {
+  content: "";
+  position: absolute;
+  inset: auto 0 -1px 0;
+  height: 1px;
+  background: var(--wb-accent);
+  transform-origin: left;
 }
 
 .panel-tab-badge {
@@ -546,13 +641,20 @@ button.statusbar-item:hover {
 
 /* ---- Quick input ---- */
 
-.quick-input {
+.quick-input-layer {
   position: absolute;
   top: 8px;
   left: 50%;
   transform: translateX(-50%);
   width: min(600px, calc(100vw - 40px));
   z-index: 100;
+}
+
+.quick-input-layer[data-leaving] {
+  z-index: 100;
+}
+
+.quick-input {
   background: var(--wb-widget-bg);
   color: var(--wb-fg);
   border: 1px solid var(--wb-border);
@@ -617,15 +719,6 @@ button.statusbar-item:hover {
   }
   to {
     left: 100%;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .quick-input-progress::after {
-    animation: none;
-    width: 100%;
-    left: 0;
-    opacity: 0.6;
   }
 }
 
@@ -739,6 +832,10 @@ mark.highlight {
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+
+.notifications-center[data-leaving] {
+  z-index: 90;
 }
 
 .notifications-center {
@@ -939,6 +1036,8 @@ kbd {
 
 .editor-grid-cell {
   position: relative;
+  /* A new group slides in within its own place. */
+  overflow: clip;
 }
 
 .editor-grid-branch > .sash {
@@ -1114,6 +1213,7 @@ kbd {
   inset: 0 0 auto 0;
   height: 2px;
   background: var(--wb-accent);
+  transform-origin: left;
 }
 
 .tab.preview .tab-label {
@@ -2225,6 +2325,8 @@ ins.search-replacement {
 
 .terminal-pane {
   position: relative;
+  /* A new terminal slides in within its own place. */
+  overflow: clip;
   min-width: 0;
   display: flex;
   flex-direction: column;
@@ -2678,7 +2780,7 @@ ins.search-replacement {
 .monaco-editor .dirty-diff-modified,
 .monaco-editor .dirty-diff-deleted {
   opacity: var(--wb-dirty-diff-opacity, 1);
-  transition: opacity 0.5s;
+  transition: opacity 0.2s;
 }
 
 .monaco-editor .margin:hover .dirty-diff-added,

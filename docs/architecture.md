@@ -87,6 +87,31 @@ A theme is data, keyed by VS Code's colour ids (`src/workbench/themes/`). The da
 
 To add a colour, give it an id in both shipped themes. `themes.test.ts` checks that every `--wb-*` variable is defined, and that text has a contrast of at least 4.5:1.
 
+## Motion
+
+`twominal.motion.level` (System, Full, Reduced or Off) becomes the `motionLevel` signal in `src/base/motion.ts`, and `data-motion` on `<html>` for the style sheet. System follows `prefers-reduced-motion`.
+
+| Level | Movement | Fades | Smooth caret and scrolling | Spinners, progress bars | Caret blinks |
+| --- | --- | --- | --- | --- | --- |
+| Full | 160 ms | 120 ms | as set | move | as set |
+| Reduced | none | 120 ms | off | still | as set |
+| Off | none | none | off | still | no |
+
+**An animation only decorates a change that has already happened.** State, layout and focus are final before its first frame, and nothing waits for its end:
+
+- **Lay out once.** Never animate a width or a height: Monaco would lay out, and the shell would be told a new size, on every frame. Animate `translate`, `scale` and `opacity`.
+- **Never move an editor that stays open.** A transform around Monaco displaces its suggestions and hovers. Parts that come and go slide over it instead.
+- **What leaves is out of reach at once.** `usePresence` keeps it drawn for a moment, but `inert` and out of the layout. If it comes back on its way out, it turns around.
+- **Use `animate()` in `base/motion.ts`**, never `Element.animate`. It applies the level. The hooks in `src/workbench/ui/motion.ts` cover coming and going, changing places, the active tab's line and splits.
+- **At most 200 ms**, in CSS too. Anything that runs for as long as something is busy needs a still form under `:root:not([data-motion="full"])`. `motionContribution.test.ts` checks both for `workbench.css`, but not for Monaco's and xterm's styles: `workbench.css` shortens what they have over 200 ms, so look for new ones when you upgrade them.
+- **Nothing moves while nobody uses the window.** Carets stop blinking 10 seconds after the last input (`caretBlinks`).
+- **Nothing flashes more than three times a second.**
+
+Agent views ([#9](https://github.com/two-net/twominal-code/issues/9), [#10](https://github.com/two-net/twominal-code/issues/10)) follow the same rules, and these:
+
+- Text appears as it arrives, at every level. Full may fade it in, but never holds it back.
+- Busy, waiting and needs-permission differ in shape and label, not only in colour or movement, so they can be told apart when still.
+
 ## Fonts
 
 `src/editor-core/fonts.ts` says which font code is shown in, and with which features: the ligature setting, plus what `twominal.font.features` has for the font in use. The ligature setting wins over the features. `main.tsx` loads the bundled font before the first render, because Monaco and xterm measure a font once.

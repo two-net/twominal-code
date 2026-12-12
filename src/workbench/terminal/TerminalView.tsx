@@ -8,6 +8,7 @@ import { settingValue } from "../config/settingValue";
 import { configuration } from "../config/configuration";
 import { Sash } from "../layout/Sash";
 import { Codicon } from "../ui/labels";
+import { useSplitMotion } from "../ui/motion";
 import type { TerminalInstance } from "./terminalInstance";
 import { evenSizes, resizePanes } from "./terminalModel";
 import {
@@ -72,6 +73,7 @@ function GroupView({ group }: { group: TerminalGroup }) {
   const sizes = group.sizes.value.length === instances.length ? group.sizes.value : evenSizes(instances.length);
   const container = useRef<HTMLDivElement>(null);
   const drag = useRef({ sizes: [] as number[], width: 1 });
+  useSplitMotion(container, instances.map((i) => i.id).join(), "data-terminal", "var(--wb-panel-bg)");
   return (
     <div class="terminal-group" ref={container}>
       {instances.map((instance, i) => (
@@ -112,7 +114,7 @@ function TerminalPane({ instance, size, active }: { instance: TerminalInstance; 
       style={{ flex: `${size} 1 0` }}
       onMouseDown={() => setActiveTerminal(instance)}
     >
-      <div class="terminal-pane-body" ref={body} />
+      <div class="terminal-pane-body" data-terminal={instance.id} ref={body} />
       {instance.findVisible.value && <FindWidget instance={instance} />}
     </div>
   );

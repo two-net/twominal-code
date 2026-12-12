@@ -252,6 +252,7 @@ const EDITOR: SettingSchema[] = [
   { key: "editor.formatOnType", type: "boolean", default: false, description: "Controls whether the editor should automatically format the line after typing.", scope: "language-overridable", category: "Text Editor › Formatting" },
   { key: "editor.minimap.enabled", type: "boolean", default: true, description: "Controls whether the minimap is shown.", category: "Text Editor › Minimap" },
   { key: "editor.cursorBlinking", type: "string", default: "blink", enum: ["blink", "smooth", "phase", "expand", "solid"], description: "Control the cursor animation style.", category: "Text Editor › Cursor" },
+  { key: "editor.cursorSmoothCaretAnimation", type: "string", default: "off", enum: ["off", "explicit", "on"], enumDescriptions: ["Smooth caret animation is disabled.", "Smooth caret animation is enabled only when the user moves the cursor with an explicit gesture.", "Smooth caret animation is always enabled."], description: "Controls whether the smooth caret animation should be enabled. It needs full motion (`twominal.motion.level`).", category: "Text Editor › Cursor" },
   { key: "editor.cursorStyle", type: "string", default: "line", enum: ["line", "block", "underline", "line-thin", "block-outline", "underline-thin"], description: "Controls the cursor style.", category: "Text Editor › Cursor" },
   { key: "editor.bracketPairColorization.enabled", type: "boolean", default: true, description: "Controls whether bracket pair colorization is enabled or not.", category: "Text Editor" },
   { key: "editor.guides.bracketPairs", type: "boolean", default: false, description: "Controls whether bracket pair guides are enabled or not.", category: "Text Editor" },
@@ -259,7 +260,7 @@ const EDITOR: SettingSchema[] = [
   { key: "editor.folding", type: "boolean", default: true, description: "Controls whether the editor has code folding enabled.", scope: "language-overridable", category: "Text Editor" },
   { key: "editor.columnSelection", type: "boolean", default: false, description: "Enable that the selection with the mouse and keys is doing column selection.", category: "Text Editor" },
   { key: "editor.multiCursorModifier", type: "string", default: "alt", enum: ["ctrlCmd", "alt"], description: "The modifier to be used to add multiple cursors with the mouse.", category: "Text Editor" },
-  { key: "editor.smoothScrolling", type: "boolean", default: false, description: "Controls whether the editor will scroll using an animation.", category: "Text Editor" },
+  { key: "editor.smoothScrolling", type: "boolean", default: false, description: "Controls whether the editor will scroll using an animation. It needs full motion (`twominal.motion.level`).", category: "Text Editor" },
   { key: "editor.mouseWheelZoom", type: "boolean", default: false, description: "Zoom the font of the editor when using mouse wheel and holding `Cmd`.", category: "Text Editor" },
 ];
 

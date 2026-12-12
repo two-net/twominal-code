@@ -22,7 +22,9 @@ import {
   sideBarPosition,
   statusBarVisible,
 } from "./layout";
+import { beyond } from "../../base/motion";
 import { os } from "../../base/os";
+import { usePresence } from "../ui/motion";
 
 /** What the editor area shows; the editor groups set this. */
 export const editorAreaContent = signal<() => ComponentChildren>(() => null);
@@ -41,6 +43,9 @@ export function Workbench() {
   const showPanel = layout.panelVisible.value && panelViews.value.length > 0;
   const maximized = showPanel && layout.panelMaximized.value;
   const right = sideBarPosition.value === "right";
+
+  const sideBars = usePresence(showSideBar ? ["sidebar"] : [], String, beyond(right ? "right" : "left"));
+  const panels = usePresence(showPanel ? ["panel"] : [], String, beyond("bottom"));
 
   const maxSideBar = () =>
     (root.current?.clientWidth ?? 1200) - (activityBarVisible.value ? ACTIVITY_BAR_WIDTH : 0) - EDITOR_MIN_WIDTH;
@@ -63,11 +68,11 @@ export function Workbench() {
     />
   );
 
-  const sideBar = showSideBar && (
-    <div class="part-sidebar" style={{ width: `${layout.sideBarWidth.value}px` }}>
+  const sideBar = sideBars.map(({ key, ref }) => (
+    <div key={key} ref={ref} class="part-sidebar" style={{ width: `${layout.sideBarWidth.value}px` }}>
       <SideBar />
     </div>
-  );
+  ));
 
   return (
     <div class={`workbench os-${os()}${right ? " sidebar-right" : ""}`} ref={root}>
@@ -100,11 +105,11 @@ export function Workbench() {
               onReset={() => (layout.panelHeight.value = 280)}
             />
           )}
-          {showPanel && (
-            <div class="part-panel" style={maximized ? { flex: "1 1 auto" } : { height: `${layout.panelHeight.value}px` }}>
+          {panels.map(({ key, ref }) => (
+            <div key={key} ref={ref} class="part-panel" style={maximized ? { flex: "1 1 auto" } : { height: `${layout.panelHeight.value}px` }}>
               <Panel />
             </div>
-          )}
+          ))}
         </div>
         {right && showSideBar && sideBarSash}
         {right && sideBar}

@@ -7,6 +7,7 @@
 
 import { computed, effect, signal } from "@preact/signals";
 import { toDisposable, type Disposable } from "../../base/event";
+import { uncover } from "../../base/motion";
 import { setEditorTheme } from "../../editor-core/monaco";
 import { appearanceSetMode, errorMessage, type AppearanceMode } from "../../platform/ipc";
 import { configuration } from "../config/configuration";
@@ -15,7 +16,7 @@ import { mainLog } from "../output/output";
 import { normalizeColors, slotOf, type ColorTheme, type Slot } from "./colorTheme";
 import { twominalDark } from "./twominalDark";
 import { twominalLight } from "./twominalLight";
-import { editorColors, themeCss } from "./workbenchColors";
+import { editorColors, resolveColor, themeCss } from "./workbenchColors";
 
 export const MODE_SETTING = "twominal.appearance.mode";
 export const SLOT_SETTINGS: Readonly<Record<Slot, string>> = {
@@ -72,6 +73,9 @@ const slotThemes = {
   light: computed(() => themeForSlot(colorThemes.value, "light", slotSettings.light.value)),
 };
 
+/** How much the old background hides at first: enough to soften the change, and the window stays readable. */
+const APPEARANCE_COVER = 0.85;
+
 /** The appearance the window shows now. */
 export const currentSlot = signal<Slot>("light");
 /** Shown in place of the chosen themes while the user looks through the list. */
@@ -95,6 +99,15 @@ export function startThemeService(): void {
   const follow = () => (currentSlot.value = dark.matches ? "dark" : "light");
   dark.addEventListener("change", follow);
   follow();
+  // The browser has new colours for the next frame, everywhere at once. The
+  // old background over them, fading, softens the step (SRS ANI-1).
+  let before = currentSlot.peek();
+  effect(() => {
+    const slot = currentSlot.value;
+    if (slot === before) return;
+    uncover(resolveColor(slotThemes[before].peek(), "editor.background"), { opacity: APPEARANCE_COVER });
+    before = slot;
+  });
 
   const style = document.createElement("style");
   style.id = "theme-colors";

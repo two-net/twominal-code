@@ -4439,6 +4439,62 @@ body.repl-nowrap .repl-text {
   border-top: 1px solid var(--wb-border);
 }
 
+.agent-places {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 12px;
+}
+
+.agent-place {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px;
+  border: 1px solid var(--wb-border);
+  border-radius: 6px;
+  background: none;
+  color: var(--wb-fg);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.agent-place:hover {
+  background: var(--wb-list-hover);
+}
+
+.agent-place.checked {
+  border-color: var(--wb-accent);
+  cursor: default;
+}
+
+.agent-place > span {
+  min-width: 0;
+}
+
+.agent-place-name,
+.agent-place-description {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.agent-place-description {
+  color: var(--wb-fg-muted);
+  font-size: 12px;
+}
+
+.agent-place > .codicon {
+  flex: none;
+}
+
+.agent-place-name .codicon[class*="codicon-"],
+.agent-worktree-badge .codicon[class*="codicon-"] {
+  font-size: 13px;
+  vertical-align: text-bottom;
+}
+
 .agent-thread.agent-drop {
   outline: 2px solid var(--wb-focus);
   outline-offset: -2px;

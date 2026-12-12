@@ -109,8 +109,10 @@ const askAboutServers = (file: string, servers: readonly ServerConfig[]) =>
     "Allow",
   );
 
-async function resolveServer(server: ToolServer, inputs: InputConfig[], folder: string | undefined): Promise<ToolServer | undefined> {
-  const owner = folder === undefined ? undefined : workspaceFolders.peek().find((f) => f.path === folder);
+/** `place` is where the agent works, if that is not the folder itself: what the server is given has to be there too. */
+async function resolveServer(server: ToolServer, inputs: InputConfig[], folder: string | undefined, home: string, place: string): Promise<ToolServer | undefined> {
+  const of = workspaceFolders.peek().find((f) => f.path === (folder ?? home));
+  const owner = folder === undefined && place === home ? undefined : of && { ...of, path: place };
   try {
     return await resolveVariables(server, await launchVariableContext(owner, inputs));
   } catch (error) {
@@ -119,11 +121,11 @@ async function resolveServer(server: ToolServer, inputs: InputConfig[], folder: 
   }
 }
 
-const toolServers = (folder: string) =>
+const toolServers = (folder: string, place: string) =>
   collectServers(folder, join(folder, ".vscode", "mcp.json"), {
     userFile: join(product.paths.userDir, "mcp.json"),
     read: (path) => readTextFile(path).catch(() => undefined),
-    resolve: resolveServer,
+    resolve: (server, inputs, from) => resolveServer(server, inputs, from, folder, place),
     approve: askAboutServers,
     decisions: {
       get: (file) => workspaceMemento.get<Approvals>(APPROVALS)?.[file],
@@ -274,14 +276,9 @@ export async function resumeFromAgent(): Promise<void> {
   void thread.start();
 }
 
-export async function deleteThread(thread: AgentSession): Promise<void> {
-  const running = ["starting", "busy", "permission"].includes(thread.status.peek());
-  const text = `Delete the thread “${thread.title.peek() || "New Thread"}”?${running ? " The agent is still working and will be stopped." : ""}\n\nIts transcript is deleted from this computer. What the agent itself keeps is not.`;
-  // Nothing has been said in it: there is nothing to lose.
-  const empty = thread.loaded.peek() && !thread.transcript.items.some((item) => item.entry.peek().type === "user");
-  if (!empty && !(await confirm(text, "Delete"))) return;
+/** Back to the list, if this thread is shown. */
+export function closeThread(thread: AgentSession): void {
   if (shownId.peek() === thread.id) shownId.value = undefined;
-  await agentHost().delete(thread).catch((error) => notifications.error(`Cannot delete the thread: ${errorMessage(error)}`));
 }
 
 export async function renameThread(thread: AgentSession): Promise<void> {

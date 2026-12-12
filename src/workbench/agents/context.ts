@@ -109,18 +109,19 @@ export function iconOf(item: Attachment): string {
 
 const uriOf = (path: string) => monaco.Uri.file(path).toString();
 
-export function partOf(item: Attachment): ContentPart {
+/** `place` is where the file is for the agent, if it has a worktree of its own. */
+export function partOf(item: Attachment, place = "path" in item ? item.path : ""): ContentPart {
   switch (item.kind) {
     case "file": {
       const file = textFiles.get(item.path);
       // What is on disk is not what the user sees.
-      if (file?.dirty.peek()) return { type: "resource", uri: uriOf(item.path), text: file.model.getValue(monaco.editor.EndOfLinePreference.LF) };
-      return { type: "link", uri: uriOf(item.path), name: basename(item.path) };
+      if (file?.dirty.peek()) return { type: "resource", uri: uriOf(place), text: file.model.getValue(monaco.editor.EndOfLinePreference.LF) };
+      return { type: "link", uri: uriOf(place), name: basename(item.path) };
     }
     case "folder":
-      return { type: "link", uri: `${uriOf(item.path)}/`, name: `${basename(item.path)}/` };
+      return { type: "link", uri: `${uriOf(place)}/`, name: `${basename(item.path)}/` };
     case "part":
-      return { type: "resource", uri: `${uriOf(item.path)}#L${item.lines.start}-L${item.lines.end}`, text: item.text };
+      return { type: "resource", uri: `${uriOf(place)}#L${item.lines.start}-L${item.lines.end}`, text: item.text };
     case "text":
       return { type: "resource", uri: `${item.from === "terminal" ? "terminal" : "attachment"}:///${encodeURIComponent(item.name)}`, text: item.text };
     case "image":
@@ -251,7 +252,8 @@ export async function findMentions(query: string): Promise<Mention[]> {
     const file = join(root, path);
     add(mentionOf(file), basename(file), 1);
     // The index has only files, so folders are found on the way to them.
-    for (let folder = dirname(path); folder && folder !== "."; folder = dirname(folder)) {
+    for (let end = path.lastIndexOf("/"); end > 0; end = path.lastIndexOf("/", end - 1)) {
+      const folder = path.slice(0, end);
       const full = join(root, folder);
       if (inside.has(full)) break;
       inside.add(full);

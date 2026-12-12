@@ -304,6 +304,8 @@ export const gitWorktreeRemove = (git: string, root: string, path: string, branc
 /** Merges a branch, with `squash` as staged changes. Resolves to the files with conflicts. */
 export const gitMerge = (git: string, root: string, branch: string, squash: boolean) =>
   invoke<string[]>("git_merge", { git, root, branch, squash });
+/** How many commits a branch has that are not in what is checked out at `root`. */
+export const gitAhead = (git: string, root: string, branch: string) => invoke<number>("git_ahead", { git, root, branch });
 /** Back to before a merge that has conflicts. */
 export const gitMergeAbort = (git: string, root: string) => invoke<void>("git_merge_abort", { git, root });
 

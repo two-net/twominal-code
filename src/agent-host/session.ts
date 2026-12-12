@@ -4,7 +4,7 @@
 
 import { computed, signal } from "@preact/signals";
 import { hunksOf } from "../base/lines";
-import { basename, isEqualOrParent } from "../base/paths";
+import { basename, isEqualOrParent, join, relative } from "../base/paths";
 import { currentText, presentText, replaceFileText } from "../editor-core/workspaceEdit";
 import { agentSend, agentStart, agentStop, realPaths, transcriptAppend, transcriptRead, transcriptWriteMeta, errorMessage, isPlatformError } from "../platform/ipc";
 import { operationOf, resolveTargets, type Boundary, type Operation, type Target } from "./operations";
@@ -35,6 +35,7 @@ import { Review } from "./review";
 import { RpcPeer } from "./rpc";
 import { AgentTerminals, type RunInTerminal } from "./terminals";
 import { Transcript, TranscriptWriter, type AccessEntry, type PermissionEntry, type PermissionMode, type TurnEntry } from "./transcript";
+import { exists, type Worktree } from "./worktrees";
 
 /** What a session needs from the workbench. */
 export interface AgentServices {
@@ -45,8 +46,8 @@ export interface AgentServices {
   launchPlan(agentId: string): Promise<LaunchPlan>;
   /** The version an agent can be updated to, if it is not the newest. */
   updateOf(agentId: string): string | undefined;
-  /** The user's tool (MCP) servers. `skipped` says which are left out, and why. */
-  toolServers(folder: string): Promise<{ servers: ToolServer[]; skipped: string[] }>;
+  /** The user's tool (MCP) servers for a workspace folder. `place` is where the agent works: the folder, or the same folder in a worktree. `skipped` says which are left out, and why. */
+  toolServers(folder: string, place: string): Promise<{ servers: ToolServer[]; skipped: string[] }>;
   /** Whether Bypass may be chosen here (SEC-2; workspace trust will decide, #11). */
   bypassAllowed(): boolean;
   /** The Git program, for finding what commands change. Undefined if there is none or the user does not want it used. */
@@ -74,6 +75,10 @@ export interface ThreadMeta {
   created: number;
   updated: number;
   usage?: Usage;
+  /** The worktree it works in. Without one, it works in `folder` itself (SRS AP-7). */
+  worktree?: Worktree;
+  /** The folders of worktrees it had. */
+  removed?: string[];
   /** How many files have changes that are not reviewed, so that they can be shown before the thread is. */
   open?: number;
 }
@@ -159,6 +164,8 @@ export class AgentSession {
   readonly usage = signal<Usage>({});
   readonly problem = signal<Problem | undefined>(undefined);
   readonly pending = signal<readonly PendingRequest[]>([]);
+  /** The worktree it works in, if it has one. */
+  readonly worktree = signal<Worktree | undefined>(undefined);
   /** Where in the workspace the agent worked last, for an editor that follows it (SRS AP-6). `line` is 1-based. */
   readonly location = signal<{ path: string; line?: number } | undefined>(undefined);
   /** Set if the agent cannot be made to ask, so that it decides what it asks. */
@@ -191,7 +198,11 @@ export class AgentSession {
   private readonly written = new Set<string>();
   /** What was allowed for a tool call, until it ends: its files and command. */
   private readonly approved = new Map<string, { files: Set<string>; command?: string }>();
+  /** Tool calls that asked and were not allowed. */
+  private readonly refused = new Set<string>();
   private nextRequest = 1;
+  /** It is on the disk. */
+  private kept = false;
   /** Counts the places the agent went to: the last one counts, not the one found last. */
   private places = 0;
   private modeResets = 0;
@@ -208,13 +219,15 @@ export class AgentSession {
     this.title.value = meta.title;
     this.updated.value = meta.updated;
     this.usage.value = meta.usage ?? {};
+    this.worktree.value = meta.worktree;
+    this.kept = !isNew;
     this.loaded.value = isNew;
     this.writer = new TranscriptWriter((lines) => this.write(() => transcriptAppend(id, lines)));
     this.transcript.onRecord = (record) => this.writer.add(record);
     this.terminals = new AgentTerminals(services.runInTerminal, (record) => this.transcript.keepTerminal(record));
     this.recorder = new ChangeRecorder(id, this.transcript.changes, known, {
       git: () => services.git(),
-      roots: () => services.roots(),
+      roots: () => this.roots(),
       log: (line) => services.log(this.agentName, line),
       found: (steps) => this.wentToChange(steps),
     });
@@ -232,8 +245,29 @@ export class AgentSession {
     return this.meta.agentName;
   }
 
-  get folder(): string {
+  /** The workspace folder it belongs to. */
+  get home(): string {
     return this.meta.folder;
+  }
+
+  /** Where its agent works: the workspace folder, or the same folder in its worktree. */
+  get folder(): string {
+    const { folder, worktree } = this.meta;
+    return worktree ? join(worktree.path, relative(worktree.repository, folder) ?? "") : folder;
+  }
+
+  /** What its agent may change without leaving its workspace. With a worktree that is all it has: the working copy is outside. */
+  private roots(): readonly string[] {
+    return this.meta.worktree ? [this.meta.worktree.path] : this.services.roots();
+  }
+
+  /** Where a file of the working copy is for this thread. What is not in its worktree stays what it is. */
+  async placeOf(path: string): Promise<string> {
+    const { worktree } = this.meta;
+    const inside = worktree && relative(worktree.repository, path);
+    if (inside === undefined) return path;
+    const there = join(worktree!.path, inside);
+    return (await exists(there)) ? there : path;
   }
 
   get created(): number {
@@ -243,6 +277,11 @@ export class AgentSession {
   /** It has changes to review, whether its transcript has been read or not. */
   get hasOpenChanges(): boolean {
     return this.loaded.peek() ? this.transcript.changes.files.peek().length > 0 : (this.meta.open ?? 0) > 0;
+  }
+
+  /** It began outside this app. */
+  get imported(): boolean {
+    return this.meta.imported === true;
   }
 
   /** The agent has a session that this thread can go on with. */
@@ -269,8 +308,9 @@ export class AgentSession {
   private saveMeta(now = false): void {
     clearTimeout(this.metaTimer);
     this.metaTimer = undefined;
-    // A thread in which nothing happened is not worth keeping.
-    if (!this.transcript.items.length) return;
+    // A thread in which nothing happened is not worth keeping, unless it has a worktree: somebody has to know of it.
+    if (!this.transcript.items.length && !this.meta.worktree && !this.kept) return;
+    this.kept = true;
     const save = () => {
       this.metaTimer = undefined;
       this.write(() => transcriptWriteMeta(this.id, this.meta));
@@ -300,6 +340,10 @@ export class AgentSession {
     this.problem.value = undefined;
     try {
       await this.load();
+      const { worktree } = this.meta;
+      if (worktree && !(await exists(worktree.path))) {
+        throw new ProblemError({ kind: "failed", message: `The worktree “${worktree.branch}” is not in ${worktree.path} any more.`, advice: "Discard it in the menu of this thread to go on in the working copy." });
+      }
       const plan = await this.services.launchPlan(this.agentId);
       this.plan = plan;
       if (this.run !== run) return;
@@ -330,13 +374,13 @@ export class AgentSession {
   }
 
   private async openSession(run: Run, connection: AgentConnection): Promise<void> {
-    const { servers, skipped } = await this.services.toolServers(this.folder);
+    const { servers, skipped } = await this.services.toolServers(this.home, this.folder);
     const can = connection.capabilities;
     const usable = servers.filter((server) => server.type === "stdio" || (server.type === "http" ? can.httpServers : can.sseServers));
     const refused = servers.filter((server) => !usable.includes(server));
     const setup: SessionSetup = {
       cwd: this.folder,
-      additionalDirectories: this.services.roots().filter((root) => root !== this.folder),
+      additionalDirectories: this.roots().filter((root) => root !== this.folder),
       toolServers: usable,
     };
     // An agent does not keep a session in which nothing was said.
@@ -393,6 +437,62 @@ export class AgentSession {
     this.stop();
     await this.starting?.catch(() => undefined);
     await this.start();
+  }
+
+  // ---- Where it works ----
+
+  /** Goes to a worktree, or back to the working copy, before anything is said. The agent starts again there. */
+  async moveTo(worktree: Worktree | undefined): Promise<void> {
+    this.stop();
+    await this.starting?.catch(() => undefined);
+    this.setWorktree(worktree);
+    await this.start();
+  }
+
+  private setWorktree(worktree: Worktree | undefined): void {
+    // The agent's own session belongs to the folder it was made for.
+    const { sessionId: _, worktree: __, ...meta } = this.meta;
+    this.meta = { ...meta, ...(worktree ? { worktree } : {}) };
+    this.worktree.value = worktree;
+    this.saveMeta(true);
+  }
+
+  /** Its branch was merged into the working copy, up to this commit. */
+  mergedBack(commit: string | undefined): void {
+    const { worktree } = this.meta;
+    if (!worktree || commit === undefined) return;
+    this.setMeta({ worktree: { ...worktree, merged: commit } });
+    this.worktree.value = this.meta.worktree;
+    this.transcript.notice("info", `“${worktree.branch}” was merged into the working copy.`);
+  }
+
+  /** Whether the files of a turn are gone with the worktree they were in, so that it cannot be undone. */
+  isGone(turn: string): boolean {
+    const { removed, worktree } = this.meta;
+    const files = this.transcript.changes.turns.peek().get(turn)?.files ?? [];
+    return !!removed?.some((folder) => folder !== worktree?.path && files.some((file) => isEqualOrParent(file.path, folder)));
+  }
+
+  /** Ends the agent and waits until it has nothing open any more, so that its worktree can go. */
+  async rest(): Promise<void> {
+    this.stop();
+    await this.starting?.catch(() => undefined);
+    await this.recorder.settled();
+  }
+
+  /** The worktree is gone. The next message goes to an agent in the working copy. */
+  async worktreeRemoved(): Promise<void> {
+    const { worktree } = this.meta;
+    if (!worktree) return;
+    // There is nothing left to review.
+    await this.review.acceptAll();
+    this.meta = { ...this.meta, removed: [...(this.meta.removed ?? []), worktree.path] };
+    this.setWorktree(undefined);
+    // What was allowed in a copy that could be thrown away is not allowed in the working copy.
+    this.setMode("ask");
+    this.problem.value = undefined;
+    if (this.phase.peek() === "error") this.phase.value = "stopped";
+    if (this.transcript.items.length) this.transcript.notice("info", `The worktree “${worktree.branch}” was removed. With your next message, ${this.agentName} starts anew in the working copy and does not know what was said before.`);
   }
 
   private endRun(run: Run): void {
@@ -535,6 +635,7 @@ export class AgentSession {
     for (const call of this.transcript.openCalls()) this.transcript.tool({ id: call.id, status: "cancelled" });
     this.turnGrants.clear();
     this.approved.clear();
+    this.refused.clear();
     this.written.clear();
   }
 
@@ -607,7 +708,7 @@ export class AgentSession {
     this.writer.flush();
   }
 
-  // ---- Where it works ----
+  // ---- What it works on ----
 
   /** What a tool call says of its place. An edit says more exactly where it was once it is done. */
   private async wentTo(locations: readonly ToolLocation[]): Promise<void> {
@@ -698,7 +799,7 @@ export class AgentSession {
 
   private boundary(cwd = this.folder): Boundary {
     const { home } = this.services;
-    return { roots: this.services.roots(), cwd, ...(home ? { home } : {}), realPaths };
+    return { roots: this.roots(), cwd, ...(home ? { home } : {}), realPaths };
   }
 
   /** Decides about an operation, asking the user if need be, and records it. */
@@ -796,6 +897,8 @@ export class AgentSession {
     const approval = this.approved.get(toolCallId);
     this.approved.delete(toolCallId);
     if (!call || ["think", "fetch", "switch_mode"].includes(call.kind)) return;
+    // It asked, was told not to, and did not.
+    if (this.refused.delete(toolCallId) && call.status !== "completed") return;
     const changed = call.status === "completed" && changesFiles(call);
     // As they are now: the turn may end meanwhile.
     const [mode, grants, written] = [this.mode.peek(), new Set(this.turnGrants), new Set(this.written)];
@@ -836,6 +939,7 @@ export class AgentSession {
         if (turn !== this.turn || signal.aborted) return undefined;
         const { decision, option } = await this.decide(operation, call.content, choicesOf(options, call.kind), tool.id, signal);
         if (decision === "allowed") this.approve(tool.id, operation);
+        else this.refused.add(tool.id);
         return option?.id;
       },
 
@@ -932,7 +1036,7 @@ export class AgentSession {
 
   /** A path for showing: relative to its workspace folder if it is in one. */
   shortPath(path: string): string {
-    const roots = this.services.roots();
+    const roots = this.roots();
     const root = roots.find((folder) => isEqualOrParent(path, folder));
     if (root && path.length > root.length) {
       const rest = path.slice(root.length).replace(/^[\\/]+/, "");

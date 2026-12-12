@@ -54,6 +54,16 @@ fn merge(git: &Git, branch: &str, squash: bool) -> Result<Vec<String>> {
     }
 }
 
+/// How many commits `branch` has that are not in what is checked out.
+fn ahead(git: &Git, branch: &str) -> Result<u32> {
+    let range = format!("HEAD..refs/heads/{branch}");
+    let count = git.text(&["rev-list", "--count", &range, "--"])?;
+    count
+        .trim()
+        .parse()
+        .map_err(|_| Error::new("EGIT", format!("git said {count:?}")))
+}
+
 /// Back to before a merge with conflicts. Also for a squashed one, which
 /// `git merge --abort` does not know.
 fn abort(git: &Git) -> Result<()> {
@@ -91,6 +101,16 @@ pub async fn git_merge<R: Runtime>(
     squash: bool,
 ) -> Result<Vec<String>> {
     with_git!(window, git, root, |g| merge(&g, &branch, squash))
+}
+
+#[tauri::command]
+pub async fn git_ahead<R: Runtime>(
+    window: WebviewWindow<R>,
+    git: String,
+    root: String,
+    branch: String,
+) -> Result<u32> {
+    with_git!(window, git, root, |g| ahead(&g, &branch))
 }
 
 #[tauri::command]
@@ -145,8 +165,11 @@ mod tests {
             "one\n"
         );
 
+        assert_eq!(ahead(&main, "agent/one").unwrap(), 0);
         std::fs::write(path.join("a.txt"), "two\n").unwrap();
         commit_all(&work, "second");
+        assert_eq!(ahead(&main, "agent/one").unwrap(), 1);
+        assert!(ahead(&main, "no-such").is_err());
         assert_eq!(
             merge(&main, "agent/one", true).unwrap(),
             Vec::<String>::new()

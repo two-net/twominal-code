@@ -507,6 +507,71 @@ describe("keeping threads", () => {
   });
 });
 
+describe("a thread with a worktree (AP-7)", () => {
+  const made = () => {
+    const worktree = { path: join(base, "work.worktrees/one"), branch: "one", repository: work };
+    mkdirSync(worktree.path, { recursive: true });
+    for (const folder of [work, worktree.path]) writeFileSync(join(folder, "a.txt"), "one\n");
+    return worktree;
+  };
+
+  it("has the worktree for its workspace, and asks for the working copy in every mode", async () => {
+    const worktree = made();
+    const thread = newHost().create("scripted", work);
+    await thread.start();
+    await thread.moveTo(worktree);
+    expect([thread.status.value, thread.home, thread.folder]).toEqual(["idle", work, worktree.path]);
+    // It has to be found again, though nothing was said yet.
+    await thread.flush();
+    expect([...stored.values()]).toMatchObject([{ meta: { worktree } }]);
+    thread.setMode("bypass");
+    expect(await prompt(thread, "edit a.txt two\nrun pwd")).toBeUndefined();
+    expect(readFileSync(join(worktree.path, "a.txt"), "utf8")).toBe("two");
+    expect(said(thread)).toContain(`exit 0: ${worktree.path}`);
+    const asked = await prompt(thread, `edit ${join(work, "a.txt")} no`);
+    expect(asked?.operation.targets).toMatchObject([{ outside: true }]);
+    asked!.answer({ type: "reject" });
+    await until(thread, "idle");
+    expect(readFileSync(join(work, "a.txt"), "utf8")).toBe("one\n");
+    // It did ask.
+    expect(of(thread, "tool").some((entry) => entry.strayed)).toBe(false);
+  });
+
+  it("finds what is mentioned in its worktree, if it is there", async () => {
+    const thread = newHost().create("scripted", work);
+    const a = join(work, "a.txt");
+    expect(await thread.placeOf(a)).toBe(a);
+    const worktree = made();
+    await thread.moveTo(worktree);
+    writeFileSync(join(work, "new.txt"), "");
+    expect(await Promise.all([a, join(work, "new.txt"), join(outside, "b")].map((path) => thread.placeOf(path)))).toEqual([join(worktree.path, "a.txt"), join(work, "new.txt"), join(outside, "b")]);
+  });
+
+  it("goes on in the working copy when the worktree is removed, and asks again there", async () => {
+    const worktree = made();
+    const host = newHost();
+    const thread = host.create("scripted", work);
+    await thread.moveTo(worktree);
+    thread.setMode("bypass");
+    await prompt(thread, "edit a.txt two");
+    await thread.rest();
+    rmSync(worktree.path, { recursive: true });
+    await thread.restart();
+    expect(thread.problem.value?.message).toContain("is not in");
+    const turns = () => entries(thread).filter((entry) => entry.type === "user").map((entry) => entry.id);
+    const [turn] = turns();
+    expect(thread.isGone(turn)).toBe(false);
+    await thread.worktreeRemoved();
+    expect([thread.status.value, thread.folder, thread.mode.value, thread.hasOpenChanges, thread.isGone(turn), thread.problem.value]).toEqual(["stopped", work, "ask", false, true, undefined]);
+    const asked = await prompt(thread, "edit a.txt three");
+    asked!.answer({ type: "once" });
+    await until(thread, "idle");
+    expect(readFileSync(join(work, "a.txt"), "utf8")).toBe("three");
+    await vi.waitFor(() => expect(thread.hasOpenChanges).toBe(true));
+    expect(thread.isGone(turns()[1])).toBe(false);
+  });
+});
+
 describe("where an agent works", () => {
   it("is the place of its last tool call, or the first line it changed", async () => {
     writeFileSync(join(work, "a.txt"), "one\ntwo\nthree\n");

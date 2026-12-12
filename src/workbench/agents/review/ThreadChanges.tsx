@@ -48,6 +48,8 @@ export function TurnChangesView({ turn, thread }: { turn: string; thread: AgentS
   const [open, setOpen] = useState(false);
   if (!changes?.files.length) return null;
   const { undone } = changes;
+  // Read to hear of a worktree that is removed.
+  void thread.worktree.value;
   return (
     <div class="agent-entry agent-turn-changes">
       <div class="agent-tool-head">
@@ -58,10 +60,12 @@ export function TurnChangesView({ turn, thread }: { turn: string; thread: AgentS
             {files(changes.files.length)} <Counts {...total(changes.files.map(countTurnFile))} />
           </span>
         </button>
-        <button class="link-button" title={undone ? "Put back what this turn changed" : "Take back everything this turn changed, also what you accepted"} onClick={() => void (undone ? redoTurn : undoTurn)(thread, turn)}>
-          <Codicon name={undone ? "redo" : "discard"} />
-          {undone ? "Redo Turn" : "Undo Turn"}
-        </button>
+        {!thread.isGone(turn) && (
+          <button class="link-button" title={undone ? "Put back what this turn changed" : "Take back everything this turn changed, also what you accepted"} onClick={() => void (undone ? redoTurn : undoTurn)(thread, turn)}>
+            <Codicon name={undone ? "redo" : "discard"} />
+            {undone ? "Redo Turn" : "Undo Turn"}
+          </button>
+        )}
       </div>
       {open && (
         <ul class="agent-turn-files">

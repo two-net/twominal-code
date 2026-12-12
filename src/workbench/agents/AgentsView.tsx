@@ -12,7 +12,7 @@ import { Codicon } from "../ui/labels";
 import { moveBetweenRows } from "../ui/rowKeys";
 import { useDragEnd } from "../ui/useDragEnd";
 import { workspaceFolders } from "../workspace";
-import { agentHost, chooseMethod, deleteThread, newThread, openAgentsPage, renameThread, resumeFromAgent, showThread, shownThread, switchThread } from "./agentsService";
+import { agentHost, chooseMethod, newThread, openAgentsPage, renameThread, resumeFromAgent, showThread, shownThread, switchThread } from "./agentsService";
 import { ago, STATUS } from "./agentText";
 import { Composer, composerFocus, useDrafts } from "./Composer";
 import { attach, droppedAttachments, pathAttachments } from "./context";
@@ -21,6 +21,7 @@ import { ModeBadge, StatusIcon } from "./parts";
 import { PermissionCard } from "./PermissionCard";
 import { ChangesBar } from "./review/ThreadChanges";
 import { TranscriptView } from "./TranscriptView";
+import { deleteThread, discardWorktree, mergeWorktree, openWorktreeTerminal, PlaceChoice, WorktreeBadge } from "./worktree";
 
 export function AgentsActions() {
   const thread = shownThread.value;
@@ -107,6 +108,14 @@ function threadMenu(thread: AgentSession, open?: () => void): void {
     ...(open ? [{ label: "Open", run: open }] : []),
     { label: "Rename…", run: () => renameThread(thread) },
     { label: "Stop Agent", enabled: status !== "stopped" && status !== "error", run: () => thread.stop() },
+    ...(thread.worktree.peek()
+      ? [
+          "-" as const,
+          { label: "Merge Worktree Back…", run: () => mergeWorktree(thread) },
+          { label: "Open Terminal in Worktree", run: () => openWorktreeTerminal(thread) },
+          { label: "Discard Worktree…", run: () => discardWorktree(thread) },
+        ]
+      : []),
     "-",
     { label: "Delete…", run: () => deleteThread(thread) },
   ]);
@@ -151,6 +160,7 @@ function ThreadRow({ thread, first }: { thread: AgentSession; first: boolean }) 
           <div class="agent-thread-detail">
             {thread.agentName}
             {status !== "stopped" && ` · ${STATUS[status].label}`} · {ago(thread.updated.value)}
+            <WorktreeBadge thread={thread} />
           </div>
         </div>
       </div>
@@ -175,6 +185,9 @@ function ThreadView({ thread }: { thread: AgentSession }) {
   const pending = thread.pending.value;
   const problem = thread.problem.value;
   const title = thread.title.value || "New Thread";
+  // Where it works is chosen before the first message. A session that the agent has kept has its place.
+  void thread.transcript.length.value;
+  const begun = thread.imported || thread.transcript.items.some((item) => item.entry.peek().type === "user");
   const [over, setOver] = useState(false);
   useDragEnd(useCallback(() => setOver(false), []));
   return (
@@ -210,6 +223,7 @@ function ThreadView({ thread }: { thread: AgentSession }) {
           </div>
           <div class="agent-thread-detail" role="status">
             {thread.agentName} · {STATUS[status].label}
+            <WorktreeBadge thread={thread} />
           </div>
         </div>
         <button
@@ -224,6 +238,7 @@ function ThreadView({ thread }: { thread: AgentSession }) {
         <Action icon="ellipsis" title="More Actions for This Thread" run={() => threadMenu(thread)} />
       </header>
       <PlanView thread={thread} />
+      {thread.loaded.value && !begun && <PlaceChoice thread={thread} />}
       {thread.loaded.value ? <TranscriptView thread={thread} /> : <div class="agent-transcript" />}
       {problem && <ProblemView problem={problem} thread={thread} />}
       {pending.length > 0 && <PermissionCard key={pending[0].id} request={pending[0]} thread={thread} waiting={pending.length} />}

@@ -155,6 +155,7 @@ pub fn run() {
             platform::git_worktree::git_worktree_add,
             platform::git_worktree::git_worktree_remove,
             platform::git_worktree::git_merge,
+            platform::git_worktree::git_ahead,
             platform::git_worktree::git_merge_abort,
             terminal::terminal_spawn,
             terminal::terminal_write,

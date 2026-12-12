@@ -103,7 +103,7 @@ export const redoTurn = (thread: AgentSession, turn: string): Promise<void> => a
 
 /** The last turn that changed something and is not undone, or the last one that is. */
 export function lastTurn(thread: AgentSession, undone: boolean): string | undefined {
-  return [...thread.transcript.changes.turns.peek()].findLast(([, turn]) => turn.files.length && !!turn.undone === undone)?.[0];
+  return [...thread.transcript.changes.turns.peek()].findLast(([id, turn]) => turn.files.length && !!turn.undone === undone && !thread.isGone(id))?.[0];
 }
 
 // ---- Going to changes ----

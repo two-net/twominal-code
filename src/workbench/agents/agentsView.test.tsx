@@ -4,13 +4,15 @@ import { render } from "preact";
 import { act } from "preact/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const service = vi.hoisted(() => ({ openLink: vi.fn(), openPath: vi.fn(), agentHost: vi.fn(), shownThread: { value: undefined as unknown }, showThread: vi.fn(), deleteThread: vi.fn(), renameThread: vi.fn(), switchThread: vi.fn() }));
+const service = vi.hoisted(() => ({ openLink: vi.fn(), openPath: vi.fn(), agentHost: vi.fn(), shownThread: { value: undefined as unknown }, showThread: vi.fn(), renameThread: vi.fn(), switchThread: vi.fn() }));
+const worktree = vi.hoisted(() => ({ deleteThread: vi.fn(), PlaceChoice: () => null, WorktreeBadge: () => null }));
 const menu = vi.hoisted(() => ({ showContextMenu: vi.fn() }));
 const markdown = vi.hoisted(() => ({ renderMarkdown: vi.fn((_text: unknown, _options: unknown, target: HTMLElement) => ({ element: target, dispose: vi.fn() })) }));
 // DOMPurify, which Monaco's renderer uses, does not work in happy-dom. What it
 // removes was checked in the app, with the scripted agent.
 vi.mock("monaco-editor/base/browser/markdownRenderer", () => markdown);
 vi.mock("./agentsService", () => service);
+vi.mock("./worktree", () => worktree);
 vi.mock("../ui/contextMenu", () => menu);
 vi.mock("../../editor-core/monaco", () => ({ monaco: { languages: { getLanguages: () => [] }, editor: {} } }));
 vi.mock("@tauri-apps/plugin-clipboard-manager", () => ({ writeText: vi.fn() }));
@@ -53,6 +55,10 @@ function fakeThread(change: Partial<Record<keyof AgentSession, unknown>> = {}): 
     decidesItself: signal(false),
     terminal: () => undefined,
     shortPath: (path: string) => path.replace("/work/", ""),
+    home: "/work",
+    worktree: signal(undefined),
+    placeOf: async (path: string) => path,
+    isGone: () => false,
     prompt: vi.fn(async () => true),
     cancel: vi.fn(),
     setMode: vi.fn(),
@@ -79,7 +85,7 @@ describe("the list of threads", () => {
     press("F10", { shiftKey: true });
     expect(service.showThread).toHaveBeenCalledWith(threads[1]);
     expect(service.renameThread).toHaveBeenCalledWith(threads[1]);
-    expect(service.deleteThread).toHaveBeenCalledWith(threads[2]);
+    expect(worktree.deleteThread).toHaveBeenCalledWith(threads[2]);
     expect(menu.showContextMenu).toHaveBeenCalledOnce();
   });
 });
@@ -307,7 +313,7 @@ describe("the composer", () => {
     draw(<Composer thread={thread} />);
     type("hello");
     await press("Enter");
-    expect(root.querySelector("textarea")!.value).toBe("hello");
+    await vi.waitFor(() => expect(root.querySelector("textarea")!.value).toBe("hello"));
     act(() => void ((thread.status as ReturnType<typeof signal<string>>).value = "busy"));
     button("Stop")!.click();
     expect(thread.cancel).toHaveBeenCalled();

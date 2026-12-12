@@ -1,0 +1,269 @@
+// A worktree for a thread (SRS AP-7): choosing it, bringing its changes back
+// to the working copy, and removing it. `agent-host/worktrees.ts` does the work.
+
+import { effect, untracked } from "@preact/signals";
+import { message } from "@tauri-apps/plugin-dialog";
+import type { AgentSession } from "../../agent-host/session";
+import { addWorktree, mergeBack, nameProblem, removeWorktree, unmergedIn, worktreeNames, type Unmerged, type Worktree } from "../../agent-host/worktrees";
+import { basename, isEqualOrParent } from "../../base/paths";
+import { textFiles } from "../../editor-core/textFiles";
+import { errorMessage, gitMergeAbort, watch } from "../../platform/ipc";
+import { executeCommand } from "../commands";
+import { configuration } from "../config/configuration";
+import { notifications } from "../notifications/notifications";
+import { mainLog } from "../output/output";
+import { product } from "../product";
+import { quickInput } from "../quickinput/quickinput";
+import { showGitError } from "../scm/repository";
+import { repositoryFor, scheduleRefresh, scm } from "../scm/scmService";
+import { createTerminal } from "../terminal/terminalService";
+import { Codicon } from "../ui/labels";
+import { tildify } from "../ui/paths";
+import { agentHost, closeThread, confirm, shownThread } from "./agentsService";
+
+const works = (thread: AgentSession) => ["starting", "busy", "permission"].includes(thread.status.peek());
+const plural = (count: number, one: string) => `${count} ${one}${count === 1 ? "" : "s"}`;
+
+/** Git and the worktree of a thread; says so if there is none. */
+function partsOf(thread: AgentSession): { git: string; worktree: Worktree } | undefined {
+  const worktree = thread.worktree.peek();
+  const git = scm.git.peek()?.path;
+  if (worktree && git) return { git, worktree };
+  notifications.info(worktree ? "Git was not found." : "This thread works in the working copy itself.");
+  return undefined;
+}
+
+/** One at a time: Git locks the repository. */
+let working = false;
+async function doing<T>(what: string, work: () => Promise<T>): Promise<T | undefined> {
+  if (working) return undefined;
+  working = true;
+  const done = notifications.status(what);
+  try {
+    return await work();
+  } catch (error) {
+    showGitError(error);
+    return undefined;
+  } finally {
+    working = false;
+    done();
+    scheduleRefresh(0);
+  }
+}
+
+// ---- Choosing ----
+
+export async function useNewWorktree(thread: AgentSession): Promise<void> {
+  const repository = repositoryFor(thread.home);
+  if (!repository || thread.worktree.peek()) return;
+  const { git, root } = repository;
+  const names = await doing("Looking for a free name…", () => worktreeNames(git, root));
+  if (!names) return;
+  const name = await quickInput.input({
+    prompt: "Name of the worktree and its branch. It begins as the last commit, without changes that are not committed",
+    value: names.free,
+    validate: (value) => nameProblem(value.trim(), names.taken),
+  });
+  if (name === undefined) return;
+  const worktree = await doing("Making the worktree…", () => addWorktree(git, root, name.trim()));
+  if (worktree) await thread.moveTo(worktree);
+}
+
+/** Back to the working copy, before anything was done in the worktree. */
+async function leaveUnused(thread: AgentSession): Promise<void> {
+  const parts = partsOf(thread);
+  if (!parts) return;
+  await thread.rest();
+  const removed = await doing("Removing the worktree…", async () => {
+    const left = await unmergedIn(parts.git, parts.worktree);
+    if (left.files || left.commits) throw new Error(`The worktree is not empty: it has ${lossText(left)}.`);
+    await removeWorktree(parts.git, parts.worktree);
+    return true;
+  });
+  await (removed ? thread.moveTo(undefined) : thread.start());
+}
+
+/** Where a new thread is to work. Once something is said, it stays there. */
+export function PlaceChoice({ thread }: { thread: AgentSession }) {
+  void scm.repositories.value;
+  const worktree = thread.worktree.value;
+  const repository = repositoryFor(thread.home);
+  if (!repository && !worktree) return null;
+  const choice = (chosen: boolean, icon: string, label: string, description: string, choose: () => void) => (
+    <button class={`agent-place${chosen ? " checked" : ""}`} role="radio" aria-checked={chosen} onClick={() => !chosen && choose()}>
+      <Codicon name={chosen ? "pass-filled" : "circle-large-outline"} />
+      <span>
+        <span class="agent-place-name">
+          <Codicon name={icon} /> {label}
+        </span>
+        <span class="agent-place-description">{description}</span>
+      </span>
+    </button>
+  );
+  return (
+    <div class="agent-places" role="radiogroup" aria-label="Where this thread works">
+      {choice(!worktree, "folder", "Working copy", "Changes the files you have open here.", () => void leaveUnused(thread))}
+      {choice(
+        !!worktree,
+        "git-branch",
+        worktree ? `Worktree ${worktree.branch}` : "New worktree…",
+        worktree ? tildify(worktree.path) : "A copy and a branch of its own, from the last commit. What is not committed is not in it. You merge it back, or discard it.",
+        () => void useNewWorktree(thread),
+      )}
+    </div>
+  );
+}
+
+export function WorktreeBadge({ thread }: { thread: AgentSession }) {
+  const worktree = thread.worktree.value;
+  if (!worktree) return null;
+  return (
+    <span class="agent-worktree-badge" title={`Works in the worktree ${tildify(worktree.path)}`}>
+      {" · "}
+      <Codicon name="git-branch" /> {worktree.branch}
+    </span>
+  );
+}
+
+// ---- Bringing back ----
+
+const unsavedIn = (folder: string) => textFiles.dirtyFiles.peek().filter((file) => file.path !== undefined && isEqualOrParent(file.path, folder));
+
+export async function mergeWorktree(thread: AgentSession): Promise<void> {
+  const parts = partsOf(thread);
+  if (!parts) return;
+  const { git, worktree } = parts;
+  if (works(thread)) return void notifications.info(`${thread.agentName} is still working. Wait until it is done, or stop it, before you merge.`);
+  const unsaved = unsavedIn(worktree.path);
+  if (unsaved.length) return void notifications.info(`Save ${unsaved.length === 1 ? basename(unsaved[0].path!) : "your files"} in the worktree first.`);
+  const left = await doing("Looking at the worktree…", () => unmergedIn(git, worktree));
+  if (!left) return;
+  if (!left.files && !left.commits) return void notifications.info(`There is nothing to merge from “${worktree.branch}”.`);
+
+  const repository = repositoryFor(worktree.repository);
+  const target = repository?.head.peek().branch;
+  const into = target ? `“${target}”` : "the working copy";
+  const title = thread.title.peek() || `Changes by ${thread.agentName}`;
+  const first = left.files ? `Commits ${plural(left.files, "file")} in the worktree as “${title}” first. ` : "";
+  const picked = await quickInput.pick(
+    [
+      { label: `Merge Into ${target ?? "the Working Copy"}`, detail: `${first}Keeps the commits of “${worktree.branch}”.`, icon: "git-merge", squash: false },
+      { label: "Bring Over Without a Commit", detail: `${first}Stages all changes in the working copy, for you to commit.`, icon: "git-stash-apply", squash: true },
+    ],
+    { placeholder: `Bring ${lossText(left)} from “${worktree.branch}” back into ${into}`, keepOrder: true },
+  );
+  if (!picked) return;
+  const result = await doing("Merging…", () => mergeBack(git, worktree, title, picked.squash));
+  if (!result) return;
+  const { conflicts, merged } = result;
+  if (conflicts.length) {
+    const answer = await message(
+      `${plural(conflicts.length, "file")} ${conflicts.length === 1 ? "has" : "have"} changes in the same lines here and in “${worktree.branch}”:\n\n${conflicts.slice(0, 10).join("\n")}${conflicts.length > 10 ? "\n…" : ""}\n\nResolve the conflicts in the working copy, or abort the merge to have everything as it was.`,
+      { title: product.name, kind: "warning", buttons: { ok: "Resolve Conflicts", cancel: "Abort the Merge" } },
+    );
+    if (answer === "Resolve Conflicts" || answer === "Ok") return void executeCommand("workbench.view.scm");
+    return void (await doing("Going back…", () => gitMergeAbort(git, worktree.repository)));
+  }
+  thread.mergedBack(merged);
+  notifications.info(picked.squash ? `The changes of “${worktree.branch}” are staged in the working copy.` : `“${worktree.branch}” was merged into ${into}.`, {
+    actions: [{ label: "Remove Worktree", run: () => discardWorktree(thread) }],
+  });
+}
+
+// ---- Removing ----
+
+function lossText({ files, commits }: Unmerged): string {
+  const parts = [...(files ? [`${plural(files, "file")} with changes that are not committed`] : []), ...(commits ? [plural(commits, "commit")] : [])];
+  return parts.join(" and ");
+}
+
+export async function discardWorktree(thread: AgentSession): Promise<void> {
+  const parts = partsOf(thread);
+  if (!parts) return;
+  const { git, worktree } = parts;
+  const left = await doing("Looking at the worktree…", () => unmergedIn(git, worktree));
+  if (!left) return;
+  const loss = lossText(left);
+  const text = loss ? `It has ${loss} that were not merged back. They will be lost.` : "Nothing in it is missing in the working copy.";
+  const busy = works(thread) ? ` ${thread.agentName} is still working and will be stopped.` : "";
+  if (!(await confirm(`Remove the worktree and the branch “${worktree.branch}”?\n\n${text}${busy}\n\nThis cannot be undone. The thread stays.`, "Remove", loss ? "warning" : "info"))) return;
+  await remove(thread, git, worktree);
+}
+
+async function remove(thread: AgentSession, git: string, worktree: Worktree): Promise<boolean> {
+  await thread.rest();
+  const removed = await doing("Removing the worktree…", () => removeWorktree(git, worktree).then(() => true));
+  if (removed) await thread.worktreeRemoved();
+  return !!removed;
+}
+
+export async function deleteThread(thread: AgentSession): Promise<void> {
+  const text = `Delete the thread “${thread.title.peek() || "New Thread"}”?${works(thread) ? " The agent is still working and will be stopped." : ""}\n\nIts transcript is deleted from this computer. What the agent itself keeps is not.`;
+  // Nothing has been said in it: there is nothing to lose.
+  const empty = thread.loaded.peek() && !thread.worktree.peek() && !thread.transcript.items.some((item) => item.entry.peek().type === "user");
+  if (!empty && !(await mayDelete(thread, text))) return;
+  closeThread(thread);
+  await agentHost().delete(thread).catch((error) => notifications.error(`Cannot delete the thread: ${errorMessage(error)}`));
+}
+
+/** Asks, also what is to happen to its worktree. False if the thread is to stay. */
+async function mayDelete(thread: AgentSession, text: string): Promise<boolean> {
+  const worktree = thread.worktree.peek();
+  const git = scm.git.peek()?.path;
+  if (!worktree || !git) return confirm(text, "Delete");
+  const left = await doing("Looking at the worktree…", () => unmergedIn(git, worktree));
+  if (!left) return false;
+  const loss = lossText(left);
+  const answer = await message(`${text}\n\nIts worktree “${worktree.branch}” ${loss ? `has ${loss} that were not merged back, which would be lost with it` : "has nothing that is missing in the working copy"}.`, {
+    title: product.name,
+    kind: "warning",
+    buttons: { yes: "Delete Both", no: "Keep the Worktree", cancel: "Cancel" },
+  });
+  if (answer === "Keep the Worktree" || answer === "No") return true;
+  if (answer !== "Delete Both" && answer !== "Yes") return false;
+  return remove(thread, git, worktree);
+}
+
+export function openWorktreeTerminal(thread: AgentSession): void {
+  const worktree = thread.worktree.peek();
+  if (worktree) void createTerminal({ folder: thread.folder }).catch((error) => notifications.error(errorMessage(error)));
+}
+
+// ---- Changes on disk ----
+
+/** Watches the worktrees that matter now: they are not in the workspace's folders. */
+export function watchWorktrees(): void {
+  const watched = new Map<string, () => void>();
+  effect(() => {
+    const wanted = new Set<string>();
+    for (const thread of agentHost().threads.value) {
+      const worktree = thread.worktree.value;
+      const matters = worktree && (thread === shownThread.value || !["stopped", "error"].includes(thread.status.value) || thread.transcript.changes.files.value.length > 0);
+      if (matters) wanted.add(worktree.path);
+    }
+    untracked(() => {
+      for (const [path, stop] of watched) {
+        if (wanted.has(path)) continue;
+        watched.delete(path);
+        stop();
+      }
+      for (const path of wanted) {
+        if (watched.has(path)) continue;
+        let stopped = false;
+        let stop: (() => void) | undefined;
+        watched.set(path, () => {
+          stopped = true;
+          stop?.();
+        });
+        const excluded = Object.entries(configuration.get<Record<string, boolean>>("files.watcherExclude") ?? {}).flatMap(([glob, on]) => (on ? [glob] : []));
+        watch(path, excluded, (changes) => {
+          textFiles.diskChanged(changes);
+          agentHost().filesChanged(changes.map((change) => change.path));
+        }).then(
+          (end) => (stopped ? end() : (stop = end)),
+          (error) => mainLog.error(`Cannot watch ${path}: ${errorMessage(error)}`),
+        );
+      }
+    });
+  });
+}

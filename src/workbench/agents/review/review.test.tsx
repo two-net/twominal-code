@@ -57,7 +57,7 @@ function changed(files: Record<string, [string | null, string | null]>): AgentSe
   );
   for (const [path, [, after]] of Object.entries(files)) disk.set(path, after);
   const known = { note: () => undefined } as never;
-  const thread = { id: `t${Math.random()}`, agentName: "Scripted", title: signal("Fix it"), transcript, review: new Review(transcript.changes, known, async () => undefined), shortPath: (path: string) => path.replace("/work/", "") } as unknown as AgentSession;
+  const thread = { id: `t${Math.random()}`, agentName: "Scripted", title: signal("Fix it"), transcript, review: new Review(transcript.changes, known, async () => undefined), shortPath: (path: string) => path.replace("/work/", ""), worktree: signal(undefined), isGone: () => false } as unknown as AgentSession;
   threads = [thread];
   host.agentHost.mockReturnValue({ threads: signal(threads) });
   (host.shownThread as ReturnType<typeof signal<unknown>>).value = thread;

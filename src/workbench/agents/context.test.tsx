@@ -103,6 +103,8 @@ describe("mentions", () => {
     world.input = { path: "/work/a.ts" };
     world.selection = new Range(1, 1, 2, 2);
     expect((await findMentions("")).map((m) => m.label)).toEqual(["Selection", "open.ts", "recent.ts"]);
+    world.index = ["shapes.md"];
+    expect((await findMentions("shape")).map((m) => m.attachment)).toEqual([{ kind: "file", path: "/work/shapes.md" }]);
     world.index = ["src/shapes/circle.ts", "src/shapes.ts"];
     world.files.set("/work/src/shapes.ts", { dirty: signal(false), model });
     world.symbols = [{ name: "shapeOf", path: "/work/src/shapes.ts", icon: "symbol-function", range: new Range(2, 10, 2, 17), extent: new Range(2, 1, 3, 2) }];
@@ -135,7 +137,7 @@ describe("the box to write in", () => {
 
   it("adds what is mentioned, and sends it along", async () => {
     const prompt = vi.fn(async () => true);
-    const thread = { id: "box", agentName: "Scripted", prompt, status: signal("idle"), mode: signal("ask"), commands: signal([]), choices: signal([]), usage: signal({}), decidesItself: signal(false) } as unknown as AgentSession;
+    const thread = { id: "box", agentName: "Scripted", prompt, status: signal("idle"), mode: signal("ask"), commands: signal([]), choices: signal([]), usage: signal({}), decidesItself: signal(false), placeOf: async (path: string) => path.replace("/work/", "/tree/") } as unknown as AgentSession;
     act(() => render(<Composer thread={thread} />, root));
     world.index = ["src/main.ts"];
     // An address is no mention.
@@ -147,13 +149,14 @@ describe("the box to write in", () => {
     expect([area().value, area().selectionStart]).toEqual(["look at @main.ts  please", 17]);
     expect(chips()).toEqual(["main.ts"]);
     await press("Enter");
-    expect(prompt).toHaveBeenCalledWith([{ type: "text", text: "look at @main.ts  please" }, { type: "link", uri: "file:///work/src/main.ts", name: "main.ts" }]);
+    await settled();
+    expect(prompt).toHaveBeenCalledWith([{ type: "text", text: "look at @main.ts  please" }, { type: "link", uri: "file:///tree/src/main.ts", name: "main.ts" }]);
     expect(chips()).toEqual([]);
   });
 
   it("keeps all of it if the agent cannot take it, and removes with Backspace", async () => {
     const prompt = vi.fn(async () => Promise.reject(new Error("Scripted does not take pictures.")));
-    const thread = { id: "refused", agentName: "Scripted", prompt, status: signal("idle"), mode: signal("ask"), commands: signal([]), choices: signal([]), usage: signal({}), decidesItself: signal(false) } as unknown as AgentSession;
+    const thread = { id: "refused", agentName: "Scripted", prompt, status: signal("idle"), mode: signal("ask"), commands: signal([]), choices: signal([]), usage: signal({}), decidesItself: signal(false), placeOf: async (path: string) => path.replace("/work/", "/tree/") } as unknown as AgentSession;
     attach(thread, [{ kind: "image", name: "a.png", mimeType: "image/png", data: "AAAA" }]);
     act(() => render(<Composer thread={thread} />, root));
     await press("Enter");

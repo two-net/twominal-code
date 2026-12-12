@@ -24,13 +24,15 @@ import { registerViewContainer } from "../views/views";
 import { onDidFilesChange } from "../workspace";
 import { AgentsActions, AgentsView } from "./AgentsView";
 import { AgentsPage } from "./AgentsPage";
-import { addCustomAgent, agentHost, AGENTS_VIEW_ID, agentsLocation, confirm, deleteThread, forgetToolServers, LOCATION_SETTING, newThread, openAgentsPage, renameThread, resumeFromAgent, SERVERS_SETTING, setAgentsPage, showThread, shownThread, signInToAgent, stepThread, switchThread, waitingCount } from "./agentsService";
+import { addCustomAgent, agentHost, AGENTS_VIEW_ID, agentsLocation, confirm, forgetToolServers, LOCATION_SETTING, newThread, openAgentsPage, renameThread, resumeFromAgent, SERVERS_SETTING, setAgentsPage, showThread, shownThread, signInToAgent, stepThread, switchThread, waitingCount } from "./agentsService";
 import { composerFocus } from "./Composer";
 import { activeFileAttachment, attach, pathAttachments, selectionAttachment, terminalAttachment, type Attachment } from "./context";
 import { startFollowing, toggleFollow } from "./follow";
 import { NOTIFICATIONS_SETTING, startNotifying } from "./notify";
 import { activeReview, startEditorReview } from "./review/editorReview";
 import { ReviewPage } from "./review/ReviewPage";
+import { deleteThread, discardWorktree, mergeWorktree, useNewWorktree, watchWorktrees } from "./worktree";
+import { repositoryFor } from "../scm/scmService";
 import { accept, acceptAll, lastTurn, openChange, openReview, pageFocus, redoTurn, reject, rejectAll, REVIEW_PAGE_ID, setReviewPage, threadsWithChanges, undoTurn } from "./review/reviewService";
 
 const PAGE_ID = "twominal.editor.agents";
@@ -100,6 +102,12 @@ function focusPermission(): void {
 function registerCommands(): void {
   const command = (id: string, title: string, run: (arg?: unknown) => unknown, precondition?: string) => registerCommand({ id: `twominal.agents.${id}`, title, category: CATEGORY, run, ...(precondition ? { precondition } : {}) });
   command("newThread", "New Thread", () => newThread());
+  command("newThreadInWorktree", "New Thread in a Worktree...", async () => {
+    const thread = await newThread();
+    if (!thread) return;
+    if (repositoryFor(thread.home)) await useNewWorktree(thread);
+    else notifications.info("A worktree needs a Git repository, and this folder is in none.");
+  });
   command("showThreads", "Show All Threads", () => showThread(undefined));
   command("switchThread", "Switch Thread...", switchThread);
   command("nextThread", "Next Thread", () => stepThread(1));
@@ -113,6 +121,8 @@ function registerCommands(): void {
   command("toggleFollow", "Follow the Agent in the Editor", toggleFollow, "twominal.agents.threadShown");
   command("stop", "Stop the Turn", () => shownThread.peek()?.cancel(), "twominal.agents.threadShown");
   command("deleteThread", "Delete Thread...", () => shownThread.peek() && deleteThread(shownThread.peek()!), "twominal.agents.threadShown");
+  command("mergeWorktree", "Merge Worktree Back...", () => shownThread.peek() && mergeWorktree(shownThread.peek()!), "twominal.agents.inWorktree");
+  command("discardWorktree", "Discard Worktree...", () => shownThread.peek() && discardWorktree(shownThread.peek()!), "twominal.agents.inWorktree");
   command("focusPermission", "Go to the Permission Request", focusPermission, "twominal.agents.permissionWaits");
   command("allowOnce", "Allow Once", () => answer("once"), "twominal.agents.permissionWaits");
   command("allowForTurn", "Allow for This Turn", () => answer("turn"), "twominal.agents.permissionWaits");
@@ -231,10 +241,13 @@ export function startAgents(): void {
   const shown = createContextKey("twominal.agents.threadShown", false);
   const waits = createContextKey("twominal.agents.permissionWaits", false);
   effect(() => shown.set(shownThread.value !== undefined));
+  const inWorktree = createContextKey("twominal.agents.inWorktree", false);
+  effect(() => inWorktree.set(shownThread.value?.worktree.value !== undefined));
   effect(() => waits.set(waitingCount.value > 0));
   const changes = createContextKey("twominal.agents.changesToReview", false);
   effect(() => changes.set(threadsWithChanges.value.length > 0));
   startEditorReview();
+  watchWorktrees();
   startFollowing();
   startNotifying();
 

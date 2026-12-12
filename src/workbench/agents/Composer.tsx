@@ -115,7 +115,7 @@ export function Composer({ thread }: { thread: AgentSession }) {
     change("", 0);
     attachments.value = [];
     try {
-      if (await thread.prompt([...(sent.trim() ? [{ type: "text" as const, text: sent.trim() }] : []), ...along.map(partOf)])) return;
+      if (await thread.prompt([...(sent.trim() ? [{ type: "text" as const, text: sent.trim() }] : []), ...(await Promise.all(along.map(async (item) => partOf(item, "path" in item ? await thread.placeOf(item.path) : undefined))))])) return;
     } catch (error) {
       notifications.warn(errorMessage(error));
     }

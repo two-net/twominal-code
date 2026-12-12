@@ -14,6 +14,7 @@ import { ago, STATUS } from "./agentText";
 import { Composer, useDrafts } from "./Composer";
 import { ModeBadge, StatusIcon } from "./parts";
 import { PermissionCard } from "./PermissionCard";
+import { ChangesBar } from "./review/ThreadChanges";
 import { TranscriptView } from "./TranscriptView";
 
 export function AgentsActions() {
@@ -181,6 +182,7 @@ function ThreadView({ thread }: { thread: AgentSession }) {
       {thread.loaded.value ? <TranscriptView thread={thread} /> : <div class="agent-transcript" />}
       {problem && <ProblemView problem={problem} thread={thread} />}
       {pending.length > 0 && <PermissionCard key={pending[0].id} request={pending[0]} thread={thread} waiting={pending.length} />}
+      <ChangesBar thread={thread} />
       <Composer thread={thread} />
     </div>
   );

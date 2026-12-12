@@ -7,6 +7,7 @@ import { monaco } from "../../editor-core/monaco";
 import { textFiles } from "../../editor-core/textFiles";
 import { errorMessage, onAgentsChanged } from "../../platform/ipc";
 import { PERMISSION_MODES } from "../../agent-host/permissions";
+import type { AgentSession } from "../../agent-host/session";
 import { registerCommand } from "../commands";
 import { configuration } from "../config/configuration";
 import { registerSettings } from "../config/schema";
@@ -22,6 +23,9 @@ import { onDidFilesChange } from "../workspace";
 import { AgentsActions, AgentsView } from "./AgentsView";
 import { AgentsPage } from "./AgentsPage";
 import { addCustomAgent, agentHost, AGENTS_VIEW_ID, agentsLocation, confirm, deleteThread, forgetToolServers, LOCATION_SETTING, newThread, openAgentsPage, renameThread, resumeFromAgent, SERVERS_SETTING, setAgentsPage, showThread, shownThread, signInToAgent, stepThread, switchThread, waitingCount } from "./agentsService";
+import { activeReview, startEditorReview } from "./review/editorReview";
+import { ReviewPage } from "./review/ReviewPage";
+import { accept, acceptAll, lastTurn, openChange, openReview, pageFocus, redoTurn, reject, rejectAll, REVIEW_PAGE_ID, setReviewPage, threadsWithChanges, undoTurn } from "./review/reviewService";
 
 const PAGE_ID = "twominal.editor.agents";
 const CATEGORY = "Agents";
@@ -51,6 +55,10 @@ registerSettings([
 const pageInput = (): CustomInput => ({ kind: "custom", id: PAGE_ID, title: "Agents", icon: "hubot", render: () => h(AgentsPage, {}) });
 registerCustomEditor(PAGE_ID, pageInput);
 setAgentsPage(() => editors.openInput(pageInput(), { preview: false }));
+
+const reviewInput = (): CustomInput => ({ kind: "custom", id: REVIEW_PAGE_ID, title: "Review Changes", icon: "diff-multiple", render: () => h(ReviewPage, {}) });
+registerCustomEditor(REVIEW_PAGE_ID, reviewInput);
+setReviewPage(reviewInput);
 
 /** Answers what the shown thread asks, or the only thread that asks something. */
 function answer(type: "once" | "turn" | "reject"): void {
@@ -111,8 +119,60 @@ function registerCommands(): void {
   );
 }
 
+/** Accepting, rejecting and undoing what agents changed (AP-4, AP-5). */
+function registerReviewCommands(): void {
+  const command = (id: string, title: string, run: () => unknown, precondition?: string) => registerCommand({ id: `twominal.agents.${id}`, title, category: CATEGORY, run, ...(precondition ? { precondition } : {}) });
+  const inChange = "twominal.agents.cursorInChange";
+  const inEditor = "twominal.agents.changesInEditor";
+  const anywhere = "twominal.agents.changesToReview";
+  /** What the cursor or the keyboard is on: in the editor, or on the review page. */
+  const here = () => {
+    const page = pageFocus.peek();
+    if (page) return page;
+    const review = activeReview();
+    return review && { thread: review.thread, path: review.path, hunk: review.current() };
+  };
+  const onChange = (act: typeof accept) => () => {
+    const target = here();
+    return target?.hunk && act(target.thread, target.path, target.hunk);
+  };
+  const onFile = (act: typeof accept) => () => {
+    const target = here();
+    return target && act(target.thread, target.path);
+  };
+  const go = (step: 1 | -1) => () => {
+    const review = activeReview();
+    if (review) return review.go(step);
+    const thread = threadsWithChanges.peek()[0];
+    const file = thread?.transcript.changes.files.peek().at(step > 0 ? 0 : -1);
+    return file && openChange(thread, file.path, step > 0 ? "first" : "last");
+  };
+  const onThread = (act: (thread: AgentSession) => unknown) => () => {
+    const thread = threadsWithChanges.peek()[0];
+    return thread && act(thread);
+  };
+  const onTurn = (undone: boolean, act: typeof undoTurn) => () => {
+    const thread = shownThread.peek();
+    const turn = thread && lastTurn(thread, undone);
+    if (turn) return act(thread, turn);
+    notifications.info(undone ? "No turn of this thread is undone." : "No turn of this thread changed files.");
+  };
+  command("reviewChanges", "Review Changes", onThread((thread) => openReview(thread)), anywhere);
+  command("nextChange", "Go to Next Change", go(1), anywhere);
+  command("previousChange", "Go to Previous Change", go(-1), anywhere);
+  command("acceptChange", "Accept Change", onChange(accept), inChange);
+  command("rejectChange", "Reject Change", onChange(reject), inChange);
+  command("acceptFile", "Accept All Changes in File", onFile(accept), inEditor);
+  command("rejectFile", "Reject All Changes in File", onFile(reject), inEditor);
+  command("acceptAll", "Accept All Changes", onThread(acceptAll), anywhere);
+  command("rejectAll", "Reject All Changes", onThread(rejectAll), anywhere);
+  command("undoTurn", "Undo the Last Turn's Changes", onTurn(false, undoTurn), "twominal.agents.threadShown");
+  command("redoTurn", "Redo the Last Undone Turn", onTurn(true, redoTurn), "twominal.agents.threadShown");
+}
+
 export function startAgents(): void {
   registerCommands();
+  registerReviewCommands();
   registerViewContainer({
     id: AGENTS_VIEW_ID,
     title: "Agents",
@@ -135,6 +195,9 @@ export function startAgents(): void {
   const waits = createContextKey("twominal.agents.permissionWaits", false);
   effect(() => shown.set(shownThread.value !== undefined));
   effect(() => waits.set(waitingCount.value > 0));
+  const changes = createContextKey("twominal.agents.changesToReview", false);
+  effect(() => changes.set(threadsWithChanges.value.length > 0));
+  startEditorReview();
 
   textFiles.onDidSave(({ file }) => {
     if (file.path) agentHost().saved(file.path, file.model.getValue(monaco.editor.EndOfLinePreference.LF), file.model.getEOL() === "\r\n");

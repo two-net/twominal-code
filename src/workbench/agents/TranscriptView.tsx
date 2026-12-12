@@ -11,6 +11,7 @@ import { PERMISSION_MODES } from "../../agent-host/permissions";
 import { Codicon } from "../ui/labels";
 import { openLink, openPath } from "./agentsService";
 import { DiffPreview, ExactText, Markdown, ToolTitle } from "./parts";
+import { TurnChangesView } from "./review/ThreadChanges";
 
 /** How many entries are drawn at first, and added each time the user reaches the top. */
 const PAGE = 200;
@@ -277,21 +278,22 @@ function ToolView({ entry, thread }: { entry: ToolEntry; thread: AgentSession })
           <span>{thread.agentName} did this without asking. Its own settings may allow it.</span>
         </div>
       )}
-      {open && <ToolDetails call={call} thread={thread} />}
+      {open && <ToolDetails call={call} thread={thread} asked={choice !== undefined} />}
     </div>
   );
 }
 
 const hasOutput = (id: string, thread: AgentSession) => !!(thread.terminal(id) ?? thread.transcript.terminal(id));
 
-function ToolDetails({ call, thread }: { call: ToolCall; thread: AgentSession }) {
+/** `asked`: the user opened it. Else only what is new is shown, not the command once more. */
+function ToolDetails({ call, thread, asked }: { call: ToolCall; thread: AgentSession; asked: boolean }) {
   // A command that only reads has output too, which the agent does not say is in a terminal.
   const output = !call.content.some((item) => item.type === "terminal") && hasOutput(call.id, thread);
   return (
     <div class="agent-tool-details">
       <ToolContentView content={call.content} thread={thread} />
       {output && <TerminalOutput id={call.id} thread={thread} />}
-      {call.rawInput !== undefined && <Raw label="Input" value={call.rawInput} />}
+      {asked && call.rawInput !== undefined && <Raw label="Input" value={call.rawInput} />}
       {call.rawOutput !== undefined && !call.content.length && <Raw label="Output" value={call.rawOutput} />}
     </div>
   );
@@ -405,13 +407,17 @@ const STOPS: Partial<Record<TurnEntry["stopReason"], string>> = {
   error: "The turn ended with a problem.",
 };
 
-function TurnLine({ entry }: { entry: TurnEntry; thread: AgentSession }) {
+function TurnLine({ entry, thread }: { entry: TurnEntry; thread: AgentSession }) {
   const text = STOPS[entry.stopReason];
-  if (!text) return null;
   return (
-    <div class="agent-entry agent-record">
-      <Codicon name={entry.stopReason === "cancelled" ? "debug-stop" : "warning"} />
-      <span>{text}</span>
-    </div>
+    <>
+      {text && (
+        <div class="agent-entry agent-record">
+          <Codicon name={entry.stopReason === "cancelled" ? "debug-stop" : "warning"} />
+          <span>{text}</span>
+        </div>
+      )}
+      {entry.began && <TurnChangesView turn={entry.began} thread={thread} />}
+    </>
   );
 }

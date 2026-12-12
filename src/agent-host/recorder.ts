@@ -9,7 +9,7 @@
 // What the user saves meanwhile, and what other threads write, is kept apart
 // by `KnownTexts`: a change counts from the text a file was last known to have.
 
-import { isEqualOrParent, join } from "../base/paths";
+import { isEqualOrParent, join, relative } from "../base/paths";
 import type { FileText } from "../base/lines";
 import { comparableText, NotAFileError, NotComparableError, rereadText, type DiskText } from "../editor-core/workspaceEdit";
 import { errorMessage, gitRoot, gitSnapshot, gitSnapshotChanges, gitSnapshotDrop, gitSnapshotShow, isPlatformError, stat, type GitSnapshot } from "../platform/ipc";
@@ -89,6 +89,8 @@ const KEPT_FILES_LIMIT = 1000;
 const READS_AT_ONCE = 8;
 /** A prompt waits this long for a large working copy to be looked at. */
 const BEGIN_LIMIT = 2000;
+/** How long an agent may take to tell of an edit it has made. */
+const MOMENT = 50;
 
 interface Repository {
   root: string;
@@ -104,9 +106,24 @@ export interface RecorderServices {
   log(line: string): void;
 }
 
+/** A file as it was when a tool call was heard of. `sure`: the call waited for it to be read. */
+interface Seen {
+  version: Version;
+  at: number;
+  sure: boolean;
+}
+
+/** What a tool call that is done says of itself. */
+interface Told {
+  files: readonly string[];
+  diffs: readonly ToldDiff[];
+}
+
 export class ChangeRecorder {
   /** The files of tool calls before they ran. */
-  private readonly seen = new Map<string, Map<string, { version: Version; at: number }>>();
+  private readonly seen = new Map<string, Map<string, Seen>>();
+  /** Tool calls that are done and not looked at yet, in order. */
+  private readonly waiting: Promise<Told>[] = [];
   private readonly reading = new Map<string, Promise<unknown>>();
   private repositories: Promise<Repository[]> | undefined;
   private git: string | undefined;
@@ -208,14 +225,14 @@ export class ChangeRecorder {
   private async readBefore(toolCallId: string, named: Promise<readonly string[]>, asked: boolean): Promise<void> {
     const files = await named;
     if (asked) await this.settled();
-    const call = this.seen.get(toolCallId) ?? new Map<string, { version: Version; at: number }>();
+    const call = this.seen.get(toolCallId) ?? new Map<string, Seen>();
     this.seen.set(toolCallId, call);
     await Promise.all(
       files.map(async (path) => {
         if (call.has(path) && !asked) return;
         const at = this.known.now();
         const version = await this.read(path);
-        if (version !== undefined && (asked || !call.has(path))) call.set(path, { version, at });
+        if (version !== undefined && (asked || !call.has(path))) call.set(path, { version, at, sure: asked });
       }),
     );
   }
@@ -230,25 +247,36 @@ export class ChangeRecorder {
   }
 
   /** A tool call is done. Its diffs help if nobody knew of it before. */
-  ended(toolCallId: string, told: Promise<{ files: readonly string[]; diffs: readonly ToldDiff[] }>): void {
+  ended(toolCallId: string, told: Promise<Told>): void {
     const turn = this.turn;
     if (turn === undefined) return;
+    this.waiting.push(told.catch(() => ({ files: [], diffs: [] })));
     void this.queue(async () => {
+      void this.waiting.shift();
       const { files, diffs } = await told;
+      await this.begun;
       await this.reading.get(toolCallId);
       this.reading.delete(toolCallId);
       const call = this.seen.get(toolCallId);
       this.seen.delete(toolCallId);
       const steps: FileStep[] = [];
       for (const path of new Set([...files, ...(call?.keys() ?? [])])) {
-        const after = await this.read(path);
+        let after = await this.read(path);
         if (after === undefined) continue;
         const seen = call?.get(path);
         // Someone wrote it since, maybe this call through this app.
-        let before = this.known.since(path, seen?.at ?? this.turnAt) ?? seen?.version;
-        const mine = diffs.filter((diff) => diff.path === path);
-        if (before === undefined || (same(before, after) && this.known.since(path, this.turnAt) === undefined)) {
-          const text = mine.length && (after === null || "text" in after) ? textBefore(after?.text ?? null, mine) : undefined;
+        const known = this.known.since(path, seen?.sure ? seen.at : this.turnAt);
+        // An agent that does not ask may have made this change, and the next ones, before the file was read.
+        let before = known ?? (seen?.sure ? seen.version : ((await this.lastLook(path)) ?? seen?.version));
+        if (before === undefined || same(before, after)) {
+          if (seen?.sure && known === undefined) continue;
+          const mine = diffs.filter((diff) => diff.path === path);
+          if (!mine.length || (known !== undefined && !this.missed(turn, path, mine))) continue;
+          // The next edits can be in the file already: they are taken back together, as far as they are heard of.
+          if (known === undefined) await new Promise((resolve) => setTimeout(resolve, MOMENT));
+          const later = (await Promise.all(this.waiting)).flatMap((next) => next.diffs.filter((diff) => diff.path === path));
+          if (later.length) after = (await this.read(path)) ?? after;
+          const text: FileText | undefined = after === null || "text" in after ? (textBefore(after?.text ?? null, [...mine, ...later]) ?? textBefore(after?.text ?? null, mine)) : undefined;
           // Else the look at the working copy may find it.
           if (text === undefined) continue;
           before = text === null ? null : { text, crlf: crlfOf(after) };
@@ -259,6 +287,30 @@ export class ChangeRecorder {
       }
       this.add(turn, steps);
     });
+  }
+
+  /** Whether what a tool call says it wrote was taken for what had been there before the turn. */
+  private missed(turn: string, path: string, diffs: readonly ToldDiff[]): boolean {
+    const first = this.changes.turns
+      .peek()
+      .get(turn)
+      ?.files.find((file) => file.path === path)?.steps[0]?.before;
+    return first !== undefined && first !== null && textBefore(first, diffs) !== undefined;
+  }
+
+  /** The file when its repository was last looked at, if it was in there. */
+  private async lastLook(path: string): Promise<Version | undefined> {
+    const around = ((await this.repositories) ?? []).filter(({ root, last }) => last && isEqualOrParent(path, root));
+    const repository = around.sort((a, b) => b.root.length - a.root.length)[0];
+    const inside = repository && relative(repository.root, path);
+    if (!this.git || !repository?.last || !inside) return undefined;
+    try {
+      return comparableText(await gitSnapshotShow(this.git, repository.root, repository.store, repository.last.snapshot, inside), path);
+    } catch (error) {
+      if (error instanceof NotComparableError) return { mark: "before" };
+      if (isPlatformError(error)) return undefined;
+      throw error;
+    }
   }
 
   /** Something ended that may have changed any file. */

@@ -238,7 +238,7 @@ export class Transcript {
       this.terminals.set(record.terminal.id, record.terminal);
       return;
     }
-    if ("change" in record || "reviewed" in record || "undone" in record || "redone" in record) {
+    if ("change" in record || "reviewed" in record || "reopened" in record || "undone" in record || "redone" in record) {
       this.changes.apply(record);
       return;
     }

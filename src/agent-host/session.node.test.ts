@@ -64,7 +64,11 @@ vi.mock("../platform/ipc", () => ({
     const [a, b] = [snapshots.get(from.tree)!, snapshots.get(to.tree)!];
     return [...new Set([...a.keys(), ...b.keys()])].flatMap((path) => (a.get(path) === b.get(path) ? [] : [{ path, kind: !a.has(path) ? "added" : b.has(path) ? "changed" : "deleted", kept: true }]));
   },
-  gitSnapshotShow: async (_git: string, _root: string, _store: string, snapshot: { tree: string }, path: string) => new TextEncoder().encode(snapshots.get(snapshot.tree)!.get(path)),
+  gitSnapshotShow: async (_git: string, _root: string, _store: string, snapshot: { tree: string }, path: string) => {
+    const text = snapshots.get(snapshot.tree)!.get(path);
+    if (text === undefined) throw { code: "EGIT", message: "not in the snapshot" };
+    return new TextEncoder().encode(text);
+  },
   gitSnapshotDrop: async (store: string) => void dropped.push(store),
 }));
 /** Hoisted, for the doubles below. */
@@ -436,9 +440,10 @@ describe("keeping threads", () => {
     const first = newHost(env).create("scripted", work);
     await prompt(first, "say remember\nwrite a.txt 1");
     await next(first, { type: "once" });
-    first.flush();
+    // With changes to review it would be read at once.
+    await first.review.acceptAll();
     first.stop();
-    await vi.waitFor(() => expect(stored.get(first.id)?.meta).toBeDefined());
+    await first.flush();
     const host = newHost(env);
     await host.start();
     const [thread] = host.threads.value;
@@ -539,6 +544,17 @@ describe("what an agent changed", () => {
     ]);
   });
 
+  it.each([true, false])("is all found if it does not ask and is quicker than this app (with Git: %s)", async (git) => {
+    useGit = git;
+    put("a.txt", lines());
+    const thread = newHost().create("scripted", work);
+    // All are in the file before the first is heard of. Two are side by side.
+    const began = await turn(thread, "replace a.txt line 3=>x\nreplace a.txt line 4=>y\nreplace a.txt line 15=>z");
+    expect(open(thread)).toEqual([["a.txt", lines(), lines([3, "x"], [4, "y"], [15, "z"])]]);
+    expect((await thread.review.undoTurn(began)).left).toEqual([]);
+    expect(get("a.txt")).toBe(lines());
+  });
+
   it("is found for commands by looking at the working copy", async () => {
     put("a.txt", "one\n");
     put("gone.txt", "gone\n");
@@ -593,12 +609,17 @@ describe("what an agent changed", () => {
     await host.flush();
     const again = newHost();
     await again.start();
+    // Read without being shown, for the editor.
     const read = again.thread(thread.id)!;
-    await read.load();
     expect(read.transcript.changes.files.value).toEqual(changes.files.value);
-    expect(await read.review.rejectAll()).toEqual({ done: [at("a.txt"), at("new.txt"), at("gone.txt")], left: [] });
+    const rejected = await read.review.rejectAll();
+    expect(rejected).toMatchObject({ done: [at("a.txt"), at("new.txt"), at("gone.txt")], left: [] });
     expect([get("a.txt"), get("new.txt"), get("gone.txt")]).toEqual([lines([3, "x"]), null, "gone"]);
     expect(read.transcript.changes.files.value).toEqual([]);
+    // And that was a mistake.
+    expect((await read.review.restore(rejected.steps)).left).toEqual([]);
+    expect([get("a.txt"), get("new.txt"), get("gone.txt")]).toEqual([lines([3, "x"], [17, "z"]), "new", null]);
+    expect(open(read)).toEqual(open(thread));
   });
 
   it("can be undone as a turn, with what came after left alone, and done again", async () => {

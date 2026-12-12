@@ -38,6 +38,8 @@ export class AgentHost {
     const known = new Set(this.all.peek().map((thread) => thread.id));
     const read = stored.flatMap(({ id, meta }) => (isMeta(meta) && !known.has(id) ? [new AgentSession(id, { ...meta, agentName: meta.agentName ?? meta.agent, title: meta.title ?? "", updated: meta.updated ?? meta.created }, this.services, false, this.known)] : []));
     this.all.value = [...this.all.peek(), ...read];
+    // Their changes are shown in the editor, also if the threads are not.
+    await Promise.all(read.filter((thread) => thread.hasOpenChanges).map((thread) => thread.load().catch(() => undefined)));
   }
 
   thread(id: string): AgentSession | undefined {

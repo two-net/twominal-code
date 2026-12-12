@@ -4006,6 +4006,7 @@ body.repl-nowrap .repl-text {
 
 .agent-diff-line {
   display: flex;
+  min-height: 1.5em;
   color: var(--wb-fg);
 }
 
@@ -4035,6 +4036,258 @@ body.repl-nowrap .repl-text {
   min-width: 0;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+/* ---- Reviewing what an agent changed ---- */
+
+.agent-review-counts {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.agent-changes {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 12px;
+  padding: 6px 12px;
+  border-top: 1px solid var(--wb-border);
+}
+
+.agent-changes .agent-disclosure {
+  flex: 1 1 140px;
+}
+
+.agent-changes-actions {
+  display: flex;
+  gap: 12px;
+}
+
+.agent-turn-changes .link-button {
+  flex: none;
+}
+
+.agent-turn-files {
+  margin: 2px 0 0;
+  padding: 0 0 0 20px;
+  list-style: none;
+}
+
+.agent-turn-files li {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.agent-review {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.agent-review-header {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 20px;
+  border-bottom: 1px solid var(--wb-border);
+}
+
+.agent-review-summary {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+
+.agent-review-summary h1 {
+  margin: 0 0 2px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.agent-review-files {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  padding: 8px 20px 20px;
+}
+
+.agent-review-file {
+  margin-bottom: 8px;
+}
+
+.agent-review-title {
+  position: sticky;
+  top: -8px;
+  z-index: 1;
+  height: 28px;
+  gap: 2px;
+  background: var(--wb-editor-bg);
+}
+
+.agent-review-title .scm-folder {
+  flex: 1 1 0;
+}
+
+.agent-review-title .agent-diff-new,
+.agent-review-title .agent-review-counts {
+  margin-left: 8px;
+}
+
+.agent-review-row-actions {
+  display: flex;
+  gap: 4px;
+  margin-left: 12px;
+}
+
+.agent-review-hunk {
+  position: relative;
+  margin: 0 0 6px 20px;
+  border: 1px solid var(--wb-border);
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.agent-review-hunk:focus {
+  outline: 1px solid var(--wb-focus);
+  outline-offset: -1px;
+}
+
+.agent-review-hunk-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px;
+  border-bottom: 1px solid var(--wb-border);
+}
+
+.agent-review-line {
+  flex: 1 1 auto;
+  color: var(--wb-fg-muted);
+  font-size: 12px;
+}
+
+.agent-review-code {
+  font-family: var(--tc-font-code);
+  font-feature-settings: var(--tc-code-features);
+  font-size: 12px;
+  line-height: 1.5;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.agent-review-note {
+  margin: 4px 0 4px 22px;
+  color: var(--wb-fg-muted);
+}
+
+.agent-review-button,
+.agent-review-buttons button {
+  padding: 1px 8px;
+  border: none;
+  border-radius: 3px;
+  background: var(--wb-list-inactive);
+  color: var(--wb-fg);
+  font: inherit;
+  font-size: 12px;
+  line-height: 18px;
+  cursor: pointer;
+}
+
+.agent-review-button:hover,
+.agent-review-buttons button:hover {
+  background: var(--wb-list-active);
+}
+
+.agent-review-button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* In the editor: the lines the agent took out, the buttons of a change and the bar of the file. */
+
+.inline-diff-line.inline-diff-added,
+.inline-diff-zone.inline-diff-added,
+.inline-diff-margin.inline-diff-added {
+  background: var(--wb-replace-inserted-bg);
+}
+
+.inline-diff-line.inline-diff-removed,
+.inline-diff-zone.inline-diff-removed,
+.inline-diff-margin.inline-diff-removed {
+  background: var(--wb-replace-removed-bg);
+}
+
+.inline-diff-code {
+  white-space: pre;
+}
+
+.inline-diff-more {
+  color: var(--wb-fg-muted);
+}
+
+.inline-diff-margin {
+  box-sizing: border-box;
+  padding-right: 2px;
+  white-space: pre;
+  text-align: right;
+  color: var(--wb-git-deleted);
+}
+
+.inline-diff-margin.inline-diff-added {
+  color: var(--wb-git-added);
+}
+
+.inline-diff-sign-added::before {
+  content: "+";
+  color: var(--wb-git-added);
+}
+
+.inline-diff-sign-removed::before {
+  content: "−";
+  color: var(--wb-git-deleted);
+}
+
+.inline-diff-actions {
+  z-index: 5;
+}
+
+.agent-review-buttons {
+  display: flex;
+  gap: 2px;
+  padding: 1px;
+  border: 1px solid var(--wb-border);
+  border-radius: 4px;
+  background: var(--wb-editor-bg);
+}
+
+.agent-review-bar {
+  z-index: 6;
+}
+
+.agent-review-bar-content {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 6px 4px 12px;
+  border: 1px solid var(--wb-border);
+  border-radius: 6px;
+  background: var(--wb-editor-bg);
+  box-shadow: 0 2px 8px var(--wb-widget-shadow);
+}
+
+.agent-review-bar-content .button {
+  min-width: 0;
+  padding: 2px 10px;
+}
+
+.agent-review-count {
+  margin-right: 4px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 
 .agent-plan {

@@ -71,6 +71,8 @@ export interface ThreadMeta {
   created: number;
   updated: number;
   usage?: Usage;
+  /** How many files have changes that are not reviewed, so that they can be shown before the thread is. */
+  open?: number;
 }
 
 /** A request that waits for the user. */
@@ -190,6 +192,9 @@ export class AgentSession {
       roots: () => services.roots(),
       log: (line) => services.log(this.agentName, line),
     });
+    this.transcript.changes.files.subscribe(({ length }) => {
+      if (this.loaded.peek() && length !== (this.meta.open ?? 0)) this.setMeta({ open: length });
+    });
     this.review = new Review(this.transcript.changes, known, () => this.recorder.settled());
   }
 
@@ -207,6 +212,11 @@ export class AgentSession {
 
   get created(): number {
     return this.meta.created;
+  }
+
+  /** It has changes to review, whether its transcript has been read or not. */
+  get hasOpenChanges(): boolean {
+    return this.loaded.peek() ? this.transcript.changes.files.peek().length > 0 : (this.meta.open ?? 0) > 0;
   }
 
   /** The agent has a session that this thread can go on with. */

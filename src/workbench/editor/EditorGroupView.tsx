@@ -19,6 +19,9 @@ import { vimActive } from "../vim/vimMode";
 import { wordWrapOverrides } from "./wordWrap";
 import type { Direction } from "./grid";
 
+/** An editor lower than this is not on screen yet. */
+const MEASURED_HEIGHT = 20;
+
 type DropZone = "center" | Direction;
 
 function dropZone(event: DragEvent, element: HTMLElement): DropZone {
@@ -159,7 +162,14 @@ export function EditorGroupView({ group }: { group: EditorGroup }) {
     // Text selected is Visual mode, where the next key would act on it. Vim goes to its start.
     if (vimActive.peek()) target.setPosition(monaco.Range.getStartPosition(selection));
     else target.setSelection(selection);
-    target.revealRangeInCenterIfOutsideViewport(selection, smooth ? monaco.editor.ScrollType.Smooth : monaco.editor.ScrollType.Immediate);
+    const reveal = (type: monaco.editor.ScrollType) => target.revealRangeInCenterIfOutsideViewport(selection, type);
+    if (target.getLayoutInfo().height >= MEASURED_HEIGHT) return reveal(smooth ? monaco.editor.ScrollType.Smooth : monaco.editor.ScrollType.Immediate);
+    // The editor was hidden until now: what is in view is known once it has its size.
+    requestAnimationFrame(() => {
+      if (shown.current !== entry) return;
+      target.layout();
+      reveal(monaco.editor.ScrollType.Immediate);
+    });
   }
 
   function show(entry: EditorEntry | undefined) {

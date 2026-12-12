@@ -73,6 +73,8 @@ export type ChangeRecord =
   | { change: { turn: string; files: KeptStep[] } }
   /** Without texts, nothing of the file is open any more. */
   | { reviewed: { path: string; base?: Kept; last?: Kept } }
+  /** The user took back that they rejected these. */
+  | { reopened: { files: KeptStep[] } }
   | { undone: { turn: string; files: KeptStep[] } }
   | { redone: { turn: string; files: KeptStep[] } };
 
@@ -150,6 +152,10 @@ export class ChangeLog {
     if (this.file(path)) this.keep({ reviewed: { path } });
   }
 
+  reopened(steps: readonly FileStep[]): void {
+    this.keep({ reopened: { files: this.encodeSteps(steps) } });
+  }
+
   undone(turn: string, steps: readonly FileStep[]): void {
     this.keep({ undone: { turn, files: this.encodeSteps(steps) } });
   }
@@ -205,6 +211,7 @@ export class ChangeLog {
       }
       return;
     }
+    if ("reopened" in record) return this.track(record.reopened.files.map((kept) => this.decodeStep(kept)));
     if ("undone" in record) {
       const { turn, files } = record.undone;
       const steps = files.map((kept) => this.decodeStep(kept));

@@ -52,19 +52,20 @@ export class Review {
     });
   }
 
-  /** Puts back what was there before a file's changes, or before one of them. */
-  reject(path: string, hunk?: Hunk): Promise<void> {
+  /** Puts back what was there before a file's changes, or before one of them. Resolves to what that did, for `restore`. */
+  reject(path: string, hunk?: Hunk): Promise<FileStep | undefined> {
     return this.queue(async () => {
       const file = this.changes.file(path);
-      if (!file) return;
+      if (!file) return undefined;
       if (file.opaque) throw new Error("Its earlier content was not kept, because it is large or not text.");
       const current = await presentText(path);
       const { base, hunks } = openChanges(file, current);
       const found = hunk && hunks.find((other) => sameHunk(other, hunk));
-      if (hunk && !found) return;
+      if (hunk && !found) return undefined;
       const next = found ? revertHunk(base, current, found) : base;
       await this.write(path, next, file.crlf);
       this.changes.reviewed(path, base, next);
+      return { path, before: current, after: next, crlf: file.crlf };
     });
   }
 
@@ -72,12 +73,27 @@ export class Review {
     for (const { path } of this.changes.files.peek()) await this.accept(path);
   }
 
+  /** Takes back that changes were rejected: they are in the files again, and open. */
+  restore(rejected: readonly FileStep[]): Promise<TurnResult> {
+    return this.queue(async () => {
+      const { steps, left } = await this.rewrite(rejected, (step, current) => {
+        const merged = merge3(step.after, current, step.before);
+        return merged.conflicts ? undefined : merged.text;
+      });
+      this.changes.reopened(steps);
+      return { done: steps.map((step) => step.path), left };
+    });
+  }
+
   /** Files that cannot be put back stay open. */
-  async rejectAll(): Promise<TurnResult> {
-    const result: TurnResult = { done: [], left: [] };
+  async rejectAll(): Promise<TurnResult & { steps: FileStep[] }> {
+    const result: TurnResult & { steps: FileStep[] } = { done: [], left: [], steps: [] };
     for (const { path } of this.changes.files.peek()) {
       await this.reject(path).then(
-        () => result.done.push(path),
+        (step) => {
+          result.done.push(path);
+          if (step) result.steps.push(step);
+        },
         (error: unknown) => result.left.push({ path, reason: errorMessage(error) }),
       );
     }

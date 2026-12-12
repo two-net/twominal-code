@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { branchLabel, decorations, diffLines, dirtyChanges, isIgnored, resourceGroups, statusLetter } from "./gitModel";
+import { branchLabel, decorations, dirtyChanges, isIgnored, resourceGroups, statusLetter } from "./gitModel";
 
 const files = [
   { path: "src/a.ts", xy: ".M" },
@@ -54,30 +54,7 @@ describe("decorations", () => {
   });
 });
 
-describe("line diff", () => {
-  it("finds inserted, deleted and changed runs", () => {
-    expect(diffLines(["a", "b", "c"], ["a", "b", "c"])).toEqual([]);
-    expect(diffLines(["a", "c"], ["a", "b", "c"])).toEqual([{ originalStart: 1, originalLength: 0, modifiedStart: 1, modifiedLength: 1 }]);
-    expect(diffLines(["a", "b", "c"], ["a", "c"])).toEqual([{ originalStart: 1, originalLength: 1, modifiedStart: 1, modifiedLength: 0 }]);
-    expect(diffLines(["a", "b", "c", "d"], ["a", "x", "y", "d"])).toEqual([{ originalStart: 1, originalLength: 2, modifiedStart: 1, modifiedLength: 2 }]);
-  });
-
-  it("handles separate changes in one text", () => {
-    const original = ["1", "2", "3", "4", "5", "6", "7", "8"];
-    const modified = ["1", "new", "2", "3", "4", "6", "7", "eight"];
-    expect(diffLines(original, modified)).toEqual([
-      { originalStart: 1, originalLength: 0, modifiedStart: 1, modifiedLength: 1 },
-      { originalStart: 4, originalLength: 1, modifiedStart: 5, modifiedLength: 0 },
-      { originalStart: 7, originalLength: 1, modifiedStart: 7, modifiedLength: 1 },
-    ]);
-  });
-
-  it("gives up gracefully past the cost limit", () => {
-    const a = Array.from({ length: 50 }, (_, i) => `a${i}`);
-    const b = Array.from({ length: 50 }, (_, i) => `b${i}`);
-    expect(diffLines(a, b, 10)).toEqual([{ originalStart: 0, originalLength: 50, modifiedStart: 0, modifiedLength: 50 }]);
-  });
-
+describe("the change bars", () => {
   it("makes gutter changes", () => {
     expect(dirtyChanges("a\nb\nc\n", "a\nb2\nc\nd\n")).toEqual([
       { kind: "modified", startLine: 2, endLine: 2 },

@@ -147,6 +147,14 @@ pub fn run() {
             platform::git::git_refs,
             platform::git::git_checkout,
             platform::git::git_create_branch,
+            platform::git_snapshot::git_snapshot,
+            platform::git_snapshot::git_snapshot_changes,
+            platform::git_snapshot::git_snapshot_show,
+            platform::git_snapshot::git_snapshot_drop,
+            platform::git_worktree::git_worktree_add,
+            platform::git_worktree::git_worktree_remove,
+            platform::git_worktree::git_merge,
+            platform::git_worktree::git_merge_abort,
             terminal::terminal_spawn,
             terminal::terminal_write,
             terminal::terminal_resize,
@@ -184,6 +192,7 @@ pub fn run() {
             let paths = AppPaths::resolve(app.handle())?;
             app.manage(StateStore::load(paths.data_dir.join("state.json")));
             app.manage(paths);
+            platform::git_snapshot::clear(app.handle());
             // Before any window exists, so none opens in the wrong colours.
             appearance::init(app.handle());
             // Lossy, like the single-instance plugin: `args()` would panic on

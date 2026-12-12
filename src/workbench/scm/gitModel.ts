@@ -1,7 +1,8 @@
 // Git status as the Source Control view and decorations show it, following
 // VS Code's Git extension (MIT): its resource groups, status letters,
-// colours and folder propagation, plus the line diff for change bars.
+// colours and folder propagation, plus the change bars of the editor gutter.
 
+import { diffLines } from "../../base/lines";
 import type { GitFileStatus, GitHead } from "../../platform/ipc";
 
 export type GroupId = "merge" | "index" | "workingTree" | "untracked";
@@ -260,99 +261,6 @@ export function branchLabel(head: GitHead, groups: ResourceGroups): string {
   const staged = groups.index.length > 0 ? "+" : "";
   const merge = groups.merge.length > 0 ? "!" : "";
   return `${name}${dirty}${staged}${merge}`;
-}
-
-export interface LineChange {
-  /** 0-based first line in the original, and how many lines. */
-  originalStart: number;
-  originalLength: number;
-  /** 0-based first line in the modified text, and how many lines. */
-  modifiedStart: number;
-  modifiedLength: number;
-}
-
-/**
- * The changed runs of lines between two texts (Myers' algorithm, after
- * trimming the common start and end). Past `maxCost` edits the middle is
- * reported as one change.
- */
-export function diffLines(original: readonly string[], modified: readonly string[], maxCost = 4000): LineChange[] {
-  let start = 0;
-  while (start < original.length && start < modified.length && original[start] === modified[start]) start++;
-  let endO = original.length;
-  let endM = modified.length;
-  while (endO > start && endM > start && original[endO - 1] === modified[endM - 1]) {
-    endO--;
-    endM--;
-  }
-  const a = original.slice(start, endO);
-  const b = modified.slice(start, endM);
-  if (a.length === 0 && b.length === 0) return [];
-  if (a.length === 0 || b.length === 0) return [{ originalStart: start, originalLength: a.length, modifiedStart: start, modifiedLength: b.length }];
-  const script = myers(a, b, maxCost);
-  if (!script) return [{ originalStart: start, originalLength: a.length, modifiedStart: start, modifiedLength: b.length }];
-  return script.map((c) => ({ ...c, originalStart: c.originalStart + start, modifiedStart: c.modifiedStart + start }));
-}
-
-/** Myers' O(ND) diff; undefined if it would take more than `maxCost` edits. */
-function myers(a: readonly string[], b: readonly string[], maxCost: number): LineChange[] | undefined {
-  const n = a.length;
-  const m = b.length;
-  const max = Math.min(n + m, maxCost);
-  const offset = max + 1;
-  const v = new Int32Array(2 * max + 3);
-  const trace: Int32Array[] = [];
-  let found = false;
-  for (let d = 0; d <= max && !found; d++) {
-    trace.push(v.slice());
-    for (let k = -d; k <= d; k += 2) {
-      let x = k === -d || (k !== d && v[offset + k - 1]! < v[offset + k + 1]!) ? v[offset + k + 1]! : v[offset + k - 1]! + 1;
-      let y = x - k;
-      while (x < n && y < m && a[x] === b[y]) {
-        x++;
-        y++;
-      }
-      v[offset + k] = x;
-      if (x >= n && y >= m) {
-        found = true;
-        break;
-      }
-    }
-  }
-  if (!found) return undefined;
-  // Walk back through the trace, collecting the edits as runs.
-  const edits: { o: number; m: number; kind: "del" | "ins" }[] = [];
-  let x = n;
-  let y = m;
-  for (let d = trace.length - 1; d > 0; d--) {
-    const vd = trace[d]!;
-    const k = x - y;
-    const prevK = k === -d || (k !== d && vd[offset + k - 1]! < vd[offset + k + 1]!) ? k + 1 : k - 1;
-    const prevX = vd[offset + prevK]!;
-    const prevY = prevX - prevK;
-    while (x > prevX && y > prevY) {
-      x--;
-      y--;
-    }
-    if (x === prevX) edits.push({ o: x, m: prevY, kind: "ins" });
-    else edits.push({ o: prevX, m: y, kind: "del" });
-    x = prevX;
-    y = prevY;
-  }
-  edits.reverse();
-  const changes: LineChange[] = [];
-  for (const edit of edits) {
-    const last = changes[changes.length - 1];
-    const o = edit.o;
-    const mm = edit.m;
-    if (last && last.originalStart + last.originalLength === o && last.modifiedStart + last.modifiedLength === mm) {
-      if (edit.kind === "del") last.originalLength++;
-      else last.modifiedLength++;
-    } else {
-      changes.push({ originalStart: o, originalLength: edit.kind === "del" ? 1 : 0, modifiedStart: mm, modifiedLength: edit.kind === "ins" ? 1 : 0 });
-    }
-  }
-  return changes;
 }
 
 export interface DirtyChange {

@@ -4,7 +4,8 @@
 // are saved after, and the whole edit can be undone in one step.
 
 import { basename } from "../base/paths";
-import { isPlatformError, readFile, stat, writeTextFile } from "../platform/ipc";
+import { deletePath, isPlatformError, readFile, stat, writeTextFile } from "../platform/ipc";
+import type { FileText } from "../base/lines";
 import { decode, encodingFromBOM, sniff } from "./encoding";
 import { monaco } from "./monaco";
 import { settings } from "./settings";
@@ -171,15 +172,8 @@ export async function currentText(path: string): Promise<string> {
  * If it cannot be saved, the edit is taken back.
  */
 export async function replaceFileText(path: string, text: string): Promise<void> {
-  const exists = await stat(path).then(
-    () => true,
-    (error: unknown) => {
-      if (isPlatformError(error, "ENOENT")) return false;
-      throw error;
-    },
-  );
   // Nothing to edit in an empty new file; it only has to be there.
-  if (!exists && text === "" && !textFiles.get(path)) return void (await writeTextFile(path, "", { mkdirp: true }));
+  if ((await missing(path)) && text === "" && !textFiles.get(path)) return void (await writeTextFile(path, "", { mkdirp: true }));
   const file = await textFiles.open(path, { allowMissing: true });
   const wasDirty = file.dirty.peek();
   const edit = minimalLineEdit(file.model.getLinesContent(), text.split(/\r\n|\r|\n/), file.model.getEOL());
@@ -194,6 +188,68 @@ export async function replaceFileText(path: string, text: string): Promise<void>
     throw failure;
   }
 }
+
+/** Files above this are not compared, kept or put back: a transcript would grow with each of them. */
+export const COMPARED_SIZE_LIMIT = 1024 * 1024;
+
+/** The bytes of a file are not a text to compare, or too long for one. */
+export class NotComparableError extends Error {}
+
+export interface DiskText {
+  /** With "\n" line ends. */
+  text: string;
+  crlf: boolean;
+}
+
+/** Bytes as a text to compare. Throws `NotComparableError` for those that are none. */
+export function comparableText(bytes: Uint8Array, path: string): DiskText {
+  if (bytes.length > COMPARED_SIZE_LIMIT) throw new NotComparableError(`${basename(path)} is too large.`);
+  if (!encodingFromBOM(bytes) && sniff(bytes).binary) throw new NotComparableError(`${basename(path)} is not text.`);
+  const encoding = textFiles.get(path)?.encoding.peek() ?? settings().get<string>("files.encoding", { resource: path }) ?? "utf8";
+  const { text } = decode(bytes, encoding);
+  return { text: text.replace(/\r\n?/g, "\n"), crlf: text.includes("\r\n") };
+}
+
+/**
+ * What is in a file on disk now, or null if there is none. An open editor
+ * without unsaved changes shows it from then on, without waiting for the
+ * file watcher. For finding out what a program did to the file.
+ */
+export async function rereadText(path: string): Promise<DiskText | null> {
+  await textFiles.get(path)?.diskChanged("changed");
+  try {
+    const info = await stat(path);
+    if (info.kind !== "file") throw new NotComparableError(`${basename(path)} is not a file.`);
+    if (info.size > COMPARED_SIZE_LIMIT) throw new NotComparableError(`${basename(path)} is too large.`);
+    return comparableText(await readFile(path), path);
+  } catch (error) {
+    if (isPlatformError(error, "ENOENT")) return null;
+    throw error;
+  }
+}
+
+/**
+ * Makes `path` have this text, as one edit that can be undone in an editor;
+ * null puts the file in the trash. `crlf` is for a file that has to be made.
+ */
+export async function setFileText(path: string, text: FileText, options: { crlf?: boolean } = {}): Promise<void> {
+  if (text !== null) {
+    if (options.crlf && !textFiles.get(path) && (await missing(path))) return void (await writeTextFile(path, text.replace(/\n/g, "\r\n"), { mkdirp: true }));
+    return replaceFileText(path, text);
+  }
+  if (await missing(path)) return;
+  await deletePath(path, true);
+  textFiles.diskChanged([{ kind: "deleted", path }]);
+}
+
+const missing = (path: string): Promise<boolean> =>
+  stat(path).then(
+    () => false,
+    (error: unknown) => {
+      if (isPlatformError(error, "ENOENT")) return true;
+      throw error;
+    },
+  );
 
 /** A position in `text` (with "\n" line ends), as Monaco counts. */
 function positionAt(text: string, offset: number): monaco.IPosition {

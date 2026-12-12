@@ -12,6 +12,8 @@ pub mod error;
 pub mod file_index;
 pub mod fs;
 pub mod git;
+pub mod git_snapshot;
+pub mod git_worktree;
 pub mod globs;
 pub mod key_repeat;
 pub mod paths;

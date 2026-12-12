@@ -24,7 +24,7 @@ Not built yet: the **extension host** ([#11](https://github.com/two-net/twominal
 
 Shared code that belongs to no component:
 
-- `src/base/`: paths, globs, filters, events and motion.
+- `src/base/`: paths, globs, filters, events, motion, and the line diff and three-way merge (`lines.ts`).
 - `src/start.ts` and `src/splash.ts`: the page's entry and the splash screen.
 - `src/platform/ipc.ts`: a typed client for the Rust commands, with no logic of its own.
 

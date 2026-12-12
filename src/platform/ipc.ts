@@ -271,6 +271,42 @@ export const gitCheckout = (git: string, root: string, target: string, options: 
 export const gitCreateBranch = (git: string, root: string, name: string, from?: string) =>
   invoke<void>("git_create_branch", { git, root, name, from: from ?? null });
 
+/**
+ * The working copy as it is now, kept apart from the repository. `store` names
+ * a caller's snapshots: the ones it compares have to be in the same.
+ */
+export interface GitSnapshot {
+  tree: string;
+  large: Record<string, string>;
+}
+
+export interface GitSnapshotChange {
+  /** Relative to the root, with `/`. */
+  path: string;
+  kind: "added" | "changed" | "deleted";
+  /** Whether the file can be read back from the snapshots. */
+  kept: boolean;
+}
+
+export const gitSnapshot = (git: string, root: string, store: string) => invoke<GitSnapshot>("git_snapshot", { git, root, store });
+export const gitSnapshotChanges = (git: string, root: string, store: string, from: GitSnapshot, to: GitSnapshot) =>
+  invoke<GitSnapshotChange[]>("git_snapshot_changes", { git, root, store, from, to });
+export const gitSnapshotShow = (git: string, root: string, store: string, snapshot: GitSnapshot, path: string) =>
+  invoke<ArrayBuffer>("git_snapshot_show", { git, root, store, snapshot, path }).then((buffer) => new Uint8Array(buffer));
+export const gitSnapshotDrop = (store: string) => invoke<void>("git_snapshot_drop", { store });
+
+/** A new worktree at `path`, on a new branch from the last commit. */
+export const gitWorktreeAdd = (git: string, root: string, path: string, branch: string) =>
+  invoke<void>("git_worktree_add", { git, root, path, branch });
+/** Removes a worktree with everything in it, and its branch. */
+export const gitWorktreeRemove = (git: string, root: string, path: string, branch?: string) =>
+  invoke<void>("git_worktree_remove", { git, root, path, branch: branch ?? null });
+/** Merges a branch, with `squash` as staged changes. Resolves to the files with conflicts. */
+export const gitMerge = (git: string, root: string, branch: string, squash: boolean) =>
+  invoke<string[]>("git_merge", { git, root, branch, squash });
+/** Back to before a merge that has conflicts. */
+export const gitMergeAbort = (git: string, root: string) => invoke<void>("git_merge_abort", { git, root });
+
 // ---- Terminals ----
 
 export interface TerminalSpawnOptions {

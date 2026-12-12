@@ -27,22 +27,22 @@ pub struct GitFound {
 }
 
 /// One `git` run.
-struct Git<'a> {
-    git: &'a str,
-    cwd: &'a Path,
-    log: &'a dyn Fn(String),
+pub(super) struct Git<'a> {
+    pub git: &'a str,
+    pub cwd: &'a Path,
+    pub log: &'a dyn Fn(String),
 }
 
-struct Output {
-    stdout: Vec<u8>,
+pub(super) struct Output {
+    pub stdout: Vec<u8>,
 }
 
 impl Git<'_> {
-    fn run(&self, args: &[&str]) -> Result<Output> {
+    pub fn run(&self, args: &[&str]) -> Result<Output> {
         self.run_with(args, None, &[])
     }
 
-    fn run_with(
+    pub fn run_with(
         &self,
         args: &[&str],
         stdin: Option<&[u8]>,
@@ -100,7 +100,7 @@ impl Git<'_> {
         })
     }
 
-    fn text(&self, args: &[&str]) -> Result<String> {
+    pub fn text(&self, args: &[&str]) -> Result<String> {
         Ok(String::from_utf8_lossy(&self.run(args)?.stdout).into_owned())
     }
 
@@ -358,7 +358,7 @@ fn root_for(git: &Git, path: &Path) -> Result<Option<String>> {
     Ok(Some(root.to_string_lossy().into_owned()))
 }
 
-fn logger<R: Runtime>(window: WebviewWindow<R>) -> impl Fn(String) + Send + 'static {
+pub(super) fn logger<R: Runtime>(window: WebviewWindow<R>) -> impl Fn(String) + Send + 'static {
     move |line: String| {
         let _ = window.emit("git-log", line);
     }
@@ -366,10 +366,10 @@ fn logger<R: Runtime>(window: WebviewWindow<R>) -> impl Fn(String) + Send + 'sta
 
 macro_rules! with_git {
     ($window:expr, $git:expr, $cwd:expr, |$g:ident| $body:expr) => {{
-        let log = logger($window);
+        let log = $crate::platform::git::logger($window);
         blocking(move || {
-            let cwd = PathBuf::from(&$cwd);
-            let $g = Git {
+            let cwd = std::path::PathBuf::from(&$cwd);
+            let $g = $crate::platform::git::Git {
                 git: &$git,
                 cwd: &cwd,
                 log: &log,
@@ -379,6 +379,7 @@ macro_rules! with_git {
         .await
     }};
 }
+pub(super) use with_git;
 
 #[tauri::command]
 pub async fn git_find(candidates: Vec<String>) -> Result<Option<GitFound>> {
@@ -591,7 +592,40 @@ pub async fn git_create_branch<R: Runtime>(
 }
 
 #[cfg(test)]
+pub(super) mod testing {
+    use super::*;
+
+    /// A repository with config that ignores the user's own (signing, hooks).
+    pub fn repo() -> (tempfile::TempDir, String) {
+        let dir = tempfile::tempdir().unwrap();
+        let git = find(&[]).expect("git is installed").path;
+        let log = |_: String| {};
+        let g = Git {
+            git: &git,
+            cwd: dir.path(),
+            log: &log,
+        };
+        g.run(&["init", "-q", "-b", "main"]).unwrap();
+        for (key, value) in [
+            ("user.name", "Test"),
+            ("user.email", "test@example.com"),
+            ("commit.gpgsign", "false"),
+            ("core.hooksPath", "/dev/null"),
+        ] {
+            g.run(&["config", key, value]).unwrap();
+        }
+        (dir, git)
+    }
+
+    pub fn commit_all(git: &Git, message: &str) {
+        git.run(&["add", "-A"]).unwrap();
+        git.run(&["commit", "-q", "-m", message]).unwrap();
+    }
+}
+
+#[cfg(test)]
 mod tests {
+    use super::testing::repo;
     use super::*;
 
     fn no_log() -> impl Fn(String) {
@@ -660,28 +694,6 @@ u UU N... 100644 100644 100644 100644 d1 d2 d3 conflict.txt\0\
                 ("v1", RefKind::Tag, false),
             ]
         );
-    }
-
-    /// A repository with config that ignores the user's own (signing, hooks).
-    fn repo() -> (tempfile::TempDir, String) {
-        let dir = tempfile::tempdir().unwrap();
-        let git = find(&[]).expect("git is installed").path;
-        let log = no_log();
-        let g = Git {
-            git: &git,
-            cwd: dir.path(),
-            log: &log,
-        };
-        g.run(&["init", "-q", "-b", "main"]).unwrap();
-        for (key, value) in [
-            ("user.name", "Test"),
-            ("user.email", "test@example.com"),
-            ("commit.gpgsign", "false"),
-            ("core.hooksPath", "/dev/null"),
-        ] {
-            g.run(&["config", key, value]).unwrap();
-        }
-        (dir, git)
     }
 
     #[test]

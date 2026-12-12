@@ -239,6 +239,10 @@ const EDITOR: SettingSchema[] = [
   { key: "editor.trimAutoWhitespace", type: "boolean", default: true, description: "Remove trailing auto inserted whitespace.", scope: "language-overridable", category: "Text Editor" },
   { key: "editor.wordWrap", type: "string", default: "off", enum: ["off", "on", "wordWrapColumn", "bounded"], description: "Controls how lines should wrap.", scope: "language-overridable", category: "Text Editor" },
   { key: "editor.lineNumbers", type: "string", default: "on", enum: ["off", "on", "relative", "interval"], description: "Controls the display of line numbers.", category: "Text Editor" },
+  // Monaco's standalone build turns these three off or down (its editor.api.js); VS Code's defaults apply here.
+  { key: "editor.glyphMargin", type: "boolean", default: true, description: "Controls whether the editor should render the vertical glyph margin. Glyph margin is mostly used for debugging.", category: "Text Editor" },
+  { key: "editor.wrappingIndent", type: "string", default: "same", enum: ["none", "same", "indent", "deepIndent"], description: "Controls the indentation of wrapped lines.", category: "Text Editor" },
+  { key: "editor.autoIndent", type: "string", default: "full", enum: ["none", "keep", "brackets", "advanced", "full"], description: "Controls whether the editor should automatically adjust the indentation when users type, paste, move or indent lines.", scope: "language-overridable", category: "Text Editor" },
   { key: "editor.renderWhitespace", type: "string", default: "selection", enum: ["none", "boundary", "selection", "trailing", "all"], description: "Controls how the editor should render whitespace characters.", category: "Text Editor" },
   { key: "editor.rulers", type: "array", default: [], description: "Render vertical rulers after a certain number of monospace characters.", scope: "language-overridable", category: "Text Editor" },
   { key: "editor.formatOnSave", type: "boolean", default: false, description: "Format a file on save. A formatter must be available and the editor must not be shutting down.", scope: "language-overridable", category: "Text Editor › Formatting" },

@@ -482,7 +482,8 @@ function WatchView() {
 const stoppedLabel = (reason: string | undefined, description?: string) => description ?? (reason ? `Paused on ${reason}` : "Paused");
 
 function FrameRow({ session, thread, frame, depth }: { session: DebugSession; thread: ThreadModel; frame: StackFrame; depth: number }) {
-  const focused = focusedFrame.value === frame;
+  // By id within the session: a frame fetched again is a new object.
+  const focused = focusedFrame.value?.id === frame.id && focusedSession.value === session;
   const source = frame.source;
   const subtle = frame.presentationHint === "subtle" || source?.presentationHint === "deemphasize";
   if (frame.presentationHint === "label") {

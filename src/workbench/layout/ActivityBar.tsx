@@ -14,13 +14,16 @@ export function ActivityBar() {
           const active = container.id === activeId;
           const badge = container.badge?.() ?? 0;
           const title = key ? `${container.title} (${key})` : container.title;
+          const label = badge ? `${title} - ${badge} pending change${badge === 1 ? "" : "s"}` : title;
           return (
             <li key={container.id}>
               <button
                 class={`activitybar-item${active ? " active" : ""}`}
                 role="tab"
                 aria-selected={active}
-                title={badge ? `${title} - ${badge} pending change${badge === 1 ? "" : "s"}` : title}
+                title={label}
+                // Named explicitly: the badge's number would otherwise be the whole accessible name.
+                aria-label={label}
                 onClick={() => {
                   // Clicking the active container hides the side bar, as in VS Code.
                   if (active) layout.sideBarVisible.value = false;
@@ -28,7 +31,11 @@ export function ActivityBar() {
                 }}
               >
                 <Codicon name={container.icon} />
-                {badge > 0 && <span class="activitybar-badge">{badge > 999 ? "1k+" : badge}</span>}
+                {badge > 0 && (
+                  <span class="activitybar-badge" aria-hidden="true">
+                    {badge > 999 ? "1k+" : badge}
+                  </span>
+                )}
               </button>
             </li>
           );

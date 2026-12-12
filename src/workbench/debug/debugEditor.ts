@@ -54,7 +54,8 @@ function breakpointDecoration(model: monaco.editor.ITextModel, b: SourceBreakpoi
       glyphMarginHoverMessage: { value: breakpointMessage(b, status, activated).replace(/[\\`*_{}[\]()#+\-.!<>]/g, "\\$&").replace(/\n/g, "  \n") },
       stickiness: monaco.editor.TrackedRangeStickiness.NeverGrowsWhenTypingAtEdges,
       overviewRuler: settingValue<boolean>("debug.showBreakpointsInOverviewRuler", false) ? { color: "rgb(229, 20, 0)", position: monaco.editor.OverviewRulerLane.Left } : undefined,
-      zIndex: 1,
+      // As in VS Code: breakpoint and stack frame glyphs share a zIndex, so Monaco joins them in one element.
+      zIndex: 9999,
     },
   };
 }
@@ -74,12 +75,13 @@ function frameDecorations(model: monaco.editor.ITextModel, path: string): monaco
         className: kind === "top" ? "debug-top-stack-frame-line" : "debug-focused-stack-frame-line",
         glyphMarginClassName: `codicon codicon-${kind === "top" ? "debug-stackframe" : "debug-stackframe-focused"} debug-glyph debug-${kind}-stack-frame`,
         stickiness: monaco.editor.TrackedRangeStickiness.NeverGrowsWhenTypingAtEdges,
-        zIndex: 2,
+        zIndex: 9999,
       },
     });
   };
   if (top?.source?.path === path) add(top.line, "top");
-  if (frame && frame !== top && frame.source?.path === path) add(frame.line, "focused");
+  // By id: the frames are fetched again on each stop, so the objects differ.
+  if (frame && frame.id !== top?.id && frame.source?.path === path) add(frame.line, "focused");
   return out;
 }
 

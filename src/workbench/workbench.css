@@ -3190,6 +3190,27 @@ body.debugging .statusbar {
   color: var(--wb-debug-stackframe-focused);
 }
 
+/* A breakpoint on the stopped line: Monaco joins both glyphs into one element,
+   so the arrow is drawn with the breakpoint's dot inside, as in VS Code. */
+.monaco-editor .debug-glyph[class*="codicon-debug-breakpoint"].debug-top-stack-frame::after,
+.monaco-editor .debug-glyph[class*="codicon-debug-breakpoint"].debug-focused-stack-frame::after {
+  content: "\eb8a";
+  font-family: codicon;
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--wb-debug-breakpoint);
+}
+
+.monaco-editor .debug-glyph[class*="codicon-debug-breakpoint"].debug-disabled.debug-top-stack-frame::after,
+.monaco-editor .debug-glyph[class*="codicon-debug-breakpoint"].debug-unverified.debug-top-stack-frame::after,
+.monaco-editor .debug-glyph[class*="codicon-debug-breakpoint"].debug-disabled.debug-focused-stack-frame::after,
+.monaco-editor .debug-glyph[class*="codicon-debug-breakpoint"].debug-unverified.debug-focused-stack-frame::after {
+  color: var(--wb-debug-breakpoint-disabled);
+}
+
 .monaco-editor .debug-top-stack-frame-line {
   background: var(--wb-debug-frame-line);
 }

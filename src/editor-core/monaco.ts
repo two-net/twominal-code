@@ -185,7 +185,8 @@ export function languageName(id: string): string {
 
 /** VS Code's `editor.*` settings, as Monaco's editor options (same names). */
 export function editorOptions(scope: SettingsScope = {}): monaco.editor.IEditorOptions {
-  const options = { ...(settings().get<Record<string, unknown>>("editor", scope) ?? {}) };
+  // VS Code's default, which Monaco's standalone build lowers to 2 and VS Code does not offer as a setting.
+  const options: Record<string, unknown> = { overviewRulerLanes: 3, ...(settings().get<Record<string, unknown>>("editor", scope) ?? {}) };
   // Model options are applied to the model, not the editor.
   for (const key of ["tabSize", "insertSpaces", "detectIndentation", "trimAutoWhitespace", "defaultFormatter", "formatOnSave"]) {
     delete options[key];

@@ -12,7 +12,11 @@ export interface OutputChannel {
   lines: Signal<string[]>;
   append(text: string): void;
   appendLine(line: string): void;
+  /** Has only this text from now on. */
+  replace(text: string): void;
   clear(): void;
+  /** Takes the channel out of the list. */
+  dispose(): void;
 }
 
 export const outputChannels = signal<OutputChannel[]>([]);
@@ -40,9 +44,19 @@ export function getOutputChannel(id: string, name = id): OutputChannel {
       push([partial + line]);
       partial = "";
     },
+    replace(text) {
+      partial = "";
+      const parts = text.split(/\r?\n/);
+      partial = parts.pop() ?? "";
+      lines.value = parts.slice(-MAX_LINES);
+    },
     clear() {
       lines.value = [];
       partial = "";
+    },
+    dispose() {
+      outputChannels.value = outputChannels.peek().filter((c) => c !== channel);
+      if (activeOutputChannel.peek() === id) activeOutputChannel.value = "main";
     },
   };
   outputChannels.value = [...outputChannels.value, channel].sort((a, b) => a.name.localeCompare(b.name));

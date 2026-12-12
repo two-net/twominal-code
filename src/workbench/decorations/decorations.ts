@@ -41,11 +41,20 @@ export function decorationsChanged(): void {
 /** The decoration to show for a path; reading it subscribes to changes. */
 export function fileDecoration(path: string, isFolder = false): FileDecoration | undefined {
   void decorationsVersion.value;
-  for (const provider of providers) {
-    const decoration = provider(path, isFolder);
-    if (decoration) return decoration;
-  }
-  return undefined;
+  return merged(providers.flatMap((provider) => provider(path, isFolder) ?? []));
+}
+
+/** Several have something to say about a file: all badges, and the first colour. */
+export function merged(all: readonly FileDecoration[]): FileDecoration | undefined {
+  if (all.length < 2) return all[0];
+  const join = (texts: readonly (string | undefined)[], between: string) => texts.filter(Boolean).join(between) || undefined;
+  return {
+    letter: join(all.map(({ letter }) => letter), ", "),
+    tooltip: join(all.map(({ tooltip }) => tooltip), " • "),
+    color: all.find(({ color }) => color)?.color,
+    strikethrough: all.some(({ strikethrough }) => strikethrough),
+    bubble: all.some(({ bubble }) => bubble),
+  };
 }
 
 registerSettings([

@@ -85,18 +85,19 @@ export function newWorkspaceText(folders: readonly string[], file: string, absol
   return `{\n\t"folders": [\n${entries.join(",\n")}\n\t],\n\t"settings": {}\n}\n`;
 }
 
-/** Adds folders (ones already there are skipped), at the end or at `index`. */
-export function addFolders(text: string, file: string, folders: readonly string[], absolute: boolean, index?: number): string {
+/** Adds folders (ones already there are skipped), at the end or at `index`. One can have a name of its own. */
+export function addFolders(text: string, file: string, folders: readonly (string | { path: string; name?: string })[], absolute: boolean, index?: number): string {
   const current = new Set(parseWorkspace(text, file).folders.map((f) => f.path));
   let result = text.trim() ? text : "{}";
   const data = parse(result, [], { allowTrailingComma: true }) as { folders?: unknown } | undefined;
   let at = index ?? (Array.isArray(data?.folders) ? data.folders.length : 0);
   if (!Array.isArray(data?.folders)) result = applyEdits(result, modify(result, ["folders"], [], { formattingOptions: FORMAT }));
   for (const folder of folders) {
-    const path = resolvePath("/", folder);
+    const { path: given, name } = typeof folder === "string" ? { path: folder, name: undefined } : folder;
+    const path = resolvePath("/", given);
     if (current.has(path)) continue;
     current.add(path);
-    const edits = modify(result, ["folders", at], { path: storedPath(path, file, absolute) }, { formattingOptions: FORMAT, isArrayInsertion: true });
+    const edits = modify(result, ["folders", at], { path: storedPath(path, file, absolute), ...(name && { name }) }, { formattingOptions: FORMAT, isArrayInsertion: true });
     result = applyEdits(result, edits);
     at++;
   }

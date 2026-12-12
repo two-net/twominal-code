@@ -10,7 +10,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { build } from "vite";
 import { decode, MessageReader, type SharedTypes } from "../protocol/codec";
-import { Rpc } from "../protocol/rpc";
+import { Rpc, type Remote } from "../protocol/rpc";
 import type { ExtensionData, ExtensionStats, HostServices, InitData, WatchdogMessage, WindowServices } from "../protocol/services";
 import { sharedTypes } from "./sharedTypes";
 
@@ -66,16 +66,19 @@ export async function makeExtension(folder: string, name: string, { manifest = {
   return { id: `test.${name}`, path, builtin: false, manifest: json };
 }
 
-export async function startTestHost(extensions: Record<string, TestExtension>, options: { services?: Partials<WindowServices>; init?: Partial<InitData>; types?: SharedTypes } = {}): Promise<TestHost> {
-  const program = join(await buildHost(), "main.mjs");
-  const folder = await realpath(await mkdtemp(join(tmpdir(), "twominal-ext-")));
-  const token = randomBytes(16).toString("hex");
-  const lines: TestHost["lines"] = [];
-  const stats: TestHost["stats"] = new Map();
-  const watchdog: WatchdogMessage[] = [];
-  const output: string[] = [];
-  const registered = new Set<string>();
+export interface Launched {
+  process: ChildProcess;
+  send(messages: Uint8Array): void;
+  exited: Promise<number | null>;
+  /** Ends the connection, as closing the window does. */
+  leave(): void;
+  dispose(): Promise<void>;
+}
 
+/** Starts the host's process and connects to it, as the app does. */
+export async function launchHost(on: { messages(bytes: Uint8Array): void; watchdog(bytes: Uint8Array): void; output(text: string): void }): Promise<Launched> {
+  const program = join(await buildHost(), "main.mjs");
+  const token = randomBytes(16).toString("hex");
   const sockets: Socket[] = [];
   let main!: Socket;
   const server = createServer();
@@ -83,32 +86,59 @@ export async function startTestHost(extensions: Record<string, TestExtension>, o
     server.on("connection", (socket) => {
       sockets.push(socket);
       socket.on("error", () => undefined);
-      let reader: MessageReader | undefined;
+      let read: ((bytes: Uint8Array) => void) | undefined;
       let hello = Buffer.alloc(0);
       socket.on("data", (chunk) => {
-        if (reader) return reader.read(chunk);
+        if (read) return read(chunk);
         hello = Buffer.concat([hello, chunk]);
         const end = hello.indexOf(10);
         if (end < 0) return;
         const [said, role] = hello.subarray(0, end).toString().split(" ");
         if (said !== token) return void socket.destroy();
-        reader = new MessageReader(role === "main" ? (message) => rpc.receive(message) : (message) => watchdog.push(decode(message) as WatchdogMessage));
+        read = role === "main" ? on.messages : on.watchdog;
         if (role === "main") {
           main = socket;
           done();
         }
-        reader.read(hello.subarray(end + 1));
+        read(hello.subarray(end + 1));
       });
     }),
   );
   await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
-  const rpc = new Rpc<HostServices>({ types: options.types ?? sharedTypes, send: (message) => main.write(message), onError: (text, error) => lines.push({ level: "error", text: `${text}: ${String(error)}` }) });
-
   const { port } = server.address() as AddressInfo;
   const child = spawn(existsSync(bundled) ? bundled : process.execPath, [program], { env: { ...process.env, TWOMINAL_EXTENSION_HOST: `${port}:${token}` }, stdio: ["ignore", "pipe", "pipe"] });
-  for (const stream of [child.stdout, child.stderr]) stream.on("data", (chunk: Buffer) => output.push(chunk.toString()));
-  const exited = new Promise<number | null>((done) => child.once("exit", (code) => (rpc.close("The extension host has stopped."), done(code))));
+  const output: string[] = [];
+  for (const stream of [child.stdout, child.stderr]) stream.on("data", (chunk: Buffer) => (output.push(chunk.toString()), on.output(chunk.toString())));
+  const exited = new Promise<number | null>((done) => child.once("exit", done));
   await Promise.race([connected, exited.then((code) => Promise.reject(new Error(`The host ended with ${code}: ${output.join("")}`)))]);
+  return {
+    process: child,
+    send: (messages) => void main.write(messages),
+    exited,
+    leave: () => sockets.forEach((socket) => socket.destroy()),
+    dispose: async () => {
+      child.kill("SIGKILL");
+      await exited;
+      sockets.forEach((socket) => socket.destroy());
+      server.close();
+    },
+  };
+}
+
+export async function startTestHost(extensions: Record<string, TestExtension>, options: { services?: Partials<WindowServices>; init?: Partial<InitData>; types?: SharedTypes; open?(host: Remote<HostServices>): void } = {}): Promise<TestHost> {
+  const folder = await realpath(await mkdtemp(join(tmpdir(), "twominal-ext-")));
+  const lines: TestHost["lines"] = [];
+  const stats: TestHost["stats"] = new Map();
+  const watchdog: WatchdogMessage[] = [];
+  const output: string[] = [];
+  const registered = new Set<string>();
+
+  // It says nothing before it is told to start.
+  const messages = new MessageReader((message) => rpc.receive(message));
+  const barks = new MessageReader((message) => watchdog.push(decode(message) as WatchdogMessage));
+  const launched = await launchHost({ messages: (bytes) => messages.read(bytes), watchdog: (bytes) => barks.read(bytes), output: (text) => output.push(text) });
+  const rpc = new Rpc<HostServices>({ types: options.types ?? sharedTypes, send: launched.send, onError: (text, error) => lines.push({ level: "error", text: `${text}: ${String(error)}` }) });
+  const exited = launched.exited.then((code) => (rpc.close("The extension host has stopped."), code));
 
   const services: Partials<WindowServices> = {
     ...options.services,
@@ -118,13 +148,16 @@ export async function startTestHost(extensions: Record<string, TestExtension>, o
   };
   rpc.serve(services);
   const init: InitData = {
-    app: { name: "Test", version: "0.0.0", uriScheme: "test", language: "en", sessionId: "s" },
+    app: { name: "Test", version: "0.0.0", uriScheme: "test", language: "en", sessionId: "s", machineId: "m" },
     extensions: await Promise.all(Object.entries(extensions).map(([name, extension]) => makeExtension(join(folder, "extensions"), name, extension))),
     workspace: { folders: [], trusted: true },
+    shell: "/bin/sh",
     paths: { data: join(folder, "data"), workspaceData: join(folder, "workspace"), logs: join(folder, "logs") },
     ...options.init,
   };
   await rpc.remote.lifecycle.start(init);
+  options.open?.(rpc.remote);
+  await rpc.remote.lifecycle.run();
 
   return {
     rpc,
@@ -135,14 +168,12 @@ export async function startTestHost(extensions: Record<string, TestExtension>, o
     watchdog,
     output,
     registered,
-    process: child,
+    process: launched.process,
     exited,
-    leave: () => sockets.forEach((socket) => socket.destroy()),
+    leave: launched.leave,
     dispose: async () => {
-      child.kill("SIGKILL");
+      await launched.dispose();
       await exited;
-      sockets.forEach((socket) => socket.destroy());
-      server.close();
       await rm(folder, { recursive: true, force: true });
     },
   };

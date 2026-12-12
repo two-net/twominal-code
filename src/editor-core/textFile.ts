@@ -11,10 +11,11 @@ import { signal } from "@preact/signals";
 import { Emitter } from "../base/event";
 import { basename } from "../base/paths";
 import { isWindows } from "../base/os";
-import { isPlatformError, readFile, stat, writeFile } from "../platform/ipc";
+import { isPlatformError } from "../platform/ipc";
 import { decode, encode, encodingFromBOM, sniff } from "./encoding";
 import { languageFor } from "./languages";
 import { applyModelOptions, monaco } from "./monaco";
+import { diskStore, type Store, type Version } from "./resources";
 import { runSaveParticipants, type SaveReason } from "./saveFlow";
 import { settings } from "./settings";
 import { minimalLineEdit } from "./textEdits";
@@ -31,16 +32,11 @@ export class BinaryFileError extends Error {
   }
 }
 
-interface Version {
-  mtime: number;
-  size: number;
-}
-
 const UNTITLED_SCHEME = "untitled";
 
 export class TextFile {
   readonly model: monaco.editor.ITextModel;
-  /** The file's path; for an untitled file, undefined until it is saved. */
+  /** The file's path on the disk. Untitled files have none, and neither do those that extensions provide. */
   readonly path: string | undefined;
   readonly name = signal("");
   readonly dirty = signal(false);
@@ -63,9 +59,14 @@ export class TextFile {
   private readonly disposeEmitter = new Emitter<void>();
   readonly onWillDispose = this.disposeEmitter.event;
 
-  private constructor(model: monaco.editor.ITextModel, path: string | undefined, name: string) {
+  /** Without a store, it is an untitled file. */
+  private constructor(
+    model: monaco.editor.ITextModel,
+    name: string,
+    private readonly store?: Store,
+  ) {
     this.model = model;
-    this.path = path;
+    this.path = model.uri.scheme === "file" ? model.uri.fsPath : undefined;
     this.name.value = name;
     this.savedVersionId = model.getAlternativeVersionId();
     this.language.value = model.getLanguageId();
@@ -78,24 +79,37 @@ export class TextFile {
   }
 
   get isUntitled(): boolean {
-    return this.path === undefined;
+    return !this.store;
+  }
+
+  /** Where an untitled file is to be saved, if whoever made it said so ("untitled:/project/new.ts"). */
+  get plannedPath(): string | undefined {
+    return this.isUntitled && this.resource.path.startsWith("/") ? this.resource.fsPath : undefined;
   }
 
   /** Reads a file. Throws `BinaryFileError` for binary files unless `forceText`. */
-  static async load(path: string, options: { encoding?: string; forceText?: boolean } = {}): Promise<TextFile> {
-    const [bytes, info] = await Promise.all([readFile(path), stat(path)]);
+  static load(path: string, options: { encoding?: string; forceText?: boolean } = {}): Promise<TextFile> {
+    return TextFile.loadFrom(monaco.Uri.file(path), path, diskStore(path), options);
+  }
+
+  /** Reads a file that an extension provides. */
+  static loadResource(uri: monaco.Uri, store: Store, options: { encoding?: string; forceText?: boolean } = {}): Promise<TextFile> {
+    return TextFile.loadFrom(uri, uri.path, store, options);
+  }
+
+  private static async loadFrom(uri: monaco.Uri, path: string, store: Store, options: { encoding?: string; forceText?: boolean }): Promise<TextFile> {
+    const { bytes, version, readonly } = await store.read();
     if (!options.forceText && !encodingFromBOM(bytes) && sniff(bytes).binary) throw new BinaryFileError(path);
     const preferred = options.encoding ?? settings().get<string>("files.encoding", { resource: path }) ?? "utf8";
     const decoded = decode(bytes, preferred);
     const firstLine = decoded.text.slice(0, 200).split(/\r?\n/, 1)[0];
-    const uri = monaco.Uri.file(path);
     const model = monaco.editor.createModel(decoded.text, languageFor(path, firstLine), uri);
-    const file = new TextFile(model, path, basename(path));
+    const file = new TextFile(model, basename(path), store);
     file.guess = model.getLanguageId();
     file.encoding.value = decoded.encoding;
     file.bom = encodingFromBOM(bytes) !== undefined;
-    file.version = { mtime: info.mtime, size: info.size };
-    file.readonly.value = info.readonly;
+    file.version = version;
+    file.readonly.value = readonly;
     if (!/\r?\n/.test(decoded.text)) file.setDefaultEOL();
     applyModelOptions(model, path);
     return file;
@@ -104,7 +118,7 @@ export class TextFile {
   /** A file that does not exist yet (`twc new.txt`): empty until saved. */
   static missing(path: string): TextFile {
     const model = monaco.editor.createModel("", languageFor(path), monaco.Uri.file(path));
-    const file = new TextFile(model, path, basename(path));
+    const file = new TextFile(model, basename(path), diskStore(path));
     file.guess = model.getLanguageId();
     file.encoding.value = settings().get<string>("files.encoding", { resource: path }) ?? "utf8";
     file.isNew = true;
@@ -113,11 +127,12 @@ export class TextFile {
     return file;
   }
 
-  /** A new untitled file, e.g. "Untitled-1". */
+  /** A new untitled file, e.g. "Untitled-1", or one with a path for later. */
   static untitled(name: string, text = "", language?: string): TextFile {
     const uri = monaco.Uri.from({ scheme: UNTITLED_SCHEME, path: name });
-    const model = monaco.editor.createModel(text, language ?? "plaintext", uri);
-    const file = new TextFile(model, undefined, name);
+    const planned = name.startsWith("/");
+    const model = monaco.editor.createModel(text, language ?? (planned ? languageFor(name) : undefined) ?? "plaintext", uri);
+    const file = new TextFile(model, planned ? basename(name) : name);
     const encoding = settings().get<string>("files.encoding") ?? "utf8";
     file.encoding.value = encoding;
     file.setDefaultEOL();
@@ -129,8 +144,8 @@ export class TextFile {
 
   /** There are other languages now. A language that the user chose stays. */
   guessAgain(): void {
-    if (this.path === undefined || this.model.getLanguageId() !== this.guess) return;
-    monaco.editor.setModelLanguage(this.model, languageFor(this.path, this.model.getLineContent(1).slice(0, 200)) ?? "plaintext");
+    if (this.isUntitled || this.model.getLanguageId() !== this.guess) return;
+    monaco.editor.setModelLanguage(this.model, languageFor(this.path ?? this.resource.path, this.model.getLineContent(1).slice(0, 200)) ?? "plaintext");
     this.guess = this.model.getLanguageId();
   }
 
@@ -157,12 +172,12 @@ export class TextFile {
    * `reason` "auto" keeps whitespace on cursor lines.
    */
   async save(options: { reason?: SaveReason; overwrite?: boolean; skipParticipants?: boolean; cursorLines?: number[] } = {}): Promise<void> {
-    if (!this.path) throw new Error("An untitled file must be saved under a name.");
+    if (!this.store) throw new Error("An untitled file must be saved under a name.");
     // One save at a time; a second waits and then saves what is new.
     while (this.saving) await this.saving.catch(() => undefined);
     if (!this.dirty.value && !this.orphaned.value && !this.isNew && !options.overwrite) return;
     const reason = options.reason ?? "explicit";
-    this.saving = this.doSave(this.path, reason, options);
+    this.saving = this.doSave(this.store, reason, options);
     try {
       await this.saving;
     } finally {
@@ -171,24 +186,20 @@ export class TextFile {
   }
 
   private async doSave(
-    path: string,
+    store: Store,
     reason: SaveReason,
     options: { overwrite?: boolean; skipParticipants?: boolean; cursorLines?: number[] },
   ): Promise<void> {
-    if (!options.skipParticipants) await runSaveParticipants(this.model, path, reason, options.cursorLines ?? []);
+    if (!options.skipParticipants) await runSaveParticipants(this.model, this.path, reason, options.cursorLines ?? []);
     const versionId = this.model.getAlternativeVersionId();
     const bytes = await encode(this.model.getValue(), this.encoding.value, this.bom);
-    let info;
     try {
-      info = await writeFile(path, bytes, {
-        expect: options.overwrite || this.orphaned.value || this.isNew ? undefined : this.version,
-        mkdirp: this.orphaned.value || this.isNew,
-      });
+      const create = this.orphaned.value || this.isNew;
+      this.version = await store.write(bytes, { expect: options.overwrite || create ? undefined : this.version, create });
     } catch (err) {
       if (isPlatformError(err, "ECONFLICT")) throw new SaveConflictError(this);
       throw err;
     }
-    this.version = { mtime: info.mtime, size: info.size };
     this.orphaned.value = false;
     this.isNew = false;
     // Edits made while writing stay unsaved.
@@ -199,7 +210,7 @@ export class TextFile {
 
   /** Reads the file again, keeping undo history. Discards unsaved changes. */
   async revert(): Promise<void> {
-    if (!this.path) {
+    if (!this.store) {
       this.model.setValue("");
       this.markSaved();
       return;
@@ -230,14 +241,14 @@ export class TextFile {
   }
 
   private async reload(encoding?: string): Promise<void> {
-    if (!this.path) return;
-    const [bytes, info] = await Promise.all([readFile(this.path), stat(this.path)]);
+    if (!this.store) return;
+    const { bytes, version, readonly } = await this.store.read();
     const decoded = decode(bytes, encoding ?? this.encoding.value);
     this.encoding.value = decoded.encoding;
     this.bom = encodingFromBOM(bytes) !== undefined;
-    this.version = { mtime: info.mtime, size: info.size };
+    this.version = version;
     this.orphaned.value = false;
-    this.readonly.value = info.readonly;
+    this.readonly.value = readonly;
     this.replaceText(decoded.text);
     this.markSaved();
   }
@@ -257,14 +268,14 @@ export class TextFile {
    * text (saving will report the conflict); a deleted one is marked.
    */
   async diskChanged(kind: "added" | "changed" | "deleted"): Promise<void> {
-    if (!this.path) return;
+    if (!this.store) return;
     if (kind === "deleted") {
       this.orphaned.value = true;
       return;
     }
-    let info;
+    let info: Version;
     try {
-      info = await stat(this.path);
+      info = await this.store.stat();
     } catch {
       this.orphaned.value = true;
       return;
@@ -279,8 +290,8 @@ export class TextFile {
 
   /** The text on disk, for comparing against unsaved changes. */
   async diskText(): Promise<string> {
-    if (!this.path) return "";
-    return decode(await readFile(this.path), this.encoding.value).text;
+    if (!this.store) return "";
+    return decode((await this.store.read()).bytes, this.encoding.value).text;
   }
 
   dispose(): void {

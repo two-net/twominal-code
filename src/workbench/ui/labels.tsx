@@ -5,7 +5,9 @@ import type { Range } from "../../base/filters";
 
 export function Codicon({ name, class: extra, title, style, "aria-label": ariaLabel }: { name: string; class?: string; title?: string; style?: Record<string, string>; "aria-label"?: string }) {
   const labelled = !!(title || ariaLabel);
-  return <span class={`codicon codicon-${name}${extra ? ` ${extra}` : ""}`} title={title} style={style} role={ariaLabel ? "img" : undefined} aria-label={ariaLabel} aria-hidden={labelled ? undefined : true} />;
+  // "loading~spin": it turns.
+  const [icon, modifier] = name.split("~");
+  return <span class={`codicon codicon-${icon}${modifier ? ` codicon-modifier-${modifier}` : ""}${extra ? ` ${extra}` : ""}`} title={title} style={style} role={ariaLabel ? "img" : undefined} aria-label={ariaLabel} aria-hidden={labelled ? undefined : true} />;
 }
 
 /** Renders VS Code's "$(icon) text" label syntax. */
@@ -15,8 +17,7 @@ export function IconLabel({ text }: { text: string }) {
   let last = 0;
   for (let m = pattern.exec(text); m; m = pattern.exec(text)) {
     if (m.index > last) parts.push(text.slice(last, m.index));
-    const [name, spin] = m[1].split("~");
-    parts.push(<Codicon name={name} class={spin ? "codicon-modifier-spin" : undefined} />);
+    parts.push(<Codicon name={m[1]} />);
     last = m.index + m[0].length;
   }
   if (last < text.length) parts.push(text.slice(last));

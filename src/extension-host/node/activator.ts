@@ -33,6 +33,9 @@ export class Activator {
   private readonly events = new Map<Extension, Set<string>>();
   /** Events that have been: one that is enabled later has not missed them. */
   private readonly happened = new Set<string>();
+  /** Nothing starts before the host knows what is open in the window. */
+  private begin!: () => void;
+  private readonly begun = new Promise<void>((done) => (this.begin = done));
 
   constructor(private readonly options: ActivatorOptions) {}
 
@@ -55,12 +58,14 @@ export class Activator {
   /** One that fails keeps none of the others from starting. */
   async activateByEvent(event: string): Promise<void> {
     this.happened.add(event);
+    await this.begun;
     const waiting = this.options.extensions.all.filter((extension) => this.waitsFor(extension, event));
     await Promise.allSettled(waiting.map((extension) => this.activate(extension, event)));
   }
 
   /** What starts with the window: in three steps, so that the last of them find the others. */
   async startUp(): Promise<void> {
+    this.begin();
     await this.activateByEvent("*");
     await this.startContained(this.options.extensions.all);
     await this.activateByEvent("onStartupFinished");

@@ -165,18 +165,19 @@ export interface FileChange {
 let nextWatchId = 1;
 
 /**
- * Watches a folder and everything in it. `excludes` are globs relative to
- * the folder. Returns a function that stops the watch.
+ * Watches a folder and, if `recursive`, everything in it. `excludes` are
+ * globs relative to the folder. Returns a function that stops the watch.
  */
 export async function watch(
   path: string,
   excludes: string[],
   onChanges: (changes: FileChange[]) => void,
+  recursive = true,
 ): Promise<() => void> {
   const id = nextWatchId++;
   const channel = new Channel<FileChange[]>();
   channel.onmessage = onChanges;
-  await invoke<void>("watch_start", { id, path, excludes, channel });
+  await invoke<void>("watch_start", { id, path, excludes, recursive, channel });
   return () => void invoke<void>("watch_stop", { id });
 }
 
@@ -394,6 +395,18 @@ export const fileIndexClose = (root: string) => invoke<void>("file_index_close",
 export const fileIndexChanges = (root: string, changes: FileChange[]) => invoke<void>("file_index_changes", { root, changes });
 export const fileIndexQuery = (root: string, query: string, limit: number) =>
   invoke<{ matches: FileMatch[]; incomplete: boolean }>("file_index_query", { root, query, limit });
+
+/** Files of a folder by a glob, for extensions. */
+export const findFiles = (root: string, include: string, options: FileIndexOptions, limit?: number) => invoke<string[]>("find_files", { root, include, options, limit });
+
+// ---- What extensions keep secret ----
+
+export const secretGet = (extension: string, key: string) => invoke<string | null>("secret_get", { extension, key });
+/** Null forgets it. */
+export const secretSet = (extension: string, key: string, value: string | null) => invoke<void>("secret_set", { extension, key, value });
+export const secretKeys = (extension: string) => invoke<string[]>("secret_keys", { extension });
+/** In any window. */
+export const onSecretsChanged = (listener: (changed: { extension: string; key: string }) => void) => listen<{ extension: string; key: string }>("secrets-changed", ({ payload }) => listener(payload));
 
 // ---- Text search ----
 

@@ -361,10 +361,28 @@ declare module "monaco-editor/editor/common/languages/language" {
   export const ILanguageService: ServiceIdentifier<ILanguageService>;
 }
 
+declare module "monaco-editor/editor/contrib/snippet/browser/snippetParser" {
+  export class SnippetParser {
+    /** Its `toString` is the text, with the defaults of its places. */
+    parse(value: string, insertFinalTabstop?: boolean, enforceFinalTabstop?: boolean): { toString(): string };
+  }
+}
+
+declare module "monaco-editor/editor/contrib/snippet/browser/snippetController2" {
+  import type { editor } from "monaco-editor";
+  export class SnippetController2 {
+    static get(editor: editor.ICodeEditor): SnippetController2 | null;
+    /** In place of what is selected. */
+    insert(template: string, options?: { overwriteBefore?: number; overwriteAfter?: number; undoStopBefore?: boolean; undoStopAfter?: boolean; adjustWhitespace?: boolean }): void;
+  }
+}
+
 declare module "monaco-editor/editor/common/languages/languageConfigurationRegistry" {
   import type { languages } from "monaco-editor";
   import type { ServiceIdentifier } from "monaco-editor/platform/instantiation/common/instantiation";
   export interface ILanguageConfigurationService {
+    onDidChange(listener: (event: { affects(languageId: string): boolean }) => void): { dispose(): void };
+    getLanguageConfiguration(languageId: string): { getWordDefinition(): RegExp };
     register(language: string, configuration: languages.LanguageConfiguration, priority?: number): { dispose(): void };
   }
   export const ILanguageConfigurationService: ServiceIdentifier<ILanguageConfigurationService>;

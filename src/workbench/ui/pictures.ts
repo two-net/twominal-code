@@ -14,6 +14,8 @@ const loaded = new Map<string, ReadonlySignal<string | undefined>>();
 export function picture(key: string, read: () => Promise<Uint8Array | ArrayBuffer> = () => readFile(key)): ReadonlySignal<string | undefined> {
   const known = loaded.get(key);
   if (known) return known;
+  // All of it is in the address.
+  if (key.startsWith("data:image/")) return signal(key);
   const address = signal<string | undefined>(undefined);
   loaded.set(key, address);
   void read().then(

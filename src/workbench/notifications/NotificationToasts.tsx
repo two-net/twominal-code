@@ -21,14 +21,20 @@ function Entry({ n, inCenter, element }: { n: Notification; inCenter: boolean; e
       <div class="notification-body">
         <div class="notification-message">{n.message}</div>
         {n.source && <div class="notification-source">Source: {n.source}</div>}
+        {n.progress !== undefined && (
+          <div class={`notification-progress${n.progress === "running" ? " running" : ""}`} role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={n.progress === "running" ? undefined : n.progress}>
+            <span style={n.progress === "running" ? undefined : { width: `${n.progress}%` }} />
+          </div>
+        )}
         {n.actions.length > 0 && (
           <div class="notification-actions">
             {n.actions.map((action) => (
               <button
                 class="button"
                 onClick={() => {
-                  notifications.close(n.id);
+                  // What was chosen counts before that the notification is gone.
                   void action.run();
+                  notifications.close(n.id);
                 }}
               >
                 {action.label}
@@ -40,7 +46,7 @@ function Entry({ n, inCenter, element }: { n: Notification; inCenter: boolean; e
       <button
         class="action-button"
         title={inCenter ? "Clear Notification" : "Hide"}
-        onClick={() => (inCenter ? notifications.close(n.id) : notifications.hideToast(n.id))}
+        onClick={() => (inCenter && n.progress === undefined ? notifications.close(n.id) : notifications.hideToast(n.id))}
       >
         <Codicon name="close" />
       </button>

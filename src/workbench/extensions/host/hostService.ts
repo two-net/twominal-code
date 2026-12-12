@@ -5,13 +5,14 @@ import { effect, signal, untracked } from "@preact/signals";
 import { monaco } from "../../../editor-core/monaco";
 import { join } from "../../../base/paths";
 import type { ExtensionEntry } from "../../../extension-host/client/catalog";
-import { ExtensionHostClient, type HostProcess } from "../../../extension-host/client/hostClient";
+import { ExtensionHostClient, type HostProcess, type HostRun } from "../../../extension-host/client/hostClient";
 import { windowTypes } from "../../../extension-host/client/sharedTypes";
-import type { ExtensionData, ExtensionStats, InitData, LogLevelName } from "../../../extension-host/protocol/services";
-import { errorMessage, extensionHostSend, extensionHostStart, extensionHostStop } from "../../../platform/ipc";
+import type { ExtensionData, ExtensionStats, InitData } from "../../../extension-host/protocol/services";
+import { resources } from "../../../editor-core/resources";
+import { errorMessage, extensionHostSend, extensionHostStart, extensionHostStop, terminalDefaultShell } from "../../../platform/ipc";
 import { executeCommand } from "../../commands";
 import { notifications } from "../../notifications/notifications";
-import { getOutputChannel, mainLog } from "../../output/output";
+import { mainLog } from "../../output/output";
 import { product } from "../../product";
 import { workspaceTrusted } from "../../trust/trust";
 import { enabledExtensionsChanged } from "../../vim/conflicts";
@@ -20,21 +21,21 @@ import { workspaceFile, workspaceFolders, workspaceName } from "../../workspace"
 import { setCommandRunner } from "../commandPoints";
 import { extensionCatalog } from "../extensionsService";
 import { commandServices, followAwaitedCommands } from "./commands";
+import { documentServices, HostDocuments } from "./documents";
+import { editorServices, HostEditors } from "./editors";
+import { fileServices, followFiles } from "./files";
+import { LOG_CHANNEL, logLine } from "./log";
+import { messageServices, outputServices, progressServices, statusBarServices } from "./messages";
+import { quickInputServices } from "./quickInputs";
+import { followSettings, settingsServices } from "./settings";
+import { envServices, followSurroundings, loadMachineId, secretServices, workspaceServices } from "./surroundings";
 
 const SOURCE = "Extensions";
-export const LOG_CHANNEL = "extension-host";
 
 /** What each extension that was started has done, by id in lower case. */
 export const extensionStats = signal<ReadonlyMap<string, ExtensionStats>>(new Map());
 /** Extensions that only a restart ends or replaces, by id in lower case. */
 export const restartNeeded = signal<ReadonlySet<string>>(new Set());
-
-const pad = (n: number, width = 2) => String(n).padStart(width, "0");
-export function logLine(level: LogLevelName, text: string, extension?: string): void {
-  const now = new Date();
-  const time = `${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}.${pad(now.getMilliseconds(), 3)}`;
-  getOutputChannel(LOG_CHANNEL, "Extension Host").append(`${time} [${level}]${extension ? ` [${extension}]` : ""} ${text}\n`);
-}
 
 const showLog = { label: "Show Log", run: () => executeCommand("workbench.action.output.show", LOG_CHANNEL) };
 const showRunning = { label: "Show Running Extensions", run: () => executeCommand("workbench.action.showRuntimeExtensions") };
@@ -48,6 +49,9 @@ const keyOf = (entry: ExtensionEntry) => `${entry.key}@${entry.installed.path}`;
 let sent = new Map<string, ExtensionEntry>();
 
 const sessionId = crypto.randomUUID();
+/** What is asked for before a host starts. */
+let machineId = "";
+let shell = "";
 function initData(): InitData {
   const extensions = extensionCatalog.enabled.peek();
   sent = new Map(extensions.map((entry) => [keyOf(entry), entry]));
@@ -56,7 +60,7 @@ function initData(): InitData {
   const { dataDir, logDir } = product.paths;
   const file = workspaceFile();
   return {
-    app: { name: product.name, version: product.version, uriScheme: "twominal-code", language: "en", sessionId },
+    app: { name: product.name, version: product.version, uriScheme: "twominal-code", language: "en", sessionId, machineId },
     extensions: extensions.map(dataOf),
     workspace: {
       id: product.workspaceId ?? undefined,
@@ -65,8 +69,20 @@ function initData(): InitData {
       folders: workspaceFolders.peek().map(({ path, name }) => ({ uri: monaco.Uri.file(path), name })),
       trusted: workspaceTrusted.peek(),
     },
+    shell,
     paths: { data: dataDir, workspaceData: product.workspaceId ? join(dataDir, "workspaceStorage", product.workspaceId) : undefined, logs: logDir },
   };
+}
+
+/** The texts and editors of the window, as one run of the host knows them. */
+const opened = new WeakMap<HostRun, { documents: HostDocuments; editors: HostEditors }>();
+function openIn(run: HostRun) {
+  let found = opened.get(run);
+  if (!found) {
+    const documents = new HostDocuments(run);
+    opened.set(run, (found = { documents, editors: new HostEditors(run, documents) }));
+  }
+  return found;
 }
 
 const token = () => [...crypto.getRandomValues(new Uint8Array(32))].map((byte) => byte.toString(16).padStart(2, "0")).join("");
@@ -76,6 +92,7 @@ export const extensionHost = new ExtensionHostClient({
   types: windowTypes,
   init: initData,
   launch: async (listeners): Promise<HostProcess> => {
+    [machineId, shell] = await Promise.all([loadMachineId(), terminalDefaultShell().catch(() => "")]);
     const id = await extensionHostStart(token(), {
       messages: listeners.onMessages,
       watchdog: listeners.onWatchdog,
@@ -85,6 +102,18 @@ export const extensionHost = new ExtensionHostClient({
   },
   services: (run) => ({
     commands: commandServices(run),
+    documents: documentServices(run),
+    editors: editorServices(openIn(run).editors),
+    configuration: settingsServices,
+    workspace: workspaceServices,
+    files: fileServices(run),
+    messages: messageServices(run),
+    progress: progressServices(run),
+    quickInput: quickInputServices(run),
+    statusBar: statusBarServices(run),
+    output: outputServices(run),
+    env: envServices,
+    secrets: secretServices,
     extensions: {
       onStats: (stats) => {
         extensionStats.value = new Map(extensionStats.peek()).set(stats.id.toLowerCase(), stats);
@@ -93,6 +122,15 @@ export const extensionHost = new ExtensionHostClient({
     },
     log: { onLine: logLine },
   }),
+  onStarted: (run) => {
+    followSettings(run);
+    followSurroundings(run);
+    followFiles(run);
+    // Editors show documents that the host has to know by then.
+    const { documents, editors } = openIn(run);
+    documents.start();
+    editors.start();
+  },
   onError: (text, error) => {
     logLine("error", `${text}: ${errorMessage(error)}`);
     mainLog.error(`${text}: ${errorMessage(error)}`);
@@ -173,16 +211,7 @@ async function follow(now: readonly ExtensionEntry[]): Promise<void> {
 export function startExtensionHost(): void {
   if (product.safeMode) return;
   followAwaitedCommands(extensionCatalog.enabled, runCommand);
-  const languages = new Set<string>();
-  const onLanguage = (id: string) => {
-    if (languages.has(id)) return;
-    languages.add(id);
-    void activateByEvent("onLanguage");
-    void activateByEvent(`onLanguage:${id}`);
-  };
-  for (const model of monaco.editor.getModels()) onLanguage(model.getLanguageId());
-  monaco.editor.onDidCreateModel((model) => onLanguage(model.getLanguageId()));
-  monaco.editor.onDidChangeModelLanguage(({ model }) => onLanguage(model.getLanguageId()));
+  resources.findProvider = (scheme) => activateByEvent(`onFileSystem:${scheme}`);
 
   // One after the other: each change is against what the host had then.
   let last: Promise<void> = Promise.resolve();

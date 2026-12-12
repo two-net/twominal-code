@@ -1,15 +1,29 @@
 // The icon of a file or folder, from the file icon theme in use.
 
+import { slotOf } from "../themes/colorTheme";
 import { shownIcon } from "../themes/fileIcons";
+import { activeTheme, themeColor } from "../themes/themeService";
 import { Codicon } from "./labels";
+import { picture } from "./pictures";
 
 interface FileLike {
   path: string;
   kind?: "file" | "folder" | "rootFolder";
 }
 
-/** An icon in a list: a codicon, or that of a file or folder. */
-export type ItemIcon = string | FileLike;
+/** A codicon in a colour of the theme, by its id. */
+interface ColoredIcon {
+  codicon: string;
+  color?: string;
+}
+/** Pictures by their paths, for light and for dark themes. */
+interface PictureIcon {
+  light: string;
+  dark: string;
+}
+
+/** An icon in a list: a codicon, a picture, or that of a file or folder. */
+export type ItemIcon = string | FileLike | ColoredIcon | PictureIcon;
 
 export interface FileIconProps extends FileLike {
   expanded?: boolean;
@@ -17,7 +31,20 @@ export interface FileIconProps extends FileLike {
 }
 
 export function AnyIcon({ icon, class: extra }: { icon: ItemIcon; class?: string }) {
-  return typeof icon === "string" ? <Codicon name={icon} class={extra} /> : <FileIcon {...icon} class={extra} />;
+  if (typeof icon === "string") return <Codicon name={icon} class={extra} />;
+  if ("codicon" in icon) {
+    const color = icon.color && themeColor(icon.color);
+    return <Codicon name={icon.codicon} class={extra} style={color ? { color } : undefined} />;
+  }
+  if ("light" in icon) {
+    const address = picture(icon[slotOf(activeTheme.value)]).value;
+    return (
+      <span class={`file-icon${extra ? ` ${extra}` : ""}`} aria-hidden>
+        {address && <img src={address} alt="" draggable={false} />}
+      </span>
+    );
+  }
+  return <FileIcon {...icon} class={extra} />;
 }
 
 export function FileIcon({ path, kind = "file", expanded, class: extra }: FileIconProps) {

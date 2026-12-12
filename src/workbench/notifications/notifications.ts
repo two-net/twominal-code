@@ -20,6 +20,10 @@ export interface Notification {
   actions: NotificationAction[];
   /** Still shown as a toast. */
   toast: boolean;
+  /** How far something is, in percent; "running" if nobody knows. */
+  progress?: number | "running";
+  /** Called once, when it is gone for good. */
+  onClose?: () => void;
 }
 
 export interface NotifyOptions {
@@ -27,6 +31,10 @@ export interface NotifyOptions {
   actions?: NotificationAction[];
   /** Keep the toast until the user closes it. */
   sticky?: boolean;
+  /** It shows how far something is, and stays until that is done. */
+  progress?: number | "running";
+  /** Called once, when it is gone for good: closed, replaced, or an action was chosen. */
+  onClose?: () => void;
 }
 
 const TOAST_TIMEOUT = { info: 10_000, warning: 15_000 } as const;
@@ -36,6 +44,13 @@ let nextId = 1;
 export const notificationList = signal<Notification[]>([]);
 /** A transient message in the status bar, e.g. a pending keyboard chord. */
 export const statusMessage = signal<string | undefined>(undefined);
+
+/** Takes another list, and tells those that are not in it any more. */
+function replaceList(next: Notification[]): void {
+  const gone = notificationList.peek().filter((n) => !next.some((other) => other.id === n.id));
+  notificationList.value = next;
+  for (const n of gone) n.onClose?.();
+}
 
 function update(id: number, change: Partial<Notification>) {
   notificationList.value = notificationList.value.map((n) => (n.id === id ? { ...n, ...change } : n));
@@ -51,13 +66,15 @@ export const notifications = {
       source: options.source,
       actions: options.actions ?? [],
       toast: true,
+      progress: options.progress,
+      onClose: options.onClose,
     };
     // A repeat of the newest message replaces it instead of stacking.
     const list = notificationList.value.filter(
-      (n) => !(n.message === message && n.severity === severity && n.toast),
+      (n) => !(n.message === message && n.severity === severity && n.toast && n.progress === undefined),
     );
-    notificationList.value = [...list, entry].slice(-50);
-    if (severity !== "error" && !options.sticky && entry.actions.length === 0) {
+    replaceList([...list, entry].slice(-50));
+    if (severity !== "error" && !options.sticky && options.progress === undefined && entry.actions.length === 0) {
       setTimeout(() => this.hideToast(id), TOAST_TIMEOUT[severity]);
     }
     return id;
@@ -71,6 +88,10 @@ export const notifications = {
   error(message: string, options?: NotifyOptions) {
     return this.notify("error", message, options);
   },
+  /** Changes what one says while it is shown. */
+  update(id: number, change: Partial<Pick<Notification, "message" | "progress">>) {
+    update(id, change);
+  },
   hideToast(id: number) {
     update(id, { toast: false });
   },
@@ -78,10 +99,11 @@ export const notifications = {
     notificationList.value = notificationList.value.map((n) => ({ ...n, toast: false }));
   },
   close(id: number) {
-    notificationList.value = notificationList.value.filter((n) => n.id !== id);
+    replaceList(notificationList.value.filter((n) => n.id !== id));
   },
   clearAll() {
-    notificationList.value = [];
+    // What still runs goes on, and so does its notification.
+    replaceList(notificationList.value.filter((n) => n.progress !== undefined));
   },
   /** Shows a status bar message until the returned function is called. */
   status(message: string, hideAfter?: number): () => void {

@@ -4,16 +4,23 @@
 
 import type * as vscode from "vscode";
 import { API_VERSION } from "../../manifest/engine";
+import type { HostServices } from "../../protocol/services";
 import type { Extension } from "../extension";
 import type { Api, Host } from "../host";
 import * as basics from "./basics";
 import { Commands } from "./commands";
+import { Documents } from "./documents";
+import { Editors } from "./editors";
 import * as enums from "./enums";
+import { createEnv, createL10n, Secrets } from "./env";
 import { CancellationError, CancellationTokenSource, Disposable, EventEmitter } from "./events";
 import { ExtensionList } from "./extensions";
 import * as language from "./languageTypes";
 import * as objects from "./objects";
+import { QuickInputs } from "./quickInput";
 import { unfinished } from "./unfinished";
+import { WindowPart } from "./window";
+import { Workspace } from "./workspace";
 
 const { Position, Range, Selection, Location, ThemeColor, ThemeIcon, RelativePattern, MarkdownString, SnippetString, TextEdit, SnippetTextEdit, NotebookRange, NotebookEdit, WorkspaceEdit, Uri } = basics;
 const { text: _text, isMarkdown: _markdown, isSnippet: _snippet, isPosition: _position, ...languageTypes } = { text: undefined, ...language };
@@ -52,10 +59,43 @@ type Checked = Omit<Api, Closed> & { [K in Closed]: Omit<Api[K], "prototype"> };
 export class ApiParts {
   readonly commands: Commands;
   readonly extensions: ExtensionList;
+  readonly documents: Documents;
+  readonly editors: Editors;
+  readonly workspace: Workspace;
+  readonly secrets: Secrets;
+  private readonly inputs: QuickInputs;
+  private readonly window: WindowPart;
+  private readonly env: typeof vscode.env;
 
   constructor(private readonly host: Host) {
     this.commands = new Commands(host);
     this.extensions = new ExtensionList(host);
+    this.documents = new Documents(host);
+    this.editors = new Editors(host, this.documents);
+    this.workspace = new Workspace(host, this.documents);
+    this.secrets = new Secrets(host);
+    this.inputs = new QuickInputs(host);
+    this.window = new WindowPart(host, this.editors, this.inputs, this.workspace);
+    this.env = createEnv(host);
+    // A document in some language starts the extensions for that language.
+    this.documents.onOpen = (document) => void host.activator.activateByEvent(`onLanguage:${document.language}`).then(() => host.activator.activateByEvent("onLanguage"));
+  }
+
+  /** What the window may ask of the parts. */
+  get services(): Omit<HostServices, "lifecycle"> {
+    return {
+      extensions: this.extensions.service,
+      commands: this.commands.service,
+      documents: this.documents.service,
+      editors: this.editors.service,
+      configuration: this.workspace.configuration.service,
+      workspace: this.workspace.service,
+      files: this.workspace.files.service,
+      quickInput: this.inputs.service,
+      progress: this.window.progressService,
+      window: this.window.service,
+      secrets: this.secrets.service,
+    };
   }
 
   create(extension: Extension): Api {
@@ -64,15 +104,15 @@ export class ApiParts {
       ...shared,
       commands: this.commands.api(
         extension,
-        () => undefined,
-        async () => false,
+        () => this.editors.active,
+        (editor: vscode.TextEditor, run) => editor.edit(run as (edit: vscode.TextEditorEdit) => void),
       ),
       extensions: this.extensions.api(extension),
-      window: unfinished<typeof vscode.window>("window"),
-      workspace: unfinished<typeof vscode.workspace>("workspace"),
+      window: this.window.api(extension),
+      workspace: this.workspace.api(extension),
       languages: unfinished<typeof vscode.languages>("languages"),
-      env: unfinished<typeof vscode.env>("env", { appName: this.host.init.app.name, language: this.host.init.app.language, uriScheme: this.host.init.app.uriScheme }),
-      l10n: unfinished<typeof vscode.l10n>("l10n"),
+      env: this.env,
+      l10n: createL10n(extension, this.host.init.app.language),
       debug: unfinished<typeof vscode.debug>("debug"),
       tasks: unfinished<typeof vscode.tasks>("tasks"),
       scm: unfinished<typeof vscode.scm>("scm"),

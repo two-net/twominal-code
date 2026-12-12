@@ -8,6 +8,7 @@
 // defaults instead of replacing them.
 
 import { parse, type ParseError } from "jsonc-parser";
+import { isEqualOrParent } from "./paths";
 
 export type ValueTree = Record<string, unknown>;
 
@@ -156,4 +157,124 @@ export function affects(changed: readonly string[], section: string): boolean {
   return changed.some(
     (key) => key === section || key.startsWith(`${section}.`) || section.startsWith(`${key}.`),
   );
+}
+
+/** The settings that differ in the language sections of two layers. */
+function changedOverrides(before: SettingsContents, after: SettingsContents): string[] {
+  const languages = new Set([...before.overrides.keys(), ...after.overrides.keys()]);
+  return [...languages].flatMap((language) => changedKeys(before.overrides.get(language) ?? {}, after.overrides.get(language) ?? {}));
+}
+
+export interface ConfigScope {
+  /** A file path; folder settings apply to files inside the folder. */
+  resource?: string;
+  language?: string;
+}
+
+export interface ConfigurationChangeEvent {
+  /** Whether a setting, or one inside the section, changed: anywhere, or for one file. */
+  affects(section: string, resource?: string): boolean;
+  readonly keys: readonly string[];
+}
+
+export interface FolderSettings {
+  folder: string;
+  contents: SettingsContents;
+}
+
+export interface SettingsLayers {
+  defaults: SettingsContents;
+  user: SettingsContents;
+  workspace: SettingsContents;
+  /** In a workspace with several folders, what each says about its own files. */
+  folders: readonly FolderSettings[];
+}
+
+export const emptySettings = (): SettingsContents => ({ values: {}, overrides: new Map(), errors: [] });
+
+/** All layers together: the window has one, and so has the extension host. */
+export class Settings {
+  private current: SettingsLayers = { defaults: emptySettings(), user: emptySettings(), workspace: emptySettings(), folders: [] };
+  /** Values by folder and language: putting them together takes a while, and most questions are alike. */
+  private readonly merged = new Map<string, ValueTree>();
+
+  get layers(): SettingsLayers {
+    return this.current;
+  }
+
+  get(key: string, scope: ConfigScope = {}): unknown {
+    const value = getFromTree(this.valuesFor(scope), key);
+    // Whoever gets an object may change it. What is kept here stays as it is.
+    return typeof value === "object" && value !== null ? structuredClone(value) : value;
+  }
+
+  /** Everything that is set, for reading only: later changes make another tree and leave this one. */
+  valuesFor({ resource, language }: ConfigScope): ValueTree {
+    const folder = this.folderOf(resource);
+    const key = `${language ?? ""}\n${folder?.folder ?? ""}`;
+    let values = this.merged.get(key);
+    if (!values) {
+      const { defaults, user, workspace } = this.current;
+      values = resolve([defaults, user, workspace, ...(folder ? [folder.contents] : [])], language);
+      this.merged.set(key, values);
+    }
+    return values;
+  }
+
+  /** The innermost folder with settings of its own that a file is in. */
+  folderOf(resource: string | undefined): FolderSettings | undefined {
+    const { folders } = this.current;
+    if (!resource || !folders.length) return undefined;
+    return folders.filter((f) => isEqualOrParent(resource, f.folder)).sort((a, b) => b.folder.length - a.folder.length)[0];
+  }
+
+  /** The value in each layer; with `language`, the values in that language's sections too. */
+  inspect(key: string, language?: string, folder?: string) {
+    const inLanguage = (c: SettingsContents | undefined) => (language && c ? getFromTree(c.overrides.get(language) ?? {}, key) : undefined);
+    const { defaults, user, workspace, folders } = this.current;
+    const folderLayer = folder ? folders.find((f) => f.folder === folder)?.contents : undefined;
+    return {
+      default: getFromTree(defaults.values, key),
+      defaultLanguage: inLanguage(defaults),
+      user: getFromTree(user.values, key),
+      workspace: getFromTree(workspace.values, key),
+      folder: folderLayer ? getFromTree(folderLayer.values, key) : undefined,
+      userLanguage: inLanguage(user),
+      workspaceLanguage: inLanguage(workspace),
+      folderLanguage: inLanguage(folderLayer),
+      value: this.get(key, { language, resource: folder }),
+    };
+  }
+
+  /** The languages that say something of their own about a setting. */
+  languagesWith(key: string): string[] {
+    const { defaults, user, workspace, folders } = this.current;
+    const all = [defaults, user, workspace, ...folders.map((f) => f.contents)].flatMap((layer) => [...layer.overrides].filter(([, tree]) => getFromTree(tree, key) !== undefined).map(([language]) => language));
+    return [...new Set(all)];
+  }
+
+  /** Takes other layers in place of those given, and says what is different; nothing if all is as it was. */
+  replace(change: Partial<SettingsLayers>): ConfigurationChangeEvent | undefined {
+    const before = this.current;
+    const valuesBefore = this.valuesFor({});
+    const after = (this.current = { ...before, ...change });
+    this.merged.clear();
+    const keys = changedKeys(valuesBefore, this.valuesFor({}));
+    // A change inside a language section affects that setting, too.
+    for (const layer of ["defaults", "user", "workspace"] as const) if (before[layer] !== after[layer]) keys.push(...changedOverrides(before[layer], after[layer]));
+    // What a folder says about its own files.
+    const contents = (layers: readonly FolderSettings[], folder: string) => layers.find((f) => f.folder === folder)?.contents ?? emptySettings();
+    const inFolders = [...new Set([...before.folders, ...after.folders].map((f) => f.folder))]
+      .map((folder) => {
+        const [was, is] = [contents(before.folders, folder), contents(after.folders, folder)];
+        return { folder, keys: [...changedKeys(was.values, is.values), ...changedOverrides(was, is)] };
+      })
+      .filter((one) => one.keys.length > 0);
+    const all = [...new Set([...keys, ...inFolders.flatMap((one) => one.keys)])];
+    if (!all.length) return undefined;
+    return {
+      keys: all,
+      affects: (section, resource) => affects(resource === undefined ? all : [...keys, ...inFolders.filter(({ folder }) => isEqualOrParent(resource, folder)).flatMap((one) => one.keys)], section),
+    };
+  }
 }

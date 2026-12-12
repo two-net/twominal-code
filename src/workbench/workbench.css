@@ -23,7 +23,8 @@
   animation: none;
 }
 
-:root:not([data-motion="full"]) :is(.quick-input-progress, .scm-progress)::after {
+:root:not([data-motion="full"]) :is(.quick-input-progress, .scm-progress)::after,
+:root:not([data-motion="full"]) .notification-progress.running > span {
   animation: none;
   left: 0;
   width: 100%;
@@ -821,17 +822,60 @@ button.statusbar-item:hover {
 }
 
 .quick-input-title {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 20px;
   text-align: center;
   font-size: 12px;
   color: var(--wb-fg-muted);
   padding: 2px 0;
 }
 
+.quick-input-title > span:first-child {
+  flex: 1;
+}
+
+.quick-input-actions,
+.quick-input-item-actions,
+.quick-input-box-actions {
+  display: inline-flex;
+  flex: none;
+  gap: 2px;
+}
+
+.quick-input-box-actions {
+  position: absolute;
+  top: 3px;
+  right: 4px;
+}
+
+.quick-input .action-button.checked {
+  background: var(--wb-list-active);
+}
+
+/* Of the rows, only the one in use shows what else can be done with it. */
+.quick-input-item-actions {
+  margin-left: auto;
+  visibility: hidden;
+}
+
+.quick-input-item:is(:hover, .active) .quick-input-item-actions {
+  visibility: visible;
+}
+
 .quick-input-box {
   position: relative;
 }
 
-.quick-input-box input {
+.quick-input-box.many {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-left: 8px;
+}
+
+.quick-input-box input:not([type="checkbox"]) {
   width: 100%;
   box-sizing: border-box;
   font: inherit;
@@ -844,8 +888,12 @@ button.statusbar-item:hover {
   outline: none;
 }
 
-.quick-input-box.invalid input {
+.quick-input-box.invalid.error input {
   border-color: var(--wb-error);
+}
+
+.quick-input-box.invalid.warning input {
+  border-color: var(--wb-warning);
 }
 
 .quick-input-progress {
@@ -877,6 +925,9 @@ button.statusbar-item:hover {
 }
 
 .quick-input-message {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   font-size: 12px;
   padding: 2px 4px;
   color: var(--wb-fg-muted);
@@ -902,6 +953,9 @@ button.statusbar-item:hover {
   border-radius: 4px;
   cursor: pointer;
   line-height: 20px;
+  /* Lists of extensions can be thousands of rows long. */
+  content-visibility: auto;
+  contain-intrinsic-height: auto 26px;
 }
 
 .quick-input-item.separated {
@@ -956,8 +1010,19 @@ button.statusbar-item:hover {
   white-space: nowrap;
 }
 
-.quick-input-item-separator-label + .quick-input-item-keybinding {
+/* The first of them is at the right, and the others follow it. */
+.quick-input-item-separator-label + .quick-input-item-keybinding,
+:is(.quick-input-item-separator-label, .quick-input-item-keybinding) ~ .quick-input-item-actions {
   margin-left: 0;
+}
+
+.quick-input-item-label .codicon {
+  vertical-align: -3px;
+}
+
+/* Beneath the label, not beneath the checkbox. */
+.quick-input-list.many .quick-input-item-detail {
+  padding-left: 22px;
 }
 
 .quick-input-item-detail {
@@ -1068,6 +1133,27 @@ mark.highlight {
   margin-top: 4px;
   font-size: 12px;
   color: var(--wb-fg-muted);
+}
+
+.notification-progress {
+  height: 2px;
+  margin-top: 6px;
+  overflow: hidden;
+  border-radius: 1px;
+  background: var(--wb-border);
+}
+
+.notification-progress > span {
+  display: block;
+  height: 100%;
+  background: var(--wb-accent);
+  transition: width 0.15s;
+}
+
+.notification-progress.running > span {
+  position: relative;
+  width: 30%;
+  animation: quick-input-progress 1s linear infinite;
 }
 
 .notification-actions {

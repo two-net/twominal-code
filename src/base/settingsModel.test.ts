@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { affects, changedKeys, getFromTree, parseSettings, resolve } from "./model";
+import { affects, changedKeys, getFromTree, parseSettings, resolve } from "./settingsModel";
 
 describe("parseSettings", () => {
   it("accepts comments and trailing commas", () => {

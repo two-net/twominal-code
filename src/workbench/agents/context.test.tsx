@@ -34,7 +34,7 @@ vi.mock("../workspace", () => ({ relativeLabel: (path: string) => path.replace(/
 vi.mock("../../platform/ipc", () => ({ errorMessage: (error: Error) => error.message, stat: async (path: string) => ({ kind: path.endsWith("src") ? "directory" : "file" }), fileIndexQuery: async () => ({ matches: world.index.map((path) => ({ path })) }) }));
 vi.mock("./agentsService", () => ({ openPath: vi.fn() }));
 vi.mock("../trust/trust", () => ({ workspaceTrusted: { value: true } }));
-vi.mock("./parts", () => ({ MODE_ICONS: {}, usageText: () => "" }));
+vi.mock("./parts", () => ({ MODE_ICONS: { ask: "shield" }, usageText: () => "" }));
 
 import type { AgentSession } from "../../agent-host/session";
 import { notifications } from "../notifications/notifications";
@@ -110,7 +110,7 @@ describe("mentions", () => {
     world.files.set("/work/src/shapes.ts", { dirty: signal(false), model });
     world.symbols = [{ name: "shapeOf", path: "/work/src/shapes.ts", icon: "symbol-function", range: new Range(2, 10, 2, 17), extent: new Range(2, 1, 3, 2) }];
     const found = await findMentions("shape");
-const iconName = (icon: (typeof found)[number]["icon"]) => (typeof icon === "string" ? icon : icon.kind);
+    const iconName = (icon: (typeof found)[number]["icon"]) => (typeof icon === "string" ? icon : "kind" in icon ? icon.kind : "");
     expect(found.map((m) => `${iconName(m.icon)} ${m.label}`).sort()).toEqual(["file circle.ts", "file shapes.ts", "folder shapes", "symbol-function shapeOf"]);
     expect(found.find((m) => m.label === "shapeOf")!.attachment).toEqual({ kind: "part", path: "/work/src/shapes.ts", lines: { start: 2, end: 3 }, text: "two\nthree", name: "shapeOf" });
     expect(found.find((m) => m.label === "shapes")!.attachment).toEqual({ kind: "folder", path: "/work/src/shapes" });

@@ -7,7 +7,7 @@ import { textFiles } from "../../editor-core/textFiles";
 import { SaveConflictError, type TextFile } from "../../editor-core/textFile";
 import { encode } from "../../editor-core/encoding";
 import { basename, dirname, join } from "../../base/paths";
-import { errorMessage, writeFile } from "../../platform/ipc";
+import { errorMessage, isPlatformError, stat, writeFile } from "../../platform/ipc";
 import { notifications } from "../notifications/notifications";
 import { product } from "../product";
 import { workspaceFolder } from "../workspace";
@@ -47,7 +47,11 @@ export async function confirmSave(files: readonly TextFile[]): Promise<boolean> 
  * resolves true when the file was saved.
  */
 export async function saveFile(file: TextFile, options: { skipParticipants?: boolean } = {}): Promise<boolean> {
-  if (file.isUntitled) return (await saveAs(file)) !== undefined;
+  if (file.isUntitled) {
+    const planned = file.plannedPath;
+    const isFree = planned !== undefined && (await stat(planned).then(() => false, (error) => isPlatformError(error, "ENOENT")));
+    return (await (isFree ? saveTo(file, planned) : saveAs(file))) !== undefined;
+  }
   try {
     await file.save({ skipParticipants: options.skipParticipants });
     return true;
@@ -88,7 +92,7 @@ export function showSaveError(file: TextFile, err: unknown): void {
 /** Asks for a path and saves `file` there. Editors switch to the new file. */
 export async function saveAs(file: TextFile): Promise<TextFile | undefined> {
   const folder = workspaceFolder() ?? product.paths.homeDir ?? undefined;
-  const defaultPath = file.path ?? (folder ? join(folder, suggestedName(file)) : suggestedName(file));
+  const defaultPath = file.path ?? file.plannedPath ?? (folder ? join(folder, suggestedName(file)) : suggestedName(file));
   const target = await saveDialog({ title: "Save As", defaultPath });
   return target ? saveTo(file, target) : undefined;
 }

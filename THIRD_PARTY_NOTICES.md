@@ -51,6 +51,7 @@ The Rust program is built from the crates listed in `src-tauri/Cargo.lock`. Near
 | [portable-pty](https://github.com/wezterm/wezterm/tree/main/pty) | MIT | Wez Furlong |
 | [encoding_rs](https://github.com/hsivonen/encoding_rs) | (Apache-2.0 or MIT) and BSD-3-Clause | The encoding_rs developers; the WHATWG data: Apple, Google, Mozilla, Microsoft |
 | [nucleo-matcher](https://github.com/helix-editor/nucleo) | MPL-2.0 | The nucleo developers |
+| [keyring](https://github.com/hwchen/keyring-rs), for what extensions keep secret | MIT or Apache-2.0; used under MIT | The keyring developers |
 
 For installing agents, the app downloads and unpacks files with these:
 
@@ -59,7 +60,7 @@ For installing agents, the app downloads and unpacks files with these:
 | [ureq](https://github.com/algesten/ureq) and ureq-proto | MIT or Apache-2.0; used under MIT | Martin Algesten; Jacob Hoffman-Andrews |
 | [rustls](https://github.com/rustls/rustls), rustls-platform-verifier and rustls-pki-types | MIT, Apache-2.0 or ISC; used under MIT | Joseph Birr-Pixton and the rustls contributors |
 | [rustls-webpki](https://github.com/rustls/webpki) and [untrusted](https://github.com/briansmith/untrusted) | ISC | Brian Smith |
-| [AWS-LC](https://github.com/aws/aws-lc) and [aws-lc-rs](https://github.com/aws/aws-lc-rs), the cryptography of rustls | Apache-2.0 and ISC, with parts under MIT and BSD-3-Clause | Amazon.com; Google; The OpenSSL Project; and others, see below |
+| [AWS-LC](https://github.com/aws/aws-lc) and [aws-lc-rs](https://github.com/aws/aws-lc-rs), the cryptography of rustls and of what extensions keep secret | Apache-2.0 and ISC, with parts under MIT and BSD-3-Clause | Amazon.com; Google; The OpenSSL Project; and others, see below |
 | [webpki-roots](https://github.com/rustls/webpki-roots), Mozilla's list of root certificates | CDLA-Permissive-2.0 | Mozilla |
 | [subtle](https://github.com/dalek-cryptography/subtle) | BSD-3-Clause | Isis Agora Lovecruft, Henry de Valence |
 | [zip](https://github.com/zip-rs/zip2) | MIT | Mathijs van de Nes and others |

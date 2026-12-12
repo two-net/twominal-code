@@ -25,7 +25,7 @@ Twominal Code is a local-first desktop code editor. It runs VS Code extensions, 
 - Vim mode, built in and off by default: modes, motions, operators, text objects, registers, macros and `:` commands, with Vim keys for the editor's language features and for moving in lists; see [Vim mode](#vim-mode)
 - snippets from your snippet files and `.vscode/*.code-snippets`
 - workspace trust: a folder runs nothing of its own until you say that you trust it; see [Workspace trust](#workspace-trust)
-- VS Code extensions, installed from [Open VSX](https://open-vsx.org) or a VSIX file, updated, and turned on and off for everything or one workspace. Themes, languages, snippets and settings work. Programs run, with a small part of the API so far. See [Extensions](#extensions)
+- VS Code extensions, installed from [Open VSX](https://open-vsx.org) or a VSIX file, updated, and turned on and off for everything or one workspace. Themes, languages, snippets and settings work. Programs run, with the core of the API so far: files, editors, messages and settings, but no completions, views or debuggers yet. See [Extensions](#extensions)
 - importing your settings, keyboard shortcuts and snippets from VS Code (or VS Code Insiders, or VSCodium): offered on the first launch, and later with **Import Settings from VS Code...** in the Command Palette
 
 See [SRS.md](SRS.md) for what it will do, and the issues for progress.
@@ -67,7 +67,7 @@ It changes one of these files only when you change a setting or a key binding th
 
 Known limits, until later work:
 
-- The programs of VS Code extensions run, but of the extension API they have only commands, storage and each other so far ([#11](https://github.com/two-net/twominal-code/issues/11)). The log says which missing part an extension asked for. Until the rest is there:
+- The programs of VS Code extensions run, but they do not have all of the extension API yet ([#11](https://github.com/two-net/twominal-code/issues/11)). They can use commands, documents and editors, files, settings, storage and secrets, and can show messages, lists, progress, status bar items and output. They cannot yet add completions and other language features, views, terminals, tasks or debuggers. The log says which missing part an extension asked for. Until the rest is there:
   - Syntax colouring and typing rules are VS Code's, for all of its languages. Completions and checks are what the Monaco editor has built in: for TypeScript, JavaScript, JSON, CSS and HTML. TypeScript and JavaScript type checks are off, because without a project's own language server they would report false errors.
   - Anything only an extension provides is reported as needing one rather than run. That covers task types other than `shell`, `process`, `npm` and `typescript`, debug types other than the built-in ones (such as `node` or `cppdbg`), and `${command:...}` variables that name an extension's command.
 - Files dragged in from Finder are not opened yet; drag and drop works within the app (tabs, the explorer, editor groups).
@@ -105,6 +105,8 @@ The search box knows VS Code's filters, such as `@installed`, `@disabled`, `@upd
 **What comes with the app.** VS Code's own languages, with their grammars, snippets and typing rules, and its themes. Type `@builtin` in the search box to see them. They can be disabled, but not removed.
 
 **When they run.** An extension starts when something needs it: a command of its own, a file in its language, or a file in the folder that it looks for. All of a window's extensions run in one process beside the window, so a slow one does not hold up your typing. If one keeps the others waiting for three seconds, Twominal Code names it and offers to restart them all. If the process crashes, it is started again. After three crashes within five minutes it stays off until you choose **Restart Extensions**. **Developer: Show Running Extensions** in the Command Palette lists what has started, why, and how long each took. What extensions print is in **Output › Extension Host**. They run on a Node.js 24 that comes with the app, so you need none of your own.
+
+**Telemetry.** Twominal Code collects none, and tells every extension that telemetry is off. An extension that sends data all the same does so by itself, as any program could.
 
 **Updates.** Once a day Twominal Code asks the registry for newer versions, and the view shows them. It installs them when you choose **Update**, or by itself if you turn on `extensions.autoUpdate`. `extensions.autoCheckUpdates` turns the daily check off.
 
@@ -421,6 +423,8 @@ The app's own state, in the data folder (on macOS the same folder as above, on L
 - `agents/`: the agents you installed, and the last copy of the registry
 - `extensions/`: the extensions you installed, each in a folder of its own, and `installed.json`, which lists them. A folder that is no longer used goes when the windows that loaded it are closed
 - `extension-state/<id>.json` and `extension-storage/<id>/`: what an extension keeps for every workspace. The same two in `workspaceStorage/<id>/` are what it keeps for that workspace. They stay when you remove the extension
+- `secrets.json`: what extensions keep secret, such as sign-in tokens. It is encrypted, and the key is in the system's keychain (Keychain on macOS, Credential Manager on Windows, the Secret Service on Linux). Without the keychain, extensions cannot keep secrets
+- `machine-id`: a random number that extensions can ask for. It says nothing about you or your computer
 - `trust.json`: the folders you trust
 - `backups/<id>/`: unsaved changes (hot exit), kept until you save or revert
 - `Workspaces/<id>/workspace.code-workspace`: workspaces made by adding a folder to a window, before you save them anywhere

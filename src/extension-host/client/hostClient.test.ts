@@ -16,7 +16,7 @@ class FakeHost implements HostProcess {
     this.rpc = new Rpc<WindowServices>({ types: NO_TYPES, send: (message) => listeners.onMessages(message), onError: (_text, error) => errors.push(error) });
     this.reader = new MessageReader((message) => this.rpc.receive(message));
     this.rpc.serve({
-      lifecycle: { start: async () => void this.events.push("start") },
+      lifecycle: { start: async () => void this.events.push("start"), run: async () => void this.events.push("run") },
       extensions: { activateByEvent: async (event: string) => void this.events.push(event) },
       commands: { run: async (id: string) => id },
     });
@@ -62,6 +62,7 @@ beforeEach(() => {
     onError: (_text, error) => errors.push(error),
     onOutput: () => undefined,
     onBlocked: (one) => blocked.push(one),
+    onStarted: () => undefined,
     onCrash: (how, again) => crashes.push([how, again]),
   });
 });
@@ -73,7 +74,7 @@ describe("the extension host from the window's side (EXT-8)", () => {
     expect(client.state.value).toBe("off");
     await client.start();
     expect(client.state.value).toBe("running");
-    await vi.waitFor(() => expect(hosts[0]!.events).toEqual(["start", "onLanguage:python"]));
+    await vi.waitFor(() => expect(hosts[0]!.events).toEqual(["start", "run", "onLanguage:python"]));
     const before = hosts[0]!.sizes.length;
     const { host } = client.run!;
     expect(await Promise.all(["a", "b", "c"].map((id) => host.commands.run(id, [])))).toEqual(["a", "b", "c"]);
@@ -90,7 +91,7 @@ describe("the extension host from the window's side (EXT-8)", () => {
     await expect(call).rejects.toThrow("The extension host has stopped.");
     expect(disposed).toBe(1);
     await client.start();
-    await vi.waitFor(() => expect(hosts[1]!.events).toEqual(["start", "onView:x"]));
+    await vi.waitFor(() => expect(hosts[1]!.events).toEqual(["start", "run", "onView:x"]));
     hosts[1]!.listeners.onExit("signal 9");
     await client.start();
     hosts[2]!.listeners.onExit("signal 9");

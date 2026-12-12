@@ -4,7 +4,7 @@
 // defaults for settings that exist (SRS EXT-5).
 
 import { toDisposable, type Disposable } from "../../base/event";
-import { addToTree, isOverride, languagesOf, type SettingsContents } from "./model";
+import { addToTree, isOverride, languagesOf, type SettingsContents } from "../../base/settingsModel";
 
 /**
  * Where a setting may be set. "application" and "machine": only in the

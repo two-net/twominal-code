@@ -10,6 +10,16 @@ import { signal, type Signal } from "@preact/signals";
 import { fuzzyMatch, type Range } from "../../base/filters";
 import type { ItemIcon } from "../ui/FileIcon";
 
+export interface QuickInputButton {
+  icon: ItemIcon;
+  tooltip?: string;
+  /** Where one of the whole input is: beside its title (default), beneath it, or in the box. */
+  location?: "title" | "inline" | "input";
+  /** A button that stays pressed. */
+  checked?: boolean;
+  run(): void;
+}
+
 export interface QuickPickItem {
   label: string;
   description?: string;
@@ -21,6 +31,24 @@ export interface QuickPickItem {
   highlights?: { label?: Range[]; description?: Range[] };
   /** Draws a separator above this item, with this label. */
   separator?: string;
+  /** It stays in the list, whatever is typed. */
+  alwaysShow?: boolean;
+  /** Shown at the end of its row. */
+  buttons?: readonly QuickInputButton[];
+}
+
+/** What can be another while the quick input is open: an extension's is. */
+export interface QuickInputLook {
+  title?: string;
+  placeholder?: string;
+  prompt?: string;
+  password?: boolean;
+  enabled: boolean;
+  /** It stays when the keyboard focus goes elsewhere. */
+  ignoreFocusOut: boolean;
+  buttons: readonly QuickInputButton[];
+  /** How bad it is what `validation` says. */
+  severity?: "info" | "warning" | "error";
 }
 
 export interface QuickInputSession {
@@ -35,8 +63,12 @@ export interface QuickInputSession {
   active: Signal<number>;
   busy: Signal<boolean>;
   validation: Signal<string | undefined>;
-  /** Select the whole value when the box opens. */
-  selectValue?: boolean;
+  /** Select the whole value when the box opens, or a part of it. */
+  selectValue?: boolean | readonly [number, number];
+  /** Takes the place of the fields with the same names. */
+  look?: Signal<QuickInputLook>;
+  /** Several can be chosen: those that are. */
+  checked?: Signal<ReadonlySet<QuickPickItem>>;
   onValueChange(value: string): void;
   onActiveChange(item: QuickPickItem | undefined): void;
   onAccept(item: QuickPickItem | undefined, options: { sideways: boolean }): void;
@@ -84,7 +116,8 @@ function providerFor(value: string): QuickAccessProvider | undefined {
 
 let restoreFocus: HTMLElement | null = null;
 
-function open(session: QuickInputSession): void {
+/** Shows a session in place of the one that is open. */
+export function openQuickInput(session: QuickInputSession): void {
   currentQuickInput.value?.onHide();
   if (!currentQuickInput.value) {
     restoreFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -122,7 +155,7 @@ export function filterItems<T extends QuickPickItem>(
     const description =
       options.matchOnDescription && item.description ? fuzzyMatch(filter, item.description) : undefined;
     const detail = options.matchOnDetail && item.detail ? fuzzyMatch(filter, item.detail) : undefined;
-    if (!label && !description && !detail) return;
+    if (!label && !description && !detail && !item.alwaysShow) return;
     const score = Math.max(label?.score ?? -1, (description?.score ?? -1) - 50, (detail?.score ?? -1) - 100);
     const copy: T = {
       ...item,
@@ -186,7 +219,7 @@ export const quickInput = {
           }
         },
       };
-      open(session);
+      openQuickInput(session);
       Promise.resolve(items).then((resolved) => {
         all = resolved;
         session.busy.value = false;
@@ -241,7 +274,7 @@ export const quickInput = {
           }
         },
       };
-      open(session);
+      openQuickInput(session);
     });
   },
 
@@ -323,7 +356,7 @@ export const quickInput = {
         if (!accepted) provider?.onCancel?.();
       },
     };
-    open(session);
+    openQuickInput(session);
     if (options.quickNavigate) {
       const onKeyUp = (e: KeyboardEvent) => {
         if (e.key !== "Control" && e.key !== "Meta") return;

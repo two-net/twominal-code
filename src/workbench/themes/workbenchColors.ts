@@ -87,6 +87,12 @@ export function resolveColor(theme: ColorTheme, ...ids: readonly string[]): stri
   throw new Error(`No theme has the colour ${ids.join(" or ")}.`);
 }
 
+/** Every colour that the theme, an extension, or else the shipped theme has, for what an extension names. */
+export const allColors = (theme: ColorTheme): Record<string, string> => {
+  const shipped = shippedFor(theme);
+  return { ...shipped.colors, ...contributedColors(theme, shipped), ...theme.colors };
+};
+
 function variables(theme: ColorTheme): string {
   return Object.entries(WORKBENCH_COLORS)
     .map(([name, ids]) => `  ${name}: ${resolveColor(theme, ...ids)};`)

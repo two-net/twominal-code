@@ -86,7 +86,7 @@ class Backups {
     const key = keyOf(file);
     const meta: BackupMeta = {
       path: file.path,
-      untitled: file.isUntitled ? file.name.peek() : undefined,
+      untitled: file.isUntitled ? file.resource.path : undefined,
       language: file.model.getLanguageId(),
     };
     const write = backupWrite(key, meta, file.model.getValue())

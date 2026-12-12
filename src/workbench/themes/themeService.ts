@@ -16,7 +16,7 @@ import { mainLog } from "../output/output";
 import { normalizeColors, slotOf, type ColorTheme, type Slot } from "./colorTheme";
 import { twominalDark } from "./twominalDark";
 import { twominalLight } from "./twominalLight";
-import { editorColors, resolveColor, themeCss } from "./workbenchColors";
+import { allColors, editorColors, resolveColor, themeCss } from "./workbenchColors";
 
 export const MODE_SETTING = "twominal.appearance.mode";
 export const SLOT_SETTINGS: Readonly<Record<Slot, string>> = {
@@ -112,6 +112,11 @@ export const previewTheme = signal<ThemeEntry | undefined>(undefined);
 const previewed = computed(() => previewTheme.value?.theme.value);
 /** The theme in use, for what CSS variables do not reach. */
 export const activeTheme = computed(() => previewed.value ?? slotThemes[currentSlot.value].value);
+
+/** All colours of the theme in use. */
+const activeColors = computed(() => allColors(activeTheme.value));
+/** The colour that an extension names by its id, in the theme in use; undefined if there is none. */
+export const themeColor = (id: string): string | undefined => activeColors.value[id];
 
 export const setAppearanceMode = (mode: AppearanceMode) => configuration.update(MODE_SETTING, mode === "system" ? undefined : mode);
 

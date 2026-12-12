@@ -116,6 +116,11 @@ export function EditorGroupView({ group }: { group: EditorGroup }) {
         if (kind === "diff") return diffRef.current?.getModifiedEditor();
         return undefined;
       },
+      codeEditors: () => {
+        const kind = shown.current?.input.kind;
+        if (kind === "text") return [editor];
+        return kind === "diff" && diffRef.current ? [diffRef.current.getOriginalEditor(), diffRef.current.getModifiedEditor()] : [];
+      },
       saveViewState,
       applyPendingSelection: () => applyPendingSelection(shown.current, true),
     };

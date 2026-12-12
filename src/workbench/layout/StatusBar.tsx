@@ -2,21 +2,24 @@ import { executeCommand } from "../commands";
 import { IconLabel } from "../ui/labels";
 import { notificationList, statusMessage } from "../notifications/notifications";
 import { statusbarItems, type StatusbarItem } from "../statusbar/statusbar";
+import { themeColor } from "../themes/themeService";
 import { Codicon } from "../ui/labels";
 import { notificationCenterVisible } from "../notifications/NotificationToasts";
 
 function Item({ item }: { item: StatusbarItem }) {
   const content = <IconLabel text={item.text} />;
   const cls = `statusbar-item${item.kind && item.kind !== "standard" ? ` ${item.kind}` : ""}`;
+  const color = typeof item.color === "object" ? themeColor(item.color.id) : item.color;
+  const style = color ? { color } : undefined;
   if (!item.command) {
     return (
-      <span class={cls} title={item.tooltip}>
+      <span class={cls} title={item.tooltip} aria-label={item.label} style={style}>
         {content}
       </span>
     );
   }
   return (
-    <button class={cls} title={item.tooltip} onClick={() => void executeCommand(item.command!, ...(item.args ?? []))}>
+    <button class={cls} title={item.tooltip} aria-label={item.label} style={style} onClick={() => void executeCommand(item.command!, ...(item.args ?? []))}>
       {content}
     </button>
   );
@@ -33,7 +36,9 @@ export function StatusBar() {
         {side("left").map((item) => (
           <Item key={item.id} item={item} />
         ))}
-        {statusMessage.value && <span class="statusbar-item statusbar-message">{statusMessage.value}</span>}
+        {statusMessage.value && <span class="statusbar-item statusbar-message">
+            <IconLabel text={statusMessage.value} />
+          </span>}
       </div>
       <div class="statusbar-right">
         {side("right").map((item) => (

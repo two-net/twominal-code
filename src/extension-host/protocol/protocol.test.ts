@@ -30,6 +30,19 @@ describe("messages (EXT-8)", () => {
     expect(sent.none).toHaveLength(0);
   });
 
+  it("do not hold on to the buffer that they came in", () => {
+    // That of Node.js shares its memory with its slices, and is used again.
+    class Buffer extends Uint8Array {
+      override slice(start?: number, end?: number) {
+        return this.subarray(start, end) as Uint8Array<ArrayBuffer>;
+      }
+    }
+    const stream = new Buffer(encode({ bytes: new Uint8Array([1, 2, 3]) }));
+    const { bytes } = decode(stream.subarray(4)) as { bytes: Uint8Array };
+    stream.fill(0);
+    expect([...bytes]).toEqual([1, 2, 3]);
+  });
+
   it("refuse what contains itself, but not what is there twice", () => {
     const loop: { self?: unknown } = {};
     loop.self = loop;

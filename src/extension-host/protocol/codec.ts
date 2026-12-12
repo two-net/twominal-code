@@ -153,8 +153,9 @@ export function decode(bytes: Uint8Array, types: SharedTypes = NO_TYPES): unknow
   const text = block();
   const count = number();
   const parts: Uint8Array[] = [];
-  // Copies: what is read from the network is used again.
-  for (let i = 0; i < count; i++) parts.push(block().slice());
+  // Copies: what is read from the network is used again. `slice()` would not
+  // copy the Buffer that Node.js reads into.
+  for (let i = 0; i < count; i++) parts.push(new Uint8Array(block()));
   return unpack(JSON.parse(fromUtf8.decode(text)), types, parts);
 }
 

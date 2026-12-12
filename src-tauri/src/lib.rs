@@ -63,6 +63,7 @@ pub fn run() {
         .manage(platform::extensions::Extensions::default())
         .manage(platform::extension_host::ExtensionHosts::default())
         .manage(platform::trust::Trust::default())
+        .manage(platform::secrets::Secrets::default())
         .menu(menu::build)
         .on_menu_event(menu::handle_event)
         .on_window_event(|window, event| {
@@ -120,6 +121,7 @@ pub fn run() {
             platform::file_index::file_index_close,
             platform::file_index::file_index_changes,
             platform::file_index::file_index_query,
+            platform::find_files::find_files,
             platform::search::search_text_start,
             platform::search::search_text_cancel,
             menu::menu_set_accelerators,
@@ -216,6 +218,9 @@ pub fn run() {
             platform::transcripts::transcript_list,
             platform::trust::trust_list,
             platform::trust::trust_change,
+            platform::secrets::secret_get,
+            platform::secrets::secret_set,
+            platform::secrets::secret_keys,
             platform::transcripts::transcript_write_meta,
             platform::transcripts::transcript_append,
             platform::transcripts::transcript_read,

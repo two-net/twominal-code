@@ -7,6 +7,8 @@ import { Emitter, type Disposable } from "../base/event";
 import { isEqualOrParent, join, relative } from "../base/paths";
 import { isPlatformError, type FileChange } from "../platform/ipc";
 import { onDidChangeLanguages } from "./languages";
+import { monaco } from "./monaco";
+import { resources } from "./resources";
 import { settings } from "./settings";
 import { TextFile } from "./textFile";
 import type { SaveReason } from "./saveFlow";
@@ -36,6 +38,9 @@ class TextFiles {
 
   constructor() {
     onDidChangeLanguages(() => this.files.peek().forEach((file) => file.guessAgain()));
+    resources.onDidChange((uris) => {
+      for (const uri of uris) void this.byUri(uri.toString())?.diskChanged("changed");
+    });
   }
 
   /** The open file at `path`, if any. */
@@ -48,28 +53,43 @@ class TextFiles {
   }
 
   /** Opens a file, or returns the one already open. */
-  async open(path: string, options: { forceText?: boolean; allowMissing?: boolean } = {}): Promise<TextFile> {
-    const existing = this.get(path);
+  async open(path: string, options: { encoding?: string; forceText?: boolean; allowMissing?: boolean } = {}): Promise<TextFile> {
+    return (
+      this.get(path) ??
+      this.loadOnce(monaco.Uri.file(path).toString(), () =>
+        TextFile.load(path, options).catch((err) => {
+          if (options.allowMissing && isPlatformError(err, "ENOENT")) return TextFile.missing(path);
+          throw err;
+        }),
+      )
+    );
+  }
+
+  /** The same for any address: of a file on the disk, an untitled file that is open, or one that an extension provides. */
+  async openResource(uri: monaco.Uri, options: { encoding?: string; forceText?: boolean } = {}): Promise<TextFile> {
+    if (uri.scheme === "file") return this.open(uri.fsPath, options);
+    const existing = this.byUri(uri.toString());
     if (existing) return existing;
-    let pending = this.loading.get(path);
+    if (uri.scheme === "untitled") return this.restoreUntitled(uri.path, "");
+    return this.loadOnce(uri.toString(), async () => TextFile.loadResource(uri, await resources.store(uri), options));
+  }
+
+  private loadOnce(key: string, load: () => Promise<TextFile>): Promise<TextFile> {
+    let pending = this.loading.get(key);
     if (!pending) {
-      const load = TextFile.load(path, options).catch((err) => {
-        if (options.allowMissing && isPlatformError(err, "ENOENT")) return TextFile.missing(path);
-        throw err;
-      });
-      pending = load.then((file) => {
+      pending = load().then((file) => {
         this.add(file);
         return file;
       });
-      this.loading.set(path, pending);
-      pending.finally(() => this.loading.delete(path)).catch(() => undefined);
+      this.loading.set(key, pending);
+      pending.finally(() => this.loading.delete(key)).catch(() => undefined);
     }
     return pending;
   }
 
   /** A new untitled file named after the lowest free number. */
   newUntitled(text = "", language?: string): TextFile {
-    const taken = new Set(this.files.value.filter((f) => f.isUntitled).map((f) => f.name.value));
+    const taken = new Set(this.files.value.filter((f) => f.isUntitled).map((f) => f.resource.path));
     let n = 1;
     while (taken.has(`Untitled-${n}`)) n++;
     const file = TextFile.untitled(`Untitled-${n}`, text, language);
@@ -79,7 +99,7 @@ class TextFiles {
 
   /** The untitled file `name`, made with `text` if there is none (restoring a backup). */
   restoreUntitled(name: string, text: string, language?: string): TextFile {
-    const existing = this.files.value.find((f) => f.isUntitled && f.name.value === name);
+    const existing = this.files.value.find((f) => f.isUntitled && f.resource.path === name);
     if (existing) return existing;
     const file = TextFile.untitled(name, text, language);
     this.add(file);

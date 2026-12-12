@@ -3,7 +3,7 @@
 // Node.js that it brings along.
 
 import { format } from "node:util";
-import { createSecretStorage, createEnvironment, createModelAccess } from "./api/contextParts";
+import { createEnvironment, createModelAccess } from "./api/contextParts";
 import { ApiParts } from "./api/api";
 import { setErrorReporter } from "./api/events";
 import { Activator } from "./activator";
@@ -71,7 +71,7 @@ async function start(init: InitData): Promise<void> {
       createContext(extension, {
         init,
         extensionOf: (one) => parts.extensions.object(one),
-        secrets: createSecretStorage,
+        secrets: (extension) => parts.secrets.storage(extension),
         environment: createEnvironment,
         languageModels: createModelAccess,
       }),
@@ -81,15 +81,19 @@ async function start(init: InitData): Promise<void> {
   const parts = new ApiParts(host);
   parts.extensions.onList = () => connection.watch(extensions);
   installVscodeModule(extensions, (extension) => parts.create(extension));
-  rpc.serve({ extensions: parts.extensions.service, commands: parts.commands.service } satisfies Omit<HostServices, "lifecycle">);
+  rpc.serve(parts.services);
+}
+
+/** Extensions start when the host knows what is open, as they look at it at once. */
+async function run(): Promise<void> {
   // The window goes on meanwhile.
-  void activator.startUp();
+  void activator?.startUp();
 }
 
 let stopping: Promise<void> | undefined;
 const stop = () => (stopping ??= (activator?.stop() ?? Promise.resolve()).then(flushMementos));
 
-rpc.serve({ lifecycle: { start, stop } } satisfies Pick<HostServices, "lifecycle">);
+rpc.serve({ lifecycle: { start, run, stop } } satisfies Pick<HostServices, "lifecycle">);
 
 // The window closed, was loaded again, or wants another host.
 void connection.closed

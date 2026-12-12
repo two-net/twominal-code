@@ -56,8 +56,8 @@ impl Watchers {
     }
 }
 
-/// Starts watching `path` and everything under it. Changes arrive on
-/// `channel` as batches; `id` names this watch for `watch_stop`.
+/// Starts watching `path`, with `recursive` everything under it, too. Changes
+/// arrive on `channel` as batches; `id` names this watch for `watch_stop`.
 #[tauri::command]
 pub fn watch_start<R: Runtime>(
     window: WebviewWindow<R>,
@@ -65,6 +65,7 @@ pub fn watch_start<R: Runtime>(
     id: u32,
     path: PathBuf,
     excludes: Vec<String>,
+    recursive: bool,
     channel: Channel<Vec<Change>>,
 ) -> Result<()> {
     let exclude = glob_set(&excludes);
@@ -91,8 +92,13 @@ pub fn watch_start<R: Runtime>(
             },
         )
         .map_err(|e| Error::new("EIO", e.to_string()))?;
+    let mode = if recursive {
+        RecursiveMode::Recursive
+    } else {
+        RecursiveMode::NonRecursive
+    };
     debouncer
-        .watch(&path, RecursiveMode::Recursive)
+        .watch(&path, mode)
         .map_err(|e| Error::new("EIO", format!("cannot watch {}: {e}", path.display())))?;
     watchers
         .lock()

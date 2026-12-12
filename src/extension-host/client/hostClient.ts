@@ -40,6 +40,8 @@ export interface HostClientOptions {
   types: SharedTypes;
   init(): InitData;
   services(run: HostRun): WindowServices;
+  /** The host takes calls: now it has to hear what the window has open, before extensions start. */
+  onStarted(run: HostRun): void;
   onError(text: string, error: unknown): void;
   onOutput(text: string, error: boolean): void;
   /** An extension keeps the host from answering; undefined when it answers again. */
@@ -160,9 +162,11 @@ export class ExtensionHostClient {
       },
     });
     const ready = process
-      .then(() => {
+      .then(async () => {
         rpc.serve(options.services(life));
-        return rpc.remote.lifecycle.start(options.init());
+        await rpc.remote.lifecycle.start(options.init());
+        options.onStarted(life);
+        await rpc.remote.lifecycle.run();
       })
       .then(
         () => {

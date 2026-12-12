@@ -9,11 +9,11 @@ The six components of the SRS (ARC-1):
 | Component | Where | What it does |
 | --- | --- | --- |
 | Workbench interface | `src/workbench/` | Everything you see and the services behind it. It covers the layout, commands and context keys, key bindings, quick input, editor groups and tabs, the explorer, search, settings and the Keyboard Shortcuts editor. It also has the panels (terminal, Problems, Output, Debug Console), tasks, debugging and source control. |
-| Editor core | `src/editor-core/` | Text files and their models. It loads them (decoding), saves them (save participants, conflict checks) and reverts them. It also handles untitled files, hot-exit backups and the Monaco setup. **`workspaceEdit.ts` is the one way to change files programmatically**: search and replace, the settings writers and the VS Code import all use it. Agents use it, and extensions will (ARC-4). |
+| Editor core | `src/editor-core/` | Text files and their models. It loads them (decoding), saves them (save participants, conflict checks) and reverts them. It also handles untitled files, hot-exit backups and the Monaco setup. **`workspaceEdit.ts` is the one way to change files programmatically**: search and replace, the settings writers and the VS Code import all use it. Agents use it (ARC-4). `resources.ts` says where a text comes from: the disk, or an extension that provides files under a scheme of its own. |
 | Agent host | `src/agent-host/` | AI coding agents over ACP: the registry and the installed agents, sessions, transcripts, and what an agent may do. It draws nothing; see [Agents](#agents). |
 | Extension host | `src/extension-host/` | VS Code extensions: their manifests, whether they fit and may run, installing them, and the program that runs them, which is a Node.js process of its own. It draws nothing; see [Extensions](#extensions). |
 | Terminal service | `src-tauri/src/terminal.rs` | Pseudo-terminal sessions for the integrated terminal and for tasks. |
-| Platform services | `src-tauri/src/platform/` | `fs`, `watch`, `walk`, `file_index`, `search`, `git`, `env` (the login shell's environment), `dap` (debug adapter transport), `git_snapshot` and `git_worktree`, `agent_process` (agents' processes), `agents/` and `extensions/` (their registries; installing and removing them), `download` and `archive` (shared by those two), `lane_tools` (the way from an agent to this app's own tools), `extension_host` (the process that runs extensions, and its messages), `transcripts`, `handoffs`, `session` (per-workspace state and backups), `state` (`state.json`), `paths`, `dialog` and `vscode_import`. |
+| Platform services | `src-tauri/src/platform/` | `fs`, `watch`, `walk`, `file_index`, `search`, `git`, `env` (the login shell's environment), `dap` (debug adapter transport), `git_snapshot` and `git_worktree`, `agent_process` (agents' processes), `agents/` and `extensions/` (their registries; installing and removing them), `download` and `archive` (shared by those two), `lane_tools` (the way from an agent to this app's own tools), `extension_host` (the process that runs extensions, and its messages), `secrets` (what extensions keep secret), `find_files` (finding files by name for them), `transcripts`, `handoffs`, `session` (per-workspace state and backups), `state` (`state.json`), `paths`, `dialog` and `vscode_import`. |
 
 Extensions plug into registries that the workbench has for itself, too:
 
@@ -25,7 +25,7 @@ Extensions plug into registries that the workbench has for itself, too:
 
 Shared code that belongs to no component:
 
-- `src/base/`: paths, globs, filters, events, motion, and the line diff and three-way merge (`lines.ts`).
+- `src/base/`: paths, globs, filters, events, motion, the line diff and three-way merge (`lines.ts`), and how settings merge (`settingsModel.ts`), which the window and the extension host both use.
 - `src/start.ts` and `src/splash.ts`: the page's entry and the splash screen.
 - `src/platform/ipc.ts`: a typed client for the Rust commands, with no logic of its own.
 
@@ -91,7 +91,7 @@ The workbench keeps state in `@preact/signals`. Services own signals, and views 
 Settings work as in VS Code:
 
 - **Layers:** default < user < workspace < folder, plus `[language]` sections.
-- **Change events:** a change event names the keys that changed, and `e.affects(key)` checks one.
+- **Change events:** a change event names the keys whose values changed, and `e.affects(key)` checks one. `onDidChangeLayers` also tells of a change that another layer hides.
 
 ## Appearance and themes
 
@@ -265,14 +265,20 @@ extension-host/client/     <->  extension_host.rs  <->  the extensions
 - **`api.ts` has to satisfy `typeof import("vscode")`**, from `@types/vscode`. So a part of the API that is missing or has another shape does not compile. What is still to come is `unfinished("name")`, which tells an extension so when it is used.
 - **`src/extension-host/protocol/`** is what both sides share. `services.ts` has the calls each offers the other, as types. `rpc.ts` makes them: a method whose name starts with `on` only tells something, every other gives a promise, and a cancellation token as the last argument is passed along. `codec.ts` is the format: JSON, with bytes beside it. Addresses, positions and ranges arrive as the class that each side has (`SharedTypes`); on the way they count from zero.
 - **`src/extension-host/client/hostClient.ts`** starts and restarts the process. Whatever a host puts into the window goes into the `store` of its `HostRun`, so nothing of it is left when it ends. Events are kept and given to the next host again.
-- **`src/workbench/extensions/host/`** is what the window offers extensions (`WindowServices`), one file for each namespace. `hostService.ts` puts it together and tells the user about crashes and slow extensions.
+- **`src/workbench/extensions/host/`** is what the window offers extensions (`WindowServices`), one file for each subject. `hostService.ts` puts it together and tells the user about crashes and slow extensions.
 - **`extension_host.rs`** moves the messages and does not read them. The process connects back on the loopback interface with a token, so what extensions print cannot disturb them.
+
+What an extension reads, the host has already: every open document, the visible editors, the tabs and all layers of the settings. The window sends what changes as it changes, and never waits for an answer, so typing does not depend on extensions. Extensions start only when the host knows all that is open (`onStarted`, then `lifecycle.run`). Documents are sent before the editors that show them.
+
+What an extension changes happens in the window. An edit of an editor names the version of the document that it was made for, and nothing happens if the user has typed since. Three things wait for extensions, each with a limit: saving a document, and renaming, creating or deleting files (`workbench/files/fileOperations.ts`, the one way for the user to do that).
 
 Call an extension's code only through `Extension.run`, `wrap` or `event`. They keep the account for Running Extensions, and errors and the log can then name the extension.
 
 A thread beside the host's (`watchdog.ts`) sees whether the host still answers. When it does not for three seconds, the thread has the debugger tell what runs, and so knows whose fault it is. It also ends a host whose window is gone and whose extensions do not let it end.
 
-Tests start the real host with small extensions (`testHost.node.ts`).
+Secrets are in `secrets.json`, encrypted with a key from the system's keychain (`secrets.rs`). There is one keychain entry however many secrets there are, and the name of the extension is part of what is encrypted, so one extension's secret cannot be passed off as another's.
+
+Tests start the real host with small extensions (`testHost.node.ts`). `window.node.test.ts` connects it to the real window services and editors.
 
 ## Files on disk
 

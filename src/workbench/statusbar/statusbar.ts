@@ -7,6 +7,12 @@ export interface StatusbarItem {
   id: string;
   text: string;
   tooltip?: string;
+  /** What it is called in lists, if not by its text. */
+  name?: string;
+  /** For screen readers, in place of the text. */
+  label?: string;
+  /** Of the text: as in CSS, or the id of a colour of the theme. */
+  color?: string | { id: string };
   /** A command id, run on click. */
   command?: string;
   args?: unknown[];

@@ -7,10 +7,11 @@ import { message } from "@tauri-apps/plugin-dialog";
 import { basename, dirname, isEqualOrParent, join, relative } from "../../base/paths";
 import { excludeMatcher, type GlobExpression } from "../../base/glob";
 import { textFiles } from "../../editor-core/textFiles";
-import { copy, deletePath, errorMessage, listDir, mkdir, rename, writeFile } from "../../platform/ipc";
+import { errorMessage, listDir } from "../../platform/ipc";
 import { configuration } from "../config/configuration";
 import { settingValue } from "../config/settingValue";
 import { editors } from "../editor/editors";
+import { copyFile, createFile, createFolder, deleteFiles, moveFile } from "../files/fileOperations";
 import { notifications } from "../notifications/notifications";
 import { product } from "../product";
 import { ExplorerItem, ExplorerModel, incrementName, type ExplorerRoot, type SortOrder } from "./explorerModel";
@@ -149,8 +150,8 @@ class Explorer {
     this.edit.value = undefined;
     const path = join(parent.path, ...name.trim().split(/[\\/]/));
     try {
-      if (isDirectory) await mkdir(path, true);
-      else await writeFile(path, new Uint8Array(), { mkdirp: true });
+      if (isDirectory) await createFolder(path);
+      else await createFile(path, undefined, { overwrite: true });
     } catch (err) {
       notifications.error(`Cannot create '${name}': ${errorMessage(err)}`);
       return;
@@ -179,14 +180,11 @@ class Explorer {
    */
   private async moveTo(from: string, to: string, overwrite: boolean): Promise<boolean> {
     try {
-      if (dirname(to) !== dirname(from)) await mkdir(dirname(to), true);
-      await rename(from, to, overwrite);
+      await moveFile(from, to, overwrite);
     } catch (err) {
       notifications.error(`Cannot move '${basename(from)}': ${errorMessage(err)}`);
       return false;
     }
-    const moves = await textFiles.moved(from, to);
-    for (const [old, moved] of moves) editors.replaceFile(old, moved);
     await this.reloadParents([from, to]);
     return true;
   }
@@ -242,7 +240,7 @@ class Explorer {
       const target = join(folder.path, name);
       if (copyItems) {
         try {
-          await copy(source, target, true);
+          await copyFile(source, target, true);
           results.push(target);
         } catch (err) {
           notifications.error(`Cannot copy '${basename(source)}': ${errorMessage(err)}`);
@@ -300,14 +298,8 @@ class Explorer {
     const rows = this.model?.rows() ?? [];
     const last = rows.indexOf(items[items.length - 1]);
     const next = rows.slice(last + 1).find((r) => !items.some((i) => isEqualOrParent(r.path, i.path))) ?? rows[rows.indexOf(items[0]) - 1];
-    for (const item of items) {
-      try {
-        await deletePath(item.path, trash);
-      } catch (err) {
-        notifications.error(`Cannot delete '${item.name}': ${errorMessage(err)}`);
-      }
-    }
-    textFiles.diskChanged(items.map((i) => ({ kind: "deleted", path: i.path })));
+    const failures = await deleteFiles(items.map((i) => i.path), trash);
+    for (const { path, error } of failures) notifications.error(`Cannot delete '${basename(path)}': ${errorMessage(error)}`);
     await this.reloadParents(items.map((i) => i.path));
     this.select(next ? [next] : []);
   }

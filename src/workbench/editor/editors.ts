@@ -142,6 +142,8 @@ export class EditorGroup {
   view?: {
     focus(): void;
     codeEditor(): monaco.editor.ICodeEditor | undefined;
+    /** All that show text: a diff has two, the original first. */
+    codeEditors(): monaco.editor.ICodeEditor[];
     saveViewState(): void;
     /** Applies the shown entry's `pendingSelection`, if it has one. */
     applyPendingSelection(): void;
@@ -217,6 +219,8 @@ export interface OpenOptions {
   preserveFocus?: boolean;
   selection?: monaco.IRange;
   index?: number;
+  /** Only add a tab: what is shown stays, unless nothing is. */
+  background?: boolean;
 }
 
 /** What `reopenClosedEditor` can bring back. */
@@ -284,6 +288,12 @@ class Editors {
     }
   }
 
+  /** Opens the text at any address: of a file, an untitled file, or one that an extension provides. */
+  async openResource(uri: monaco.Uri, options: OpenOptions = {}): Promise<EditorEntry> {
+    const file = await textFiles.openResource(uri);
+    return this.openInput({ kind: "text", id: file.resource.toString(), file }, options);
+  }
+
   private findInGroup(group: EditorGroup, path: string): EditorEntry | undefined {
     return group.editors.value.find((e) => e.input.kind !== "diff" && inputPath(e.input) === path);
   }
@@ -311,6 +321,10 @@ class Editors {
           group.insert(entry, options.index);
         }
       }
+      if (options.background && group.active.peek()) {
+        group.editors.value = [...group.editors.value];
+        return;
+      }
       if (options.selection) entry.pendingSelection = options.selection;
       const wasActive = group.active.peek() === entry;
       group.activate(entry);
@@ -320,7 +334,7 @@ class Editors {
       group.editors.value = [...group.editors.value];
       this.setActiveGroup(group);
     });
-    if (!options.preserveFocus) this.focusGroup(group);
+    if (!options.preserveFocus && !options.background) this.focusGroup(group);
     return entry!;
   }
 

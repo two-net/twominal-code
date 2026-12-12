@@ -20,7 +20,7 @@ Twominal Code is a local-first desktop code editor. It runs VS Code extensions, 
 - multi-root workspaces: several folders in one window, opened from or saved to a VS Code `.code-workspace` file, with search, Quick Open, Git and terminals covering each folder, and settings per folder
 - tasks from `.vscode/tasks.json`, run in the terminal; their problem matchers (such as `$tsc`) fill the Problems panel
 - Run and Debug from `.vscode/launch.json`: breakpoints (with conditions, hit counts and logpoints, plus function and exception breakpoints), stepping, variables, watch expressions, the call stack and the Debug Console, with `preLaunchTask` and `postDebugTask`. It uses lldb-dap (C, C++, Rust, Swift), debugpy (Python) or Delve (Go) when they are installed, and any other debug adapter you add to the `twominal.debug.adapters` setting
-- AI coding agents over ACP, such as Claude, Codex, Grok and Google Antigravity: installed from the public registry, each thread with its own process, and asking before they change something; see [Agents](#agents)
+- AI coding agents over ACP, such as Claude, Codex, Grok and Google Antigravity: installed from the public registry, each thread with its own process, and asking before they change something. You review what they changed in the editor, undo a whole turn, or let one work in a Git worktree of its own; see [Agents](#agents)
 - Vim mode, built in and off by default: modes, motions, operators, text objects, registers, macros and `:` commands, with Vim keys for the editor's language features and for moving in lists; see [Vim mode](#vim-mode)
 - snippets from your snippet files and `.vscode/*.code-snippets`, and a list of the extensions a workspace recommends (extensions cannot be installed yet)
 - importing your settings, keyboard shortcuts and snippets from VS Code (or VS Code Insiders, or VSCodium): offered on the first launch, and later with **Import Settings from VS Code...** in the Command Palette
@@ -78,9 +78,52 @@ Twominal Code works with AI coding agents that speak the [Agent Client Protocol]
 
 1. Open the **Agents** view in the activity bar and choose **Manage Agents**. The page offers Claude, Gemini, GPT and Grok first, then the rest of the [ACP registry](https://github.com/agentclientprotocol/registry). **Install** puts an agent in Twominal Code's own data folder. Some agents need [Node.js](https://nodejs.org) or [uv](https://docs.astral.sh/uv/); Twominal Code says so if it is missing.
 2. **New Thread** starts the agent in your project's folder. If it is not signed in, **Sign In** runs the agent's own sign-in.
-3. Write what you want done. The pickers below the box show the models and efforts the agent offers.
+3. Write what you want done. The pickers below the box show the models and efforts the agent offers, and `/` lists its commands.
 
 Every thread has its own process, so a crash ends only that thread. Threads stay readable after a restart, and go on when you write again if the agent can resume them. **Agents: Resume Session From Agent...** lists sessions the agent itself has kept for the folder.
+
+The view is docked in the secondary side bar, opposite the primary one; the setting `twominal.agents.location` puts it in the primary side bar or the panel. Several threads can work at once, with different agents. The title of the one that is shown leads to the others. A thread that is not in view says when it is done, has failed or needs your permission: in the window, and through the system while you are in another program. `twominal.agents.notifications` chooses `all`, `app` (only in the window) or `off`.
+
+### Giving an agent context
+
+- **`@`** in the message box offers the selection, the terminal's output, files, folders and symbols.
+- **Drag** files and folders in from the Explorer or the tabs, and files and pictures from outside the app. Pictures can be pasted, too.
+- **Add Selection to Thread**, **Add File to Thread** and **Add Terminal Output to Thread** are in the context menus and the Command Palette.
+
+A file with unsaved changes goes along as you see it, not as it is on disk. An agent that takes no pictures is not sent any, and Twominal Code tells you.
+
+### Reviewing what an agent changed
+
+An edit that was allowed is on disk at once. It stays marked until you have looked at it:
+
+- **In the editor**, every change is shown as a diff, with **Accept** and **Reject**. The bar at the bottom does the same for the whole file.
+- **Review Changes**, above the message box or in the Command Palette, lists every changed file, with the same buttons for a change, a file or everything.
+- **Undo Turn**, at the end of each turn, takes back all that the turn changed, also what you accepted. **Redo Turn** brings it back. Lines that you changed since are left alone, and the files are named.
+
+Accepting keeps a change as it is, rejecting puts the earlier text back. This works whether the agent writes through Twominal Code, with tools of its own or with a command, but:
+
+- What a *command* changed is found only in a Git repository, with `git.enabled` on, and not in files that Git ignores.
+- What another program changes while the agent works counts as the agent's.
+- Binary files, and files over 1 MB, are listed but cannot be put back. The same goes for what a single command changed in more than 1000 files.
+- The agent is not told what you rejected. It sees that when it reads the file again.
+- Undoing the rejection of one change in the editor brings the text back as your own, so it is not offered for review again.
+
+**Follow**, the target in the thread's header, takes the editor to wherever the agent reads or writes. Scrolling, clicking or typing in the editor leaves it, and the same button joins again.
+
+### Threads with a worktree of their own
+
+Before its first message, a thread can be given a **new worktree** instead of the working copy: a copy of the repository with a branch of its own, in `<repository>.worktrees/` beside it. Two agents then do not get in each other's way, or in yours. The worktree is the thread's whole workspace. Your working copy is outside it, so the agent has to ask to touch that, in every mode.
+
+- It starts from the last commit. **Changes you have not committed are not in it**, and neither are files that Git ignores, such as `node_modules`.
+- **Merge Worktree Back** commits what is open there. It then merges the branch, or stages its changes in your working copy without a commit. If there are conflicts, you resolve them or abort the merge.
+- **Discard Worktree** removes the copy and its branch. Twominal Code first says what would be lost.
+- `@` lists the files of your workspace, so files that are only in the worktree are not offered.
+
+### Inline assist
+
+<kbd>⌘I</kbd> (or <kbd>Ctrl+I</kbd>) opens a box at the selection, or at the function the cursor is in. Say what you want there. The answer is shown as a diff in the text. Ask for something else to refine it, **Accept** it or **Reject** it.
+
+The box also has the choice of agent, which the setting `twominal.inlineAssist.agent` keeps. The agent gets the file as it is in the editor and may read in the workspace. What it tries to write is refused and shown as its proposal, so the file changes only when you accept, as one step to undo. An agent that does not ask first cannot be kept from writing; the box says so for such an agent, and names any file it changed. The conversation is in no list, and Twominal Code keeps nothing of it, though the agent itself may.
 
 ### What an agent may do
 
@@ -124,7 +167,16 @@ Tool (MCP) servers come from `mcp.json` in your `User` folder and from a folder'
 
 ### Keys
 
-The commands are in the Command Palette under **Agents**. They have no keys by default. These are the most useful ones for `keybindings.json`:
+| | macOS | Windows, Linux |
+| --- | --- | --- |
+| Show the Agents view | <kbd>⌃⌘I</kbd> | <kbd>Ctrl+Alt+I</kbd> |
+| Show or hide the secondary side bar | <kbd>⌥⌘B</kbd> | <kbd>Ctrl+Alt+B</kbd> |
+| Inline assist: open, accept | <kbd>⌘I</kbd>, <kbd>⌘Enter</kbd> | <kbd>Ctrl+I</kbd>, <kbd>Ctrl+Enter</kbd> |
+| Accept, reject the change at the cursor | <kbd>⌘Y</kbd>, <kbd>⌘N</kbd> | <kbd>Ctrl+Y</kbd>, <kbd>Ctrl+N</kbd> |
+| Accept, reject all changes in the file | <kbd>⇧⌘Y</kbd>, <kbd>⇧⌘N</kbd> | <kbd>Ctrl+Shift+Y</kbd>, <kbd>Ctrl+Shift+N</kbd> |
+| Next, previous change | <kbd>⌥F5</kbd>, <kbd>⇧⌥F5</kbd> | <kbd>Alt+F5</kbd>, <kbd>Shift+Alt+F5</kbd> |
+
+The keys for reviewing apply only where there is something to review; elsewhere <kbd>⌘N</kbd> is still New File. All commands are in the Command Palette under **Agents** and **Inline Assist**. These have no keys by default and are useful in `keybindings.json`:
 
 ```jsonc
 { "key": "ctrl+alt+y", "command": "twominal.agents.allowOnce", "when": "twominal.agents.permissionWaits" },
@@ -132,8 +184,6 @@ The commands are in the Command Palette under **Agents**. They have no keys by d
 { "key": "ctrl+alt+g", "command": "twominal.agents.focusPermission" },
 { "key": "ctrl+alt+e", "command": "twominal.agents.setMode", "args": "acceptEdits" } // or "ask", "bypass"
 ```
-
-Not there yet: mentioning files, reviewing all changes of a turn together, and agents in their own worktrees ([#9](https://github.com/two-net/twominal-code/issues/9)).
 
 ## Vim mode
 
@@ -277,9 +327,11 @@ The app's own state, in the data folder (on macOS the same folder as above, on L
 - `backups/<id>/`: unsaved changes (hot exit), kept until you save or revert
 - `Workspaces/<id>/workspace.code-workspace`: workspaces made by adding a folder to a window, before you save them anywhere
 
+While an agent works in a Git repository, the cache folder (on macOS `~/Library/Caches/com.twominal.code`, on Linux `~/.cache/com.twominal.code`, on Windows `%LOCALAPPDATA%\com.twominal.code`) has `git-snapshots/`: how the files were before and after its commands. Your repository's `.git` is not used for that. Worktrees that you give to threads are beside the repository, in `<repository>.worktrees/`.
+
 Logs are in `~/Library/Logs/com.twominal.code` on macOS, and in a `logs` folder in the local data folder on Linux and Windows. **Output › Main** in the app shows the current log.
 
-Deleting these folders resets the app. Nothing else on the computer is changed, and VS Code's own folders are only read. Agents keep files of their own, such as their sign-in and sessions, where their vendors decide.
+Deleting these folders resets the app. Apart from your files and those worktrees, nothing else on the computer is changed, and VS Code's own folders are only read. Agents keep files of their own, such as their sign-in and sessions, where their vendors decide.
 
 Twominal Code contacts the agent registry only when you open the Agents page, at most once a day unless you choose **Refresh**. What an agent sends to its vendor is up to the agent.
 

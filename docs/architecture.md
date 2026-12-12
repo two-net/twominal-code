@@ -12,7 +12,7 @@ The SRS allows six components (ARC-1). Five exist so far:
 | Editor core | `src/editor-core/` | Text files and their models. It loads them (decoding), saves them (save participants, conflict checks) and reverts them. It also handles untitled files, hot-exit backups and the Monaco setup. **`workspaceEdit.ts` is the one way to change files programmatically**: search and replace, the settings writers and the VS Code import all use it. Agents use it, and extensions will (ARC-4). |
 | Agent host | `src/agent-host/` | AI coding agents over ACP: the registry and the installed agents, sessions, transcripts, and what an agent may do. It draws nothing; see [Agents](#agents). |
 | Terminal service | `src-tauri/src/terminal.rs` | Pseudo-terminal sessions for the integrated terminal and for tasks. |
-| Platform services | `src-tauri/src/platform/` | `fs`, `watch`, `walk`, `file_index`, `search`, `git`, `env` (the login shell's environment), `dap` (debug adapter transport), `agent_process` (agents' processes), `agents/` (the registry; installing and removing agents), `transcripts`, `session` (per-workspace state and backups), `state` (`state.json`), `paths`, `dialog` and `vscode_import`. |
+| Platform services | `src-tauri/src/platform/` | `fs`, `watch`, `walk`, `file_index`, `search`, `git`, `env` (the login shell's environment), `dap` (debug adapter transport), `git_snapshot` and `git_worktree`, `agent_process` (agents' processes), `agents/` (the registry; installing and removing agents), `transcripts`, `session` (per-workspace state and backups), `state` (`state.json`), `paths`, `dialog` and `vscode_import`. |
 
 Not built yet: the **extension host** ([#11](https://github.com/two-net/twominal-code/issues/11)), which runs VS Code extensions. It will plug into registries the workbench already has:
 
@@ -157,7 +157,7 @@ Two Vim modes must not share an editor. **The extension host ([#11](https://gith
 
 ## Agents
 
-`src/agent-host/` is built around a session (`AgentSession`): one thread, one process of an agent, one transcript. The Agents view in `src/workbench/agents/` only draws it. The Agent Panel ([#9](https://github.com/two-net/twominal-code/issues/9)) and the Harness ([#10](https://github.com/two-net/twominal-code/issues/10)) are to use the same sessions (ARC-5).
+`src/agent-host/` is built around a session (`AgentSession`): one thread, one process of an agent, one transcript. The Agents view in `src/workbench/agents/` only draws it, and the Harness ([#10](https://github.com/two-net/twominal-code/issues/10)) is to use the same sessions (ARC-5). So **what happened belongs in `src/agent-host/`, and only how it looks in the workbench.**
 
 **The protocol stays in `protocol/`.** `types.ts` describes a connection without a version, in the shape of ACP 2: a turn ends with an event. `connect.ts` agrees on a version, and `v1.ts` translates. A `v2.ts` goes next to it. Agents send more than the protocol has, so everything that comes in is read leniently (`read.ts`): what is unknown or malformed is left out, never an error. The official SDK is used for its types and in the tests; the app ships without it.
 
@@ -171,6 +171,20 @@ Two Vim modes must not share an editor. **The extension host ([#11](https://gith
 The agent's file and terminal requests go through the same decision. If no request was allowed that covers them, the session asks on the agent's behalf. Files are written with `replaceFileText` of the editor core, so an agent's edit can be undone in an open editor. What an agent does with its own tools and without asking cannot be prevented, only noticed: `ended()` marks the tool call.
 
 **Text from an agent is not trusted.** Markdown goes through Monaco's renderer, which removes HTML, and pictures are not loaded. Paths and commands are drawn with `ExactText`, which shows characters that hide or reorder text.
+
+**What an agent changed** is found out by `recorder.ts` and kept by `changes.ts`, in the transcript's log. An agent may write through this app, with tools of its own or with a command, so there are three ways:
+
+- `writeTextFile` knows the texts before and after.
+- For an edit, delete or move, the files are read before the request is answered, and again when the call ends. If the call is heard of only afterwards, the text before comes from its diff.
+- For a command, two snapshots of the working copy are compared (`git_snapshot.rs`). They have an index and an object folder of their own, so the user's `.git` is never written to.
+
+`ChangedFile` has the text before the first change that is not reviewed, and the text after the last. What is open for review is the difference between that first text and the present one. What the user types is carried into the first text with `merge3`, so that it does not count as the agent's. Accepting, rejecting and undoing a turn are in `review.ts`. They change files through `setFileText` of the editor core.
+
+**In the editor**, `review/inlineDiff.ts` draws a diff in a Monaco editor, in either direction: an agent's changes are in the text already, and those that inline assist proposes are not.
+
+**Where a thread works.** `session.home` is the workspace folder a thread belongs to, and `session.folder` is where its agent works: the same folder, or that folder in its worktree (`worktrees.ts`). `roots()` is the boundary for permissions. For a thread with a worktree it is the worktree alone. Paths of the workspace go through `placeOf()` before they are sent.
+
+**Inline assist** (`assist.ts`) is a conversation of its own, not an `AgentSession`: in no list, with no log and no modes. It answers every request itself. Reading in the workspace is allowed and all else is refused, and the edit in a refused request becomes the proposal. `assistText.ts` has the prompt and reads the answer.
 
 **Transcripts** are logs of records (`Record_`), one per line, and are read back by applying them again. Adding a kind of record is fine, changing one is not: old logs must stay readable. Never log the protocol's messages: agents send account details in them.
 

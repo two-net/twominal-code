@@ -17,7 +17,7 @@ Twominal Code includes the open-source software listed here. Each part stays und
 | [@preact/signals](https://github.com/preactjs/signals) and @preact/signals-core | 2.12.0, 1.15.0 | MIT | Preact Team |
 | [jsonc-parser](https://github.com/microsoft/node-jsonc-parser) | 3.3.1 | MIT | Microsoft |
 | [DOMPurify](https://github.com/cure53/DOMPurify), used by Monaco | 3.5.1 | Apache-2.0 (or MPL-2.0); used under Apache-2.0 | Cure53 and other contributors |
-| [@tauri-apps/api](https://github.com/tauri-apps/tauri) and the clipboard-manager, dialog, log and opener plugins | 2.x | MIT or Apache-2.0; used under MIT | Tauri Apps Contributors |
+| [@tauri-apps/api](https://github.com/tauri-apps/tauri) and the clipboard-manager, dialog, log, notification and opener plugins | 2.x | MIT or Apache-2.0; used under MIT | Tauri Apps Contributors |
 
 ### Taken from Visual Studio Code
 

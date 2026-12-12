@@ -1,6 +1,6 @@
 // The first-run setup and the "Import Settings from VS Code…" command
-// (SRS WB-15). On the first launch, one window offers to import from VS Code
-// when it finds VS Code's settings; importing, skipping or closing the tab
+// (SRS WB-15). On the first launch, one window offers Vim mode (A3) and, when
+// it finds VS Code's settings, to import them; choosing or closing the tab
 // ends the first run (`firstRunCompleted` in state.json).
 
 import { effect } from "@preact/signals";
@@ -25,7 +25,7 @@ function closeImportEditor(): void {
 const importInput = (): CustomInput => ({
   kind: "custom",
   id: IMPORT_EDITOR_ID,
-  title: "Import from VS Code",
+  title: firstRunPending.peek() ? "Welcome" : "Import from VS Code",
   icon: "desktop-download",
   render: () => h(ImportEditor, { onClose: closeImportEditor }),
 });
@@ -38,15 +38,10 @@ async function openImportEditor(): Promise<void> {
   editors.openInput(importInput(), { preview: false });
 }
 
-/** Offers the import in the window that claims the first run, if VS Code's settings are here. */
+/** Opens the setup in the window that claims the first run. */
 async function offerFirstRun(): Promise<void> {
   if (!(await firstRunClaim().catch(() => false))) return;
-  const sources = await findImportSources();
-  if (!sources.length) {
-    // Nothing to import, so nothing to ask: the command is there if VS Code comes later.
-    await firstRunComplete().catch(() => undefined);
-    return;
-  }
+  await findImportSources();
   firstRunPending.value = true;
   editors.openInput(importInput(), { preview: false });
   // Ends with a choice in the tab, or with the tab closed.

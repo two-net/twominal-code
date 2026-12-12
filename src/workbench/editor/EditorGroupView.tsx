@@ -15,6 +15,7 @@ import { Welcome } from "../welcome/Welcome";
 import { Tabs, EDITOR_DRAG_TYPE, RESOURCES_DRAG_TYPE, type EditorDragData } from "./Tabs";
 import { editors, inputFile, type EditorEntry, type EditorGroup } from "./editors";
 import { closeEntries } from "./editorActions";
+import { vimActive } from "../vim/vimMode";
 import { wordWrapOverrides } from "./wordWrap";
 import type { Direction } from "./grid";
 
@@ -155,7 +156,9 @@ export function EditorGroupView({ group }: { group: EditorGroup }) {
     else if (entry.input.kind === "diff") target = entry.input.modifiedModel ? diffRef.current?.getOriginalEditor() : diffRef.current?.getModifiedEditor();
     if (!target?.getModel()) return;
     entry.pendingSelection = undefined;
-    target.setSelection(selection);
+    // Text selected is Visual mode, where the next key would act on it. Vim goes to its start.
+    if (vimActive.peek()) target.setPosition(monaco.Range.getStartPosition(selection));
+    else target.setSelection(selection);
     target.revealRangeInCenterIfOutsideViewport(selection, smooth ? monaco.editor.ScrollType.Smooth : monaco.editor.ScrollType.Immediate);
   }
 

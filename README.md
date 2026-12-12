@@ -20,6 +20,7 @@ Twominal Code is a local-first desktop code editor. It runs VS Code extensions, 
 - multi-root workspaces: several folders in one window, opened from or saved to a VS Code `.code-workspace` file, with search, Quick Open, Git and terminals covering each folder, and settings per folder
 - tasks from `.vscode/tasks.json`, run in the terminal; their problem matchers (such as `$tsc`) fill the Problems panel
 - Run and Debug from `.vscode/launch.json`: breakpoints (with conditions, hit counts and logpoints, plus function and exception breakpoints), stepping, variables, watch expressions, the call stack and the Debug Console, with `preLaunchTask` and `postDebugTask`. It uses lldb-dap (C, C++, Rust, Swift), debugpy (Python) or Delve (Go) when they are installed, and any other debug adapter you add to the `twominal.debug.adapters` setting
+- Vim mode, built in and off by default: modes, motions, operators, text objects, registers, macros and `:` commands, with Vim keys for the editor's language features and for moving in lists; see [Vim mode](#vim-mode)
 - snippets from your snippet files and `.vscode/*.code-snippets`, and a list of the extensions a workspace recommends (extensions cannot be installed yet)
 - importing your settings, keyboard shortcuts and snippets from VS Code (or VS Code Insiders, or VSCodium): offered on the first launch, and later with **Import Settings from VS Code...** in the Command Palette
 
@@ -69,6 +70,61 @@ Known limits, until later work:
 - Files dragged in from Finder are not opened yet; drag and drop works within the app (tabs, the explorer, editor groups).
 - It has been built and tested on macOS only so far ([#18](https://github.com/two-net/twominal-code/issues/18)).
 - On macOS, the first time a debugger starts a program, the system asks for permission to use the developer tools. Until that is allowed, a C, C++, Rust or Swift debug session waits at the start.
+
+## Vim mode
+
+**Toggle Vim Mode** in the Command Palette turns it on and off, at once and in every window. The first launch offers it, too. No extension is needed. If you enable a Vim extension one day, the built-in mode steps aside and says so.
+
+The status bar shows the mode, the keys of a command that has only begun, and the register a macro is recorded to. The cursor shows the mode as well: a block in Normal and Visual mode, half a block while an operator waits for its motion, an underline in Replace mode, and your usual caret in Insert mode.
+
+Besides Vim's own keys there are these. They follow Neovim's defaults where it has them:
+
+| Keys | What they do |
+| --- | --- |
+| `gd`, `gD`, `gri`, `grt`, `grr` | Go to the definition, declaration, implementation or type definition; list the references |
+| `K` or `gh`, `grn`, `gra` | Hover, rename, code actions |
+| `gO` | Go to a symbol in the file |
+| `]d` `[d`, `]c` `[c` | Next and previous problem; next and previous change against Git, or between the sides of a diff |
+| `gt` `gT`, `<C-w>` and `s` `v` `h` `j` `k` `l` `w` `c` `o`… | Tabs; split, move between and close editor groups |
+| `<C-o>` `<C-i>` | Back and forward through your jumps, across files |
+| `=` | The language's formatter if it has one, or else indentation |
+| `gc` | Comment, with a motion, or `gcc` for the line |
+| `ys`, `cs`, `ds`, and `S` in Visual mode | Put quotes, brackets or a tag around text, change them, or take them away, as in vim-surround |
+| `<C-n>` `<C-p>`, `<C-y>` `<C-e>` in Insert mode | Complete; accept or close the suggestions |
+
+The command line has `:w` `:wa` `:q` `:qa` `:wq` `:x` `:e` `:sp` `:vs` `:new` `:bn` `:bp` `:bd` `:tabe` `:on`, `:s` and `:g` with ranges and flags, `:noh`, `:reg`, `:marks`, `:sort` and line numbers. `:q` closes a tab, and the group with its last one. With unsaved changes it refuses; `:q!` drops them. `:qa` closes every tab in the window. Searches use JavaScript's regular expressions; `:set nopcre` changes to Vim's.
+
+In the explorer, search results, source control, problems and other lists, `j` `k` `h` `l` `gg` `G` `o`, `<C-d>` and `<C-u>` move and open. In the explorer, `/` and the start of a name jumps to it. In palettes, where letters are text, use `<C-j>` and `<C-k>`, or `<C-n>` and `<C-p>`.
+
+| Setting | What it does | Default |
+| --- | --- | --- |
+| `twominal.vim.enabled` | Vim mode is on | `false` |
+| `twominal.vim.useSystemClipboard` | Yank to and put from the system clipboard when no register is named. `"+` and `"*` are the clipboard either way | `false` |
+| `twominal.vim.leader` | The key that `<leader>` stands for | `\` |
+| `twominal.vim.keymap` | Your mappings, for each mode | `{}` |
+| `twominal.vim.timeout` | How long to wait for the rest of a mapping, in milliseconds | `1000` |
+| `twominal.vim.handleKeys` | Which Ctrl keys Vim takes | `{}` |
+
+```jsonc
+"twominal.vim.leader": "<Space>",
+"twominal.vim.keymap": {
+  "normal": {
+    "<leader>w": ":w<CR>",                                    // keys to press instead
+    "<leader>f": { "command": "workbench.action.quickOpen" }, // a command, or a list of them
+    "K": null                                                 // takes a default mapping away
+  },
+  "insert": { "jk": "<Esc>" }
+},
+"twominal.vim.handleKeys": { "<C-f>": false }                 // leaves Ctrl+F to the editor
+```
+
+The modes are `normal`, `visual`, `operatorPending` and `insert`. These settings count only in your user settings, not in a workspace's. For `keybindings.json` there are the context keys `vim.active` and `vim.mode`.
+
+Good to know:
+
+- <kbd>⌘</kbd> shortcuts work as always. On Windows and Linux, <kbd>Ctrl+N</kbd> and <kbd>Ctrl+P</kbd> stay New File and Quick Open in Normal mode, unless `handleKeys` gives them to Vim.
+- A macro does not record keys that are mapped to commands, such as `gd`.
+- `.vimrc` files are not read.
 
 ## Fonts and ligatures
 

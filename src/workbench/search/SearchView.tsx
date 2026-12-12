@@ -9,6 +9,7 @@ import { executeCommand } from "../commands";
 import { keybindingLabel } from "../keybindings/defaults";
 import { fileIcon } from "../ui/fileIcons";
 import { Codicon } from "../ui/labels";
+import { vimActive } from "../vim/vimMode";
 import { folderOf, relativeLabel, workspaceFolders } from "../workspace";
 import { settingValue } from "../config/settingValue";
 import { searchModel } from "./searchModel";
@@ -405,6 +406,10 @@ function Results() {
         if (row.kind === "match") void openMatch(row.result, row.match, { preserveFocus: e.key === " ", sideways: e.key === "Enter" && (e.metaKey || e.ctrlKey) });
         else searchView.setExpanded(row.result.path, !row.expanded);
         break;
+      case "/":
+        if (!vimActive.peek()) return;
+        searchView.focusRequest.value = { input: "search", select: true };
+        break;
       default:
         return;
     }
@@ -419,6 +424,7 @@ function Results() {
       tabIndex={0}
       role="tree"
       aria-label="Search results"
+      data-vim-keys
       onScroll={(e) => setScrollTop((e.currentTarget as HTMLElement).scrollTop)}
       onKeyDown={onKeyDown}
       onFocus={() => {

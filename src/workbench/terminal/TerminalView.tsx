@@ -9,6 +9,7 @@ import { configuration } from "../config/configuration";
 import { Sash } from "../layout/Sash";
 import { Codicon } from "../ui/labels";
 import { useSplitMotion } from "../ui/motion";
+import { moveBetweenRows } from "../ui/rowKeys";
 import type { TerminalInstance } from "./terminalInstance";
 import { evenSizes, resizePanes } from "./terminalModel";
 import {
@@ -123,13 +124,14 @@ function TerminalPane({ instance, size, active }: { instance: TerminalInstance; 
 function TerminalTabs() {
   const active = activeTerminal.value;
   return (
-    <div class="terminal-tabs" role="list" aria-label="Terminals" style={{ width: `${tabsWidth.value}px` }}>
+    <div class="terminal-tabs" role="list" aria-label="Terminals" data-vim-keys onKeyDown={(e) => moveBetweenRows(e, ".terminal-tab")} style={{ width: `${tabsWidth.value}px` }}>
       {terminalGroups.value.map((group) => {
         const instances = group.instances.value;
         return instances.map((instance, i) => (
           <div
             key={instance.id}
             role="listitem"
+            tabIndex={0}
             class={`terminal-tab${instance === active ? " active" : ""}`}
             title={instance.title.value}
             onClick={() => {
@@ -139,6 +141,13 @@ function TerminalTabs() {
             onDblClick={() => {
               setActiveTerminal(instance);
               void executeCommand("workbench.action.terminal.rename");
+            }}
+            onKeyDown={(e) => {
+              if (e.target !== e.currentTarget || (e.key !== "Enter" && e.key !== " ")) return;
+              e.preventDefault();
+              setActiveTerminal(instance);
+              // Space shows the terminal and stays in the list, as in the explorer.
+              if (e.key === "Enter") focusWhenShown(instance);
             }}
             onContextMenu={(e) => {
               e.preventDefault();

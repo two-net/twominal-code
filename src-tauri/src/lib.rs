@@ -94,6 +94,7 @@ pub fn run() {
             workspace_windows::window_set_roots,
             workspace_windows::set_window_folder,
             platform::dialog::pick_open_paths,
+            platform::key_repeat::key_repeat_set,
             platform::file_index::file_index_open,
             platform::file_index::file_index_close,
             platform::file_index::file_index_changes,

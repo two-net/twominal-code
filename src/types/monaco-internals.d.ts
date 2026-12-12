@@ -229,6 +229,9 @@ declare module "monaco-editor/editor/common/services/languageFeatures" {
     documentFormattingEditProvider: {
       ordered(model: editor.ITextModel): languages.DocumentFormattingEditProvider[];
     };
+    documentRangeFormattingEditProvider: {
+      ordered(model: editor.ITextModel): languages.DocumentRangeFormattingEditProvider[];
+    };
     documentSymbolProvider: {
       ordered(model: editor.ITextModel): languages.DocumentSymbolProvider[];
     };

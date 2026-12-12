@@ -334,6 +334,7 @@ class Editors {
    * first; returns false if the user cancelled.
    */
   async close(group: EditorGroup, entries: readonly EditorEntry[], confirm: (files: TextFile[]) => Promise<boolean>): Promise<boolean> {
+    const hadFocus = group.view?.codeEditor()?.hasWidgetFocus();
     const closing = new Set(entries);
     const stillShown = new Set<TextFile>();
     for (const g of this.groups.value) {
@@ -358,6 +359,9 @@ class Editors {
       }
       if (group.isEmpty && this.groups.value.length > 1 && settingValue<boolean>("workbench.editor.closeEmptyGroups", true)) {
         this.removeGroup(group);
+      } else if (hadFocus) {
+        // A file that goes takes the keyboard focus with it, so the next tab has to get it.
+        this.focusGroup(group);
       }
     });
     return true;

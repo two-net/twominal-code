@@ -14,6 +14,7 @@ import { keybindingLabel } from "../keybindings/defaults";
 import { quickInput } from "../quickinput/quickinput";
 import { showContextMenu, type ContextMenuItem } from "../ui/contextMenu";
 import { Codicon } from "../ui/labels";
+import { moveBetweenRows } from "../ui/rowKeys";
 import { relativeLabel, workspaceFolders } from "../workspace";
 import { breakpointIcon, type FunctionBreakpoint, type SourceBreakpoint } from "./breakpoints";
 import {
@@ -363,7 +364,7 @@ function VariablesView() {
   }, [session, frame, version]);
   if (!session || !scopes || debugState.value !== "stopped") return null;
   return (
-    <div class="debug-tree" role="tree" aria-label="Variables">
+    <div class="debug-tree" role="tree" aria-label="Variables" data-vim-keys onKeyDown={(e) => moveBetweenRows(e, ".debug-row")}>
       {scopes.scopes.map((scope) => (
         <VariableTree
           key={scope.name}
@@ -445,7 +446,7 @@ function WatchView() {
     };
   }, [session, frame, version, watches]);
   return (
-    <div class="debug-tree" role="tree" aria-label="Watch">
+    <div class="debug-tree" role="tree" aria-label="Watch" data-vim-keys onKeyDown={(e) => moveBetweenRows(e, ".debug-row")}>
       {watches.map((w) => {
         if (editing === w.id) return <WatchInput key={w.id} watch={w} />;
         const value = values.get(w.id);
@@ -595,7 +596,7 @@ function CallStackView() {
   const roots = sessions.value.filter((s) => !s.parent);
   const many = sessions.value.length > 1;
   return (
-    <div class="debug-tree" role="tree" aria-label="Call Stack">
+    <div class="debug-tree" role="tree" aria-label="Call Stack" data-vim-keys onKeyDown={(e) => moveBetweenRows(e, ".debug-row")}>
       {roots.map((s) => (
         <SessionNode key={s.id} session={s} depth={0} showRow={many} />
       ))}
@@ -678,7 +679,7 @@ function BreakpointsSection() {
         </>
       }
     >
-      <div class="debug-tree" role="tree" aria-label="Breakpoints">
+      <div class="debug-tree" role="tree" aria-label="Breakpoints" data-vim-keys onKeyDown={(e) => moveBetweenRows(e, ".debug-row")}>
         {exceptions.map((e) => (
           <div key={e.filter} class="debug-row" role="treeitem" tabIndex={0} title={e.description ?? e.label} onClick={() => breakpoints.setException(e.filter, { enabled: !e.enabled })}>
             <Check checked={e.enabled} label={e.label} onChange={(checked) => breakpoints.setException(e.filter, { enabled: checked })} />

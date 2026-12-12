@@ -13,6 +13,7 @@ import { keybindingLabel } from "../keybindings/defaults";
 import { showContextMenu, type ContextMenuItem } from "../ui/contextMenu";
 import { fileIcon } from "../ui/fileIcons";
 import { Codicon } from "../ui/labels";
+import { moveBetweenRows } from "../ui/rowKeys";
 import { branchLabel, statusColor, statusLetter, statusText, type GitResource, type GroupId } from "./gitModel";
 import type { Repository } from "./repository";
 import { gitColorVar, openChange, openFile, scm } from "./scmService";
@@ -203,7 +204,7 @@ function Groups({ repository }: { repository: Repository }) {
   void configuration.version.value;
   const shown = GROUP_ORDER.filter((id) => groups[id].length > 0 || id === "workingTree");
   return (
-    <div class="scm-groups" role="tree" aria-label="Changes" onKeyDown={onListKey}>
+    <div class="scm-groups" role="tree" aria-label="Changes" data-vim-keys onKeyDown={(e) => moveBetweenRows(e, ".scm-row")}>
       {shown.map((id) => {
         const resources = groups[id];
         const key = `${repository.root}:${id}`;
@@ -217,7 +218,7 @@ function Groups({ repository }: { repository: Repository }) {
               tabIndex={0}
               onClick={() => toggle(key)}
               onKeyDown={(e) => {
-                if (e.key === "Enter" || e.key === " ") {
+                if (e.key === "Enter" || e.key === " " || e.key === (isCollapsed ? "ArrowRight" : "ArrowLeft")) {
                   e.preventDefault();
                   toggle(key);
                 }
@@ -335,18 +336,6 @@ function resourceMenu(repository: Repository, resource: GitResource): ContextMen
     "-",
     { label: "Reveal in Explorer View", command: "workbench.files.action.showActiveFileInExplorer", args: [repository.abs(resource.rel)], enabled: !deleted },
   ];
-}
-
-/** Up and Down move between rows. */
-function onListKey(e: KeyboardEvent): void {
-  if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
-  const rows = [...(e.currentTarget as HTMLElement).querySelectorAll<HTMLElement>(".scm-row")];
-  const index = rows.indexOf(document.activeElement as HTMLElement);
-  const next = rows[e.key === "ArrowDown" ? index + 1 : Math.max(0, index - 1)];
-  if (next) {
-    e.preventDefault();
-    next.focus();
-  }
 }
 
 /** A repository's actions; the commands ask which repository when none is given. */

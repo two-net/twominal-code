@@ -127,6 +127,7 @@ function QuickInputBox({ session }: { session: QuickInputSession }) {
             autocomplete="off"
             role="combobox"
             aria-expanded={true}
+            data-vim-keys="text"
             aria-controls="quick-input-list"
             aria-activedescendant={items[active] ? `quick-input-item-${active}` : undefined}
             onInput={(e) => session.onValueChange((e.target as HTMLInputElement).value)}

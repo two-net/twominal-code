@@ -474,3 +474,5 @@ export const vscodeImportSources = () => invoke<ImportSource[]>("vscode_import_s
 /** True for the one window of this run that should offer the first-run setup. */
 export const firstRunClaim = () => invoke<boolean>("first_run_claim");
 export const firstRunComplete = () => invoke<void>("first_run_complete");
+/** macOS: whether a key held down repeats, rather than offering accented letters. */
+export const setKeyRepeat = (repeat: boolean) => invoke<void>("key_repeat_set", { repeat });

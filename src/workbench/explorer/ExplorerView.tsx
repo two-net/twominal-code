@@ -13,6 +13,8 @@ import { fileDecoration } from "../decorations/decorations";
 import { Codicon } from "../ui/labels";
 import { fileIcon } from "../ui/fileIcons";
 import { showContextMenu, type ContextMenuItem } from "../ui/contextMenu";
+import { notifications } from "../notifications/notifications";
+import { vimActive } from "../vim/vimMode";
 import { explorer } from "./explorer";
 import type { ExplorerItem } from "./explorerModel";
 import { validateName } from "./explorerModel";
@@ -130,6 +132,8 @@ export function ExplorerView() {
   const [dropTarget, setDropTarget] = useState<string>();
   useDragEnd(useCallback(() => setDropTarget(undefined), []));
   const typed = useRef({ text: "", at: 0 });
+  const [finding, setFinding] = useState<string | undefined>(undefined);
+  const findStatus = useRef<(() => void) | undefined>(undefined);
 
   // Rows plus the new-entry row, where it goes.
   type Row = { item: ExplorerItem } | { create: { parent: ExplorerItem; isDirectory: boolean } };
@@ -201,8 +205,40 @@ export function ExplorerView() {
     }
   };
 
+  /** Focuses the next entry, from `start` on and around, whose name starts with `prefix`. */
+  const jumpTo = (prefix: string, start: number) => {
+    const ordered = [...rows.slice(Math.max(0, start)), ...rows.slice(0, Math.max(0, start))];
+    const match = ordered.find((r) => r.name.toLowerCase().startsWith(prefix));
+    if (match) focusRow(match);
+  };
+
+  /** With Vim mode on, letters move, and `/` comes before a name to jump to. */
+  const endFind = () => {
+    if (finding === undefined) return;
+    setFinding(undefined);
+    findStatus.current?.();
+  };
+  const find = (text: string) => {
+    setFinding(text);
+    findStatus.current?.();
+    findStatus.current = notifications.status(`/${text}`);
+    if (text) jumpTo(text.toLowerCase(), focused ? rows.indexOf(focused) : 0);
+  };
+  const onFindKey = (e: KeyboardEvent, text: string): boolean => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return false;
+    if (e.key === "Enter" || e.key === "Escape" || (e.key === "Backspace" && !text)) endFind();
+    else if (e.key === "Backspace") find(text.slice(0, -1));
+    else if (e.key.length === 1) find(text + e.key);
+    else return false;
+    return true;
+  };
+
   const onKeyDown = (e: KeyboardEvent) => {
     if (edit) return;
+    if (finding !== undefined && onFindKey(e, finding)) {
+      e.preventDefault();
+      return;
+    }
     const index = focused ? rows.indexOf(focused) : -1;
     const page = Math.max(1, Math.floor(height / ROW_HEIGHT) - 1);
     switch (e.key) {
@@ -257,13 +293,15 @@ export function ExplorerView() {
       default:
         // Type to jump to the next entry whose name starts with the letters typed.
         if (e.key.length === 1 && !e.metaKey && !e.ctrlKey && !e.altKey) {
+          if (vimActive.peek()) {
+            if (e.key !== "/") return;
+            find("");
+            break;
+          }
           const now = Date.now();
           typed.current = { text: now - typed.current.at < 800 ? typed.current.text + e.key.toLowerCase() : e.key.toLowerCase(), at: now };
           const prefix = typed.current.text;
-          const start = prefix.length > 1 ? index : index + 1;
-          const ordered = [...rows.slice(Math.max(0, start)), ...rows.slice(0, Math.max(0, start))];
-          const match = ordered.find((r) => r.name.toLowerCase().startsWith(prefix));
-          if (match) focusRow(match);
+          jumpTo(prefix, prefix.length > 1 ? index : index + 1);
           break;
         }
         return;
@@ -305,12 +343,15 @@ export function ExplorerView() {
       ref={list}
       role="tree"
       aria-label="Files Explorer"
+      data-vim-keys={finding === undefined ? "" : "text"}
+      data-autofocus
       aria-multiselectable="true"
       tabIndex={0}
       onScroll={(e) => setScrollTop((e.currentTarget as HTMLElement).scrollTop)}
       onKeyDown={onKeyDown}
       onFocus={() => (explorer.viewFocused.value = true)}
       onBlur={(e) => {
+        endFind();
         if (!list.current?.contains(e.relatedTarget as Node)) explorer.viewFocused.value = false;
       }}
       onContextMenu={(e) => {

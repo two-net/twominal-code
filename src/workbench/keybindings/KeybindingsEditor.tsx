@@ -12,6 +12,7 @@ import { notifications } from "../notifications/notifications";
 import { keybindingService } from "../services";
 import { showContextMenu } from "../ui/contextMenu";
 import { Codicon } from "../ui/labels";
+import { vimActive } from "../vim/vimMode";
 import { OWN_KEYS_ATTRIBUTE } from "./dispatcher";
 import { addKeybinding, changeWhen, defineKeybinding, normalizeKey, parseKeybindingsFile, removeKeybinding, resetKeybinding } from "./keybindingsFile";
 import { filterRows, keybindingRows, type KeybindingRow } from "./keybindingsEditorModel";
@@ -290,7 +291,7 @@ function List() {
     else if (e.key === "Enter") keybindingsEditor.define();
     else if (e.key === "Delete" || (isMac() && mod && e.key === "Backspace")) keybindingsEditor.remove();
     else if (mod && e.key === "c") keybindingsEditor.copy();
-    else if (mod && e.key === "f") keybindingsEditor.search();
+    else if ((mod && e.key === "f") || (vimActive.peek() && e.key === "/")) keybindingsEditor.search();
     else return;
     e.preventDefault();
     e.stopPropagation();
@@ -304,6 +305,7 @@ function List() {
       tabIndex={0}
       role="grid"
       aria-label="Keybindings"
+      data-vim-keys
       {...{ [OWN_KEYS_ATTRIBUTE]: "" }}
       onScroll={(e) => setScrollTop((e.currentTarget as HTMLElement).scrollTop)}
       onKeyDown={onKeyDown}

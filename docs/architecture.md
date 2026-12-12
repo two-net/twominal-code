@@ -138,6 +138,23 @@ WebKit gives installed fonts and font features only to a canvas that is in the p
 
 Cascadia Code is a reserved font name, so the files in `src/assets/fonts/` stay exactly as Microsoft releases them: no subsetting and no conversion.
 
+## Vim mode
+
+The engine is `@replit/codemirror-vim-core`: it knows Vim, and drives an editor through CodeMirror 5's methods. `src/editor-core/vim/` gives it Monaco (`VimAdapter`), and nothing there knows the workbench. `src/workbench/vim/` has the rest. `vimStatus.ts` and what it imports, the engine included, is loaded only while Vim mode is on: **anything else may import `vimMode.ts` (is it on?), but not the controller or the engine.**
+
+- **A key** goes to the editor's `VimController`, before Monaco's own key bindings. It tries the mappings (`KeyMatcher`), then the engine. What neither takes goes on to the workbench. ⌘ shortcuts and the second key of a chord never stop here.
+- **Text that comes without a key**, from an input method or a paste, arrives through Monaco's `type` commands, which the controller replaces while Vim mode is on.
+- **Steps that wait** (the clipboard, a formatter, `:w`) keep back later keys with `hold()`, so that fast typing and macros stay in order.
+- **Marks and jumps** belong to the file (`MarkStore`), and move with its text. Registers, macros and the last change belong to the window.
+- **Undo** goes back by Vim's steps over Monaco's undo stack (`UndoSteps`).
+- **Language features** have default keys in `defaultKeymap.ts`. They run the editor's own commands, so a provider from an extension needs nothing more.
+
+The engine is version 0.1.0, and the adapter depends on some of its internals, so its version is exact. `conformance.test.ts` runs the engine's own tests on real Monaco editors. Run it when you upgrade either of them.
+
+**A list takes Vim's keys by carrying `data-vim-keys`**, as long as it handles the arrow keys, Home, End, Page Up, Page Down and Enter. `listKeys.ts` turns `j` into ArrowDown, and so on. Use `data-vim-keys="text"` where letters are typed into the list, as in a palette. Agent transcripts ([#9](https://github.com/two-net/twominal-code/issues/9)) and the Harness views ([#10](https://github.com/two-net/twominal-code/issues/10)) carry the attribute, too.
+
+Two Vim modes must not share an editor. **The extension host ([#11](https://github.com/two-net/twominal-code/issues/11)) calls `enabledExtensionsChanged` (`conflicts.ts`)** with the enabled extensions, at its start and on every change. The built-in mode then switches off for a Vim extension.
+
 ## Files on disk
 
 All local and human-readable (ARC-6). The README lists them, under "Where Twominal Code keeps its files". Writes are atomic. JSONC files are changed with `jsonc-parser` edits, so their comments survive.

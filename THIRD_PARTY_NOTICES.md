@@ -12,6 +12,7 @@ Twominal Code includes the open-source software listed here. Each part stays und
 | [Codicons](https://github.com/microsoft/vscode-codicons), the icon font that comes with Monaco | | CC BY 4.0 | Microsoft Corporation |
 | [Cascadia Code](https://github.com/microsoft/cascadia-code), the default font for code, unmodified | 2407.24 | OFL-1.1 | Microsoft Corporation |
 | [xterm.js](https://github.com/xtermjs/xterm.js) and its fit, search, unicode11, web-links and webgl addons | 6.0.0 | MIT | The xterm.js authors; SourceLair Private Company |
+| [@replit/codemirror-vim-core](https://github.com/replit/codemirror-vim), the engine of Vim mode | 0.1.0 | MIT | Marijn Haverbeke and others |
 | [Preact](https://github.com/preactjs/preact) | 11.3.0 | MIT | Jason Miller |
 | [@preact/signals](https://github.com/preactjs/signals) and @preact/signals-core | 2.12.0, 1.15.0 | MIT | Preact Team |
 | [jsonc-parser](https://github.com/microsoft/node-jsonc-parser) | 3.3.1 | MIT | Microsoft |

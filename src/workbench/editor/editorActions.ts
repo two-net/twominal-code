@@ -90,7 +90,11 @@ export async function saveAs(file: TextFile): Promise<TextFile | undefined> {
   const folder = workspaceFolder() ?? product.paths.homeDir ?? undefined;
   const defaultPath = file.path ?? (folder ? join(folder, suggestedName(file)) : suggestedName(file));
   const target = await saveDialog({ title: "Save As", defaultPath });
-  if (!target) return undefined;
+  return target ? saveTo(file, target) : undefined;
+}
+
+/** Saves `file` to a path. Editors switch to the file there. */
+export async function saveTo(file: TextFile, target: string): Promise<TextFile | undefined> {
   if (target === file.path) return (await saveFile(file)) ? file : undefined;
   try {
     const open = textFiles.get(target);

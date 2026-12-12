@@ -10,6 +10,7 @@ pub mod file_index;
 pub mod fs;
 pub mod git;
 pub mod globs;
+pub mod key_repeat;
 pub mod paths;
 pub mod search;
 pub mod session;

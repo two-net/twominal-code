@@ -11,6 +11,8 @@ import { editors, inputPath } from "../editor/editors";
 import { showContextMenu } from "../ui/contextMenu";
 import { fileIcon } from "../ui/fileIcons";
 import { Codicon } from "../ui/labels";
+import { moveBetweenRows } from "../ui/rowKeys";
+import { vimActive } from "../vim/vimMode";
 import { relativeLabel, workspaceRelative } from "../workspace";
 import { markerPath, markersVersion, MarkerSeverity, readMarkers, type Marker } from "./markers";
 import { openMarker } from "./markerNavigation";
@@ -133,9 +135,9 @@ export function ProblemsView() {
     );
   }
   return (
-    <div class="problems-view" role="tree" aria-label="Problems" onKeyDown={onListKey}>
-      {groups.map((group) => (
-        <FileGroup key={group.path} group={group} />
+    <div class="problems-view" role="tree" aria-label="Problems" data-vim-keys onKeyDown={onListKey}>
+      {groups.map((group, i) => (
+        <FileGroup key={group.path} group={group} first={i === 0} />
       ))}
     </div>
   );
@@ -149,7 +151,7 @@ function clearFilters(): void {
   problemsFilter.activeFileOnly.value = false;
 }
 
-function FileGroup({ group }: { group: MarkerGroup }) {
+function FileGroup({ group, first }: { group: MarkerGroup; first: boolean }) {
   const isCollapsed = collapsed.value.has(group.path);
   const toggle = () => {
     const next = new Set(collapsed.peek());
@@ -162,13 +164,14 @@ function FileGroup({ group }: { group: MarkerGroup }) {
     <div class="problems-group" role="group">
       <div
         class="problems-row problems-file"
+        data-autofocus={first || undefined}
         role="treeitem"
         aria-expanded={!isCollapsed}
         tabIndex={0}
         title={group.path}
         onClick={toggle}
         onKeyDown={(e) => {
-          if (e.key === "Enter" || e.key === " ") {
+          if (e.key === "Enter" || e.key === " " || e.key === (isCollapsed ? "ArrowRight" : "ArrowLeft")) {
             e.preventDefault();
             toggle();
           }
@@ -241,16 +244,11 @@ function copyText(m: Marker): string {
   );
 }
 
-/** Up and Down move between rows. */
 function onListKey(e: KeyboardEvent): void {
-  if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
-  const rows = [...(e.currentTarget as HTMLElement).querySelectorAll<HTMLElement>(".problems-row")];
-  const index = rows.indexOf(document.activeElement as HTMLElement);
-  const next = rows[e.key === "ArrowDown" ? index + 1 : Math.max(0, index - 1)];
-  if (next) {
+  if (e.key === "/" && vimActive.peek()) {
     e.preventDefault();
-    next.focus();
-  }
+    focusProblemsFilter();
+  } else moveBetweenRows(e, ".problems-row");
 }
 
 /** The panel's actions: the filter box, its menu, Collapse All. */

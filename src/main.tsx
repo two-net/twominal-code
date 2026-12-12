@@ -50,6 +50,7 @@ import { startTerminal } from "./workbench/terminal/terminalContribution";
 import { startScm } from "./workbench/scm/scmContribution";
 import { startDebug } from "./workbench/debug/debugContribution";
 import { startImport } from "./workbench/import/importContribution";
+import { startVim, vimReady } from "./workbench/vim/vimContribution";
 
 // Files dragged in from Finder are not opened yet. Refuse them where no view
 // accepts them, or WebKit would load the file in place of the workbench.
@@ -109,6 +110,7 @@ export async function start(): Promise<void> {
   startDebug();
   startScm();
   startExtensions();
+  startVim();
   registerDefaultKeybindings(defaultKeybindings);
   await startUserPreferences();
   startKeyboardDispatcher();
@@ -117,6 +119,7 @@ export async function start(): Promise<void> {
   startFonts();
   restoreLayout(saved);
   render(h(Workbench, {}), document.getElementById("workbench")!);
+  await vimReady();
   await restoreEditors(saved);
   startSession();
   // What was restored is drawn before the next frame, and is not a change. The

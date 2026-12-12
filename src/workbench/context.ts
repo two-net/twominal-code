@@ -10,7 +10,8 @@ export function createContextKey<T>(key: string, defaultValue: T): IContextKey<T
   return contextKeyService().createKey<T>(key, defaultValue);
 }
 
-function isEditable(element: Element | null): boolean {
+/** Whether typing in the element enters text. */
+export function isEditable(element: Element | null): boolean {
   if (!element) return false;
   if (element instanceof HTMLTextAreaElement) return true;
   if (element instanceof HTMLInputElement) {

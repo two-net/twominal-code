@@ -639,6 +639,84 @@ button.statusbar-item:hover {
   opacity: 0.9;
 }
 
+/* ---- Vim mode ---- */
+
+/* Over the last lines of the editor, so that the text does not move. */
+.vim-dialog {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 20;
+  max-height: 50%;
+  overflow: auto;
+  padding: 3px 10px;
+  border-top: 1px solid var(--wb-border);
+  background: var(--wb-widget-bg);
+  color: var(--wb-fg);
+  font-family: var(--tc-font-code);
+  font-feature-settings: var(--tc-code-features);
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.vim-dialog :has(> input) {
+  display: flex;
+  align-items: center;
+}
+
+.vim-dialog input {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 0;
+  border: none;
+  outline: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+}
+
+/* The engine writes every message in red, errors or not. */
+.vim-dialog .cm-vim-message {
+  color: inherit !important;
+}
+
+/* What kind of regular expression a search takes: it would leave no room in a narrow group. */
+.vim-dialog div > span + span {
+  display: none;
+}
+
+.monaco-editor .vim-search-match {
+  background: var(--wb-match-bg);
+}
+
+/* The match that `:s///c` asks about, among the others. */
+.monaco-editor .vim-asked-match {
+  outline: 2px solid var(--wb-accent);
+}
+
+/* In Visual mode the cursor is drawn on the last character selected: Monaco's own is after it. */
+.vim-visual .monaco-editor .cursors-layer > .cursor,
+.monaco-editor.vim-visual .cursors-layer > .cursor {
+  visibility: hidden !important;
+}
+
+.monaco-editor .vim-visual-cursor {
+  outline: 1px solid var(--vscode-editorCursor-foreground);
+  outline-offset: -1px;
+}
+
+.monaco-editor.focused .vim-visual-cursor {
+  background: var(--vscode-editorCursor-foreground);
+  color: var(--wb-editor-bg) !important;
+}
+
+/* An operator waits for its motion: the lower half of the block. */
+.vim-operator .monaco-editor .cursors-layer > .cursor,
+.monaco-editor.vim-operator .cursors-layer > .cursor {
+  clip-path: inset(50% 0 0);
+}
+
 /* ---- Quick input ---- */
 
 .quick-input-layer {

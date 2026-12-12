@@ -11,6 +11,15 @@ import { dirtyChanges, isIgnored, type DirtyChange } from "./gitModel";
 import type { Repository } from "./repository";
 import { repositoryFor, scm } from "./scmService";
 
+/** The changes last drawn in each file, in line order. */
+const changesOf = new WeakMap<monaco.editor.ITextModel, readonly DirtyChange[]>();
+
+/** The first line of the next change after `line`, or the previous one before it; undefined past the last. */
+export function adjacentChange(model: monaco.editor.ITextModel, line: number, forward: boolean): number | undefined {
+  const starts = (changesOf.get(model) ?? []).map((c) => Math.max(1, c.startLine));
+  return forward ? starts.find((s) => s > line) : starts.findLast((s) => s < line);
+}
+
 class TrackedFile {
   private original: string | undefined;
   private originalKey: string | undefined;
@@ -50,13 +59,16 @@ class TrackedFile {
   update(): void {
     if (this.file.model.isDisposed()) return;
     const mode = settingValue<string>("scm.diffDecorations", "all");
-    const changes = this.original === undefined || mode === "none" ? [] : dirtyChanges(this.original, this.file.model.getValue());
-    this.decorations = this.file.model.deltaDecorations(this.decorations, changes.map((c) => decoration(c, mode)));
+    // Found even when they are not drawn: there are keys that go to them.
+    const changes = this.original === undefined ? [] : dirtyChanges(this.original, this.file.model.getValue());
+    changesOf.set(this.file.model, changes);
+    this.decorations = this.file.model.deltaDecorations(this.decorations, mode === "none" ? [] : changes.map((c) => decoration(c, mode)));
   }
 
   dispose(): void {
     clearTimeout(this.timer);
     this.listener.dispose();
+    changesOf.delete(this.file.model);
     if (!this.file.model.isDisposed()) this.file.model.deltaDecorations(this.decorations, []);
   }
 }

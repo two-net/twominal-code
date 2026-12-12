@@ -57,6 +57,8 @@ Interface roles, with their contrast against the background:
 | `--tc-accent` | `#B8441C`, 5.1:1 | `#FFB547`, 10.2:1 |
 | `--tc-surface` (code, chips) | `#F1EBE2` | `#231E3D` |
 
+These are the colours of the page before a theme loads. The workbench, editor and terminal take theirs from the two shipped themes, [`twominalDark.ts`](../src/workbench/themes/twominalDark.ts) and [`twominalLight.ts`](../src/workbench/themes/twominalLight.ts), which build on the same palette.
+
 The bright ember and amber are for the mark and other graphics. Don't use them for text on light backgrounds: they fall below 4.5:1.
 
 ## Type

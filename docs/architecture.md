@@ -75,6 +75,18 @@ Settings work as in VS Code:
 - **Layers:** default < user < workspace < folder, plus `[language]` sections.
 - **Change events:** a change event names the keys that changed, and `e.affects(key)` checks one.
 
+## Appearance and themes
+
+The mode (`twominal.appearance.mode`: System, Dark or Light) is applied natively, to the whole app, by `appearance.rs`. Title bars, dialogs and `prefers-color-scheme` in every web view then follow it. On macOS the menu bar and its menus do not: the system draws them in its own appearance. **A page never reads the mode to pick its colours.** Rust reads the setting before it builds the first window, so a dark setup does not flash light.
+
+A theme is data, keyed by VS Code's colour ids (`src/workbench/themes/`). The dark and the light appearance each use one, named by `workbench.preferredDarkColorTheme` and `workbench.preferredLightColorTheme`. A theme reaches the screen in three ways:
+
+- **CSS** uses the `--wb-*` variables. `workbenchColors.ts` maps each one to a colour id and writes both themes to one stylesheet, so switching needs no script.
+- **Monaco** gets the theme from `setEditorTheme`. Decorations name a colour id instead of a colour.
+- **Everything else**, such as the terminal, reads the `activeTheme` signal.
+
+To add a colour, give it an id in both shipped themes. `themes.test.ts` checks that every `--wb-*` variable is defined, and that text has a contrast of at least 4.5:1.
+
 ## Files on disk
 
 All local and human-readable (ARC-6). The README lists them, under "Where Twominal Code keeps its files". Writes are atomic. JSONC files are changed with `jsonc-parser` edits, so their comments survive.

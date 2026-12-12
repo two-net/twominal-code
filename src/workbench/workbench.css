@@ -1,129 +1,5 @@
-/* The workbench's colours. Built from the brand tokens; the appearance
-   setting and themes (issue #3) will replace these values, not the names. */
-:root {
-  --wb-editor-bg: var(--tc-paper);
-  --wb-sidebar-bg: #f3eee6;
-  --wb-activitybar-bg: #e9e2d6;
-  --wb-activitybar-fg: #6a6280;
-  --wb-activitybar-active-fg: #1b1830;
-  --wb-panel-bg: var(--tc-paper);
-  --wb-border: #e0d8cb;
-  --wb-fg: #1b1830;
-  --wb-fg-muted: #5b5470;
-  --wb-accent: var(--tc-ember-700);
-  --wb-focus: var(--tc-ember-700);
-  --wb-highlight: var(--tc-ember-700);
-  --wb-list-hover: rgba(46, 38, 80, 0.06);
-  --wb-list-inactive: #e7dfd2;
-  --wb-list-active: rgba(184, 68, 28, 0.14);
-  --wb-input-bg: #ffffff;
-  --wb-input-border: #d7cebf;
-  --wb-button-bg: var(--tc-ember-700);
-  --wb-button-fg: #ffffff;
-  --wb-button-hover: #a03a17;
-  --wb-statusbar-bg: var(--tc-ink-800);
-  --wb-statusbar-fg: var(--tc-cream);
-  --wb-statusbar-hover: rgba(255, 241, 218, 0.14);
-  --wb-widget-bg: #ffffff;
-  --wb-widget-shadow: rgba(21, 18, 41, 0.18);
-  --wb-error: #b3261e;
-  --wb-warning: #8a5a00;
-  /* VS Code's gitDecoration.*ResourceForeground. */
-  --wb-git-added: #587c0c;
-  --wb-git-modified: #895503;
-  --wb-git-deleted: #ad0707;
-  --wb-git-renamed: #007100;
-  --wb-git-untracked: #007100;
-  --wb-git-ignored: #8e8e90;
-  --wb-git-stageModified: #895503;
-  --wb-git-stageDeleted: #ad0707;
-  --wb-git-conflicting: #ad0707;
-  /* VS Code's editorGutter.*Background. */
-  --wb-gutter-added: #48985d;
-  --wb-gutter-modified: #2090d3;
-  --wb-gutter-deleted: #e51400;
-  --wb-info: #2b5cad;
-  /* Debugging: VS Code's debug icon and stack frame colours. */
-  --wb-debug-breakpoint: #e51400;
-  --wb-debug-breakpoint-disabled: #848484;
-  --wb-debug-stackframe: #be8700;
-  --wb-debug-stackframe-focused: #89d185;
-  --wb-debug-frame-line: rgba(255, 255, 102, 0.45);
-  --wb-debug-focused-line: rgba(206, 231, 206, 0.45);
-  --wb-debug-start: #388a34;
-  --wb-debug-step: #007acc;
-  --wb-debug-stop: #a1260d;
-  --wb-debug-name: #af00db;
-  --wb-debug-string: #a31515;
-  --wb-debug-number: #098658;
-  --wb-debug-boolean: #0000ff;
-  --wb-statusbar-debugging-bg: #cc6633;
-  --wb-statusbar-debugging-fg: #ffffff;
-  --wb-tab-bg: #efe9df;
-  --wb-tab-active-bg: var(--tc-paper);
-  --wb-match-bg: rgba(255, 181, 71, 0.45);
-  --wb-replace-removed-bg: rgba(179, 38, 30, 0.18);
-  --wb-replace-inserted-bg: rgba(46, 125, 50, 0.2);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --wb-editor-bg: #17142b;
-    --wb-sidebar-bg: #1c1834;
-    --wb-activitybar-bg: var(--tc-ink-900);
-    --wb-activitybar-fg: #8e86a6;
-    --wb-activitybar-active-fg: #f4eee4;
-    --wb-panel-bg: #17142b;
-    --wb-border: #2b2547;
-    --wb-fg: #f4eee4;
-    --wb-fg-muted: #b7afc9;
-    --wb-accent: var(--tc-amber-500);
-    --wb-focus: var(--tc-amber-500);
-    --wb-highlight: var(--tc-amber-300);
-    --wb-list-hover: rgba(255, 255, 255, 0.05);
-    --wb-list-inactive: #2a2446;
-    --wb-list-active: rgba(255, 181, 71, 0.16);
-    --wb-input-bg: #221d3b;
-    --wb-input-border: #39315c;
-    --wb-button-bg: var(--tc-amber-500);
-    --wb-button-fg: var(--tc-ink-900);
-    --wb-button-hover: #ffc56e;
-    --wb-statusbar-bg: var(--tc-ink-800);
-    --wb-statusbar-fg: var(--tc-cream);
-    --wb-widget-bg: #221d3b;
-    --wb-widget-shadow: rgba(0, 0, 0, 0.5);
-    --wb-error: #ff8a80;
-    --wb-warning: #ffcc66;
-    --wb-git-added: #81b88b;
-    --wb-git-modified: #e2c08d;
-    --wb-git-deleted: #c74e39;
-    --wb-git-renamed: #73c991;
-    --wb-git-untracked: #73c991;
-    --wb-git-ignored: #8c8c8c;
-    --wb-git-stageModified: #e2c08d;
-    --wb-git-stageDeleted: #c74e39;
-    --wb-git-conflicting: #e4676b;
-    --wb-gutter-added: #487e02;
-    --wb-gutter-modified: #1b81a8;
-    --wb-gutter-deleted: #f14c4c;
-    --wb-info: #8ab4ff;
-    --wb-debug-stackframe: #ffcc00;
-    --wb-debug-frame-line: rgba(255, 255, 0, 0.2);
-    --wb-debug-focused-line: rgba(122, 189, 122, 0.3);
-    --wb-debug-start: #89d185;
-    --wb-debug-step: #75beff;
-    --wb-debug-stop: #f48771;
-    --wb-debug-name: #c586c0;
-    --wb-debug-string: #ce9178;
-    --wb-debug-number: #b5cea8;
-    --wb-debug-boolean: #4e94ce;
-    --wb-tab-bg: #1c1834;
-    --wb-tab-active-bg: #17142b;
-    --wb-match-bg: rgba(255, 181, 71, 0.32);
-    --wb-replace-removed-bg: rgba(255, 138, 128, 0.22);
-    --wb-replace-inserted-bg: rgba(129, 199, 132, 0.22);
-  }
-}
+/* The workbench's colours, --wb-*, come from the colour theme:
+   themes/workbenchColors.ts maps each to a VS Code colour. */
 
 /* ---- Frame ---- */
 
@@ -652,15 +528,15 @@ button.statusbar-item:hover {
 }
 
 .statusbar-item.warning {
-  background: #8a5a00;
+  background: var(--wb-statusbar-warning-bg);
 }
 
 .statusbar-item.error {
-  background: #b3261e;
+  background: var(--wb-statusbar-error-bg);
 }
 
 .statusbar-item.prominent {
-  background: var(--tc-ember-700);
+  background: var(--wb-statusbar-prominent-bg);
 }
 
 .statusbar-message {
@@ -2523,11 +2399,6 @@ ins.search-replacement {
 
 .terminal-find-results.none {
   color: var(--wb-error);
-}
-
-:root {
-  --wb-terminal-find-match: rgba(255, 181, 71, 0.4);
-  --wb-terminal-find-active: rgba(255, 181, 71, 0.9);
 }
 
 /* ---- Source control ---- */

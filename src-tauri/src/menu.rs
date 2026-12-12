@@ -22,12 +22,13 @@ use std::sync::Mutex;
 use serde::Serialize;
 use serde_json::{json, Value};
 use tauri::menu::{
-    AboutMetadata, IsMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem, Submenu,
-    HELP_SUBMENU_ID, WINDOW_SUBMENU_ID,
+    AboutMetadata, CheckMenuItem, IsMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem,
+    Submenu, HELP_SUBMENU_ID, WINDOW_SUBMENU_ID,
 };
 use tauri::{AppHandle, Emitter, EventTarget, Manager, Runtime, State};
 use tauri_plugin_dialog::DialogExt;
 
+use crate::appearance::{Appearance, Mode};
 use crate::platform::state::{Recent, RecentKind, StateStore};
 use crate::shell_command;
 use crate::workspace_windows::{self, WindowRegistry};
@@ -50,6 +51,12 @@ const NEW_WINDOW: &str = "workbench.action.newWindow";
 const OPEN_FOLDER: &str = "workbench.action.files.openFolder";
 const OPEN_WORKSPACE: &str = "workbench.action.openWorkspace";
 const OPEN_FILE_FOLDER: &str = "workbench.action.files.openFileFolder";
+/// Commands that set the appearance mode; the menu ticks the one in force.
+const APPEARANCE_MODES: [(&str, &str, Mode); 3] = [
+    ("twominal.appearance.useSystem", "System", Mode::System),
+    ("twominal.appearance.useDark", "Dark", Mode::Dark),
+    ("twominal.appearance.useLight", "Light", Mode::Light),
+];
 /// Quit: every window saves first (the predefined item would exit at once).
 const QUIT: &str = "app:quit";
 /// The workbench command that opens a recent entry in the focused window.
@@ -198,6 +205,20 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         )
     };
     let separator = || PredefinedMenuItem::separator(app);
+    let mode = app
+        .try_state::<Appearance>()
+        .map(|state| state.mode())
+        .unwrap_or_default();
+    let mode_item = |(command, label, value): (&str, &str, Mode)| {
+        CheckMenuItem::with_id(
+            app,
+            format!("{COMMAND_PREFIX}{command}"),
+            label,
+            true,
+            value == mode,
+            accelerators.get(command).map(String::as_str),
+        )
+    };
 
     let about = PredefinedMenuItem::about(
         app,
@@ -245,6 +266,7 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
                 "workbench.action.openGlobalKeybindings",
                 "Keyboard Shortcuts",
             )?,
+            &item("workbench.action.selectTheme", "Color Theme")?,
         ],
     )?;
 
@@ -374,6 +396,10 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         "Appearance",
         true,
         &[
+            &mode_item(APPEARANCE_MODES[0])?,
+            &mode_item(APPEARANCE_MODES[1])?,
+            &mode_item(APPEARANCE_MODES[2])?,
+            &separator()?,
             &item("workbench.action.toggleFullScreen", "Full Screen")?,
             &separator()?,
             &item(
@@ -622,6 +648,10 @@ pub fn handle_event<R: Runtime>(app: &AppHandle<R>, event: MenuEvent) {
         id => {
             if let Some(command) = id.strip_prefix(COMMAND_PREFIX) {
                 dispatch(app, command, Vec::new());
+                // Choosing a checked item unticks it, even when the mode stays.
+                if APPEARANCE_MODES.iter().any(|(c, ..)| *c == command) {
+                    refresh(app);
+                }
             } else if let Some(path) = id.strip_prefix(RECENT_PREFIX) {
                 let kind = app
                     .try_state::<StateStore>()

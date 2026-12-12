@@ -10,6 +10,7 @@ Twominal Code is a local-first desktop code editor. It runs VS Code extensions, 
 - the file explorer, and Quick Open with go to file, line and symbol
 - search and replace across the folder
 - the Settings and Keyboard Shortcuts editors, with `settings.json` and `keybindings.json`
+- Dark, Light and System appearance, under **View › Appearance**. System, the default, follows the operating system. **Color Theme** (<kbd>⌘K</kbd> <kbd>⌘T</kbd>, or <kbd>Ctrl+K</kbd> <kbd>Ctrl+T</kbd>) chooses the theme for each
 - session restore with hot exit: windows, editors and unsaved changes come back after a quit or a crash
 - the integrated terminal: your login shell, several terminals and side-by-side splits, and terminal profiles from `terminal.integrated.*` settings
 - Git source control: stage, commit and switch branches from the Source Control view, with Git colours in the explorer and change bars in the editor (it uses your installed `git`)
@@ -60,10 +61,9 @@ Known limits, until later work:
 
 - VS Code extensions cannot be installed or run yet ([#11](https://github.com/two-net/twominal-code/issues/11)). Until then:
   - Language support is what the Monaco editor has built in: syntax colouring for many languages, plus completions and checks for TypeScript, JavaScript, JSON, CSS and HTML. TypeScript and JavaScript type checks are off, because without a project's own language server they would report false errors.
-  - Colour themes and icon themes from extensions do not apply.
+  - Colour themes and icon themes from extensions do not apply. The dark and the light appearance each have one built-in theme.
   - Anything only an extension provides is reported as needing one rather than run. That covers task types other than `shell`, `process`, `npm` and `typescript`, debug types other than the built-in ones (such as `node` or `cppdbg`), and `${command:...}` variables that name an extension's command.
 - Files dragged in from Finder are not opened yet; drag and drop works within the app (tabs, the explorer, editor groups).
-- The app follows the system's light or dark appearance ([#3](https://github.com/two-net/twominal-code/issues/3)).
 - It has been built and tested on macOS only so far ([#18](https://github.com/two-net/twominal-code/issues/18)).
 - On macOS, the first time a debugger starts a program, the system asks for permission to use the developer tools. Until that is allowed, a C, C++, Rust or Swift debug session waits at the start.
 

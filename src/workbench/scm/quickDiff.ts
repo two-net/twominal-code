@@ -11,12 +11,6 @@ import { dirtyChanges, isIgnored, type DirtyChange } from "./gitModel";
 import type { Repository } from "./repository";
 import { repositoryFor, scm } from "./scmService";
 
-/** VS Code's editorGutter.*Background defaults. */
-const COLORS = {
-  light: { modified: "#2090D3", added: "#48985D", deleted: "#E51400" },
-  dark: { modified: "#1B81A8", added: "#487E02", deleted: "#F14C4C" },
-};
-
 class TrackedFile {
   private original: string | undefined;
   private originalKey: string | undefined;
@@ -67,15 +61,7 @@ class TrackedFile {
   }
 }
 
-/** VS Code's overviewRuler*Foreground: the gutter colour at 60%. */
-function transparent(hex: string, alpha: number): string {
-  const n = parseInt(hex.slice(1), 16);
-  return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${alpha})`;
-}
-
 function decoration(change: DirtyChange, mode: string): monaco.editor.IModelDeltaDecoration {
-  const colors = window.matchMedia("(prefers-color-scheme: dark)").matches ? COLORS.dark : COLORS.light;
-  const color = colors[change.kind];
   const line = Math.max(1, change.startLine);
   const gutter = mode === "all" || mode === "gutter";
   const overview = mode === "all" || mode === "overview";
@@ -86,8 +72,8 @@ function decoration(change: DirtyChange, mode: string): monaco.editor.IModelDelt
     options: {
       isWholeLine: change.kind !== "deleted",
       linesDecorationsClassName: gutter ? `dirty-diff-glyph ${className}` : undefined,
-      overviewRuler: overview ? { color: transparent(color, 0.6), position: monaco.editor.OverviewRulerLane.Left } : undefined,
-      minimap: minimap ? { color, position: monaco.editor.MinimapPosition.Gutter } : undefined,
+      overviewRuler: overview ? { color: { id: `editorOverviewRuler.${change.kind}Foreground` }, position: monaco.editor.OverviewRulerLane.Left } : undefined,
+      minimap: minimap ? { color: { id: `minimapGutter.${change.kind}Background` }, position: monaco.editor.MinimapPosition.Gutter } : undefined,
     },
   };
 }
@@ -136,7 +122,4 @@ export function startQuickDiff(): void {
     if (e.affects("scm.diffDecorationsGutterWidth") || e.affects("scm.diffDecorationsGutterVisibility")) applyGutterStyle();
   });
   applyGutterStyle();
-  window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => {
-    for (const t of tracked.values()) t.update();
-  });
 }

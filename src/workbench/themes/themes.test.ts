@@ -1,0 +1,160 @@
+import { vs, vs_dark } from "monaco-editor/editor/standalone/common/themes";
+import { describe, expect, it } from "vitest";
+import { normalizeColors, normalizeHex, slotOf, withAlpha, type ColorTheme } from "./colorTheme";
+import workbenchCss from "../workbench.css?raw";
+import { twominalDark } from "./twominalDark";
+import { twominalLight } from "./twominalLight";
+import { editorColors, resolveColor, themeCss, WORKBENCH_COLORS } from "./workbenchColors";
+
+type Rgba = [number, number, number, number];
+
+function rgba(hex: string): Rgba {
+  const part = (i: number) => parseInt(hex.slice(i, i + 2), 16);
+  return [part(1), part(3), part(5), hex.length === 9 ? part(7) / 255 : 1];
+}
+
+/** `top` drawn on the opaque `bottom`. */
+const over = (top: Rgba, bottom: Rgba): Rgba => [0, 1, 2].map((i) => top[i] * top[3] + bottom[i] * (1 - top[3])).concat(1) as Rgba;
+
+/** WCAG 2's relative luminance. */
+function luminance([r, g, b]: Rgba): number {
+  const linear = [r, g, b].map((v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2];
+}
+
+/** The contrast ratio of a colour on a stack of backgrounds, the lowest first. */
+function contrast(text: string, ...backgrounds: string[]): number {
+  const background = backgrounds.map(rgba).reduce((bottom, top) => over(top, bottom));
+  const [a, b] = [luminance(over(rgba(text), background)), luminance(background)];
+  return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+}
+
+const MINIMUM = 4.5;
+
+for (const [theme, base] of [
+  [twominalLight, vs],
+  [twominalDark, vs_dark],
+] as const) {
+  describe(theme.label, () => {
+    const color = (name: string) => {
+      const ids = WORKBENCH_COLORS[name];
+      expect(ids, name).toBeDefined();
+      return resolveColor(theme, ...ids);
+    };
+    const expectReadable = (name: string, ...backgrounds: string[]) =>
+      expect(contrast(color(name), ...backgrounds.map(color)), `${name} on ${backgrounds.join(" + ")}`).toBeGreaterThanOrEqual(MINIMUM);
+
+    it("has every colour the workbench uses", () => {
+      for (const [name, [id]] of Object.entries(WORKBENCH_COLORS)) expect(theme.colors[id], `${name}: ${id}`).toBeDefined();
+    });
+
+    it("has only colours the editor and CSS can both read", () => {
+      expect(normalizeColors(theme.colors)).toEqual(theme.colors);
+    });
+
+    it("keeps body text at 4.5:1 or better (TH-5)", () => {
+      for (const text of ["--wb-fg", "--wb-fg-muted"]) {
+        for (const background of ["--wb-editor-bg", "--wb-sidebar-bg", "--wb-activitybar-bg", "--wb-panel-bg", "--wb-tab-bg", "--wb-tab-active-bg", "--wb-widget-bg", "--wb-input-bg"]) {
+          expectReadable(text, background);
+        }
+        for (const selection of ["--wb-list-hover", "--wb-list-inactive", "--wb-list-active"]) {
+          for (const background of ["--wb-sidebar-bg", "--wb-panel-bg", "--wb-widget-bg"]) expectReadable(text, background, selection);
+        }
+      }
+    });
+
+    it("keeps coloured text readable where it is shown", () => {
+      for (const text of ["--wb-accent", "--wb-error", "--wb-warning", "--wb-info"]) {
+        for (const background of ["--wb-editor-bg", "--wb-sidebar-bg", "--wb-panel-bg", "--wb-widget-bg"]) expectReadable(text, background);
+      }
+      for (const background of [["--wb-widget-bg"], ["--wb-widget-bg", "--wb-list-active"]]) expectReadable("--wb-highlight", ...background);
+      const git = ["added", "modified", "deleted", "renamed", "untracked", "stageModified", "stageDeleted", "conflicting"].map((s) => `--wb-git-${s}`);
+      const debug = ["name", "string", "number", "boolean"].map((s) => `--wb-debug-${s}`);
+      for (const text of [...git, ...debug]) {
+        for (const selection of [[], ["--wb-list-inactive"], ["--wb-list-active"]]) expectReadable(text, "--wb-sidebar-bg", ...selection);
+      }
+    });
+
+    it("keeps buttons and the status bar readable", () => {
+      expectReadable("--wb-button-fg", "--wb-button-bg");
+      expectReadable("--wb-button-fg", "--wb-button-hover");
+      expectReadable("--wb-statusbar-debugging-fg", "--wb-statusbar-debugging-bg");
+      for (const background of ["", "-warning", "-error", "-prominent"]) expectReadable("--wb-statusbar-fg", `--wb-statusbar${background}-bg`);
+    });
+
+    it("keeps every syntax colour at 4.5:1 or better, on the current line too", () => {
+      const rules = new Map<string, string>();
+      for (const rule of [...base.rules, ...theme.rules]) if (rule.foreground && rule.token) rules.set(rule.token, rule.foreground);
+      expect(rules.size).toBeGreaterThan(30);
+      for (const [token, foreground] of rules) {
+        for (const id of ["editor.background", "editor.lineHighlightBackground"]) {
+          expect(contrast(`#${foreground}`, theme.colors["editor.background"], theme.colors[id]), `${token} on ${id}`).toBeGreaterThanOrEqual(MINIMUM);
+        }
+      }
+    });
+
+    it("keeps a selected row readable in the editor's own lists", () => {
+      const text = theme.colors["list.activeSelectionForeground"];
+      expect(contrast(text, theme.colors["editorWidget.background"], theme.colors["list.activeSelectionBackground"])).toBeGreaterThanOrEqual(MINIMUM);
+    });
+  });
+}
+
+describe("theme CSS", () => {
+  const css = themeCss(twominalLight, twominalDark);
+  const [light, dark] = css.split("@media (prefers-color-scheme: dark)");
+
+  it("defines each variable for both appearances", () => {
+    for (const name of Object.keys(WORKBENCH_COLORS)) {
+      expect(light).toContain(`  ${name}: ${resolveColor(twominalLight, ...WORKBENCH_COLORS[name])};`);
+      expect(dark).toContain(`  ${name}: ${resolveColor(twominalDark, ...WORKBENCH_COLORS[name])};`);
+    }
+  });
+
+  it("defines every colour workbench.css uses", () => {
+    // Those with a fallback of their own, and the two that quickDiff.ts sets.
+    const used = [...workbenchCss.matchAll(/var\((--wb-[\w-]+)\)/g)].map((m) => m[1]).filter((name) => !name.startsWith("--wb-dirty-diff-"));
+    expect(used.length).toBeGreaterThan(100);
+    for (const name of new Set(used)) expect(WORKBENCH_COLORS, name).toHaveProperty(name);
+  });
+});
+
+describe("a theme with few colours", () => {
+  const sparse: ColorTheme = { id: "Sparse", label: "Sparse", type: "dark", colors: { "editor.background": "#101010", "editor.foreground": "#eeeeee" }, rules: [] };
+
+  it("uses its nearest colour, then the shipped theme's for its appearance", () => {
+    expect(resolveColor(sparse, ...WORKBENCH_COLORS["--wb-sidebar-bg"])).toBe("#101010");
+    expect(resolveColor(sparse, ...WORKBENCH_COLORS["--wb-fg"])).toBe("#eeeeee");
+    expect(resolveColor(sparse, ...WORKBENCH_COLORS["--wb-button-bg"])).toBe(twominalDark.colors["button.background"]);
+    expect(resolveColor({ ...sparse, type: "hcLight" }, ...WORKBENCH_COLORS["--wb-button-bg"])).toBe(twominalLight.colors["button.background"]);
+  });
+
+  it("gives the editor the colours of the workbench's decorations", () => {
+    const colors = editorColors({ ...sparse, colors: { ...sparse.colors, "editorGutter.addedBackground": "#00ff00" } });
+    expect(colors["editorOverviewRuler.addedForeground"]).toBe("#00ff0099");
+    expect(colors["minimapGutter.addedBackground"]).toBe("#00ff00");
+    expect(colors["editorGutter.deletedBackground"]).toBe(twominalDark.colors["editorGutter.deletedBackground"]);
+    // Not the shipped theme's other colours: Monaco derives those from the theme.
+    expect(colors["list.activeSelectionBackground"]).toBeUndefined();
+  });
+});
+
+describe("theme colours", () => {
+  it("reads the hex forms VS Code's themes use, and nothing else", () => {
+    expect(normalizeHex("#abc")).toBe("#aabbcc");
+    expect(normalizeHex("#abcd")).toBe("#aabbccdd");
+    expect(normalizeHex("#A1B2C3")).toBe("#A1B2C3");
+    for (const bad of ["red", "#12", "#12345", "rgba(0, 0, 0, 1)", "default", null, 7]) expect(normalizeHex(bad)).toBeUndefined();
+    expect(normalizeColors({ a: "#fff", b: "default", c: null })).toEqual({ a: "#ffffff" });
+  });
+
+  it("scales opacity", () => {
+    expect(withAlpha("#2090d3", 0.6)).toBe("#2090d399");
+    expect(withAlpha("#2090d380", 0.5)).toBe("#2090d340");
+  });
+
+  it("puts high contrast themes in the slot they look like", () => {
+    const type = (t: ColorTheme["type"]) => slotOf({ ...twominalDark, type: t });
+    expect([type("dark"), type("hcDark"), type("light"), type("hcLight")]).toEqual(["dark", "dark", "light", "light"]);
+  });
+});

@@ -1,0 +1,119 @@
+// From a theme's colours to the workbench's: the CSS variables that
+// workbench.css uses, and the colours of editor decorations.
+
+import { slotOf, withAlpha, type ColorTheme } from "./colorTheme";
+import { twominalDark } from "./twominalDark";
+import { twominalLight } from "./twominalLight";
+
+/** The shipped theme for a theme's slot: it has every colour the workbench needs. */
+export const shippedFor = (theme: ColorTheme): ColorTheme => (slotOf(theme) === "dark" ? twominalDark : twominalLight);
+
+/**
+ * Each CSS variable's VS Code colour, and then those to use instead when a
+ * theme leaves it out. If it has none of them, the shipped theme's applies.
+ */
+export const WORKBENCH_COLORS: Readonly<Record<string, readonly string[]>> = {
+  "--wb-fg": ["foreground", "editor.foreground"],
+  "--wb-fg-muted": ["descriptionForeground"],
+  "--wb-border": ["panel.border", "sideBar.border", "editorGroup.border"],
+  "--wb-accent": ["textLink.foreground", "activityBar.activeBorder", "focusBorder"],
+  "--wb-focus": ["focusBorder"],
+  "--wb-highlight": ["list.highlightForeground"],
+  "--wb-error": ["errorForeground"],
+  "--wb-warning": ["list.warningForeground", "editorWarning.foreground"],
+  "--wb-info": ["editorInfo.foreground"],
+  "--wb-editor-bg": ["editor.background"],
+  "--wb-sidebar-bg": ["sideBar.background", "editor.background"],
+  "--wb-activitybar-bg": ["activityBar.background", "sideBar.background", "editor.background"],
+  "--wb-activitybar-fg": ["activityBar.inactiveForeground", "activityBar.foreground"],
+  "--wb-activitybar-active-fg": ["activityBar.foreground", "foreground"],
+  "--wb-panel-bg": ["panel.background", "editor.background"],
+  "--wb-tab-bg": ["tab.inactiveBackground", "editorGroupHeader.tabsBackground"],
+  "--wb-tab-active-bg": ["tab.activeBackground", "editor.background"],
+  "--wb-list-hover": ["list.hoverBackground"],
+  "--wb-list-inactive": ["list.inactiveSelectionBackground"],
+  "--wb-list-active": ["list.activeSelectionBackground"],
+  "--wb-input-bg": ["input.background"],
+  "--wb-input-border": ["input.border", "dropdown.border"],
+  "--wb-button-bg": ["button.background"],
+  "--wb-button-fg": ["button.foreground"],
+  "--wb-button-hover": ["button.hoverBackground", "button.background"],
+  "--wb-widget-bg": ["editorWidget.background"],
+  "--wb-widget-shadow": ["widget.shadow"],
+  "--wb-statusbar-bg": ["statusBar.background"],
+  "--wb-statusbar-fg": ["statusBar.foreground"],
+  "--wb-statusbar-hover": ["statusBarItem.hoverBackground"],
+  "--wb-statusbar-warning-bg": ["statusBarItem.warningBackground"],
+  "--wb-statusbar-error-bg": ["statusBarItem.errorBackground"],
+  "--wb-statusbar-prominent-bg": ["statusBarItem.prominentBackground"],
+  "--wb-statusbar-debugging-bg": ["statusBar.debuggingBackground"],
+  "--wb-statusbar-debugging-fg": ["statusBar.debuggingForeground", "statusBar.foreground"],
+  "--wb-match-bg": ["editor.findMatchHighlightBackground"],
+  "--wb-replace-removed-bg": ["diffEditor.removedTextBackground"],
+  "--wb-replace-inserted-bg": ["diffEditor.insertedTextBackground"],
+  "--wb-git-added": ["gitDecoration.addedResourceForeground"],
+  "--wb-git-modified": ["gitDecoration.modifiedResourceForeground"],
+  "--wb-git-deleted": ["gitDecoration.deletedResourceForeground"],
+  "--wb-git-renamed": ["gitDecoration.renamedResourceForeground"],
+  "--wb-git-untracked": ["gitDecoration.untrackedResourceForeground"],
+  "--wb-git-ignored": ["gitDecoration.ignoredResourceForeground"],
+  "--wb-git-stageModified": ["gitDecoration.stageModifiedResourceForeground", "gitDecoration.modifiedResourceForeground"],
+  "--wb-git-stageDeleted": ["gitDecoration.stageDeletedResourceForeground", "gitDecoration.deletedResourceForeground"],
+  "--wb-git-conflicting": ["gitDecoration.conflictingResourceForeground"],
+  "--wb-gutter-added": ["editorGutter.addedBackground"],
+  "--wb-gutter-modified": ["editorGutter.modifiedBackground"],
+  "--wb-gutter-deleted": ["editorGutter.deletedBackground"],
+  "--wb-debug-breakpoint": ["debugIcon.breakpointForeground"],
+  "--wb-debug-breakpoint-disabled": ["debugIcon.breakpointDisabledForeground"],
+  "--wb-debug-stackframe": ["debugIcon.breakpointCurrentStackframeForeground"],
+  "--wb-debug-stackframe-focused": ["debugIcon.breakpointStackframeForeground"],
+  "--wb-debug-frame-line": ["editor.stackFrameHighlightBackground"],
+  "--wb-debug-focused-line": ["editor.focusedStackFrameHighlightBackground"],
+  "--wb-debug-start": ["debugIcon.startForeground"],
+  "--wb-debug-step": ["debugIcon.stepOverForeground"],
+  "--wb-debug-stop": ["debugIcon.stopForeground"],
+  "--wb-debug-name": ["debugTokenExpression.name"],
+  "--wb-debug-string": ["debugTokenExpression.string"],
+  "--wb-debug-number": ["debugTokenExpression.number"],
+  "--wb-debug-boolean": ["debugTokenExpression.boolean"],
+};
+
+/** The first of `ids` the theme has, or else the shipped theme. */
+export function resolveColor(theme: ColorTheme, ...ids: readonly string[]): string {
+  for (const colors of [theme.colors, shippedFor(theme).colors]) {
+    for (const id of ids) if (colors[id]) return colors[id];
+  }
+  throw new Error(`No theme has the colour ${ids.join(" or ")}.`);
+}
+
+function variables(theme: ColorTheme): string {
+  return Object.entries(WORKBENCH_COLORS)
+    .map(([name, ids]) => `  ${name}: ${resolveColor(theme, ...ids)};`)
+    .join("\n");
+}
+
+/**
+ * The variables for both appearances. The browser picks between them, so
+ * everything in the window changes at once.
+ */
+export function themeCss(light: ColorTheme, dark: ColorTheme): string {
+  return `:root {\n${variables(light)}\n}\n@media (prefers-color-scheme: dark) {\n:root {\n${variables(dark)}\n}\n}\n`;
+}
+
+/**
+ * The theme's colours for the editor, with those of the workbench's own
+ * decorations added. Monaco has no defaults for these, as VS Code has.
+ */
+export function editorColors(theme: ColorTheme): Record<string, string> {
+  const added: Record<string, string> = {};
+  for (const id of ["debugIcon.breakpointForeground", "editorGutter.addedBackground", "editorGutter.modifiedBackground", "editorGutter.deletedBackground"]) {
+    added[id] = resolveColor(theme, id);
+  }
+  // As in VS Code: the overview ruler shows the gutter's colour at 60%.
+  for (const kind of ["added", "modified", "deleted"]) {
+    const gutter = added[`editorGutter.${kind}Background`];
+    added[`editorOverviewRuler.${kind}Foreground`] = withAlpha(gutter, 0.6);
+    added[`minimapGutter.${kind}Background`] = gutter;
+  }
+  return { ...added, ...theme.colors };
+}

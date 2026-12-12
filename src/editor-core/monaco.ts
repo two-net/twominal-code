@@ -1,5 +1,5 @@
 // Monaco as the editor core uses it: workers for the bundled language
-// services, Twominal's editor themes, language detection with
+// services, the editor's theme, language detection with
 // `files.associations`, and editor options from `editor.*` settings.
 
 import * as monaco from "monaco-editor";
@@ -15,9 +15,6 @@ import { matchGlob } from "../base/glob";
 import { settings, type SettingsScope } from "./settings";
 
 export { monaco };
-
-export const LIGHT_THEME = "twominal-light";
-export const DARK_THEME = "twominal-dark";
 
 function startWorkers(): void {
   (self as unknown as { MonacoEnvironment: monaco.Environment }).MonacoEnvironment = {
@@ -43,55 +40,22 @@ function startWorkers(): void {
   };
 }
 
-/** Editor colours from the brand tokens (src/styles.css); syntax keeps VS Code's. */
-function defineThemes(): void {
-  monaco.editor.defineTheme(LIGHT_THEME, {
-    base: "vs",
-    inherit: true,
-    rules: [],
-    colors: {
-      "editor.background": "#fbf8f3",
-      "editor.foreground": "#1b1830",
-      "editorCursor.foreground": "#b8441c",
-      "editor.lineHighlightBackground": "#f1ebe2",
-      "editor.lineHighlightBorder": "#00000000",
-      "editor.selectionBackground": "#ffb54759",
-      "editor.inactiveSelectionBackground": "#ffb5472e",
-      "editorLineNumber.foreground": "#a59fb5",
-      "editorLineNumber.activeForeground": "#5b5470",
-      "editorWidget.background": "#ffffff",
-      "editorWidget.border": "#e0d8cb",
-      "editorGutter.background": "#fbf8f3",
-      "focusBorder": "#b8441c",
-      "minimap.background": "#fbf8f3",
-    },
-  });
-  monaco.editor.defineTheme(DARK_THEME, {
-    base: "vs-dark",
-    inherit: true,
-    rules: [],
-    colors: {
-      "editor.background": "#17142b",
-      "editor.foreground": "#f4eee4",
-      "editorCursor.foreground": "#ffb547",
-      "editor.lineHighlightBackground": "#231e3d",
-      "editor.lineHighlightBorder": "#00000000",
-      "editor.selectionBackground": "#ffb54747",
-      "editor.inactiveSelectionBackground": "#ffb54724",
-      "editorLineNumber.foreground": "#5f5880",
-      "editorLineNumber.activeForeground": "#b7afc9",
-      "editorWidget.background": "#221d3b",
-      "editorWidget.border": "#2b2547",
-      "editorGutter.background": "#17142b",
-      "focusBorder": "#ffb547",
-      "minimap.background": "#17142b",
-    },
-  });
-  // Light and dark follow the OS until the appearance setting (#3).
-  const dark = window.matchMedia("(prefers-color-scheme: dark)");
-  const apply = () => monaco.editor.setTheme(dark.matches ? DARK_THEME : LIGHT_THEME);
-  dark.addEventListener("change", apply);
-  apply();
+/** The colours of an editor, from the workbench's theme. */
+export interface EditorTheme {
+  readonly type: "light" | "dark" | "hcLight" | "hcDark";
+  /** By VS Code's colour ids, as `#rrggbb` or `#rrggbbaa`; the rest are Monaco's defaults. */
+  readonly colors: Readonly<Record<string, string>>;
+  /** Syntax colours over Monaco's own for the type. */
+  readonly rules: readonly monaco.editor.ITokenThemeRule[];
+}
+
+const THEME_NAME = "twominal";
+const BASE_THEMES = { light: "vs", dark: "vs-dark", hcLight: "hc-light", hcDark: "hc-black" } as const;
+
+/** Colours every editor; decorations with theme colours follow. */
+export function setEditorTheme(theme: EditorTheme): void {
+  monaco.editor.defineTheme(THEME_NAME, { base: BASE_THEMES[theme.type], inherit: true, rules: [...theme.rules], colors: { ...theme.colors } });
+  monaco.editor.setTheme(THEME_NAME);
 }
 
 /** VS Code's "JSON with Comments" files, which Monaco's JSON mode also serves. */
@@ -136,7 +100,6 @@ export function startMonaco(activeEditor: () => monaco.editor.ICodeEditor | null
   if (started) return;
   started = true;
   startWorkers();
-  defineThemes();
   configureLanguages();
   // Menu items and keybindings act on the active editor even when focus is
   // elsewhere, as in VS Code. Standalone Monaco only knows the focused one.

@@ -1,0 +1,138 @@
+// Twominal Dark, the shipped dark theme, from the brand colours
+// (branding/README.md). Syntax is VS Code's dark palette, with the shades
+// that fall below 4.5:1 here made lighter (SRS TH-5; see themes.test.ts).
+
+import type { ColorTheme } from "./colorTheme";
+
+const CREAM = "#f4eee4";
+const MUTED = "#b7afc9";
+const INK = "#17142b";
+const INK_RAISED = "#1c1834";
+const INK_WIDGET = "#221d3b";
+const AMBER = "#ffb547";
+const AMBER_LIGHT = "#ffd27a";
+const BORDER = "#2b2547";
+
+export const twominalDark: ColorTheme = {
+  id: "Twominal Dark",
+  label: "Twominal Dark",
+  type: "dark",
+  colors: {
+    foreground: CREAM,
+    descriptionForeground: MUTED,
+    errorForeground: "#ff8a80",
+    focusBorder: AMBER,
+    "textLink.foreground": AMBER,
+    "textLink.activeForeground": AMBER_LIGHT,
+    "widget.shadow": "#00000080",
+    "progressBar.background": AMBER,
+
+    "editor.background": INK,
+    "editor.foreground": CREAM,
+    "editor.lineHighlightBackground": "#231e3d",
+    "editor.lineHighlightBorder": "#00000000",
+    "editor.selectionBackground": "#ffb54747",
+    "editor.inactiveSelectionBackground": "#ffb54724",
+    "editor.findMatchHighlightBackground": "#ffb54752",
+    "editor.stackFrameHighlightBackground": "#ffff0033",
+    "editor.focusedStackFrameHighlightBackground": "#7abd7a4d",
+    "editorCursor.foreground": AMBER,
+    "editorLineNumber.foreground": "#5f5880",
+    "editorLineNumber.activeForeground": MUTED,
+    "editorGutter.background": INK,
+    "editorGutter.addedBackground": "#487e02",
+    "editorGutter.modifiedBackground": "#1b81a8",
+    "editorGutter.deletedBackground": "#f14c4c",
+    "editorOverviewRuler.rangeHighlightForeground": "#ffb54799",
+    "editorWidget.background": INK_WIDGET,
+    "editorWidget.foreground": CREAM,
+    "editorWidget.border": BORDER,
+    "editorInfo.foreground": "#8ab4ff",
+    "minimap.background": INK,
+    "diffEditor.removedTextBackground": "#ff8a8038",
+    "diffEditor.insertedTextBackground": "#81c78438",
+
+    "activityBar.background": "#151229",
+    "activityBar.foreground": CREAM,
+    "activityBar.inactiveForeground": "#8e86a6",
+    "activityBar.activeBorder": AMBER,
+    "sideBar.background": INK_RAISED,
+    "sideBar.border": BORDER,
+    "panel.background": INK,
+    "panel.border": BORDER,
+    "tab.activeBackground": INK,
+    "tab.inactiveBackground": INK_RAISED,
+    "statusBar.background": "#2e2650",
+    "statusBar.foreground": "#fff1da",
+    "statusBar.debuggingBackground": "#b85c2e",
+    "statusBar.debuggingForeground": "#ffffff",
+    "statusBarItem.hoverBackground": "#fff1da24",
+    "statusBarItem.warningBackground": "#8a5a00",
+    "statusBarItem.errorBackground": "#b3261e",
+    "statusBarItem.prominentBackground": "#b8441c",
+
+    "list.hoverBackground": "#ffffff0d",
+    "list.activeSelectionBackground": "#ffb54729",
+    "list.activeSelectionForeground": CREAM,
+    "list.activeSelectionIconForeground": CREAM,
+    "list.inactiveSelectionBackground": "#2a2446",
+    "list.highlightForeground": AMBER_LIGHT,
+    "list.focusHighlightForeground": AMBER_LIGHT,
+    "list.warningForeground": "#ffcc66",
+
+    "input.background": INK_WIDGET,
+    "input.foreground": CREAM,
+    "input.border": "#39315c",
+    "input.placeholderForeground": "#978fb0",
+    "dropdown.background": INK_WIDGET,
+    "dropdown.foreground": CREAM,
+    "dropdown.border": "#39315c",
+    "button.background": AMBER,
+    "button.foreground": "#151229",
+    "button.hoverBackground": "#ffc56e",
+    "badge.background": AMBER,
+    "badge.foreground": "#151229",
+    "scrollbarSlider.background": "#79797966",
+    "scrollbarSlider.hoverBackground": "#646464b3",
+    "scrollbarSlider.activeBackground": "#bfbfbf66",
+
+    "terminal.selectionBackground": "#ffb54747",
+    "terminal.findMatchBackground": "#ffb547e6",
+    "terminal.findMatchHighlightBackground": "#ffb54766",
+
+    "gitDecoration.addedResourceForeground": "#81b88b",
+    "gitDecoration.modifiedResourceForeground": "#e2c08d",
+    "gitDecoration.deletedResourceForeground": "#da897b",
+    "gitDecoration.renamedResourceForeground": "#73c991",
+    "gitDecoration.untrackedResourceForeground": "#73c991",
+    "gitDecoration.ignoredResourceForeground": "#8c8c8c",
+    "gitDecoration.stageModifiedResourceForeground": "#e2c08d",
+    "gitDecoration.stageDeletedResourceForeground": "#da897b",
+    "gitDecoration.conflictingResourceForeground": "#e87f83",
+
+    "debugIcon.breakpointForeground": "#e51400",
+    "debugIcon.breakpointDisabledForeground": "#848484",
+    "debugIcon.breakpointCurrentStackframeForeground": "#ffcc00",
+    "debugIcon.breakpointStackframeForeground": "#89d185",
+    "debugIcon.startForeground": "#89d185",
+    "debugIcon.stepOverForeground": "#75beff",
+    "debugIcon.stopForeground": "#f48771",
+    "debugTokenExpression.name": "#c78ac2",
+    "debugTokenExpression.string": "#ce9178",
+    "debugTokenExpression.number": "#b5cea8",
+    "debugTokenExpression.boolean": "#68a4d5",
+  },
+  rules: [
+    { token: "invalid", foreground: "f44e4e" },
+    { token: "variable.predefined", foreground: "7489be" },
+    { token: "comment", foreground: "6d945c" },
+    { token: "regexp", foreground: "ba739e" },
+    { token: "annotation", foreground: "ce6d6d" },
+    { token: "delimiter.html", foreground: "8a8a8a" },
+    { token: "delimiter.xml", foreground: "8a8a8a" },
+    { token: "tag.id.pug", foreground: "6b8cb9" },
+    { token: "tag.class.pug", foreground: "6b8cb9" },
+    { token: "string.sql", foreground: "ff4040" },
+    { token: "operator.sql", foreground: "7b8c9c" },
+  ],
+};

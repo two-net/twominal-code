@@ -1,0 +1,139 @@
+//! The appearance mode (SRS TH-1 to TH-3): Dark, Light, or whatever the
+//! operating system shows.
+//!
+//! The mode is applied to the whole app natively, so title bars and dialogs
+//! follow it, and so does `prefers-color-scheme` in every web view. Nothing
+//! in a page needs to know the mode to be in the right colours. On macOS the
+//! menu bar's menus keep the system's appearance.
+//!
+//! It is the user's `twominal.appearance.mode` setting. It is read here
+//! before the first window is built, so that a dark setup never shows a light
+//! flash; after that the workbench reports changes.
+
+use std::sync::Mutex;
+
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use tauri::{AppHandle, Manager, Runtime, Theme};
+
+use crate::platform::paths::AppPaths;
+use crate::platform::session;
+
+const MODE_SETTING: &str = "twominal.appearance.mode";
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Mode {
+    #[default]
+    System,
+    Dark,
+    Light,
+}
+
+impl Mode {
+    /// The mode a setting's value names; anything else is the default.
+    fn from_setting(value: Option<Value>) -> Self {
+        value
+            .and_then(|value| serde_json::from_value(value).ok())
+            .unwrap_or_default()
+    }
+
+    /// What to force on the app; nothing to follow the system.
+    fn theme(self) -> Option<Theme> {
+        match self {
+            Mode::System => None,
+            Mode::Dark => Some(Theme::Dark),
+            Mode::Light => Some(Theme::Light),
+        }
+    }
+}
+
+/// The mode in force.
+#[derive(Default)]
+pub struct Appearance(Mutex<Mode>);
+
+impl Appearance {
+    pub fn mode(&self) -> Mode {
+        *self.0.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Returns whether the mode changed.
+    fn set(&self, mode: Mode) -> bool {
+        let mut current = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        std::mem::replace(&mut *current, mode) != mode
+    }
+}
+
+/// Applies the user's mode; before any window is built.
+pub fn init<R: Runtime>(app: &AppHandle<R>) {
+    let mode = Mode::from_setting(session::user_setting(
+        app.state::<AppPaths>().inner(),
+        MODE_SETTING,
+    ));
+    if app.state::<Appearance>().set(mode) {
+        app.set_theme(mode.theme());
+    }
+}
+
+/// The setting changed. Every window reports it, and the first one counts.
+#[tauri::command]
+pub fn appearance_set_mode<R: Runtime>(app: AppHandle<R>, mode: Mode) {
+    if app.state::<Appearance>().set(mode) {
+        app.set_theme(mode.theme());
+        crate::menu::refresh(&app);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn mode_in(settings: &str) -> Mode {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("settings.json"), settings).unwrap();
+        let paths = AppPaths {
+            user_dir: dir.path().to_path_buf(),
+            data_dir: dir.path().to_path_buf(),
+            log_dir: dir.path().to_path_buf(),
+            home_dir: None,
+        };
+        Mode::from_setting(session::user_setting(&paths, MODE_SETTING))
+    }
+
+    #[test]
+    fn the_default_follows_the_system() {
+        assert_eq!(Mode::from_setting(None), Mode::System);
+        assert_eq!(mode_in("{}"), Mode::System);
+        assert_eq!(Mode::System.theme(), None);
+    }
+
+    #[test]
+    fn unknown_values_follow_the_system() {
+        for value in [json!("Dark"), json!("sepia"), json!(true), json!(null)] {
+            assert_eq!(Mode::from_setting(Some(value)), Mode::System);
+        }
+        assert_eq!(mode_in("{ not json"), Mode::System);
+    }
+
+    #[test]
+    fn reads_the_mode_from_the_settings_file() {
+        assert_eq!(
+            mode_in("{\n  // at night\n  \"twominal.appearance.mode\": \"dark\",\n}"),
+            Mode::Dark
+        );
+        assert_eq!(
+            mode_in(r#"{ "twominal": { "appearance": { "mode": "light" } } }"#),
+            Mode::Light
+        );
+    }
+
+    #[test]
+    fn only_a_change_counts() {
+        let appearance = Appearance::default();
+        assert!(!appearance.set(Mode::System));
+        assert!(appearance.set(Mode::Dark));
+        assert!(!appearance.set(Mode::Dark));
+        assert_eq!(appearance.mode(), Mode::Dark);
+    }
+}

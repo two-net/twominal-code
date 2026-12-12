@@ -184,6 +184,7 @@
   {"command": "notifications.hideToasts", "key": "escape", "when": "notificationFocus && notificationToastsVisible", "weight": 300, "source": "src/vs/workbench/browser/parts/notifications/notificationsCommands.ts:245"},
   {"command": "workbench.action.openSettings", "key": {"mac": "cmd+,", "win": "ctrl+,", "linux": "ctrl+,"}, "source": "src/vs/workbench/contrib/preferences/browser/preferences.contribution.ts:235"},
   {"command": "workbench.action.openGlobalKeybindings", "key": {"mac": "cmd+k cmd+s", "win": "ctrl+k ctrl+s", "linux": "ctrl+k ctrl+s"}, "source": "src/vs/workbench/contrib/preferences/browser/preferences.contribution.ts:884"},
+  {"command": "workbench.action.selectTheme", "key": {"mac": "cmd+k cmd+t", "win": "ctrl+k ctrl+t", "linux": "ctrl+k ctrl+t"}, "source": "src/vs/workbench/contrib/themes/browser/themes.contribution.ts:417"},
   {"command": "list.select", "key": "enter", "when": "listFocus && !inputFocus && !treestickyScrollFocused", "source": "src/vs/workbench/browser/actions/listCommands.ts:572"},
   {"command": "list.select", "key": {"mac": "cmd+down", "win": null, "linux": null}, "when": "listFocus && !inputFocus && !treestickyScrollFocused", "source": "src/vs/workbench/browser/actions/listCommands.ts:572"},
   {"command": "list.focusDown", "key": "down", "when": "listFocus && !inputFocus && !treestickyScrollFocused", "source": "src/vs/workbench/browser/actions/listCommands.ts:76"},

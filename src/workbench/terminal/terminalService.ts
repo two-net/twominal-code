@@ -2,7 +2,7 @@
 // terminals, the active one, profiles, and the context keys VS Code's
 // terminal keybindings test.
 
-import { batch, computed, effect, signal } from "@preact/signals";
+import { batch, computed, effect, signal, untracked } from "@preact/signals";
 import { message } from "@tauri-apps/plugin-dialog";
 import { os } from "../../base/os";
 import { terminalDefaultShell, terminalKillWindow, terminalWhich } from "../../platform/ipc";
@@ -13,6 +13,7 @@ import { createContextKey } from "../context";
 import { layout } from "../layout/layout";
 import { notifications } from "../notifications/notifications";
 import { product } from "../product";
+import { activeTheme } from "../themes/themeService";
 import { showContextMenu } from "../ui/contextMenu";
 import { openPanel } from "../views/views";
 import { workspaceFolders } from "../workspace";
@@ -394,10 +395,10 @@ export function startTerminalSettings(): void {
       for (const instance of allTerminals.peek()) instance.applySettings();
     }
   });
-  window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => {
-    // The CSS colours change first.
-    requestAnimationFrame(() => {
-      for (const instance of allTerminals.peek()) instance.applySettings();
+  effect(() => {
+    void activeTheme.value;
+    untracked(() => {
+      for (const instance of allTerminals.value) instance.applySettings();
     });
   });
 }

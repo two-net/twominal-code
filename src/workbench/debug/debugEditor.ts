@@ -53,7 +53,7 @@ function breakpointDecoration(model: monaco.editor.ITextModel, b: SourceBreakpoi
       glyphMarginClassName: `codicon codicon-${icon} debug-glyph debug-${icon.includes("disabled") ? "disabled" : icon.includes("unverified") ? "unverified" : "breakpoint"}`,
       glyphMarginHoverMessage: { value: breakpointMessage(b, status, activated).replace(/[\\`*_{}[\]()#+\-.!<>]/g, "\\$&").replace(/\n/g, "  \n") },
       stickiness: monaco.editor.TrackedRangeStickiness.NeverGrowsWhenTypingAtEdges,
-      overviewRuler: settingValue<boolean>("debug.showBreakpointsInOverviewRuler", false) ? { color: "rgb(229, 20, 0)", position: monaco.editor.OverviewRulerLane.Left } : undefined,
+      overviewRuler: settingValue<boolean>("debug.showBreakpointsInOverviewRuler", false) ? { color: { id: "debugIcon.breakpointForeground" }, position: monaco.editor.OverviewRulerLane.Left } : undefined,
       // As in VS Code: breakpoint and stack frame glyphs share a zIndex, so Monaco joins them in one element.
       zIndex: 9999,
     },

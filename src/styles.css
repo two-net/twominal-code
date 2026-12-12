@@ -1,5 +1,6 @@
 /* Twominal Code brand tokens. Values and usage: branding/README.md.
-   Light and dark follow the OS for now; the appearance setting is issue #3. */
+   The roles colour the page until the theme does (workbench/themes/). The
+   appearance setting decides what prefers-color-scheme is. */
 :root {
   color-scheme: light dark;
 

@@ -1,0 +1,40 @@
+// What a colour theme is: colours under VS Code's colour ids, and colours
+// for syntax. The shipped themes and, later, those of extensions (#11) have
+// the same shape.
+
+import type { EditorTheme } from "../../editor-core/monaco";
+
+export type ColorThemeType = EditorTheme["type"];
+
+export interface ColorTheme extends EditorTheme {
+  /** What the settings say: VS Code's theme ids, such as "Twominal Dark". */
+  readonly id: string;
+  readonly label: string;
+}
+
+/** The appearance a theme is for. */
+export type Slot = "dark" | "light";
+
+export const slotOf = (theme: ColorTheme): Slot => (theme.type === "dark" || theme.type === "hcDark" ? "dark" : "light");
+
+/** `#rgb`, `#rgba`, `#rrggbb` or `#rrggbbaa`, as the long form; undefined for anything else. */
+export function normalizeHex(value: unknown): string | undefined {
+  if (typeof value !== "string" || !/^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(value)) return undefined;
+  return value.length > 5 ? value : `#${[...value.slice(1)].map((c) => c + c).join("")}`;
+}
+
+/** Colours the editor and CSS can both use; the editor would show one it cannot read as red. */
+export function normalizeColors(colors: Readonly<Record<string, unknown>>): Record<string, string> {
+  const result: Record<string, string> = {};
+  for (const [id, value] of Object.entries(colors)) {
+    const hex = normalizeHex(value);
+    if (hex) result[id] = hex;
+  }
+  return result;
+}
+
+/** A long-form hex colour at `alpha` times its opacity. */
+export function withAlpha(hex: string, alpha: number): string {
+  const own = hex.length === 9 ? parseInt(hex.slice(7), 16) / 255 : 1;
+  return `${hex.slice(0, 7)}${Math.round(own * alpha * 255).toString(16).padStart(2, "0")}`;
+}

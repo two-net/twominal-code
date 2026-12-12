@@ -28,6 +28,7 @@ import { Workbench } from "./workbench/layout/Workbench";
 import { h } from "preact";
 import { setEditorSettings } from "./editor-core/settings";
 import { startMonaco } from "./editor-core/monaco";
+import { startThemes } from "./workbench/themes/themesContribution";
 import { startWorkspace } from "./workbench/workspace";
 import { startEditors } from "./workbench/editor/editorContribution";
 import { startEditorStatus } from "./workbench/editor/editorStatus";
@@ -84,6 +85,7 @@ async function start(): Promise<void> {
     .catch((err) => notifications.error(`Cannot read your settings: ${err?.message ?? err}`));
   await startWorkspace();
   startMonaco(() => editors.activeCodeEditor() ?? null);
+  startThemes();
   const saved = await loadWorkspaceState();
   restoreMemento(saved);
 

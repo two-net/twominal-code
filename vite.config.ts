@@ -30,5 +30,7 @@ export default defineConfig({
   test: {
     include: ["src/**/*.test.ts", "src/**/*.test.tsx"],
     environment: "node",
+    // Style sheets are empty in tests, except where one is read as text.
+    css: { include: [/\.css\?raw$/] },
   },
 });

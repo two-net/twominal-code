@@ -197,6 +197,13 @@ declare module "monaco-editor/editor/standalone/common/standaloneTheme" {
   export const IStandaloneThemeService: ServiceIdentifier<IStandaloneThemeService>;
 }
 
+/** Monaco's own themes, which ours build on; only tests read them. */
+declare module "monaco-editor/editor/standalone/common/themes" {
+  import type { editor } from "monaco-editor";
+  export const vs: editor.IStandaloneThemeData;
+  export const vs_dark: editor.IStandaloneThemeData;
+}
+
 declare module "monaco-editor/editor/browser/services/codeEditorService" {
   import type { editor } from "monaco-editor";
   import type { ServiceIdentifier } from "monaco-editor/platform/instantiation/common/instantiation";

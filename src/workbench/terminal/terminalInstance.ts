@@ -11,7 +11,7 @@ import { SearchAddon, type ISearchOptions } from "@xterm/addon-search";
 import { Unicode11Addon } from "@xterm/addon-unicode11";
 import { WebLinksAddon } from "@xterm/addon-web-links";
 import { WebglAddon } from "@xterm/addon-webgl";
-import { Terminal, type ILink, type ITheme } from "@xterm/xterm";
+import { Terminal, type ILink } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
 import { StandardKeyboardEvent } from "monaco-editor/base/browser/keyboardEvent";
 import { isMac } from "../../base/os";
@@ -28,7 +28,10 @@ import { configuration } from "../config/configuration";
 import { settingValue } from "../config/settingValue";
 import { editors } from "../editor/editors";
 import { keybindingService } from "../services";
-import { ansiTheme, findPathCandidates, formatTerminalMessage, formatTitle, programName, resolveOutputPath } from "./terminalModel";
+import { activeTheme } from "../themes/themeService";
+import { resolveColor } from "../themes/workbenchColors";
+import { findPathCandidates, formatTerminalMessage, formatTitle, programName, resolveOutputPath } from "./terminalModel";
+import { terminalTheme } from "./terminalTheme";
 
 export interface TerminalLaunch {
   /** The program; the user's shell if none. */
@@ -552,11 +555,11 @@ export class TerminalInstance {
 }
 
 function findDecorations(): ISearchOptions["decorations"] {
-  const style = getComputedStyle(document.body);
+  const theme = activeTheme.peek();
   return {
     ...FIND_DECORATIONS,
-    matchBackground: style.getPropertyValue("--wb-terminal-find-match").trim() || "#ffb54766",
-    activeMatchBackground: style.getPropertyValue("--wb-terminal-find-active").trim() || "#ffb547",
+    matchBackground: resolveColor(theme, "terminal.findMatchHighlightBackground"),
+    activeMatchBackground: resolveColor(theme, "terminal.findMatchBackground"),
   };
 }
 
@@ -587,31 +590,13 @@ function terminalOptions() {
     smoothScrollDuration: settingValue("terminal.integrated.smoothScrolling", false) ? 125 : 0,
     customGlyphs: settingValue("terminal.integrated.customGlyphs", true),
     rescaleOverlappingGlyphs: settingValue("terminal.integrated.rescaleOverlappingGlyphs", true),
-    theme: terminalTheme(),
+    theme: terminalTheme(activeTheme.peek()),
   };
 }
 
 /** VS Code says "line" where xterm says "bar". */
 function cursorStyle(setting: string): "block" | "underline" | "bar" {
   return setting === "line" ? "bar" : setting === "underline" ? "underline" : "block";
-}
-
-/** Colours from the workbench's, with VS Code's ANSI palette. */
-export function terminalTheme(): ITheme {
-  const dark = window.matchMedia("(prefers-color-scheme: dark)").matches;
-  const style = getComputedStyle(document.body);
-  const css = (name: string, fallback: string) => style.getPropertyValue(name).trim() || fallback;
-  return {
-    background: css("--wb-panel-bg", dark ? "#17142b" : "#fbf8f3"),
-    foreground: css("--wb-fg", dark ? "#f4eee4" : "#1b1830"),
-    cursor: css("--wb-accent", dark ? "#ffb547" : "#b8441c"),
-    cursorAccent: css("--wb-panel-bg", dark ? "#17142b" : "#fbf8f3"),
-    selectionBackground: dark ? "#ffb54747" : "#ffb54759",
-    scrollbarSliderBackground: dark ? "rgba(121, 121, 121, 0.4)" : "rgba(100, 100, 100, 0.4)",
-    scrollbarSliderHoverBackground: dark ? "rgba(100, 100, 100, 0.7)" : "rgba(100, 100, 100, 0.7)",
-    scrollbarSliderActiveBackground: dark ? "rgba(191, 191, 191, 0.4)" : "rgba(0, 0, 0, 0.6)",
-    ...ansiTheme(dark ? "dark" : "light"),
-  };
 }
 
 const fileCache = new Map<string, { file: boolean; at: number }>();

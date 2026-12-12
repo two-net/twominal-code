@@ -42,7 +42,7 @@ function showRange(editor: monaco.editor.ICodeEditor, range: monaco.IRange): voi
   editor.revealRangeInCenter(range, monaco.editor.ScrollType.Smooth);
   p.decorations.set([
     { range, options: { className: "rangeHighlight", isWholeLine: range.startLineNumber === range.endLineNumber && range.startColumn === range.endColumn } },
-    { range, options: { overviewRuler: { color: "rgba(255, 181, 71, 0.6)", position: monaco.editor.OverviewRulerLane.Full } } },
+    { range, options: { overviewRuler: { color: { id: "editorOverviewRuler.rangeHighlightForeground" }, position: monaco.editor.OverviewRulerLane.Full } } },
   ]);
 }
 

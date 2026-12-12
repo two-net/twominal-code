@@ -1,3 +1,4 @@
+mod appearance;
 mod launch;
 mod menu;
 mod platform;
@@ -47,6 +48,7 @@ pub fn run() {
         .manage(FileIndexes::default())
         .manage(Searches::default())
         .manage(menu::MenuAccelerators::default())
+        .manage(appearance::Appearance::default())
         .manage(Quit::default())
         .manage(Terminals::default())
         .manage(platform::dap::DebugAdapters::default())
@@ -92,6 +94,7 @@ pub fn run() {
             platform::search::search_text_start,
             platform::search::search_text_cancel,
             menu::menu_set_accelerators,
+            appearance::appearance_set_mode,
             platform::fs::fs_stat,
             platform::fs::fs_read,
             platform::fs::fs_write,
@@ -152,7 +155,9 @@ pub fn run() {
             let paths = AppPaths::resolve(app.handle())?;
             app.manage(StateStore::load(paths.data_dir.join("state.json")));
             app.manage(paths);
-            // The menu was built before the recent list was loaded.
+            // Before any window exists, so none opens in the wrong colours.
+            appearance::init(app.handle());
+            // The menu was built before the recent list and the mode were loaded.
             menu::refresh(app.handle());
             // Lossy, like the single-instance plugin: `args()` would panic on
             // a path that is not valid Unicode.

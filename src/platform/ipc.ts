@@ -48,6 +48,11 @@ export const setWindowFolder = (path: string | null, migrate = false) =>
 /** A workspace window's folders, so that `twc <file>` inside them opens here. */
 export const windowSetRoots = (roots: string[]) => invoke<void>("window_set_roots", { roots });
 
+export type AppearanceMode = "system" | "dark" | "light";
+
+/** Makes the whole app dark or light, or has it follow the system. */
+export const appearanceSetMode = (mode: AppearanceMode) => invoke<void>("appearance_set_mode", { mode });
+
 /** The Open… panel: files and folders together on macOS, files elsewhere. */
 export const pickOpenPaths = () => invoke<string[]>("pick_open_paths");
 

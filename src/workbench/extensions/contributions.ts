@@ -11,6 +11,7 @@ import { DisposableStore, type Disposable } from "../../base/event";
 import { isEqualOrParent, resolvePath } from "../../base/paths";
 import type { ExtensionEntry } from "../../extension-host/client/catalog";
 import { errorMessage, readTextFile } from "../../platform/ipc";
+import { batchSettings } from "../config/schema";
 import { mainLog } from "../output/output";
 
 /** One extension, for a contribution point. */
@@ -94,6 +95,6 @@ export function startContributions(enabled: ReadonlySignal<readonly ExtensionEnt
         if (!active.has(entry.key)) active.set(entry.key, { path: entry.installed.path, added: contribute(entry) });
       }
     };
-    untracked(() => batch(change));
+    untracked(() => batch(() => batchSettings(change)));
   });
 }

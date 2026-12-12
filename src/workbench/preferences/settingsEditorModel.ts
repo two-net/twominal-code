@@ -1,7 +1,7 @@
 // How the Settings editor names, groups and finds settings, apart from the
 // editor so it can be tested on its own.
 
-import type { SettingSchema } from "../config/schema";
+import { typesOf, type SettingSchema } from "../config/schema";
 
 /** "fontSize" → "Font Size"; "useIgnoreFiles" → "Use Ignore Files". */
 export function wordify(part: string): string {
@@ -59,6 +59,8 @@ export interface SettingsQuery {
   language?: string;
   /** `@id:files.autoSave`: just these. */
   ids: string[];
+  /** `@ext:publisher.name`: those of one extension, in lower case. */
+  extension?: string;
 }
 
 export function parseSettingsQuery(text: string): SettingsQuery {
@@ -68,6 +70,7 @@ export function parseSettingsQuery(text: string): SettingsQuery {
     if (lower === "@modified") query.modifiedOnly = true;
     else if (lower.startsWith("@lang:")) query.language = token.slice(6) || undefined;
     else if (lower.startsWith("@id:")) query.ids.push(...token.slice(4).split(",").filter(Boolean));
+    else if (lower.startsWith("@ext:")) query.extension = lower.slice(5) || undefined;
     else query.words.push(lower);
   }
   return query;
@@ -77,7 +80,9 @@ export function parseSettingsQuery(text: string): SettingsQuery {
 export function filterSettings(settings: readonly SettingSchema[], query: SettingsQuery, isModified: (key: string) => boolean): SettingSchema[] {
   return settings.filter((setting) => {
     if (query.ids.length && !query.ids.includes(setting.key)) return false;
-    if (query.modifiedOnly && !isModified(setting.key)) return false;
+    if (query.extension && setting.extension?.toLowerCase() !== query.extension) return false;
+    // One that is not to be used any more is shown to those who use it.
+    if ((query.modifiedOnly || setting.deprecated) && !isModified(setting.key)) return false;
     if (query.language && setting.scope !== "language-overridable") return false;
     if (query.words.length === 0) return true;
     const { category, title } = settingLabel(setting.key);
@@ -93,7 +98,7 @@ export function validateNumber(setting: SettingSchema, text: string): { value?: 
   if (text.trim() === "") return { error: "Value must be a number." };
   const value = Number(text);
   if (!Number.isFinite(value)) return { error: "Value must be a number." };
-  if (setting.type === "integer" && !Number.isInteger(value)) return { error: "Value must be an integer." };
+  if (!typesOf(setting).includes("number") && !Number.isInteger(value)) return { error: "Value must be an integer." };
   if (setting.minimum !== undefined && value < setting.minimum) return { error: `Value must be greater than or equal to ${setting.minimum}.` };
   if (setting.maximum !== undefined && value > setting.maximum) return { error: `Value must be less than or equal to ${setting.maximum}.` };
   return { value };

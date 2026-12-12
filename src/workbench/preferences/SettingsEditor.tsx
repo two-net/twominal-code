@@ -4,11 +4,12 @@
 
 import { signal } from "@preact/signals";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
+import { openUrl } from "@tauri-apps/plugin-opener";
 import { useLayoutEffect, useRef, useState } from "preact/hooks";
 import { errorMessage } from "../../platform/ipc";
 import { executeCommand } from "../commands";
 import { configuration, type ConfigTarget } from "../config/configuration";
-import { allSettings, type SettingSchema } from "../config/schema";
+import { allSettings, isForFolders, isUserOnly, typesOf, type SettingSchema } from "../config/schema";
 import { notifications } from "../notifications/notifications";
 import { showContextMenu } from "../ui/contextMenu";
 import { Codicon } from "../ui/labels";
@@ -33,7 +34,7 @@ function equal(a: unknown, b: unknown): boolean {
 
 async function write(setting: SettingSchema, value: unknown, target: ConfigTarget, language: string | undefined, folder: string | undefined): Promise<void> {
   // In the user's settings, the default value is no setting at all.
-  const stored = target === "user" && !language && equal(value, setting.default) ? undefined : value;
+  const stored = target === "user" && !language && equal(value, configuration.inspect(setting.key).default) ? undefined : value;
   try {
     await configuration.update(setting.key, stored, target, language, folder);
   } catch (err) {
@@ -41,10 +42,32 @@ async function write(setting: SettingSchema, value: unknown, target: ConfigTarge
   }
 }
 
-/** Inline `code` in descriptions. */
+/** Inline `code`, links and other settings (`#files.autoSave#`) in descriptions. */
 function Description({ text }: { text: string }) {
-  const parts = text.split(/(`[^`]+`)/g);
-  return <>{parts.map((p, i) => (p.startsWith("`") && p.endsWith("`") && p.length > 1 ? <code key={i}>{p.slice(1, -1)}</code> : p))}</>;
+  const parts = text.split(/(`[^`\n]+`|#[\w.-]+\.[\w.-]+#|\[[^\]\n]+\]\([^)\s]+\))/g);
+  return (
+    <>
+      {parts.map((part, i) => {
+        const setting = /^`?#([\w.-]+)#`?$/.exec(part)?.[1];
+        if (setting) {
+          return (
+            <button key={i} type="button" class="link-button" onClick={() => (settingsQuery.value = `@id:${setting}`)}>
+              {settingLabel(setting).category}: {settingLabel(setting).title}
+            </button>
+          );
+        }
+        if (part.length > 1 && part.startsWith("`") && part.endsWith("`")) return <code key={i}>{part.slice(1, -1)}</code>;
+        const link = /^\[([^\]]+)\]\(([^)]+)\)$/.exec(part);
+        if (!link) return part;
+        if (!/^https?:/i.test(link[2])) return link[1];
+        return (
+          <button key={i} type="button" class="link-button" title={link[2]} onClick={() => void openUrl(link[2])}>
+            {link[1]}
+          </button>
+        );
+      })}
+    </>
+  );
 }
 
 interface Values {
@@ -62,7 +85,7 @@ function valuesFor(setting: SettingSchema, target: ConfigTarget, language: strin
   const isIn = (t: ConfigTarget) => layer[t][0] !== undefined || (!!language && layer[t][1] !== undefined);
   const own = language ? layer[target][1] : layer[target][0];
   let value: unknown;
-  if (target === "user") value = info.userLanguage !== undefined && language ? info.userLanguage : (info.user ?? info.default);
+  if (target === "user") value = [info.userLanguage, info.defaultLanguage, info.user].find((v) => v !== undefined) ?? info.default;
   else value = info.value;
   const elsewhere: string[] = [];
   if (target !== "user" && isIn("user")) elsewhere.push("User");
@@ -72,10 +95,8 @@ function valuesFor(setting: SettingSchema, target: ConfigTarget, language: strin
 
 /** Whether a setting can be set in a scope: application settings only for the user, folders only take resource settings. */
 export function appliesIn(setting: SettingSchema, target: ConfigTarget): boolean {
-  const scope = setting.scope ?? "window";
-  if (target === "folder") return scope === "resource" || scope === "language-overridable";
-  if (target === "workspace") return scope !== "application";
-  return true;
+  if (target === "folder") return isForFolders(setting);
+  return target === "user" || !isUserOnly(setting);
 }
 
 function TextControl({ setting, value, onCommit, numeric }: { setting: SettingSchema; value: unknown; onCommit: (v: unknown) => void; numeric: boolean }) {
@@ -92,14 +113,17 @@ function TextControl({ setting, value, onCommit, numeric }: { setting: SettingSc
       const checked = validateNumber(setting, next);
       setError(checked.error);
       if (checked.value !== undefined && checked.value !== value) onCommit(checked.value);
-    } else if (next !== value) {
-      onCommit(next);
+    } else if (next !== (value ?? "")) {
+      // Nothing, where the setting has a word for it.
+      onCommit(next === "" && typesOf(setting).includes("null") ? null : next);
     }
   };
+  const Box = setting.multiline ? "textarea" : "input";
   return (
     <div class="setting-text">
-      <input
+      <Box
         class={`input setting-input${error ? " invalid" : ""}`}
+        rows={setting.multiline ? 4 : undefined}
         value={text}
         aria-label={setting.key}
         spellcheck={false}
@@ -116,7 +140,7 @@ function TextControl({ setting, value, onCommit, numeric }: { setting: SettingSc
           timer.current = setTimeout(() => commit(next), 500);
         }}
         onKeyDown={(e) => {
-          if (e.key === "Enter") commit((e.currentTarget as HTMLInputElement).value);
+          if (e.key === "Enter" && !setting.multiline) commit((e.currentTarget as HTMLInputElement).value);
         }}
       />
       {error && <div class="setting-error">{error}</div>}
@@ -126,7 +150,9 @@ function TextControl({ setting, value, onCommit, numeric }: { setting: SettingSc
 
 function Control({ setting, value, onCommit }: { setting: SettingSchema; value: unknown; onCommit: (v: unknown) => void }) {
   // A few settings also take a string, as VS Code's `editor.fontLigatures`: that is for the file.
-  if (setting.type === "boolean" && typeof value !== "string") {
+  const types = typesOf(setting).filter((type) => type !== "null");
+  const one = types.length === 1 ? types[0] : undefined;
+  if (one === "boolean" && typeof value !== "string") {
     return (
       <label class="setting-checkbox">
         <input type="checkbox" checked={value === true} onChange={(e) => onCommit((e.currentTarget as HTMLInputElement).checked)} />
@@ -137,7 +163,7 @@ function Control({ setting, value, onCommit }: { setting: SettingSchema; value: 
     );
   }
   if (setting.enum) {
-    const index = setting.enum.indexOf(value as string | number);
+    const index = setting.enum.indexOf(value as string);
     const description = index >= 0 ? setting.enumDescriptions?.[index] : undefined;
     return (
       <div class="setting-enum">
@@ -152,7 +178,7 @@ function Control({ setting, value, onCommit }: { setting: SettingSchema; value: 
         >
           {setting.enum.map((option, i) => (
             <option key={String(option)} value={String(option)} title={setting.enumDescriptions?.[i]}>
-              {String(option)}
+              {setting.enumLabels?.[i] || String(option)}
             </option>
           ))}
         </select>
@@ -164,9 +190,8 @@ function Control({ setting, value, onCommit }: { setting: SettingSchema; value: 
       </div>
     );
   }
-  if (setting.type === "string" || setting.type === "number" || setting.type === "integer") {
-    return <TextControl setting={setting} value={value} onCommit={onCommit} numeric={setting.type !== "string"} />;
-  }
+  const numeric = types.length > 0 && types.every((type) => type === "number" || type === "integer");
+  if (one === "string" || numeric) return <TextControl setting={setting} value={value} onCommit={onCommit} numeric={numeric} />;
   return (
     <button type="button" class="link-button" onClick={() => void executeCommand("workbench.action.openSettingsJson", { key: setting.key, target: settingsTarget.peek(), folder: settingsFolder.peek() })}>
       Edit in settings.json
@@ -197,14 +222,20 @@ function SettingItem({ setting, target, language }: { setting: SettingSchema; ta
           <span class="setting-name">{title}</span>
         </span>
         {setting.requiresRestart && <span class="setting-note">Requires restart</span>}
+        {setting.deprecated && <span class="setting-note">Deprecated</span>}
         {elsewhere.length > 0 && <span class="setting-note">{isSet ? "Also modified in" : "Modified in"}: {elsewhere.join(", ")}</span>}
         <button type="button" class="action-button setting-gear" title="More Actions..." aria-label="More Actions..." onClick={menu}>
           <Codicon name="gear" />
         </button>
       </div>
-      {(setting.type !== "boolean" || typeof value === "string") && (
+      {(typesOf(setting).join() !== "boolean" || typeof value === "string") && (
         <div class="setting-description">
           <Description text={setting.description} />
+        </div>
+      )}
+      {setting.deprecated && (
+        <div class="setting-description">
+          <Description text={setting.deprecated} />
         </div>
       )}
       <Control setting={setting} value={value} onCommit={commit} />

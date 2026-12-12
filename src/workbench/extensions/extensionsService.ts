@@ -21,6 +21,7 @@ import { loadChosenThemes } from "../themes/themeService";
 import { restrictedByExtensions, workspaceTrusted } from "../trust/trust";
 import { startContributions } from "./contributions";
 import { registerLanguagePoints } from "./languagePoints";
+import { registerSettingPoints } from "./settingPoints";
 import { registerThemePoints } from "./themePoints";
 
 export const extensionCatalog = new ExtensionCatalog();
@@ -69,6 +70,7 @@ export async function loadExtensions(): Promise<void> {
   setGrammarReporter((text) => mainLog.warn(text));
   registerLanguagePoints();
   registerThemePoints();
+  registerSettingPoints();
   startContributions(extensionCatalog.enabled);
   // The first frame has the chosen theme's colours.
   await loadChosenThemes();

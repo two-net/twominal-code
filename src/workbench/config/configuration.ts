@@ -14,8 +14,9 @@ import {
   parseSettings,
   resolve,
   type SettingsContents,
+  type ValueTree,
 } from "./model";
-import { allSettings, defaultsText, onDidRegisterSettings, type SettingSchema } from "./schema";
+import { allSettings, defaultSettings, isForFolders, isUserOnly, onDidRegisterSettings } from "./schema";
 
 /** "folder": one folder's `.vscode/settings.json` in a multi-root workspace. */
 export type ConfigTarget = "user" | "workspace" | "folder";
@@ -24,7 +25,8 @@ export type ConfigTarget = "user" | "workspace" | "folder";
 export type SettingsFileWriter = (path: string, text: string) => Promise<void>;
 
 export interface ConfigurationChangeEvent {
-  affects(section: string): boolean;
+  /** Whether a setting, or one inside the section, changed: anywhere, or for one file. */
+  affects(section: string, resource?: string): boolean;
   readonly keys: readonly string[];
 }
 
@@ -72,10 +74,10 @@ class Configuration {
   private restricted: ReadonlySet<string> | undefined;
 
   constructor() {
-    this.defaults = parseSettings(defaultsText());
+    this.defaults = defaultSettings();
     onDidRegisterSettings(() =>
       this.replace(() => {
-        this.defaults = parseSettings(defaultsText());
+        this.defaults = defaultSettings();
         // Newly known settings may be ones a layer cannot set.
         this.parseLayers();
       }),
@@ -97,8 +99,7 @@ class Configuration {
   private forbidden(target: ConfigTarget): string[] {
     if (target === "user") return [];
     const { restricted } = this;
-    const allowed = ({ scope = "window" }: SettingSchema) => (target === "workspace" ? scope !== "application" : scope === "resource" || scope === "language-overridable");
-    return [...allSettings().filter((schema) => !allowed(schema) || (restricted && schema.restricted)).map(({ key }) => key), ...(restricted ?? [])];
+    return [...allSettings().filter((schema) => (target === "workspace" ? isUserOnly(schema) : !isForFolders(schema)) || (restricted && schema.restricted)).map(({ key }) => key), ...(restricted ?? [])];
   }
 
   /** Ignores what the workspace says about restricted settings, and about `keys`; with undefined, no longer. */
@@ -109,7 +110,30 @@ class Configuration {
   }
 
   get<T>(key: string, scope: ConfigScope = {}): T {
-    return getFromTree(resolve(this.layersFor(scope.resource), scope.language), key) as T;
+    const value = getFromTree(this.valuesFor(scope), key);
+    // Whoever gets an object may change it. What is kept here stays as it is.
+    return (typeof value === "object" && value !== null ? structuredClone(value) : value) as T;
+  }
+
+  /** All layers in one, by folder and language: putting them together takes a while, and most questions are alike. */
+  private readonly merged = new Map<string, ValueTree>();
+
+  private valuesFor({ resource, language }: ConfigScope): ValueTree {
+    const folder = this.folderOf(resource);
+    const key = `${language ?? ""}\n${folder?.folder ?? ""}`;
+    let values = this.merged.get(key);
+    if (!values) {
+      const layers = [this.defaults, this.user, this.workspace, ...(folder ? [folder.contents] : [])];
+      values = resolve(layers, language);
+      this.merged.set(key, values);
+    }
+    return values;
+  }
+
+  /** The innermost folder with settings of its own that a file is in. */
+  private folderOf(resource: string | undefined): FolderLayer | undefined {
+    if (!resource || !this.folders.length) return undefined;
+    return this.folders.filter((f) => isEqualOrParent(resource, f.folder)).sort((a, b) => b.folder.length - a.folder.length)[0];
   }
 
   /**
@@ -121,6 +145,7 @@ class Configuration {
     const folderLayer = folder ? this.folders.find((f) => f.folder === folder)?.contents : undefined;
     return {
       default: getFromTree(this.defaults.values, key),
+      defaultLanguage: inLanguage(this.defaults),
       user: getFromTree(this.user.values, key),
       workspace: getFromTree(this.workspace.values, key),
       folder: folderLayer ? getFromTree(folderLayer.values, key) : undefined,
@@ -220,48 +245,36 @@ class Configuration {
     });
   }
 
-  private layersFor(resource: string | undefined): SettingsContents[] {
-    const layers = [this.defaults, this.user, this.workspace];
-    if (resource) {
-      // The innermost folder containing the resource contributes its settings.
-      const folder = this.folders
-        .filter((f) => isEqualOrParent(resource, f.folder))
-        .sort((a, b) => b.folder.length - a.folder.length)[0];
-      if (folder) layers.push(folder.contents);
-    }
-    return layers;
-  }
-
   private replace(change: () => void): void {
-    const before = resolve(this.layersFor(undefined));
-    const beforeOverrides = this.overrideSnapshot();
+    const before = this.valuesFor({});
+    const [beforeLayers, beforeFolders] = [[this.defaults, this.user, this.workspace], this.folders];
     change();
-    const after = resolve(this.layersFor(undefined));
-    const keys = changedKeys(before, after);
+    this.merged.clear();
+    const keys = changedKeys(before, this.valuesFor({}));
     // A change inside a language section affects that setting, too.
-    if (beforeOverrides !== this.overrideSnapshot()) {
-      for (const layer of [this.user, this.workspace]) {
-        for (const tree of layer.overrides.values()) keys.push(...Object.keys(flatten(tree)));
-      }
-    }
-    if (keys.length === 0) return;
+    [this.defaults, this.user, this.workspace].forEach((layer, i) => keys.push(...changedOverrides(beforeLayers[i], layer)));
+    // What a folder says about its own files.
+    const contents = (layers: readonly FolderLayer[], folder: string) => layers.find((f) => f.folder === folder)?.contents ?? empty();
+    const inFolders = [...new Set([...beforeFolders, ...this.folders].map((f) => f.folder))]
+      .map((folder) => {
+        const [was, is] = [contents(beforeFolders, folder), contents(this.folders, folder)];
+        return { folder, keys: [...changedKeys(was.values, is.values), ...changedOverrides(was, is)] };
+      })
+      .filter((one) => one.keys.length > 0);
+    const all = [...new Set([...keys, ...inFolders.flatMap((one) => one.keys)])];
+    if (all.length === 0) return;
     this.version.value++;
-    this.changeEmitter.fire({ keys, affects: (section) => affects(keys, section) });
-  }
-
-  private overrideSnapshot(): string {
-    const languages = (c: SettingsContents) => JSON.stringify([...c.overrides.entries()]);
-    return languages(this.user) + languages(this.workspace) + this.folders.map((f) => languages(f.contents)).join();
+    this.changeEmitter.fire({
+      keys: all,
+      affects: (section, resource) => affects(resource === undefined ? all : [...keys, ...inFolders.filter(({ folder }) => isEqualOrParent(resource, folder)).flatMap((one) => one.keys)], section),
+    });
   }
 }
 
-function flatten(tree: Record<string, unknown>, prefix = "", out: Record<string, unknown> = {}) {
-  for (const [key, value] of Object.entries(tree)) {
-    const full = prefix ? `${prefix}.${key}` : key;
-    if (typeof value === "object" && value !== null && !Array.isArray(value)) flatten(value as Record<string, unknown>, full, out);
-    else out[full] = value;
-  }
-  return out;
+/** The settings that differ in the language sections of two layers. */
+function changedOverrides(before: SettingsContents, after: SettingsContents): string[] {
+  const languages = new Set([...before.overrides.keys(), ...after.overrides.keys()]);
+  return [...languages].flatMap((language) => changedKeys(before.overrides.get(language) ?? {}, after.overrides.get(language) ?? {}));
 }
 
 export const configuration = new Configuration();

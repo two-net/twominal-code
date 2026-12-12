@@ -11,7 +11,7 @@ import { textFiles } from "../../editor-core/textFiles";
 import { errorMessage, menuSetAccelerators, mkdir, readTextFile, watch, writeTextFile, type FileChange } from "../../platform/ipc";
 import { commandLabel, executeCommand, registerCommand, titledCommands } from "../commands";
 import { configuration, type ConfigTarget } from "../config/configuration";
-import { allSettings, onDidRegisterSettings, registerSettings, settingSchema } from "../config/schema";
+import { allSettings, onDidRegisterSettings, registerSettings, settingSchema, typesOf } from "../config/schema";
 import { settingValue } from "../config/settingValue";
 import { editors, registerCustomEditor, type CustomInput } from "../editor/editors";
 import { KeybindingsEditor, keybindingsEditor } from "../keybindings/KeybindingsEditor";
@@ -168,7 +168,9 @@ function settingsJsonSchema(): object {
   const properties: Record<string, object> = {};
   const languageProperties: Record<string, object> = {};
   for (const s of allSettings()) {
-    const property: Record<string, unknown> = { type: s.type, default: s.default, markdownDescription: s.description };
+    const property: Record<string, unknown> = { ...s.json, default: s.default, markdownDescription: s.description };
+    if (typesOf(s).length) property.type = s.type;
+    if (s.deprecated) property.deprecationMessage = s.deprecated;
     if (s.enum) property.enum = s.enum;
     if (s.enumDescriptions) property.markdownEnumDescriptions = s.enumDescriptions;
     if (s.minimum !== undefined) property.minimum = s.minimum;

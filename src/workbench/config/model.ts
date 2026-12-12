@@ -19,6 +19,9 @@ export interface SettingsContents {
 }
 
 const OVERRIDE_PATTERN = /^(\[[^\]]+\])+$/;
+/** Whether a key is a language section: "[python]", or "[javascript][typescript]". */
+export const isOverride = (key: string): boolean => OVERRIDE_PATTERN.test(key);
+export const languagesOf = (key: string): string[] => key.slice(1, -1).split("][");
 
 export function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -37,9 +40,9 @@ export function parseSettings(text: string, forbidden: readonly string[] = []): 
   const overrides = new Map<string, ValueTree>();
   if (isObject(raw)) {
     for (const [key, value] of Object.entries(raw)) {
-      if (OVERRIDE_PATTERN.test(key)) {
+      if (isOverride(key)) {
         if (!isObject(value)) continue;
-        for (const language of key.slice(1, -1).split("][")) {
+        for (const language of languagesOf(key)) {
           const tree = overrides.get(language) ?? {};
           for (const [k, v] of Object.entries(value)) addToTree(tree, k, v);
           overrides.set(language, tree);

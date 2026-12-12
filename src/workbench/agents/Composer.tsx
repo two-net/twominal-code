@@ -86,8 +86,13 @@ export function Composer({ thread, place = "view", name = thread.agentName }: { 
   };
   useLayoutEffect(() => {
     const el = input.current!;
+    const around = el.parentElement!;
+    // Measured without getting smaller: the transcript above would grow for
+    // that moment, move, and then no longer be at its end.
+    around.style.minHeight = `${around.offsetHeight}px`;
     el.style.height = "auto";
     el.style.height = `${Math.min(el.scrollHeight + 2, 240)}px`;
+    around.style.minHeight = "";
   }, [text]);
   useLayoutEffect(() => {
     setCursor(input.current!.selectionStart);

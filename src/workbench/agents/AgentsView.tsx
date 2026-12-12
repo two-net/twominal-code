@@ -131,7 +131,7 @@ function ThreadRow({ thread, first }: { thread: AgentSession; first: boolean }) 
         <div class="agent-thread-text">
           <div class="agent-thread-title">
             <span>{title}</span>
-            <ModeBadge mode={thread.mode.value} />
+            <ModeBadge mode={thread.rights.value} />
           </div>
           <div class="agent-thread-detail">
             {thread.agentName}

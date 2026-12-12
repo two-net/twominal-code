@@ -108,6 +108,14 @@ describe("a thread", () => {
   };
   afterEach(() => void (service.shownThread.value = undefined));
 
+  it("shows what its agent may do now, which is less in a turn for another lane", () => {
+    const rights = signal("bypass");
+    shown({ mode: signal("bypass"), rights });
+    expect(root.querySelector(".agent-mode-badge")?.textContent).toContain("Bypass");
+    act(() => void (rights.value = "ask"));
+    expect(root.querySelector(".agent-mode-badge")).toBeNull();
+  });
+
   it("leads to the others from its title", () => {
     shown();
     button("Fix it, switch to another thread")!.click();
@@ -296,6 +304,21 @@ describe("a long transcript", () => {
 });
 
 describe("the composer", () => {
+  it("does not get smaller while it is measured, as the transcript above would move", () => {
+    const heights: string[] = [];
+    const offset = vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(50);
+    const scroll = vi.spyOn(HTMLTextAreaElement.prototype, "scrollHeight", "get").mockImplementation(function (this: HTMLElement) {
+      heights.push(`${this.style.height} in ${this.parentElement!.style.minHeight}`);
+      return 34;
+    });
+    draw(<Composer thread={fakeThread()} />);
+    offset.mockRestore();
+    scroll.mockRestore();
+    expect(heights).toEqual(["auto in 50px"]);
+    const input = root.querySelector("textarea")!;
+    expect([input.style.height, input.parentElement!.style.minHeight]).toEqual(["36px", ""]);
+  });
+
   const type = (text: string) =>
     act(() => {
       const area = root.querySelector("textarea")!;

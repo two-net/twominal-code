@@ -3,11 +3,13 @@
 // it runs (ACP-9), and a transcript that stays when the process has gone.
 
 import { computed, signal } from "@preact/signals";
+import { hunksOf } from "../base/lines";
 import { basename, isEqualOrParent } from "../base/paths";
 import { currentText, presentText, replaceFileText } from "../editor-core/workspaceEdit";
 import { agentSend, agentStart, agentStop, realPaths, transcriptAppend, transcriptRead, transcriptWriteMeta, errorMessage, isPlatformError } from "../platform/ipc";
 import { operationOf, resolveTargets, type Boundary, type Operation, type Target } from "./operations";
 import { allowedBy, choicesOf, PERMISSION_MODES, turnLabel, turnScope, type Choices } from "./permissions";
+import type { FileStep } from "./changes";
 import { endedProblem, ProblemError, problemOf, type Problem } from "./problems";
 import type { LaunchPlan } from "./catalog";
 import { connect } from "./protocol/connect";
@@ -24,6 +26,7 @@ import {
   type SessionSetup,
   type ToolCall,
   type ToolContent,
+  type ToolLocation,
   type ToolServer,
   type Usage,
 } from "./protocol/types";
@@ -156,6 +159,8 @@ export class AgentSession {
   readonly usage = signal<Usage>({});
   readonly problem = signal<Problem | undefined>(undefined);
   readonly pending = signal<readonly PendingRequest[]>([]);
+  /** Where in the workspace the agent worked last, for an editor that follows it (SRS AP-6). `line` is 1-based. */
+  readonly location = signal<{ path: string; line?: number } | undefined>(undefined);
   /** Set if the agent cannot be made to ask, so that it decides what it asks. */
   readonly decidesItself = signal(false);
   /** Accepting, rejecting and undoing what the agent changed (`transcript.changes`). */
@@ -187,6 +192,8 @@ export class AgentSession {
   /** What was allowed for a tool call, until it ends: its files and command. */
   private readonly approved = new Map<string, { files: Set<string>; command?: string }>();
   private nextRequest = 1;
+  /** Counts the places the agent went to: the last one counts, not the one found last. */
+  private places = 0;
   private modeResets = 0;
   /** History the agent tells again is not taken twice. */
   private muted = false;
@@ -209,6 +216,7 @@ export class AgentSession {
       git: () => services.git(),
       roots: () => services.roots(),
       log: (line) => services.log(this.agentName, line),
+      found: (steps) => this.wentToChange(steps),
     });
     this.transcript.changes.files.subscribe(({ length }) => {
       if (this.loaded.peek() && length !== (this.meta.open ?? 0)) this.setMeta({ open: length });
@@ -543,6 +551,7 @@ export class AgentSession {
       case "tool":
         this.transcript.tool(event.patch);
         this.acted = true;
+        if (event.patch.locations) void this.wentTo(event.patch.locations);
         if (event.patch.status === "completed" || event.patch.status === "failed") {
           this.terminals.toldAll(event.patch.id);
           void this.ended(event.patch.id);
@@ -596,6 +605,24 @@ export class AgentSession {
     this.lookAgain();
     this.touch();
     this.writer.flush();
+  }
+
+  // ---- Where it works ----
+
+  /** What a tool call says of its place. An edit says more exactly where it was once it is done. */
+  private async wentTo(locations: readonly ToolLocation[]): Promise<void> {
+    const last = locations.at(-1);
+    if (!last) return;
+    const at = ++this.places;
+    const [target] = await resolveTargets([last.path], this.boundary());
+    if (target && !target.outside && at === this.places) this.location.value = { path: target.file, ...(last.line === undefined ? {} : { line: Math.max(1, last.line) }) };
+  }
+
+  private wentToChange(steps: readonly FileStep[]): void {
+    const step = steps.findLast((one) => one.after !== null);
+    if (!step) return;
+    const [first] = hunksOf(step.before, step.after);
+    this.location.value = { path: step.path, ...(first ? { line: first.modifiedStart + 1 } : {}) };
   }
 
   // ---- The agent's settings ----
@@ -820,6 +847,7 @@ export class AgentSession {
           const operation: Operation = { kind: "read", title: `Read ${basename(target.file)}`, targets: [target] };
           await this.demand(operation, [], new AbortController().signal);
         }
+        void this.wentTo([{ path, ...(line === undefined ? {} : { line }) }]);
         return this.access("read", target.file, async () => {
           const text = await currentText(target.file);
           if (line === undefined && limit === undefined) return text;

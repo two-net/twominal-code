@@ -1175,6 +1175,16 @@ kbd {
   outline: none;
 }
 
+/* The editor goes where an agent works. The status bar says so in words. */
+:root[data-agent-followed] .editor-group.active > .editor-group-body::after {
+  content: "";
+  position: absolute;
+  z-index: 20;
+  inset: 0;
+  border: 2px solid var(--wb-accent);
+  pointer-events: none;
+}
+
 .editor-host {
   position: absolute;
   inset: 0;

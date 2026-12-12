@@ -27,6 +27,8 @@ import { AgentsPage } from "./AgentsPage";
 import { addCustomAgent, agentHost, AGENTS_VIEW_ID, agentsLocation, confirm, deleteThread, forgetToolServers, LOCATION_SETTING, newThread, openAgentsPage, renameThread, resumeFromAgent, SERVERS_SETTING, setAgentsPage, showThread, shownThread, signInToAgent, stepThread, switchThread, waitingCount } from "./agentsService";
 import { composerFocus } from "./Composer";
 import { activeFileAttachment, attach, pathAttachments, selectionAttachment, terminalAttachment, type Attachment } from "./context";
+import { startFollowing, toggleFollow } from "./follow";
+import { NOTIFICATIONS_SETTING, startNotifying } from "./notify";
 import { activeReview, startEditorReview } from "./review/editorReview";
 import { ReviewPage } from "./review/ReviewPage";
 import { accept, acceptAll, lastTurn, openChange, openReview, pageFocus, redoTurn, reject, rejectAll, REVIEW_PAGE_ID, setReviewPage, threadsWithChanges, undoTurn } from "./review/reviewService";
@@ -42,6 +44,15 @@ registerSettings([
     enumDescriptions: ["In the secondary side bar, opposite the primary one.", "In the primary side bar, with the Explorer and the others.", "In the panel, with the terminal."],
     default: "secondarySideBar",
     description: "Where the Agents view is docked.",
+    category: "Agents",
+  },
+  {
+    key: NOTIFICATIONS_SETTING,
+    type: "string",
+    enum: ["all", "app", "off"],
+    enumDescriptions: ["In the window, and through the system while you are in another program.", "Only in the window.", "Not at all."],
+    default: "all",
+    description: "How to say that a thread you do not look at is done, has failed or needs your permission.",
     category: "Agents",
   },
   {
@@ -99,6 +110,7 @@ function registerCommands(): void {
   command("signIn", "Sign In to an Agent...", () => signInToAgent());
   command("addCustom", "Add Custom Agent...", addCustomAgent);
   command("resetToolServers", "Ask Again About This Workspace's Tool Servers", forgetToolServers);
+  command("toggleFollow", "Follow the Agent in the Editor", toggleFollow, "twominal.agents.threadShown");
   command("stop", "Stop the Turn", () => shownThread.peek()?.cancel(), "twominal.agents.threadShown");
   command("deleteThread", "Delete Thread...", () => shownThread.peek() && deleteThread(shownThread.peek()!), "twominal.agents.threadShown");
   command("focusPermission", "Go to the Permission Request", focusPermission, "twominal.agents.permissionWaits");
@@ -223,6 +235,8 @@ export function startAgents(): void {
   const changes = createContextKey("twominal.agents.changesToReview", false);
   effect(() => changes.set(threadsWithChanges.value.length > 0));
   startEditorReview();
+  startFollowing();
+  startNotifying();
 
   textFiles.onDidSave(({ file }) => {
     if (file.path) agentHost().saved(file.path, file.model.getValue(monaco.editor.EndOfLinePreference.LF), file.model.getEOL() === "\r\n");

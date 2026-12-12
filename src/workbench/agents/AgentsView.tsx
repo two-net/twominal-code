@@ -16,6 +16,7 @@ import { agentHost, chooseMethod, deleteThread, newThread, openAgentsPage, renam
 import { ago, STATUS } from "./agentText";
 import { Composer, composerFocus, useDrafts } from "./Composer";
 import { attach, droppedAttachments, pathAttachments } from "./context";
+import { following, toggleFollow } from "./follow";
 import { ModeBadge, StatusIcon } from "./parts";
 import { PermissionCard } from "./PermissionCard";
 import { ChangesBar } from "./review/ThreadChanges";
@@ -211,6 +212,15 @@ function ThreadView({ thread }: { thread: AgentSession }) {
             {thread.agentName} · {STATUS[status].label}
           </div>
         </div>
+        <button
+          class={`action-button${following.value ? " checked" : ""}`}
+          title={following.value ? "Stop following the agent" : "Follow the agent: the editor goes where it works"}
+          aria-label="Follow the Agent in the Editor"
+          aria-pressed={following.value}
+          onClick={toggleFollow}
+        >
+          <Codicon name="target" />
+        </button>
         <Action icon="ellipsis" title="More Actions for This Thread" run={() => threadMenu(thread)} />
       </header>
       <PlanView thread={thread} />

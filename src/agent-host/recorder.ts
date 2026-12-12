@@ -104,6 +104,8 @@ export interface RecorderServices {
   git(): Promise<string | undefined>;
   roots(): readonly string[];
   log(line: string): void;
+  /** Changes were found, the last one last. */
+  found?(steps: readonly FileStep[]): void;
 }
 
 /** A file as it was when a tool call was heard of. `sure`: the call waited for it to be read. */
@@ -326,7 +328,9 @@ export class ChangeRecorder {
   }
 
   private add(turn: string, steps: readonly FileStep[]): void {
-    if (steps.length) this.changes.record(turn, steps);
+    if (!steps.length) return;
+    this.changes.record(turn, steps);
+    this.services.found?.(steps);
   }
 
   // ---- The working copy ----

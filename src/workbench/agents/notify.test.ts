@@ -1,0 +1,102 @@
+import { signal, type Signal } from "@preact/signals";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const world = vi.hoisted(() => ({ setting: "all", focused: true, visible: true, threads: undefined as unknown, shown: undefined as unknown }));
+vi.mock("./agentsService", async () => {
+  const { signal } = await import("@preact/signals");
+  world.threads = signal([]);
+  world.shown = signal(undefined);
+  return { AGENTS_VIEW_ID: "agents", agentHost: () => ({ threads: world.threads }), shownThread: world.shown, showThread: vi.fn() };
+});
+vi.mock("../config/settingValue", () => ({ settingValue: () => world.setting }));
+vi.mock("../views/views", () => ({ viewContainerVisible: () => world.visible }));
+vi.mock("@tauri-apps/api/window", () => ({ getCurrentWindow: () => ({ isFocused: async () => world.focused }) }));
+vi.mock("@tauri-apps/plugin-notification", () => ({ isPermissionGranted: async () => true, requestPermission: vi.fn(), sendNotification: vi.fn() }));
+vi.mock("../../editor-core/monaco", () => ({ monaco: {} }));
+
+import { sendNotification } from "@tauri-apps/plugin-notification";
+import type { AgentSession, SessionStatus } from "../../agent-host/session";
+import { notificationList } from "../notifications/notifications";
+import { showThread } from "./agentsService";
+import { startNotifying } from "./notify";
+
+interface Fake {
+  id: string;
+  status: Signal<SessionStatus>;
+  last: string;
+}
+let count = 0;
+function thread(status: SessionStatus = "busy"): Fake & AgentSession {
+  const fake = { id: `t${++count}`, agentName: "Scripted", title: signal("Fix it"), status: signal(status), last: "end_turn", transcript: { items: { at: () => ({ entry: { peek: () => ({ type: "turn", stopReason: fake.last }) } }) } } };
+  return fake as unknown as Fake & AgentSession;
+}
+const threads = world.threads as Signal<readonly AgentSession[]>;
+const shown = world.shown as Signal<AgentSession | undefined>;
+const toasts = () => notificationList.value.map((n) => `${n.severity} ${n.message}`);
+const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
+startNotifying();
+
+describe("news of a thread (AP-11)", () => {
+  beforeEach(() => {
+    threads.value = [];
+    shown.value = undefined;
+    notificationList.value = [];
+    Object.assign(world, { setting: "all", focused: true, visible: true });
+    vi.mocked(sendNotification).mockClear();
+  });
+
+  it("tells that one in the background needs an answer, until it has one, and that it is done", async () => {
+    const one = thread();
+    threads.value = [one, thread("idle")];
+    one.status.value = "permission";
+    await settled();
+    expect(toasts()).toEqual(["warning Scripted needs your permission: “Fix it”"]);
+    one.status.value = "busy";
+    expect(toasts()).toEqual([]);
+    one.status.value = "idle";
+    await settled();
+    expect(toasts()).toEqual(["info Scripted has finished: “Fix it”"]);
+    notificationList.value[0].actions[0].run();
+    expect(showThread).toHaveBeenCalledWith(one);
+    shown.value = one;
+    expect([toasts(), vi.mocked(sendNotification).mock.calls]).toEqual([[], []]);
+  });
+
+  it("tells of a problem, but not of a start, a stop or what the user stopped", async () => {
+    const [failed, crashed, stopped, started, quit] = [thread(), thread(), thread(), thread("starting"), thread()];
+    threads.value = [failed, crashed, stopped, started, quit];
+    failed.last = "error";
+    stopped.last = "cancelled";
+    for (const [one, status] of [[failed, "idle"], [crashed, "error"], [stopped, "idle"], [started, "idle"], [quit, "stopped"]] as const) one.status.value = status;
+    await settled();
+    // Both say the same, and the list keeps one.
+    expect(toasts()).toEqual(["warning Scripted has a problem: “Fix it”"]);
+  });
+
+  it("uses the system while the user is in another program, also for the thread in view", async () => {
+    const one = thread();
+    threads.value = [one];
+    shown.value = one;
+    one.status.value = "permission";
+    await settled();
+    expect([toasts(), vi.mocked(sendNotification).mock.calls]).toEqual([[], []]);
+    one.status.value = "busy";
+    world.focused = false;
+    one.status.value = "idle";
+    await settled();
+    expect([toasts(), vi.mocked(sendNotification).mock.calls]).toEqual([[], [[{ title: "Scripted has finished", body: "Fix it" }]]]);
+  });
+
+  it("does as the setting says", async () => {
+    world.focused = false;
+    for (const [setting, inApp] of [["app", 1], ["off", 0]] as const) {
+      world.setting = setting;
+      notificationList.value = [];
+      const one = thread();
+      threads.value = [one];
+      one.status.value = "idle";
+      await settled();
+      expect([toasts().length, vi.mocked(sendNotification).mock.calls.length]).toEqual([inApp, 0]);
+    }
+  });
+});

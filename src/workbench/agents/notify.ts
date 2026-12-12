@@ -1,0 +1,100 @@
+// Says so when a thread that the user does not look at is done, has failed or
+// needs an answer (SRS AP-11): in the window, and through the system if
+// the user is in another program.
+
+import { effect, untracked } from "@preact/signals";
+import { getCurrentWindow } from "@tauri-apps/api/window";
+import { isPermissionGranted, requestPermission, sendNotification } from "@tauri-apps/plugin-notification";
+import type { AgentSession, SessionStatus } from "../../agent-host/session";
+import { settingValue } from "../config/settingValue";
+import { notifications } from "../notifications/notifications";
+import { viewContainerVisible } from "../views/views";
+import { agentHost, AGENTS_VIEW_ID, showThread, shownThread } from "./agentsService";
+
+export const NOTIFICATIONS_SETTING = "twominal.agents.notifications";
+
+type News = "permission" | "finished" | "failed";
+
+const inView = (thread: AgentSession) => shownThread.value === thread && viewContainerVisible(AGENTS_VIEW_ID);
+
+/** What a change of the status means to somebody who does not look. */
+export function newsOf(before: SessionStatus | undefined, now: SessionStatus, stopReason: string | undefined): News | undefined {
+  if (before === undefined || before === now) return undefined;
+  if (now === "permission") return "permission";
+  if (now === "error") return "failed";
+  if (now !== "idle" || (before !== "busy" && before !== "permission")) return undefined;
+  // Who stopped it knows.
+  if (stopReason === "cancelled") return undefined;
+  return stopReason === "error" ? "failed" : "finished";
+}
+
+const HEADLINE: Record<News, (agent: string) => string> = {
+  permission: (agent) => `${agent} needs your permission`,
+  finished: (agent) => `${agent} has finished`,
+  failed: (agent) => `${agent} has a problem`,
+};
+
+function stopReasonOf(thread: AgentSession): string | undefined {
+  const last = thread.transcript.items.at(-1)?.entry.peek();
+  return last?.type === "turn" ? last.stopReason : undefined;
+}
+
+async function bySystem(title: string, body: string): Promise<void> {
+  if (!(await isPermissionGranted()) && (await requestPermission()) !== "granted") return;
+  sendNotification({ title, body });
+}
+
+export function startNotifying(): void {
+  const before = new Map<string, SessionStatus>();
+  const toasts = new Map<string, { id: number; news: News }>();
+  const close = (thread: string) => {
+    const toast = toasts.get(thread);
+    if (!toast) return;
+    toasts.delete(thread);
+    notifications.close(toast.id);
+  };
+
+  const tell = async (thread: AgentSession, news: News) => {
+    const wanted = settingValue<string>(NOTIFICATIONS_SETTING, "all");
+    if (wanted === "off") return;
+    const headline = HEADLINE[news](thread.agentName);
+    const title = thread.title.peek() || "New Thread";
+    if (!untracked(() => inView(thread))) {
+      close(thread.id);
+      const id = notifications.notify(news === "finished" ? "info" : "warning", `${headline}: “${title}”`, { actions: [{ label: "Show", run: () => showThread(thread) }] });
+      toasts.set(thread.id, { id, news });
+    }
+    if (wanted !== "all") return;
+    const focused = await getCurrentWindow().isFocused().catch(() => true);
+    if (!focused) await bySystem(headline, title).catch(() => undefined);
+  };
+
+  effect(() => {
+    const threads = agentHost().threads.value;
+    const changed: [AgentSession, SessionStatus | undefined, SessionStatus][] = [];
+    for (const thread of threads) {
+      const now = thread.status.value;
+      if (before.get(thread.id) !== now) changed.push([thread, before.get(thread.id), now]);
+      before.set(thread.id, now);
+    }
+    const ids = new Set(threads.map((thread) => thread.id));
+    for (const id of before.keys()) if (!ids.has(id)) before.delete(id);
+    untracked(() => {
+      for (const id of [...toasts.keys()]) if (!ids.has(id)) close(id);
+      for (const [thread, was, now] of changed) {
+        // It was answered, or goes on.
+        if (toasts.get(thread.id)?.news === "permission" || now === "busy") close(thread.id);
+        // How the turn ended is written down right after the status.
+        queueMicrotask(() => {
+          const news = newsOf(was, now, stopReasonOf(thread));
+          if (news && thread.status.peek() === now) void tell(thread, news);
+        });
+      }
+    });
+  });
+  // Seen: there is no need to say it any more.
+  effect(() => {
+    const thread = shownThread.value;
+    if (thread && inView(thread)) untracked(() => close(thread.id));
+  });
+}

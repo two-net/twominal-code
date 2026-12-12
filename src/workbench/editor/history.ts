@@ -26,6 +26,12 @@ const NAVIGATION_LIMIT = 50;
 /** A cursor move of more lines than this is a jump. */
 const JUMP_LINES = 10;
 
+/**
+ * Set while something else than the user moves the editor, as when it follows
+ * an agent. None of that is kept; where it ends is, when this is unset.
+ */
+export const historyPaused = signal(false);
+
 /** Commands under way that may go somewhere else: however near it is, Go Back returns from there. */
 let leaving = 0;
 
@@ -108,6 +114,7 @@ async function go(step: -1 | 1): Promise<void> {
 function startRecent(): void {
   effect(() => {
     const entry = editors.activeEntry.value;
+    if (historyPaused.value) return;
     const path = entry && entry.input.kind !== "diff" ? inputPath(entry.input) : undefined;
     if (!path) return;
     const list = recentlyOpened.peek();
@@ -121,10 +128,11 @@ function startNavigation(): void {
   effect(() => {
     const group = editors.activeGroup.value;
     const entry = group.active.value;
-    if (!entry) return;
+    if (!entry || historyPaused.value) return;
     record({ group, input: entry.input }, false);
   });
   onDidChangeActiveCursor(({ editor, event }) => {
+    if (historyPaused.peek()) return;
     const group = editors.activeGroup.peek();
     const entry = group.active.peek();
     if (!entry || editor !== editors.activeCodeEditor()) return;

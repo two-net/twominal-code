@@ -507,6 +507,24 @@ describe("keeping threads", () => {
   });
 });
 
+describe("where an agent works", () => {
+  it("is the place of its last tool call, or the first line it changed", async () => {
+    writeFileSync(join(work, "a.txt"), "one\ntwo\nthree\n");
+    const thread = newHost().create("scripted", work);
+    const places: unknown[] = [];
+    thread.location.subscribe((place) => place && places.push(place));
+    await prompt(thread, "touched a.txt");
+    await vi.waitFor(() => expect(places).toEqual([{ path: join(work, "a.txt") }]));
+    await prompt(thread, "replace a.txt three=>3");
+    await vi.waitFor(() => expect(places.at(-1)).toEqual({ path: join(work, "a.txt"), line: 3 }));
+    // What is outside is not followed.
+    const before = places.length;
+    await prompt(thread, `touched ${join(base, "secret.txt")}`);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(places.length).toBe(before);
+  });
+});
+
 describe("what goes along with a message", () => {
   const along = [
     { type: "link" as const, uri: "file:///work/a%20b.ts", name: "a b.ts" },

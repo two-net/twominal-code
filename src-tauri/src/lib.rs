@@ -60,6 +60,7 @@ pub fn run() {
         .manage(platform::agent_process::AgentProcesses::default())
         .manage(platform::lane_tools::LaneTools::default())
         .manage(platform::agents::Agents::default())
+        .manage(platform::extensions::Extensions::default())
         .menu(menu::build)
         .on_menu_event(menu::handle_event)
         .on_window_event(|window, event| {
@@ -93,6 +94,9 @@ pub fn run() {
                         .window_destroyed(window.label());
                     window
                         .state::<platform::lane_tools::LaneTools>()
+                        .window_destroyed(window.label());
+                    window
+                        .state::<platform::extensions::Extensions>()
                         .window_destroyed(window.label());
                 }
                 _ => {}
@@ -191,6 +195,16 @@ pub fn run() {
             platform::agents::agents_installed,
             platform::agents::agents_install,
             platform::agents::agents_remove,
+            platform::extensions::extensions_search,
+            platform::extensions::extensions_versions,
+            platform::extensions::extensions_details,
+            platform::extensions::extensions_asset,
+            platform::extensions::extensions_installed,
+            platform::extensions::extensions_install,
+            platform::extensions::extensions_read_vsix,
+            platform::extensions::extensions_install_vsix,
+            platform::extensions::extensions_remove,
+            platform::extensions::extensions_disable,
             platform::transcripts::transcript_list,
             platform::transcripts::transcript_write_meta,
             platform::transcripts::transcript_append,

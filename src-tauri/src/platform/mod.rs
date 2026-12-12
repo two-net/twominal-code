@@ -12,6 +12,7 @@ pub mod dialog;
 pub mod download;
 pub mod env;
 pub mod error;
+pub mod extensions;
 pub mod file_index;
 pub mod fs;
 pub mod git;

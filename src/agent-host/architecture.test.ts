@@ -13,10 +13,11 @@ function imports({ path, text }: { path: string; text: string }): string[] {
 describe("dependencies point one way (ARC-2)", () => {
   it.each([
     ["agent-host", /^(agent-host|base|editor-core|platform)\//],
+    ["extension-host", /^(extension-host|base|editor-core|platform)\//],
     ["editor-core", /^(editor-core|base|platform)\//],
   ])("%s imports nothing above it", (component, allowed) => {
     const own = sources.filter(({ path }) => path.startsWith(`${component}/`));
-    expect(own.length).toBeGreaterThan(5);
+    expect(own.length).toBeGreaterThan(3);
     expect(own.flatMap((file) => imports(file).filter((path) => !allowed.test(path)).map((path) => `${file.path} -> ${path}`))).toEqual([]);
   });
 

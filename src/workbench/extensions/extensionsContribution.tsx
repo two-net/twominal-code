@@ -1,123 +1,29 @@
-// Extension recommendations (SRS WB-12): the extensions a workspace
-// recommends in .vscode/extensions.json or its workspace file, listed in the
-// Extensions view and announced once per workspace. Extensions themselves
-// need the extension host (issue #11), so Install is not available yet.
+// The Extensions view, its settings and its commands (SRS EXT-2, EXT-14,
+// WB-12). The extensions themselves are in src/extension-host.
 
-import { effect, signal } from "@preact/signals";
-import { parse } from "jsonc-parser";
-import { join } from "../../base/paths";
-import { writeFileThroughEditor } from "../../editor-core/workspaceEdit";
-import { errorMessage, readTextFile } from "../../platform/ipc";
+import { writeText } from "@tauri-apps/plugin-clipboard-manager";
+import { onExtensionsChanged } from "../../platform/ipc";
 import { executeCommand, registerCommand } from "../commands";
 import { registerSettings } from "../config/schema";
 import { settingValue } from "../config/settingValue";
-import { editors } from "../editor/editors";
 import { notifications } from "../notifications/notifications";
+import { mainLog } from "../output/output";
 import { product } from "../product";
 import { workspaceMemento } from "../session/session";
-import { Codicon } from "../ui/labels";
 import { openViewContainer, registerViewContainer } from "../views/views";
-import { onDidFilesChange, workspaceData, workspaceFile, workspaceFolders } from "../workspace";
-import { pickWorkspaceFolder } from "../workspacePicker";
+import { ExtensionPage } from "./ExtensionPage";
+import { openExtensionPage, setExtensionPage } from "./extensionPages";
+import { AUTO_CHECK_SETTING, AUTO_UPDATE_SETTING, checkDaily, checkForUpdates, extensionCatalog, installExtension, installFromVsix, loadExtensions, updateAll } from "./extensionsService";
+import { ExtensionsView, ExtensionsViewActions, focusExtensionSearch, searchExtensions } from "./ExtensionsView";
+import { configureRecommendations, recommendations, refreshRecommendations, watchRecommendations } from "./recommendations";
 
 export const EXTENSIONS_ID = "workbench.view.extensions";
 const NOTIFIED_KEY = "extensions.recommendationsNotified";
-/** VS Code's rule for extension ids: publisher.name. */
-const EXTENSION_ID = /^([a-z0-9A-Z][a-z0-9\-A-Z]*)\.([a-z0-9A-Z][a-z0-9\-A-Z]*)$/;
+const CATEGORY = "Extensions";
 
-export interface Recommendation {
-  id: string;
-  /** Where it is recommended: folder names, or "workspace" for the workspace file. */
-  sources: string[];
-}
-
-export const recommendations = signal<readonly Recommendation[]>([]);
-const loaded = signal(false);
-
-interface RecommendationsJson {
-  recommendations?: unknown;
-  unwantedRecommendations?: unknown;
-}
-
-const ids = (value: unknown) => (Array.isArray(value) ? value.filter((v): v is string => typeof v === "string" && EXTENSION_ID.test(v)) : []);
-
-/** Recommendations of every folder and the workspace file, less the unwanted ones. */
-export async function loadRecommendations(): Promise<Recommendation[]> {
-  const found = new Map<string, Recommendation>();
-  const unwanted = new Set<string>();
-  const add = (json: RecommendationsJson | undefined, source: string) => {
-    for (const id of ids(json?.recommendations)) {
-      const key = id.toLowerCase();
-      const entry = found.get(key) ?? { id, sources: [] };
-      if (!entry.sources.includes(source)) entry.sources.push(source);
-      found.set(key, entry);
-    }
-    for (const id of ids(json?.unwantedRecommendations)) unwanted.add(id.toLowerCase());
-  };
-  for (const folder of workspaceFolders.peek()) {
-    const text = await readTextFile(join(folder.path, ".vscode", "extensions.json")).catch(() => undefined);
-    if (text !== undefined) add(parse(text, [], { allowTrailingComma: true }) as RecommendationsJson | undefined, folder.name);
-  }
-  if (workspaceFile()) add(workspaceData.peek().extensions as RecommendationsJson | undefined, "workspace");
-  return [...found.values()].filter((r) => !unwanted.has(r.id.toLowerCase())).sort((a, b) => a.id.localeCompare(b.id));
-}
-
-async function refresh(): Promise<void> {
-  recommendations.value = await loadRecommendations();
-  loaded.value = true;
-}
-
-const TEMPLATE = `{
-	// Extensions to recommend to people who open this folder, as publisher.name
-	// ids, such as "dbaeumer.vscode-eslint".
-	"recommendations": [
-	],
-	// Extensions that should not be recommended for this folder.
-	"unwantedRecommendations": [
-	]
-}
-`;
-
-async function configureRecommendations(): Promise<void> {
-  const folders = workspaceFolders.peek();
-  const folder = folders.length > 1 ? await pickWorkspaceFolder("Select a workspace folder") : folders[0];
-  if (!folder) return;
-  const path = join(folder.path, ".vscode", "extensions.json");
-  try {
-    if ((await readTextFile(path)) === undefined) await writeFileThroughEditor(path, TEMPLATE);
-    await editors.openFile(path, { preview: false });
-  } catch (error) {
-    notifications.error(`Cannot create ${path}: ${errorMessage(error)}`);
-  }
-}
-
-function ExtensionsView() {
-  const list = recommendations.value;
-  const multiRoot = workspaceFolders.value.length > 1 || !!workspaceFile();
-  return (
-    <div class="extensions-view">
-      <p class="extensions-note">Twominal Code cannot install extensions yet. These are the extensions this workspace recommends.</p>
-      <div class="extensions-section-title">Workspace Recommendations</div>
-      {loaded.value && list.length === 0 && <p class="extensions-empty">This workspace recommends no extensions.</p>}
-      <ul class="extensions-list" aria-label="Workspace Recommendations">
-        {list.map((r) => (
-          <li key={r.id} class="extensions-row" title={r.id}>
-            <Codicon name="extensions" class="extensions-icon" />
-            <div class="extensions-text">
-              <div class="extensions-name">{r.id.split(".")[1]}</div>
-              <div class="extensions-publisher">
-                {r.id.split(".")[0]}
-                {multiRoot && <span class="extensions-sources"> · {r.sources.join(", ")}</span>}
-              </div>
-            </div>
-            <button type="button" class="button" disabled title="Installing extensions is not available yet">
-              Install
-            </button>
-          </li>
-        ))}
-      </ul>
-    </div>
-  );
+function show(query: string): void {
+  openViewContainer(EXTENSIONS_ID, true);
+  searchExtensions(query, true);
 }
 
 export function startExtensions(): void {
@@ -129,52 +35,92 @@ export function startExtensions(): void {
       description: "When enabled, the notification for extension recommendations will not be shown.",
       category: "Features › Extensions",
     },
+    {
+      key: AUTO_CHECK_SETTING,
+      type: "boolean",
+      default: true,
+      description: "When enabled, the registry is asked once a day whether there are newer versions of the installed extensions.",
+      category: "Features › Extensions",
+    },
+    {
+      key: AUTO_UPDATE_SETTING,
+      type: "boolean",
+      default: false,
+      description: "When enabled, updates that the daily check finds are installed. Otherwise the Extensions view shows them.",
+      category: "Features › Extensions",
+    },
+    {
+      key: "twominal.extensions.registry",
+      type: "string",
+      default: "https://open-vsx.org",
+      description: "The registry that extensions are installed from: any with the API of Open VSX. Only your user settings count. Microsoft's Marketplace cannot be used, because its terms allow only Microsoft's own products.",
+      scope: "application",
+      category: "Features › Extensions",
+    },
   ]);
+  setExtensionPage((id) => <ExtensionPage id={id} />);
   registerViewContainer({
     id: EXTENSIONS_ID,
     title: "Extensions",
     icon: "extensions",
     order: 4,
     render: () => <ExtensionsView />,
+    actions: () => <ExtensionsViewActions />,
+    badge: () => extensionCatalog.entries.value.filter((entry) => entry.update).length,
+    badgeLabel: (count) => (count === 1 ? "1 extension has an update" : `${count} extensions have updates`),
   });
-  registerCommand({
-    id: "workbench.extensions.action.showRecommendedExtensions",
-    title: "Show Recommended Extensions",
-    category: "Extensions",
-    run: () => openViewContainer(EXTENSIONS_ID, true),
-  });
-  registerCommand({
-    id: "workbench.extensions.action.configureWorkspaceFolderRecommendedExtensions",
-    title: "Configure Recommended Extensions (Workspace Folder)",
-    category: "Extensions",
-    run: () => configureRecommendations(),
-  });
-  onDidFilesChange((changes) => {
-    if (changes.some((c) => c.path.endsWith("/.vscode/extensions.json") || c.path.endsWith("/.vscode"))) void refresh();
-  });
-  // Folders added or removed, or the workspace file's "extensions" changed.
-  effect(() => {
-    void workspaceFolders.value;
-    void workspaceData.value;
-    void refresh();
-  });
+  const commands: [id: string, title: string, run: (...args: never[]) => unknown][] = [
+    ["showRecommendedExtensions", "Show Recommended Extensions", () => show("@recommended ")],
+    ["showInstalledExtensions", "Show Installed Extensions", () => show("@installed ")],
+    ["showEnabledExtensions", "Show Enabled Extensions", () => show("@enabled ")],
+    ["showDisabledExtensions", "Show Disabled Extensions", () => show("@disabled ")],
+    ["listOutdatedExtensions", "Show Extensions with Updates", () => show("@updates ")],
+    ["showPopularExtensions", "Show Popular Extensions", () => show("@popular ")],
+    ["installExtensions", "Install Extensions", () => (show(""), requestAnimationFrame(focusExtensionSearch))],
+    ["installVSIX", "Install from VSIX…", () => installFromVsix()],
+    ["configureWorkspaceFolderRecommendedExtensions", "Configure Recommended Extensions (Workspace Folder)", () => configureRecommendations()],
+    [
+      "checkForUpdates",
+      "Check for Extension Updates",
+      async () => {
+        const count = await checkForUpdates();
+        if (count) show("@updates ");
+        else notifications.info("All extensions are up to date.", { source: CATEGORY });
+      },
+    ],
+    ["updateAllExtensions", "Update All Extensions", async () => void ((await checkForUpdates()) ? await updateAll() : notifications.info("All extensions are up to date.", { source: CATEGORY }))],
+  ];
+  for (const [id, title, run] of commands) registerCommand({ id: `workbench.extensions.action.${id}`, title, category: CATEGORY, run });
+  registerCommand({ id: "workbench.extensions.action.copyExtensionId", title: "Copy Extension ID", f1: false, run: (id: string) => writeText(id) });
+  // Other features and settings open these by VS Code's names.
+  registerCommand({ id: "workbench.extensions.search", title: "Search Extensions", f1: false, run: (text: unknown) => show(typeof text === "string" ? text : "") });
+  registerCommand({ id: "extension.open", title: "Open Extension", f1: false, run: (id: unknown) => typeof id === "string" && openExtensionPage(id, false) });
+  registerCommand({ id: "workbench.extensions.installExtension", title: "Install Extension", f1: false, run: (id: unknown) => typeof id === "string" && installExtension(id) });
+  watchRecommendations();
+  void onExtensionsChanged(() => void extensionCatalog.load().catch((error) => mainLog.error(`Cannot read the installed extensions: ${error?.message ?? error}`)));
 }
 
 /** Once the window is up: that this run is in safe mode. */
 export function announceSafeMode(): void {
   if (!product.safeMode) return;
-  notifications.info("Safe mode: every extension is disabled. Quit Twominal Code and open it again to turn them back on.", { source: "Extensions", sticky: true });
+  notifications.info("Safe mode: every extension is disabled. Quit Twominal Code and open it again to turn them back on.", { source: CATEGORY, sticky: true });
+}
+
+/** Once the window is up: in safe mode the list of extensions, which the start did not wait for, and the daily look for updates. */
+export async function afterExtensionsStart(): Promise<void> {
+  if (product.safeMode) await loadExtensions();
+  await checkDaily();
 }
 
 /** Once the window is up: the recommendations, and a notice the first time a workspace has some. */
 export async function announceRecommendations(): Promise<void> {
-  await refresh();
-  const list = recommendations.peek();
+  await refreshRecommendations();
+  const list = recommendations.peek().filter((r) => !extensionCatalog.entry(r.id));
   if (list.length === 0 || workspaceMemento.get<boolean>(NOTIFIED_KEY) || settingValue("extensions.ignoreRecommendations", false)) return;
   workspaceMemento.set(NOTIFIED_KEY, true);
   const names = list.length <= 3 ? list.map((r) => r.id).join(", ") : `${list.slice(0, 3).map((r) => r.id).join(", ")} and ${list.length - 3} more`;
-  notifications.info(`This workspace recommends extensions: ${names}. Twominal Code cannot install extensions yet.`, {
-    source: "Extensions",
+  notifications.info(`This workspace recommends extensions: ${names}.`, {
+    source: CATEGORY,
     actions: [{ label: "Show Recommendations", run: () => executeCommand("workbench.extensions.action.showRecommendedExtensions") }],
   });
 }

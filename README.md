@@ -23,7 +23,8 @@ Twominal Code is a local-first desktop code editor. It runs VS Code extensions, 
 - AI coding agents over ACP, such as Claude, Codex, Grok and Google Antigravity: installed from the public registry, each thread with its own process, and asking before they change something. You review what they changed in the editor, undo a whole turn, or let one work in a Git worktree of its own; see [Agents](#agents)
 - the Harness: several agents at work on one project, side by side, with one box to write in. They can ask each other, review each other's changes and hand work over; see [The Harness](#the-harness)
 - Vim mode, built in and off by default: modes, motions, operators, text objects, registers, macros and `:` commands, with Vim keys for the editor's language features and for moving in lists; see [Vim mode](#vim-mode)
-- snippets from your snippet files and `.vscode/*.code-snippets`, and a list of the extensions a workspace recommends (extensions cannot be installed yet)
+- snippets from your snippet files and `.vscode/*.code-snippets`
+- VS Code extensions, installed from [Open VSX](https://open-vsx.org) or a VSIX file, updated, and turned on and off for everything or one workspace. They can be installed but do not run yet; see [Extensions](#extensions)
 - importing your settings, keyboard shortcuts and snippets from VS Code (or VS Code Insiders, or VSCodium): offered on the first launch, and later with **Import Settings from VS Code...** in the Command Palette
 
 See [SRS.md](SRS.md) for what it will do, and the issues for progress.
@@ -65,13 +66,27 @@ It changes one of these files only when you change a setting or a key binding th
 
 Known limits, until later work:
 
-- VS Code extensions cannot be installed or run yet ([#11](https://github.com/two-net/twominal-code/issues/11)). Until then:
+- VS Code extensions can be installed, but do not run yet ([#11](https://github.com/two-net/twominal-code/issues/11)). Until then:
   - Language support is what the Monaco editor has built in: syntax colouring for many languages, plus completions and checks for TypeScript, JavaScript, JSON, CSS and HTML. TypeScript and JavaScript type checks are off, because without a project's own language server they would report false errors.
   - Colour themes and icon themes from extensions do not apply. The dark and the light appearance each have one built-in theme.
   - Anything only an extension provides is reported as needing one rather than run. That covers task types other than `shell`, `process`, `npm` and `typescript`, debug types other than the built-in ones (such as `node` or `cppdbg`), and `${command:...}` variables that name an extension's command.
 - Files dragged in from Finder are not opened yet; drag and drop works within the app (tabs, the explorer, editor groups).
 - It has been built and tested on macOS only so far ([#18](https://github.com/two-net/twominal-code/issues/18)).
 - On macOS, the first time a debugger starts a program, the system asks for permission to use the developer tools. Until that is allowed, a C, C++, Rust or Swift debug session waits at the start.
+
+## Extensions
+
+Open the **Extensions** view (Shift+Cmd+X on macOS, Ctrl+Shift+X elsewhere) and type what you look for. Choose one to read about it, then **Install**. What an extension needs, and what belongs to its pack, is installed with it. The gear beside an installed extension disables it, everywhere or only in this workspace, installs another version or removes it.
+
+The search box knows VS Code's filters, such as `@installed`, `@disabled`, `@updates`, `@recommended`, `@category:themes` and `@sort:installs`. The filter button writes them for you.
+
+**Where they come from.** Extensions come from [Open VSX](https://open-vsx.org), or from any registry with the same API that you name in the setting `twominal.extensions.registry`. Only your user settings count for that, so a project cannot redirect it. Microsoft's Marketplace cannot be used: its terms allow only Microsoft's own products. If an extension is not on Open VSX, its author may offer a `.vsix` file. **Install from VSIX...** in the view's menu takes one.
+
+**What is checked.** A download is compared with the checksum that the registry publishes. If there is none, Twominal Code says so and asks. An extension is a program that runs with your rights, as in VS Code, so install only those whose publisher you trust. A checksum shows that the file is the publisher's, not that the publisher means well.
+
+**Which ones fit.** Twominal Code has the extension API of VS Code 1.150. If the newest version of an extension needs a later one, the newest that fits is installed. If none fits, it says why. Some extensions cannot work here. Microsoft's license keeps a few to its own products (C/C++, Pylance, C# Dev Kit, Live Share), and extensions for working on another computer or in a container need parts that this app does not have. The view names what you could use instead.
+
+**Updates.** Once a day Twominal Code asks the registry for newer versions, and the view shows them. It installs them when you choose **Update**, or by itself if you turn on `extensions.autoUpdate`. `extensions.autoCheckUpdates` turns the daily check off.
 
 ## Agents
 
@@ -364,7 +379,7 @@ You can also start in safe mode yourself, while the app is not running, by givin
 open -a "Twominal Code" --args --disable-extensions
 ```
 
-Extensions cannot be installed yet, so for now safe mode changes nothing else.
+The Extensions view still lists your extensions in safe mode, so you can disable or remove one that causes trouble.
 
 ## Where Twominal Code keeps its files
 
@@ -384,6 +399,7 @@ The app's own state, in the data folder (on macOS the same folder as above, on L
 - `workspaceStorage/<id>/state.json`: each workspace's layout, open editors and other state
 - `workspaceStorage/<id>/agents/`: the workspace's agent threads, for each a `.json` file with its title and a `.jsonl` file with its transcript. Handoffs are in `handoffs/`, each a `.md` file
 - `agents/`: the agents you installed, and the last copy of the registry
+- `extensions/`: the extensions you installed, each in a folder of its own, and `installed.json`, which lists them. A folder that is no longer used goes when the windows that loaded it are closed
 - `backups/<id>/`: unsaved changes (hot exit), kept until you save or revert
 - `Workspaces/<id>/workspace.code-workspace`: workspaces made by adding a folder to a window, before you save them anywhere
 
@@ -394,6 +410,8 @@ Logs are in `~/Library/Logs/com.twominal.code` on macOS, and in a `logs` folder 
 Deleting these folders resets the app. Apart from your files and those worktrees, nothing else on the computer is changed, and VS Code's own folders are only read. Agents keep files of their own, such as their sign-in and sessions, where their vendors decide.
 
 Twominal Code contacts the agent registry only when you open the Agents page, at most once a day unless you choose **Refresh**. What an agent sends to its vendor is up to the agent.
+
+It contacts the extension registry when you search, open an extension's page or install one, for the names of the extensions a workspace recommends while the Extensions view is open, and once a day for updates if you have extensions from it. The registry learns which extensions you ask about, and nothing else about you or your files.
 
 ## Develop
 

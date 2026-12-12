@@ -4,17 +4,18 @@ Twominal Code is a [Tauri](https://tauri.app) app. Each window is a web view tha
 
 ## Components
 
-The SRS allows six components (ARC-1). Five exist so far:
+The six components of the SRS (ARC-1):
 
 | Component | Where | What it does |
 | --- | --- | --- |
 | Workbench interface | `src/workbench/` | Everything you see and the services behind it. It covers the layout, commands and context keys, key bindings, quick input, editor groups and tabs, the explorer, search, settings and the Keyboard Shortcuts editor. It also has the panels (terminal, Problems, Output, Debug Console), tasks, debugging and source control. |
 | Editor core | `src/editor-core/` | Text files and their models. It loads them (decoding), saves them (save participants, conflict checks) and reverts them. It also handles untitled files, hot-exit backups and the Monaco setup. **`workspaceEdit.ts` is the one way to change files programmatically**: search and replace, the settings writers and the VS Code import all use it. Agents use it, and extensions will (ARC-4). |
 | Agent host | `src/agent-host/` | AI coding agents over ACP: the registry and the installed agents, sessions, transcripts, and what an agent may do. It draws nothing; see [Agents](#agents). |
+| Extension host | `src/extension-host/` | VS Code extensions: their manifests, whether they fit and may run, and installing them. It does not run their programs yet ([#11](https://github.com/two-net/twominal-code/issues/11)). It draws nothing; see [Extensions](#extensions). |
 | Terminal service | `src-tauri/src/terminal.rs` | Pseudo-terminal sessions for the integrated terminal and for tasks. |
-| Platform services | `src-tauri/src/platform/` | `fs`, `watch`, `walk`, `file_index`, `search`, `git`, `env` (the login shell's environment), `dap` (debug adapter transport), `git_snapshot` and `git_worktree`, `agent_process` (agents' processes), `agents/` (the registry; installing and removing agents), `lane_tools` (the way from an agent to this app's own tools), `transcripts`, `handoffs`, `session` (per-workspace state and backups), `state` (`state.json`), `paths`, `dialog` and `vscode_import`. |
+| Platform services | `src-tauri/src/platform/` | `fs`, `watch`, `walk`, `file_index`, `search`, `git`, `env` (the login shell's environment), `dap` (debug adapter transport), `git_snapshot` and `git_worktree`, `agent_process` (agents' processes), `agents/` and `extensions/` (their registries; installing and removing them), `download` and `archive` (shared by those two), `lane_tools` (the way from an agent to this app's own tools), `transcripts`, `handoffs`, `session` (per-workspace state and backups), `state` (`state.json`), `paths`, `dialog` and `vscode_import`. |
 
-Not built yet: the **extension host** ([#11](https://github.com/two-net/twominal-code/issues/11)), which runs VS Code extensions. It will plug into registries the workbench already has:
+Running extensions will plug into registries the workbench already has:
 
 - commands, key bindings and context keys;
 - the settings schema;
@@ -45,7 +46,7 @@ Nothing waits for the splash screen but one frame, and the workbench's script is
 
 If a stage throws, or 15 seconds pass, the same screen names the stage and offers the logs and safe mode. This works in every window. It is part of the page, so it cannot appear while a script blocks the page, or when Rust hangs before there is a window.
 
-**Safe mode** is the app started with `--disable-extensions`. The extension host ([#11](https://github.com/two-net/twominal-code/issues/11)) must not start any extension when `product.safeMode` is set, and loading extensions must be a stage of its own.
+**Safe mode** is the app started with `--disable-extensions`. `product.safeMode` is then set, and `ExtensionCatalog` says of every extension that it is off. Loading extensions is a stage of its own, which safe mode skips: the list is read once the window is up.
 
 ## Dependencies point one way
 
@@ -53,14 +54,17 @@ If a stage throws, or 15 seconds pass, the same screen names the stage and offer
 flowchart LR
   UI[Workbench interface] --> TS[Terminal service]
   UI --> AH[Agent host]
+  UI --> XH[Extension host]
   UI --> EC[Editor core]
   AH --> EC
   AH --> PS
+  XH --> EC
+  XH --> PS
   EC --> PS[Platform services]
   TS --> PS
 ```
 
-The workbench may use the editor core. The editor core never imports from the workbench, and neither does the agent host: the workbench hands it what it needs as `AgentServices` (terminals, tool servers, questions to the user). `architecture.test.ts` checks this. All of them reach Rust only through `src/platform/ipc.ts`.
+The workbench may use the editor core. The editor core never imports from the workbench, and neither do the two hosts: the workbench hands the agent host what it needs as `AgentServices` (terminals, tool servers, questions to the user). `architecture.test.ts` checks this. All of them reach Rust only through `src/platform/ipc.ts`.
 
 ## Talking to Rust
 
@@ -207,6 +211,15 @@ A turn that another lane began has `limit`, a permission mode that it cannot go 
 **Installing** (`platform/agents/`): archives are checked against the registry's SHA-256 and unpacked into an empty folder, with nothing outside it. npm and uv packages are installed with their versions pinned, and install scripts get a temporary home folder. `installed.json` names the version in use and is replaced atomically. An old version stays until no process runs from it.
 
 To try things without an account, add `testing/scriptedAgent.mjs` as a custom agent. Its header lists what it can be told to do.
+
+## Extensions
+
+- **`src/extension-host/manifest/`** is pure code. It reads `package.json` with its translations, compares `engines.vscode` with `API_VERSION`, and knows the extensions that cannot run here (`incompatible.json`). `API_VERSION` is the one place that says which VS Code API this app has.
+- **`src/extension-host/client/catalog.ts`** is the list of installed extensions. `entries` says for each why it is off, if it is. `plan()` finds out everything that has to be installed for one extension before anything is downloaded, so that there is one question at most.
+- **`src/workbench/extensions/`** draws the view and the pages, asks the questions and keeps what a workspace says about an extension in its memento.
+- **`src-tauri/src/platform/extensions/`** talks to the registry, checks downloads and unpacks them. The web view names an extension by id and version. It never names an address to install from, and the registry's address is read here, from the user's settings only.
+
+`installed.json` is the truth about what is installed. An update unpacks beside the old version and then changes that file, so a window that runs the old version keeps its files. Folders that the file does not name go when no window uses them (`sweep`).
 
 ## Files on disk
 

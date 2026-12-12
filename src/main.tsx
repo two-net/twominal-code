@@ -19,7 +19,8 @@ import { startOutput } from "./workbench/output/outputContribution";
 import { startProblems } from "./workbench/markers/markersContribution";
 import { startAutomaticTasks, startTasks } from "./workbench/tasks/tasksContribution";
 import { startSnippets } from "./workbench/snippets/snippets";
-import { announceRecommendations, announceSafeMode, startExtensions } from "./workbench/extensions/extensionsContribution";
+import { afterExtensionsStart, announceRecommendations, announceSafeMode, startExtensions } from "./workbench/extensions/extensionsContribution";
+import { loadExtensions } from "./workbench/extensions/extensionsService";
 import { mainLog, startMainLog } from "./workbench/output/output";
 import { startExplorer } from "./workbench/explorer/explorerContribution";
 import { registerDefaultKeybindings } from "./workbench/keybindings/defaults";
@@ -114,6 +115,13 @@ export async function start(): Promise<void> {
   startExtensions();
   startAgents();
   startVim();
+  // Key bindings, layout and editors are restored after this: they can be an
+  // extension's. Safe mode does not wait for extensions (SRS EXT-14, SPL-7).
+  if (!context.safeMode) {
+    splash.stage("Loading extensions");
+    await loadExtensions();
+    splash.stage("Restoring the session");
+  }
   registerDefaultKeybindings([...defaultKeybindings, ...harnessKeys]);
   await startUserPreferences();
   startKeyboardDispatcher();
@@ -144,5 +152,6 @@ async function afterStart(filesToOpen: readonly string[]): Promise<void> {
   await openStartupFiles(filesToOpen);
   startAutomaticTasks();
   void announceRecommendations();
+  void afterExtensionsStart();
   startImport();
 }

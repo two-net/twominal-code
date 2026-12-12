@@ -2931,20 +2931,52 @@ ins.search-replacement {
   overflow: auto;
 }
 
+.extensions-view > * {
+  flex: none;
+}
+
+.extensions-search {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 6px 12px;
+  background: var(--wb-sidebar-bg);
+}
+
+.extensions-search .input {
+  width: 100%;
+}
+
 .extensions-note,
 .extensions-empty {
-  margin: 8px 20px;
+  margin: 8px 12px;
   color: var(--wb-fg-muted);
   user-select: text;
   -webkit-user-select: text;
 }
 
 .extensions-section-title {
+  display: flex;
+  justify-content: space-between;
+  margin: 0;
   padding: 4px 12px;
   font-size: 11px;
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.04em;
+}
+
+.extensions-count {
+  color: var(--wb-fg-muted);
+  font-weight: 400;
+}
+
+.extensions-updates {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 12px 8px;
 }
 
 .extensions-list {
@@ -2955,44 +2987,295 @@ ins.search-replacement {
 
 .extensions-row {
   display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 6px 12px;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 2px 8px;
+  padding-right: 12px;
 }
 
 .extensions-row:hover {
   background: var(--wb-list-hover);
 }
 
+.extensions-row-open {
+  display: flex;
+  flex: 1 1 140px;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+  padding: 7px 0 7px 12px;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.extensions-row-open:focus-visible {
+  outline: 1px solid var(--wb-focus);
+  outline-offset: -1px;
+}
+
 .extensions-icon {
-  font-size: 28px;
   flex: none;
+  width: 36px;
+  height: 36px;
+  object-fit: contain;
   color: var(--wb-fg-muted);
 }
 
+.codicon.extensions-icon {
+  font-size: 36px;
+  line-height: 36px;
+}
+
+.extensions-off .extensions-icon {
+  opacity: 0.5;
+}
+
 .extensions-text {
+  display: flex;
   flex: 1;
+  flex-direction: column;
   min-width: 0;
+}
+
+.extensions-name,
+.extensions-description {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .extensions-name {
   font-weight: 600;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .extensions-publisher {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 8px;
   color: var(--wb-fg-muted);
   font-size: 12px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
-.extensions-row .button:disabled {
+.extensions-publisher .codicon {
+  font-size: 12px;
+  vertical-align: text-bottom;
+}
+
+.extensions-state {
+  font-size: 12px;
+  color: var(--wb-fg-muted);
+  font-style: italic;
+}
+
+.extensions-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-top: 8px;
+}
+
+.extensions-actions .button,
+.extension-page-actions .button,
+.extensions-updates .button {
+  width: auto;
+  min-width: 0;
+  padding: 2px 8px;
+}
+
+.extensions-row .button:disabled,
+.extension-page .button:disabled {
   opacity: 0.5;
   cursor: default;
+}
+
+.extensions-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 12px;
+  color: var(--wb-fg-muted);
+}
+
+.extensions-progress progress {
+  width: 120px;
+  accent-color: var(--wb-accent);
+}
+
+/* Below the row, so that its text stays where it is. */
+.extensions-actions:has(.extensions-progress) {
+  flex: 1 1 100%;
+  padding: 0 0 6px 58px;
+}
+
+/* An unknown length moves in WebKit: still while motion is reduced. */
+:root:not([data-motion="full"]) .extensions-progress progress:indeterminate {
+  display: none;
+}
+
+.extensions-error {
+  flex: 1 1 100%;
+  margin: 0;
+  padding: 0 12px 8px;
+  color: var(--wb-error);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.extensions-more {
+  width: auto;
+  margin: 8px 12px 16px;
+}
+
+.extension-page {
+  container-type: inline-size;
+  height: 100%;
+  padding: 20px 24px;
+  overflow: auto;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.extension-page-head {
+  display: flex;
+  gap: 20px;
+  margin-bottom: 12px;
+}
+
+.extension-page-icon {
+  flex: none;
+  width: 96px;
+  height: 96px;
+  object-fit: contain;
+  color: var(--wb-fg-muted);
+}
+
+.codicon.extension-page-icon {
+  font-size: 96px;
+  line-height: 96px;
+}
+
+.extension-page-title {
+  min-width: 0;
+}
+
+.extension-page h1 {
+  margin: 0 0 4px;
+  font-size: 22px;
+  font-weight: 600;
+}
+
+.extension-page-title p {
+  margin: 0 0 8px;
+}
+
+.extension-page-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.extension-page > .extensions-error {
+  padding: 0 0 8px;
+}
+
+.extension-page-body {
+  display: flex;
+  align-items: flex-start;
+  gap: 32px;
+  margin-top: 16px;
+}
+
+.extension-page-body > main {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.extension-page-body > aside {
+  flex: 0 0 220px;
+  font-size: 12px;
+}
+
+@container (max-width: 640px) {
+  .extension-page-body {
+    flex-direction: column;
+  }
+
+  .extension-page-body > main,
+  .extension-page-body > aside {
+    flex: none;
+    width: 100%;
+  }
+}
+
+.extension-page-tabs {
+  display: flex;
+  gap: 16px;
+  margin-bottom: 12px;
+  border-bottom: 1px solid var(--wb-border);
+}
+
+.extension-page-tab {
+  padding: 4px 0;
+  border: none;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--wb-fg-muted);
+  font: inherit;
+  cursor: pointer;
+}
+
+.extension-page-tab[aria-selected="true"] {
+  border-color: var(--wb-accent);
+  color: var(--wb-fg);
+}
+
+.extension-page aside h3 {
+  margin: 16px 0 4px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.extension-page aside ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.extension-page aside dl,
+.extension-page aside p {
+  margin: 0;
+}
+
+.extension-page aside dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 2px 0;
+}
+
+.extension-page aside dt {
+  color: var(--wb-fg-muted);
+}
+
+.extension-page aside dd {
+  margin: 0;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.extension-page-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 12px;
+  padding-top: 8px;
 }
 
 /* ---- Run and Debug ---- */

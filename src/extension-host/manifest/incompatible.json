@@ -1,0 +1,21 @@
+{
+  "comment": "Extensions that cannot work in this app (SRS C2, EXT-12). docs/compatibility.md lists them from here.",
+  "extensions": [
+    { "id": "ms-vscode.cpptools", "name": "C/C++", "reason": "license", "instead": ["llvm-vs-code-extensions.vscode-clangd"] },
+    { "id": "ms-vscode.cpptools-extension-pack", "name": "C/C++ Extension Pack", "reason": "license", "instead": ["llvm-vs-code-extensions.vscode-clangd"] },
+    { "id": "ms-python.vscode-pylance", "name": "Pylance", "reason": "license", "instead": ["detachhead.basedpyright", "meta.pyrefly"] },
+    { "id": "ms-dotnettools.csdevkit", "name": "C# Dev Kit", "reason": "license", "instead": [] },
+    { "id": "visualstudioexptteam.vscodeintellicode", "name": "IntelliCode", "reason": "license", "instead": [] },
+    { "id": "visualstudioexptteam.vscodeintellicode-completions", "name": "IntelliCode Completions", "reason": "license", "instead": [] },
+    { "id": "ms-vsliveshare.vsliveshare", "name": "Live Share", "reason": "license", "instead": [] },
+    { "id": "ms-vscode-remote.remote-ssh", "name": "Remote - SSH", "reason": "remote", "instead": [] },
+    { "id": "ms-vscode-remote.remote-ssh-edit", "name": "Remote - SSH: Editing Configuration Files", "reason": "remote", "instead": [] },
+    { "id": "ms-vscode-remote.remote-containers", "name": "Dev Containers", "reason": "remote", "instead": [] },
+    { "id": "ms-vscode-remote.remote-wsl", "name": "WSL", "reason": "remote", "instead": [] },
+    { "id": "ms-vscode-remote.vscode-remote-extensionpack", "name": "Remote Development", "reason": "remote", "instead": [] },
+    { "id": "ms-vscode.remote-explorer", "name": "Remote Explorer", "reason": "remote", "instead": [] },
+    { "id": "ms-vscode.remote-server", "name": "Remote - Tunnels", "reason": "remote", "instead": [] },
+    { "id": "github.copilot", "name": "GitHub Copilot", "reason": "unstable", "instead": [] },
+    { "id": "github.copilot-chat", "name": "GitHub Copilot Chat", "reason": "unstable", "instead": [] }
+  ]
+}

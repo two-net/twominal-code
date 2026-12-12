@@ -602,6 +602,93 @@ export const agentsRemove = (id: string) => invoke<void>("agents_remove", { id }
 /** Calls `listener` when any window installed, updated or removed an agent. */
 export const onAgentsChanged = (listener: () => void): Promise<() => void> => listen("agents-changed", listener);
 
+// ---- Extensions ----
+
+/** An extension in the registry's list. */
+export interface RegistryExtension {
+  /** `publisher.name`. */
+  id: string;
+  name: string;
+  publisher: string;
+  version: string;
+  description: string;
+  downloads: number;
+  /** From 1 to 5. */
+  rating: number | null;
+  /** The registry knows that the publisher is who they say. */
+  verified: boolean;
+  deprecated: boolean;
+  icon: string | null;
+}
+
+export interface ExtensionVersion {
+  version: string;
+  /** `engines.vscode`. */
+  engine: string;
+  preRelease: boolean;
+  date: string;
+}
+
+export interface RegistryExtensionDetails extends RegistryExtension, ExtensionVersion {
+  categories: string[];
+  license: string | null;
+  homepage: string | null;
+  repository: string | null;
+  bugs: string | null;
+  dependencies: string[];
+  pack: string[];
+  /** Addresses for `extensionsAsset`. */
+  readme: string | null;
+  changelog: string | null;
+  /** The registry has a checksum to check the download against. */
+  checksum: boolean;
+}
+
+export type ExtensionSource = { kind: "registry"; address: string } | { kind: "file" };
+
+export interface InstalledExtension {
+  id: string;
+  version: string;
+  source: ExtensionSource;
+  /** The user takes versions of it that are not final. */
+  preRelease: boolean;
+  installedAt: number;
+  /** Its folder. */
+  path: string;
+  /** `package.json`; null if it cannot be read, and `problem` says why. */
+  manifest: unknown;
+  /** `package.nls.json`. */
+  nls: unknown;
+  problem: string | null;
+}
+
+export type ExtensionProgress = { kind: "download"; received: number; total: number | null } | { kind: "unpack" };
+export type ExtensionSort = "relevance" | "downloadCount" | "rating" | "timestamp";
+
+export const extensionsSearch = (query: string, options: { category?: string; sort: ExtensionSort; offset: number; size: number }) =>
+  invoke<{ total: number; extensions: RegistryExtension[] }>("extensions_search", { query, category: options.category ?? null, sort: options.sort, offset: options.offset, size: options.size });
+/** The versions for this computer, the newest first. `next` is the offset of the others, if there are more. */
+export const extensionsVersions = (id: string, offset = 0) => invoke<{ versions: ExtensionVersion[]; next: number | null }>("extensions_versions", { id, offset });
+export const extensionsDetails = (id: string, version: string) => invoke<RegistryExtensionDetails>("extensions_details", { id, version });
+/** A README, a changelog or an icon of the registry. */
+export const extensionsAsset = (url: string) => invoke<ArrayBuffer>("extensions_asset", { url });
+/** What is installed. The files stay while this window is open; `anew` says that it has just started. */
+export const extensionsInstalled = (anew: boolean) => invoke<{ extensions: InstalledExtension[]; disabled: string[] }>("extensions_installed", { anew });
+/** Installs a version, or updates to it. Fails with `ENOCHECKSUM` if the registry has no checksum and `allowUnverified` is off. */
+export function extensionsInstall(id: string, version: string, options: { preRelease: boolean; allowUnverified: boolean }, onProgress: (event: ExtensionProgress) => void): Promise<void> {
+  const progress = new Channel<ExtensionProgress>();
+  progress.onmessage = onProgress;
+  return invoke<void>("extensions_install", { id, version, ...options, progress });
+}
+/** The manifest in a VSIX file. */
+export const extensionsReadVsix = (path: string) => invoke<{ manifest: unknown; nls: unknown }>("extensions_read_vsix", { path });
+export const extensionsInstallVsix = (path: string) => invoke<void>("extensions_install_vsix", { path });
+export const extensionsRemove = (id: string) => invoke<void>("extensions_remove", { id });
+/** Turns an extension off or on in every workspace. */
+export const extensionsDisable = (id: string, disabled: boolean) => invoke<void>("extensions_disable", { id, disabled });
+/** Calls `listener` when any window installed, removed, enabled or disabled an extension. */
+export const onExtensionsChanged = (listener: () => void): Promise<() => void> => listen("extensions-changed", listener);
+
 export interface StoredThread<M = Record<string, unknown>> {
   id: string;
   meta: M;

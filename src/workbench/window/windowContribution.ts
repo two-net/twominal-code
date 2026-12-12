@@ -19,6 +19,7 @@ import {
   type Recent,
 } from "../../platform/ipc";
 import { executeCommand, registerCommand } from "../commands";
+import { registerSettings } from "../config/schema";
 import { dialogFolder } from "../editor/editorActions";
 import { editors } from "../editor/editors";
 import { notifications } from "../notifications/notifications";
@@ -29,6 +30,18 @@ import { confirmLeaveWorkspace, flushSession } from "../session/session";
 import { recentName, startActions } from "../welcome/Welcome";
 import { isWorkspaceFile } from "../workspaceFile";
 import { registerWorkspaceCommands } from "./workspaceCommands";
+
+registerSettings([
+  {
+    // Rust reads it before there is a window: see src-tauri/src/splash.rs.
+    key: "twominal.splash.enabled",
+    type: "boolean",
+    default: true,
+    description: "Show a splash screen while Twominal Code starts. If the start fails or takes long, what went wrong is shown either way.",
+    scope: "application",
+    category: "Window",
+  },
+]);
 
 /** Switches this window to a folder or workspace file (or to none), after asking about unsaved files. */
 export async function openTargetHere(path: string | null): Promise<void> {

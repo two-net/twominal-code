@@ -28,14 +28,28 @@ Both will plug into registries the workbench already has:
 
 Shared code that belongs to no component:
 
-- `src/base/`: paths, globs, filters and events.
+- `src/base/`: paths, globs, filters, events and motion.
+- `src/start.ts` and `src/splash.ts`: the page's entry and the splash screen.
 - `src/platform/ipc.ts`: a typed client for the Rust commands, with no logic of its own.
 
 The Rust app shell sits outside the components:
 
 - `lib.rs`: plugins, commands and window events.
 - `workspace_windows.rs`: one window per folder or workspace.
+- `splash.rs`: what a page knows before it runs; see [Starting](#starting).
 - `menu.rs`, `launch.rs`, and the `twc` command (`bin/twc.rs`, `shell_command/`).
+
+## Starting
+
+1. **Rust** reads the settings it needs (appearance, motion, splash screen, which windows to reopen) and builds the windows. A script that runs ahead of each page hands over what the page cannot wait for, as `window.__TWOMINAL_START__`. One window of a launch is told to show the splash screen: the one in front.
+2. **`src/start.ts`** is the page's entry. It shows the splash screen (`src/splash.ts`), waits until that is drawn, and loads the workbench. **Keep it and what it imports small: no Monaco, no Preact, nothing of the workbench.** That is what puts something on screen while several megabytes of script load, and what can still explain itself if they do not.
+3. **`src/main.tsx`** starts the workbench and names each stage with `splash.stage()`. `splash.ready()` is called as soon as the window takes input. What the window can be used without comes after it, in `afterStart`.
+
+Nothing waits for the splash screen but one frame, and the workbench's script is fetched meanwhile (`preloadWorkbench` in `vite.config.ts`). It is drawn inside the window that starts, because a window of its own would need a second web view.
+
+If a stage throws, or 15 seconds pass, the same screen names the stage and offers the logs and safe mode. This works in every window. It is part of the page, so it cannot appear while a script blocks the page, or when Rust hangs before there is a window.
+
+**Safe mode** is the app started with `--disable-extensions`. The extension host ([#11](https://github.com/two-net/twominal-code/issues/11)) must not start any extension when `product.safeMode` is set, and loading extensions must be a stage of its own.
 
 ## Dependencies point one way
 

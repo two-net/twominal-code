@@ -121,8 +121,8 @@ impl StateStore {
         self.lock().recently_opened.clone()
     }
 
-    /// Puts `path` first in the list.
-    pub fn add_recent(&self, path: &Path, kind: RecentKind) {
+    /// Puts `path` first in the list. Returns whether that changed it.
+    pub fn add_recent(&self, path: &Path, kind: RecentKind) -> bool {
         let path = path.to_string_lossy().into_owned();
         let mut state = self.lock();
         if state
@@ -130,12 +130,13 @@ impl StateStore {
             .first()
             .is_some_and(|r| r.path == path && r.kind == kind)
         {
-            return;
+            return false;
         }
         state.recently_opened.retain(|r| r.path != path);
         state.recently_opened.insert(0, Recent { path, kind });
         state.recently_opened.truncate(MAX_RECENT);
         self.save(&state);
+        true
     }
 
     pub fn remove_recent(&self, path: &str) {

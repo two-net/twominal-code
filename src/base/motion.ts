@@ -13,6 +13,16 @@ export type MotionLevel = "full" | "reduced" | "off";
 /** The level in force; the workbench sets it from the settings and the system. */
 export const motionLevel = signal<MotionLevel>("full");
 
+/**
+ * The level for what `twominal.motion.level` says, then VS Code's
+ * `workbench.reduceMotion`, then the system; anything unknown is "system".
+ */
+export function levelFor(choice: unknown, vscode: unknown, systemReduces: boolean): MotionLevel {
+  if (choice === "full" || choice === "reduced" || choice === "off") return choice;
+  if (vscode === "on" || vscode === "off") return vscode === "on" ? "reduced" : "full";
+  return systemReduces ? "reduced" : "full";
+}
+
 /** Milliseconds; at most 200 (ANI-6). */
 export const MOVE_MS = 160;
 export const FADE_MS = 120;

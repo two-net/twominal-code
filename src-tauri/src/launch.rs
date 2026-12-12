@@ -7,6 +7,61 @@
 
 use std::path::{Path, PathBuf};
 
+use tauri::{AppHandle, Manager, Runtime};
+
+/// Starts the app in safe mode, under VS Code's name for it (SRS EXT-14).
+pub const DISABLE_EXTENSIONS: &str = "--disable-extensions";
+
+/// Whether this run has every extension disabled.
+pub struct SafeMode(pub bool);
+
+/// Whether the command line asks for safe mode.
+pub fn safe_mode(argv: &[String]) -> bool {
+    argv.iter()
+        .skip(1)
+        .take_while(|arg| *arg != "--")
+        .any(|arg| arg == DISABLE_EXTENSIONS)
+}
+
+/// Ends this run and starts the app again with `options` in place of its
+/// arguments. Must run on the main thread, with everything saved.
+pub fn restart<R: Runtime>(app: &AppHandle<R>, options: &[&str]) -> ! {
+    let mut env = app.env();
+    env.args_os.truncate(1);
+    env.args_os.extend(options.iter().map(Into::into));
+    // Gives up the single-instance lock, or the new run would hand over to
+    // this one and exit.
+    app.cleanup_before_exit();
+    // Tauri asks macOS to open the new run in the background, where it stays
+    // behind the windows of other apps.
+    #[cfg(target_os = "macos")]
+    if let Some(bundle) = tauri::process::current_binary(&env)
+        .ok()
+        .as_deref()
+        .and_then(app_bundle)
+    {
+        let opened = std::process::Command::new("/usr/bin/open")
+            .arg("-n")
+            .arg(bundle)
+            .arg("--args")
+            .args(options)
+            .stdin(std::process::Stdio::null())
+            .status();
+        if opened.is_ok_and(|status| status.success()) {
+            std::process::exit(0);
+        }
+    }
+    tauri::process::restart(&env)
+}
+
+/// The `.app` a binary is the program of; none for a development build.
+#[cfg(target_os = "macos")]
+fn app_bundle(binary: &Path) -> Option<&Path> {
+    let contents = binary.parent()?.parent()?;
+    let bundle = contents.parent()?;
+    (binary.parent()?.ends_with("Contents/MacOS") && bundle.extension()? == "app").then_some(bundle)
+}
+
 /// Returns the paths named on the command line, made absolute against `cwd`.
 ///
 /// `argv[0]` is the executable and is skipped. Options before `--` are ignored
@@ -86,5 +141,34 @@ mod tests {
     #[test]
     fn empty_arguments_are_skipped() {
         assert!(parse(&argv(&["--", ""]), Path::new("/w")).is_empty());
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn finds_the_bundle_to_restart() {
+        assert_eq!(
+            app_bundle(Path::new(
+                "/Applications/T C.app/Contents/MacOS/twominal-code"
+            )),
+            Some(Path::new("/Applications/T C.app"))
+        );
+        for development in ["/src/target/debug/twominal-code", "/twominal-code", "/"] {
+            assert_eq!(app_bundle(Path::new(development)), None);
+        }
+    }
+
+    #[test]
+    fn safe_mode_is_an_option_and_not_a_path() {
+        assert!(!safe_mode(&argv(&[])));
+        assert!(safe_mode(&argv(&["--disable-extensions"])));
+        assert!(safe_mode(&argv(&[
+            "src",
+            "--disable-extensions",
+            "--",
+            "a"
+        ])));
+        // After `--` it is a file of that name.
+        assert!(!safe_mode(&argv(&["--", "--disable-extensions"])));
+        assert!(parse(&argv(&["--disable-extensions"]), Path::new("/work")).is_empty());
     }
 }

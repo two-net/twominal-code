@@ -1,6 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="824" height="824" viewBox="100 100 824 824" role="img" aria-label="Twominal Code">
   <!-- Twominal Code logo: the app icon without its margins, for use in the app.
-       Keep in sync with branding/app-icon.svg. -->
+       Keep in sync with branding/app-icon.svg. The splash screen lights up its
+       parts by their classes (src/splash.css). -->
   <defs>
     <linearGradient id="tile" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0" stop-color="#2E2650"/>
@@ -15,11 +16,11 @@
       <stop offset="1" stop-color="#FFB547"/>
     </linearGradient>
   </defs>
-  <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#tile)"/>
-  <rect x="103" y="103" width="818" height="818" rx="182" fill="none" stroke="#FFFFFF" stroke-opacity="0.08" stroke-width="6"/>
+  <rect class="logo-tile" x="100" y="100" width="824" height="824" rx="185" fill="url(#tile)"/>
+  <rect class="logo-tile" x="103" y="103" width="818" height="818" rx="182" fill="none" stroke="#FFFFFF" stroke-opacity="0.08" stroke-width="6"/>
   <g fill="none" stroke-width="72" stroke-linecap="round" stroke-linejoin="round">
-    <polyline points="264,360 412,504 264,648" stroke="url(#ember)"/>
-    <polyline points="432,360 580,504 432,648" stroke="url(#amber)"/>
+    <polyline class="logo-ember" points="264,360 412,504 264,648" stroke="url(#ember)"/>
+    <polyline class="logo-amber" points="432,360 580,504 432,648" stroke="url(#amber)"/>
   </g>
-  <rect x="654" y="620" width="156" height="64" rx="18" fill="#FFF1DA"/>
+  <rect class="logo-cursor" x="654" y="620" width="156" height="64" rx="18" fill="#FFF1DA"/>
 </svg>

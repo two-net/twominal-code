@@ -3,6 +3,7 @@ mod launch;
 mod menu;
 mod platform;
 mod shell_command;
+mod splash;
 mod terminal;
 mod workspace_windows;
 
@@ -19,6 +20,7 @@ use workspace_windows::WindowRegistry;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    splash::launched();
     tauri::Builder::default()
         // First, so a second launch hands its paths to the running app and
         // exits before anything else starts.
@@ -34,7 +36,7 @@ pub fn run() {
                 .targets([
                     tauri_plugin_log::Target::new(tauri_plugin_log::TargetKind::Stderr),
                     tauri_plugin_log::Target::new(tauri_plugin_log::TargetKind::LogDir {
-                        file_name: Some("main".into()),
+                        file_name: Some(splash::LOG_FILE.into()),
                     }),
                     tauri_plugin_log::Target::new(tauri_plugin_log::TargetKind::Webview),
                 ])
@@ -63,6 +65,11 @@ pub fn run() {
                 }
                 WindowEvent::Moved(_) | WindowEvent::Resized(_) => {
                     workspace_windows::frame_changed(window)
+                }
+                WindowEvent::ThemeChanged(theme) => {
+                    if let Some(window) = window.get_webview_window(window.label()) {
+                        appearance::paint(&window, *theme);
+                    }
                 }
                 WindowEvent::Destroyed => {
                     workspace_windows::window_destroyed(window.app_handle(), window.label());
@@ -95,6 +102,7 @@ pub fn run() {
             platform::search::search_text_cancel,
             menu::menu_set_accelerators,
             appearance::appearance_set_mode,
+            splash::open_logs,
             platform::fs::fs_stat,
             platform::fs::fs_read,
             platform::fs::fs_write,
@@ -116,6 +124,7 @@ pub fn run() {
             platform::session::backup_delete,
             platform::session::backup_list,
             platform::session::app_quit,
+            platform::session::restart_safe_mode,
             platform::session::quit_ack,
             platform::session::quit_reply,
             platform::git::git_find,
@@ -157,15 +166,17 @@ pub fn run() {
             app.manage(paths);
             // Before any window exists, so none opens in the wrong colours.
             appearance::init(app.handle());
-            // The menu was built before the recent list and the mode were loaded.
-            menu::refresh(app.handle());
             // Lossy, like the single-instance plugin: `args()` would panic on
             // a path that is not valid Unicode.
             let argv: Vec<String> = std::env::args_os()
                 .map(|arg| arg.to_string_lossy().into_owned())
                 .collect();
             let cwd = std::env::current_dir().unwrap_or_default();
+            app.manage(launch::SafeMode(launch::safe_mode(&argv)));
             workspace_windows::start(app.handle(), launch::parse(&argv, &cwd))?;
+            // The menu was built before the recent list and the mode were
+            // loaded. The window, and so the splash screen, comes first.
+            menu::refresh(app.handle());
             Ok(())
         })
         .build(tauri::generate_context!())

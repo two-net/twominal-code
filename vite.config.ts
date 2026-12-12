@@ -1,9 +1,28 @@
-import { defineConfig } from "vite";
+import { defineConfig, type Plugin } from "vite";
+
+/**
+ * Fetches the workbench's script while the splash screen is being drawn.
+ * src/start.ts imports it only after that, so without this the start would
+ * take as much longer as that first frame does.
+ */
+const preloadWorkbench: Plugin = {
+  name: "preload-workbench",
+  transformIndexHtml: {
+    order: "post",
+    handler(_html, { bundle }) {
+      if (!bundle) return []; // the development server
+      const workbench = Object.values(bundle).find((c) => c.type === "chunk" && c.moduleIds.some((id) => id.endsWith("/src/main.tsx")));
+      if (!workbench) throw new Error("no chunk has src/main.tsx");
+      return [{ tag: "link", attrs: { rel: "modulepreload", crossorigin: true, href: `/${workbench.fileName}` }, injectTo: "head" }];
+    },
+  },
+};
 
 // Tauri serves the built files from `dist/` and, in development, loads this
 // dev server (see src-tauri/tauri.conf.json).
 export default defineConfig({
   clearScreen: false,
+  plugins: [preloadWorkbench],
   server: {
     port: 1420,
     strictPort: true,

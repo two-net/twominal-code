@@ -24,7 +24,7 @@ function systemReduces(reduce: boolean): void {
 const { configuration } = await import("../config/configuration");
 const { settingSchema } = await import("../config/schema");
 const { currentQuickInput } = await import("../quickinput/quickinput");
-const { levelFor, MOTION_SETTING, startMotion } = await import("./motionContribution");
+const { MOTION_SETTING, startMotion } = await import("./motionContribution");
 
 const USER = "/user/settings.json";
 const WORKSPACE = "/work/.vscode/settings.json";
@@ -60,14 +60,6 @@ describe("the motion level", () => {
         expect(motionLevel.value).toBe(level);
       }
     }
-  });
-
-  it("goes by VS Code's setting before the system, and not before its own", () => {
-    expect(levelFor("system", "on", false)).toBe("reduced");
-    expect(levelFor("system", "off", true)).toBe("full");
-    expect(levelFor("system", "auto", true)).toBe("reduced");
-    expect(levelFor("off", "off", false)).toBe("off");
-    expect(levelFor("bouncy", undefined, true)).toBe("reduced");
   });
 
   it("is not a workspace's to choose", async () => {

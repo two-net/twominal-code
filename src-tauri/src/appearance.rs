@@ -14,12 +14,16 @@ use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use tauri::{AppHandle, Manager, Runtime, Theme};
+use tauri::window::Color;
+use tauri::{AppHandle, Manager, Runtime, Theme, WebviewWindow};
 
 use crate::platform::paths::AppPaths;
 use crate::platform::session;
 
 const MODE_SETTING: &str = "twominal.appearance.mode";
+/// The page's background before a theme colours it: `index.html` has the same two.
+const PAPER: Color = Color(0xfb, 0xf8, 0xf3, 0xff);
+const INK: Color = Color(0x17, 0x14, 0x2b, 0xff);
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -75,6 +79,15 @@ pub fn init<R: Runtime>(app: &AppHandle<R>) {
     }
 }
 
+/// Colours a window as its page will be, so that it is not white until the
+/// page has drawn (SPL-3).
+pub fn paint<R: Runtime>(window: &WebviewWindow<R>, theme: Theme) {
+    let color = if theme == Theme::Dark { INK } else { PAPER };
+    if let Err(err) = window.set_background_color(Some(color)) {
+        log::warn!("cannot set the window's background: {err}");
+    }
+}
+
 /// The setting changed. Every window reports it, and the first one counts.
 #[tauri::command]
 pub fn appearance_set_mode<R: Runtime>(app: AppHandle<R>, mode: Mode) {
@@ -126,6 +139,15 @@ mod tests {
             mode_in(r#"{ "twominal": { "appearance": { "mode": "light" } } }"#),
             Mode::Light
         );
+    }
+
+    #[test]
+    fn windows_have_the_background_of_the_page() {
+        let page = include_str!("../../index.html");
+        for Color(r, g, b, _) in [PAPER, INK] {
+            let color = format!("background: #{r:02x}{g:02x}{b:02x};");
+            assert!(page.contains(&color), "{color}");
+        }
     }
 
     #[test]

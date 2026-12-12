@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { allowAnimation, animate, beyond, canAnimate, caretBlinks, FADE_MS, motionLevel, MOVE_MS, REST_AFTER_MS, uncover, watchInput } from "./motion";
+import { allowAnimation, animate, beyond, canAnimate, caretBlinks, FADE_MS, levelFor, motionLevel, MOVE_MS, REST_AFTER_MS, uncover, watchInput } from "./motion";
 
 const played = vi.fn((_frames: Keyframe[], _options: KeyframeAnimationOptions) => ({}) as Animation);
 const slide = [beyond("left"), { translate: "0 0" }];
@@ -9,6 +9,17 @@ beforeEach(() => {
   Element.prototype.animate = played as never;
   played.mockClear();
   motionLevel.value = "full";
+});
+
+describe("levelFor", () => {
+  it("goes by VS Code's setting before the system, and not before its own", () => {
+    expect(levelFor("system", "on", false)).toBe("reduced");
+    expect(levelFor("system", "off", true)).toBe("full");
+    expect(levelFor("system", "auto", true)).toBe("reduced");
+    expect(levelFor("off", "off", false)).toBe("off");
+    expect(levelFor("bouncy", undefined, true)).toBe("reduced");
+    expect(levelFor(null, null, false)).toBe("full");
+  });
 });
 
 describe("animate", () => {

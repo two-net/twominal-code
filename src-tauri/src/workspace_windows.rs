@@ -23,9 +23,12 @@ use tauri::{
     AppHandle, Emitter, Manager, Runtime, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder,
 };
 
+use crate::appearance;
+use crate::launch::SafeMode;
 use crate::platform::paths::AppPaths;
 use crate::platform::session::{self, Quit};
 use crate::platform::state::{Recent, RecentKind, StateStore, WindowBounds, WindowSession};
+use crate::splash;
 
 /// The event that asks a running workbench to open files.
 const OPEN_FILES_EVENT: &str = "open-files";
@@ -57,6 +60,8 @@ struct Registry {
     roots: HashMap<String, Vec<PathBuf>>,
     /// Bumped by frame changes; a write waits for them to settle.
     frame_generation: u64,
+    /// The next window built shows the splash screen.
+    splash_next: bool,
 }
 
 #[derive(Debug, Clone, Copy, Default)]
@@ -118,6 +123,8 @@ pub struct WindowContext {
     paths: AppPaths,
     /// Files to open as the workbench starts.
     files_to_open: Vec<String>,
+    /// Every extension is disabled (SRS EXT-14).
+    safe_mode: bool,
 }
 
 impl WindowRegistry {
@@ -147,6 +154,16 @@ impl WindowRegistry {
     /// Windows whose workbench has started.
     pub fn ready_labels(&self) -> Vec<String> {
         self.lock().ready.iter().cloned().collect()
+    }
+
+    /// Whether the next window built shows the splash screen.
+    fn set_splash(&self, show: bool) {
+        self.lock().splash_next = show;
+    }
+
+    /// Whether the window being built shows it. Only one does.
+    fn take_splash(&self) -> bool {
+        std::mem::take(&mut self.lock().splash_next)
     }
 
     fn destroyed(&self, label: &str) {
@@ -310,6 +327,7 @@ pub fn window_context<R: Runtime>(
     window: WebviewWindow<R>,
     registry: State<'_, WindowRegistry>,
     paths: State<'_, AppPaths>,
+    safe_mode: State<'_, SafeMode>,
 ) -> WindowContext {
     let label = window.label().to_owned();
     let (target, workspace_id, files_to_open) = {
@@ -330,6 +348,7 @@ pub fn window_context<R: Runtime>(
         workspace_id,
         paths: paths.inner().clone(),
         files_to_open,
+        safe_mode: safe_mode.0,
     }
 }
 
@@ -519,6 +538,9 @@ fn open_path_with<R: Runtime>(
 
 /// Opens the windows of the last session, as `window.restoreWindows` says,
 /// then `paths`. With nothing to open, an empty window.
+///
+/// One of them shows the splash screen (SPL-8): the one in front, or with
+/// `paths` the first window they open.
 pub fn start<R: Runtime>(app: &AppHandle<R>, paths: Vec<PathBuf>) -> tauri::Result<()> {
     let app_paths = app.state::<AppPaths>().inner().clone();
     let mode = session::user_setting(&app_paths, "window.restoreWindows")
@@ -530,24 +552,24 @@ pub fn start<R: Runtime>(app: &AppHandle<R>, paths: Vec<PathBuf>) -> tauri::Resu
         "preserve" => true,
         _ => paths.is_empty(),
     };
+    let registry = app.state::<WindowRegistry>();
+    let splash = splash::enabled(&app_paths);
     let mut restored = 0;
     if restore {
         let (opened, last) = app.state::<StateStore>().windows();
-        for window in windows_to_restore(opened, last, &mode) {
-            let frame = frame_on_screen(app, &window);
+        let mut windows = windows_to_restore(opened, last, &mode);
+        windows.retain(|window| match &window.target {
+            Some(target) => Path::new(&target.path).exists(),
+            // An empty window comes back only with unsaved work in it.
+            None => session::has_backups(&app_paths.data_dir, &window.workspace_id),
+        });
+        let front = windows.len().saturating_sub(1);
+        for (i, window) in windows.iter().enumerate() {
+            registry.set_splash(splash && paths.is_empty() && i == front);
+            let frame = frame_on_screen(app, window);
             let result = match &window.target {
-                Some(target) => {
-                    let path = PathBuf::from(&target.path);
-                    if !path.exists() {
-                        continue;
-                    }
-                    open_path_with(app, path, frame)
-                }
-                // An empty window comes back only with unsaved work in it.
-                None if session::has_backups(&app_paths.data_dir, &window.workspace_id) => {
-                    open_empty_with(app, window.workspace_id.clone(), frame)
-                }
-                None => continue,
+                Some(target) => open_path_with(app, PathBuf::from(&target.path), frame),
+                None => open_empty_with(app, window.workspace_id.clone(), frame),
             };
             match result {
                 Ok(()) => restored += 1,
@@ -555,13 +577,18 @@ pub fn start<R: Runtime>(app: &AppHandle<R>, paths: Vec<PathBuf>) -> tauri::Resu
             }
         }
     }
-    if !paths.is_empty() {
+    let result = if !paths.is_empty() {
+        registry.set_splash(splash);
         open(app, paths)
     } else if restored == 0 {
+        registry.set_splash(splash);
         open_empty(app)
     } else {
         Ok(())
-    }
+    };
+    // Windows opened from here on are not part of the launch.
+    registry.set_splash(false);
+    result
 }
 
 /// The windows a launch reopens: those open at the end of the last session
@@ -653,8 +680,9 @@ fn remember<R: Runtime>(app: &AppHandle<R>, target: &Target) {
         return;
     }
     if let Some(store) = app.try_state::<StateStore>() {
-        store.add_recent(Path::new(&target.path), target.kind.recent());
-        crate::menu::refresh(app);
+        if store.add_recent(Path::new(&target.path), target.kind.recent()) {
+            crate::menu::refresh(app);
+        }
     }
 }
 
@@ -681,7 +709,9 @@ fn build_window<R: Runtime>(
     title: &str,
     frame: Frame,
 ) -> tauri::Result<()> {
+    let splash = app.state::<WindowRegistry>().take_splash();
     let mut builder = WebviewWindowBuilder::new(app, label, WebviewUrl::App("index.html".into()))
+        .initialization_script(splash::start_script(app, splash))
         .title(title)
         .inner_size(1200.0, 800.0)
         .min_inner_size(640.0, 400.0)
@@ -696,6 +726,9 @@ fn build_window<R: Runtime>(
         }
     }
     let window = builder.build()?;
+    if let Ok(theme) = window.theme() {
+        appearance::paint(&window, theme);
+    }
     if frame.maximized {
         window.maximize()?;
     }
@@ -844,6 +877,15 @@ mod tests {
         );
         registry.destroyed("w9");
         assert_eq!(registry.folder_window_for(Path::new("/lib/x.rs")), None);
+    }
+
+    #[test]
+    fn one_window_takes_the_splash() {
+        let registry = WindowRegistry::default();
+        assert!(!registry.take_splash());
+        registry.set_splash(true);
+        assert!(registry.take_splash());
+        assert!(!registry.take_splash());
     }
 
     #[test]

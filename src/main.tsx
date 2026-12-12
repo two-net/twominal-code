@@ -1,11 +1,11 @@
-// Starts the workbench in this window.
+// Starts the workbench in this window. start.ts loads it, behind the splash screen.
 
-import "./styles.css";
 import "./workbench/workbench.css";
 import { render } from "preact";
 import { windowContext } from "./platform/ipc";
 import { setOS } from "./base/os";
 import { allowAnimation } from "./base/motion";
+import { splash } from "./splash";
 import { join } from "./base/paths";
 import { setProduct } from "./workbench/product";
 import { startServices } from "./workbench/services";
@@ -19,7 +19,7 @@ import { startOutput } from "./workbench/output/outputContribution";
 import { startProblems } from "./workbench/markers/markersContribution";
 import { startAutomaticTasks, startTasks } from "./workbench/tasks/tasksContribution";
 import { startSnippets } from "./workbench/snippets/snippets";
-import { announceRecommendations, startExtensions } from "./workbench/extensions/extensionsContribution";
+import { announceRecommendations, announceSafeMode, startExtensions } from "./workbench/extensions/extensionsContribution";
 import { mainLog, startMainLog } from "./workbench/output/output";
 import { startExplorer } from "./workbench/explorer/explorerContribution";
 import { registerDefaultKeybindings } from "./workbench/keybindings/defaults";
@@ -50,7 +50,6 @@ import { startTerminal } from "./workbench/terminal/terminalContribution";
 import { startScm } from "./workbench/scm/scmContribution";
 import { startDebug } from "./workbench/debug/debugContribution";
 import { startImport } from "./workbench/import/importContribution";
-import { error as logError } from "@tauri-apps/plugin-log";
 
 // Files dragged in from Finder are not opened yet. Refuse them where no view
 // accepts them, or WebKit would load the file in place of the workbench.
@@ -63,19 +62,9 @@ window.addEventListener("drop", (e) => {
   if (e.dataTransfer?.types.includes("Files")) e.preventDefault();
 });
 
-// Uncaught errors go to the app log (stderr and the log file) as well as the console.
-window.addEventListener("error", (e) => void logError(`Uncaught: ${e.error?.stack ?? e.message}`));
-window.addEventListener("unhandledrejection", (e) => {
-  // A cancellation is not an error, as in VS Code. Monaco's WebKit clipboard
-  // workaround cancels the previous pending write on every click.
-  if (e.reason?.name === "Canceled") {
-    e.preventDefault();
-    return;
-  }
-  void logError(`Unhandled rejection: ${e.reason?.stack ?? e.reason}`);
-});
-
-async function start(): Promise<void> {
+/** Resolves once the window takes input; throws if it cannot start. */
+export async function start(): Promise<void> {
+  splash.stage("Reading your settings");
   // The rest of the start does not wait for it; what is drawn does.
   const codeFont = loadCodeFont().catch((err) => mainLog.error(`Cannot load the code font: ${err?.message ?? err}`));
   const context = await windowContext();
@@ -89,10 +78,12 @@ async function start(): Promise<void> {
   await configuration
     .loadUser(join(context.paths.userDir, "settings.json"))
     .catch((err) => notifications.error(`Cannot read your settings: ${err?.message ?? err}`));
+  splash.stage("Opening the workspace");
   await startWorkspace();
   startMonaco(() => editors.activeCodeEditor() ?? null);
   startMotion();
   startThemes();
+  splash.stage("Restoring the session");
   const saved = await loadWorkspaceState();
   restoreMemento(saved);
 
@@ -126,22 +117,25 @@ async function start(): Promise<void> {
   startFonts();
   restoreLayout(saved);
   render(h(Workbench, {}), document.getElementById("workbench")!);
-  mainLog.info(`Window ${context.label} started`);
   await restoreEditors(saved);
-  // What was restored is drawn before the next frame, and is not a change.
-  requestAnimationFrame(allowAnimation);
   startSession();
-  await openStartupFiles(context.filesToOpen);
+  // What was restored is drawn before the next frame, and is not a change. The
+  // splash screen fades from that frame on, so this comes first.
+  requestAnimationFrame(allowAnimation);
+  splash.ready();
+  mainLog.info(`Window ${context.label} started${splash.timing()}`);
+
+  afterStart(context.filesToOpen).catch((err) => {
+    mainLog.error(`After the start: ${err?.message ?? err}\n${err?.stack ?? ""}`);
+    notifications.error(`Something went wrong while starting: ${err?.message ?? err}`);
+  });
+}
+
+/** What the window can be used without. */
+async function afterStart(filesToOpen: readonly string[]): Promise<void> {
+  announceSafeMode();
+  await openStartupFiles(filesToOpen);
   startAutomaticTasks();
   void announceRecommendations();
   startImport();
 }
-
-start().catch((err) => {
-  console.error(err);
-  // WebKit's stack leaves out the message.
-  void logError(`Window start failed: ${err?.message ?? err}\n${err?.stack ?? ""}`);
-  const root = document.getElementById("workbench")!;
-  root.textContent = `Twominal Code could not start this window: ${err?.message ?? err}`;
-  root.className = "fatal-error";
-});

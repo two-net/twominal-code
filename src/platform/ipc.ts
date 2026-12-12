@@ -31,6 +31,8 @@ export interface WindowContext {
   workspaceId: string | null;
   /** Files to open as the workbench starts. */
   filesToOpen: string[];
+  /** Every extension is disabled (SRS EXT-14). */
+  safeMode: boolean;
 }
 
 export const windowContext = () => invoke<WindowContext>("window_context");
@@ -192,6 +194,10 @@ export const backupList = <M = Record<string, unknown>>() => invoke<Backup<M>[]>
 
 /** Quits the app; every window saves first. */
 export const appQuit = () => invoke<void>("app_quit");
+/** Every other window saves, as for a quit, and the app starts over in safe mode. */
+export const restartSafeMode = () => invoke<void>("restart_safe_mode");
+/** Shows the app log in the file manager. */
+export const openLogs = () => invoke<void>("open_logs");
 /** This window got the quit request and is saving. */
 export const quitAck = () => invoke<void>("quit_ack");
 /** This window is ready for the app to quit, or (false) the user cancelled. */

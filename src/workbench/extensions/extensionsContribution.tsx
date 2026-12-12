@@ -13,6 +13,7 @@ import { registerSettings } from "../config/schema";
 import { settingValue } from "../config/settingValue";
 import { editors } from "../editor/editors";
 import { notifications } from "../notifications/notifications";
+import { product } from "../product";
 import { workspaceMemento } from "../session/session";
 import { Codicon } from "../ui/labels";
 import { openViewContainer, registerViewContainer } from "../views/views";
@@ -157,6 +158,12 @@ export function startExtensions(): void {
     void workspaceData.value;
     void refresh();
   });
+}
+
+/** Once the window is up: that this run is in safe mode. */
+export function announceSafeMode(): void {
+  if (!product.safeMode) return;
+  notifications.info("Safe mode: every extension is disabled. Quit Twominal Code and open it again to turn them back on.", { source: "Extensions", sticky: true });
 }
 
 /** Once the window is up: the recommendations, and a notice the first time a workspace has some. */

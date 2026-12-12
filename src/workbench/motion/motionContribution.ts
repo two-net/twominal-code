@@ -2,7 +2,7 @@
 // prefers, applied to the window, its style sheet and Monaco.
 
 import { computed, effect, signal } from "@preact/signals";
-import { motionLevel, watchInput, type MotionLevel } from "../../base/motion";
+import { levelFor, motionLevel, watchInput } from "../../base/motion";
 import { registerCommand } from "../commands";
 import { configuration } from "../config/configuration";
 import { registerSettings } from "../config/schema";
@@ -34,13 +34,6 @@ registerSettings([
     category: "Workbench › Appearance",
   },
 ]);
-
-/** The level for a choice; anything unknown is the default, "system". */
-export function levelFor(choice: unknown, vscode: unknown, systemReduces: boolean): MotionLevel {
-  if (choice === "full" || choice === "reduced" || choice === "off") return choice;
-  if (vscode === "on" || vscode === "off") return vscode === "on" ? "reduced" : "full";
-  return systemReduces ? "reduced" : "full";
-}
 
 const choice = () => configuration.get<unknown>(MOTION_SETTING);
 

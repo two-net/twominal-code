@@ -82,8 +82,3 @@ kbd {
   font-feature-settings: var(--tc-code-features);
   font-size: 0.95em;
 }
-
-.fatal-error {
-  padding: 48px;
-  color: var(--tc-fg);
-}

@@ -21,6 +21,7 @@ use tauri::{AppHandle, Emitter, Manager, Runtime, State, WebviewWindow};
 
 use super::fs::atomic_write;
 use super::paths::AppPaths;
+use crate::launch;
 use crate::workspace_windows::WindowRegistry;
 
 /// The event that asks a window to save before the app quits.
@@ -357,8 +358,20 @@ impl Quit {
 /// Asks every window to save its state and backups (and, with hot exit off,
 /// about unsaved files), then exits unless one cancelled.
 pub fn request_quit<R: Runtime>(app: &AppHandle<R>) {
+    leave(app, None, |app| app.exit(0));
+}
+
+/// Does what `request_quit` does and ends with `then`. `except` is a window
+/// that cannot answer: its workbench has not started, so it has nothing to
+/// save either.
+fn leave<R: Runtime>(
+    app: &AppHandle<R>,
+    except: Option<&str>,
+    then: impl FnOnce(&AppHandle<R>) + Send + 'static,
+) {
     let quit = app.state::<Quit>();
-    let labels: Vec<String> = app.state::<WindowRegistry>().ready_labels();
+    let mut labels: Vec<String> = app.state::<WindowRegistry>().ready_labels();
+    labels.retain(|label| Some(label.as_str()) != except);
     {
         let mut state = quit.lock();
         if state.in_progress || state.exiting {
@@ -425,7 +438,23 @@ pub fn request_quit<R: Runtime>(app: &AppHandle<R>) {
         state.exiting = true;
         drop(state);
         crate::workspace_windows::persist_session(&app);
-        app.exit(0);
+        then(&app);
+    });
+}
+
+/// Starts over in safe mode (SRS EXT-14), for a window that cannot start.
+/// The session brings the windows back, so the new run gets no paths.
+#[tauri::command]
+pub fn restart_safe_mode<R: Runtime>(app: AppHandle<R>, window: WebviewWindow<R>) {
+    log::info!("restarting in safe mode");
+    leave(&app, Some(window.label()), |app| {
+        let handle = app.clone();
+        let restarting = app.run_on_main_thread(move || {
+            launch::restart(&handle, &[launch::DISABLE_EXTENSIONS]);
+        });
+        if let Err(err) = restarting {
+            log::error!("cannot restart in safe mode: {err}");
+        }
     });
 }
 

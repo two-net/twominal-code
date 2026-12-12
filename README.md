@@ -13,6 +13,7 @@ Twominal Code is a local-first desktop code editor. It runs VS Code extensions, 
 - Dark, Light and System appearance, under **View › Appearance**. System, the default, follows the operating system. **Color Theme** (<kbd>⌘K</kbd> <kbd>⌘T</kbd>, or <kbd>Ctrl+K</kbd> <kbd>Ctrl+T</kbd>) chooses the theme for each
 - programming ligatures (`=>`, `!==`) in the editor, diffs and the terminal, with Cascadia Code included as the default font; see [Fonts and ligatures](#fonts-and-ligatures)
 - animated state changes, with a Full, Reduced or Off setting that follows the operating system by default; see [Motion](#motion)
+- a splash screen that shows how far the start is, and offers a way out if it gets stuck; see [Starting](#starting)
 - session restore with hot exit: windows, editors and unsaved changes come back after a quit or a crash
 - the integrated terminal: your login shell, several terminals and side-by-side splits, and terminal profiles from `terminal.integrated.*` settings
 - Git source control: stage, commit and switch branches from the Source Control view, with Git colours in the explorer and change bars in the editor (it uses your installed `git`)
@@ -117,6 +118,23 @@ The side bar, the panel, tabs, splits, palettes, notifications and the switch be
 The three smooth settings need the Full level. If you imported VS Code's `workbench.reduceMotion`, System goes by it when it is `on` or `off`.
 
 Carets stop blinking after 10 seconds without input, and start again with the next key or movement of the mouse. A terminal program that asks for a blinking cursor itself keeps it.
+
+## Starting
+
+While Twominal Code starts, its window shows the logo, the version and what it is doing, such as restoring the session. The splash screen is there only when the app starts: not in further windows, and in one window if several are reopened. `"twominal.splash.enabled": false` turns it off.
+
+If the start fails, or takes longer than 15 seconds, the window says at which stage and offers two things, with or without the splash screen:
+
+- **Open Logs** shows the log file in the file manager.
+- **Restart in Safe Mode** starts the app again with every extension disabled and the same windows. Other windows save their unsaved changes first, as when you quit.
+
+You can also start in safe mode yourself, while the app is not running, by giving the app (not `twc`) the option `--disable-extensions`. On macOS:
+
+```sh
+open -a "Twominal Code" --args --disable-extensions
+```
+
+Extensions cannot be installed yet, so for now safe mode changes nothing else.
 
 ## Where Twominal Code keeps its files
 

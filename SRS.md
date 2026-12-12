@@ -181,7 +181,7 @@ These fill gaps in the request. Each can change without restructuring the docume
 
 | ID | Requirement | P |
 |---|---|---|
-| SPL-1 | A splash screen shall appear within 300 ms of launch and stay until the workbench accepts input. | M |
+| SPL-1 | A splash screen shall appear within 500 ms of launch and stay until the workbench accepts input. | M |
 | SPL-2 | It shall show the product name, logo and version. | M |
 | SPL-3 | It shall match the active appearance mode, so that a dark setup never shows a light flash. | M |
 | SPL-4 | It shall show the current startup stage, such as restoring the session or loading extensions. | S |

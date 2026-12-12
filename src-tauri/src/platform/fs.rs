@@ -497,6 +497,16 @@ pub fn encode(label: &str, text: &str) -> Result<Vec<u8>> {
     }
 }
 
+/// Keeps an id or a version from a registry to one path segment.
+pub fn safe_name(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= 100
+        && !name.starts_with('.')
+        && name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.' | '+'))
+}
+
 /// Runs blocking file work off the async runtime's worker threads.
 pub async fn blocking<T, F>(work: F) -> Result<T>
 where
@@ -535,6 +545,16 @@ mod tests {
     use super::*;
 
     #[cfg(unix)]
+    #[test]
+    fn names_stay_one_path_segment() {
+        for name in ["claude-acp", "1.0.73+180523.e6179a031de9", "a_b"] {
+            assert!(safe_name(name), "{name}");
+        }
+        for name in ["", ".", "..", "../x", "a/b", "a\\b", ".hidden", "a b"] {
+            assert!(!safe_name(name), "{name}");
+        }
+    }
+
     #[test]
     fn real_path_follows_links_and_takes_what_does_not_exist() {
         use std::os::unix::fs::symlink;

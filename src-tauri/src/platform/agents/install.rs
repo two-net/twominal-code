@@ -8,11 +8,13 @@ use std::path::{Component, Path, PathBuf};
 use std::process::Stdio;
 
 use serde_json::Value;
+use zip::read::ExtractOptions;
 
 use super::registry::{RegistryAgent, Source};
-use super::{download, Installed, Progress, Runtime_};
+use super::{Installed, Progress, Runtime_};
+use crate::platform::archive::{self, MAX_UNPACKED};
 use crate::platform::error::{Error, Result};
-use crate::platform::{child, env};
+use crate::platform::{child, download, env};
 
 const MAX_DOWNLOAD: u64 = 2 * 1024 * 1024 * 1024;
 
@@ -94,21 +96,11 @@ fn binary(
     let hash = download::file(url, &download, MAX_DOWNLOAD, |received, total| {
         report(Progress::Download { received, total })
     })?;
-    check(&hash, sha256)?;
+    archive::check(&hash, sha256)?;
     report(Progress::Unpack);
     let program = unpack(&download, target, cmd)?;
     let _ = std::fs::remove_file(&download);
     Ok(program)
-}
-
-fn check(hash: &str, expected: Option<&str>) -> Result<()> {
-    match expected {
-        Some(expected) if !expected.eq_ignore_ascii_case(hash) => Err(Error::new(
-            "ECHECKSUM",
-            "the download is not the file the registry describes (its checksum differs), so it was deleted",
-        )),
-        _ => Ok(()),
-    }
 }
 
 /// The path of the registry's `cmd` inside the version's folder.
@@ -141,7 +133,12 @@ fn unpack(download: &Path, target: &Path, cmd: &str) -> Result<String> {
     let failed = |e: std::io::Error| Error::new("EIO", format!("cannot unpack the download: {e}"));
     if head.starts_with(b"PK\x03\x04") {
         zip::ZipArchive::new(BufReader::new(file))
-            .and_then(|mut zip| zip.extract(target))
+            .and_then(|mut zip| {
+                zip.extract_with_options(
+                    target,
+                    ExtractOptions::default().with_size_limit(MAX_UNPACKED),
+                )
+            })
             .map_err(|e| Error::new("EIO", format!("cannot unpack the download: {e}")))?;
     } else if head.starts_with(&[0x1f, 0x8b]) {
         untar(flate2::read::GzDecoder::new(BufReader::new(file)), target).map_err(failed)?;
@@ -177,29 +174,16 @@ fn unpack(download: &Path, target: &Path, cmd: &str) -> Result<String> {
             format!("{} is not a program in the download", program.display()),
         ));
     }
-    executable(&real)?;
+    archive::executable(&real)?;
     Ok(relative(&program))
 }
 
 fn untar(from: impl Read, target: &Path) -> std::io::Result<()> {
-    let mut archive = tar::Archive::new(from);
+    let mut archive = tar::Archive::new(archive::Limited::new(from, MAX_UNPACKED));
     archive.set_preserve_permissions(false);
     archive.set_preserve_mtime(false);
     // Skips entries that would leave `target`, also through a link.
     archive.unpack(target)
-}
-
-#[cfg(unix)]
-fn executable(path: &Path) -> Result<()> {
-    use std::os::unix::fs::PermissionsExt;
-    let mut permissions = path.metadata()?.permissions();
-    permissions.set_mode(permissions.mode() | 0o755);
-    Ok(std::fs::set_permissions(path, permissions)?)
-}
-
-#[cfg(not(unix))]
-fn executable(_path: &Path) -> Result<()> {
-    Ok(())
 }
 
 /// A relative path with forward slashes, as `installed.json` keeps it.
@@ -342,7 +326,7 @@ fn npm(target: &Path, package: &str, report: Report<'_>) -> Result<(String, Opti
     let runtime = if is_script(&path)? {
         Some(Runtime_::Node)
     } else {
-        executable(&path)?;
+        archive::executable(&path)?;
         None
     };
     Ok((relative(&program), runtime))
@@ -476,13 +460,8 @@ mod tests {
     use std::io::Write;
 
     fn zip_of(files: &[(&str, &str)]) -> Vec<u8> {
-        let mut out = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
-        for (name, text) in files {
-            out.start_file(*name, zip::write::SimpleFileOptions::default())
-                .unwrap();
-            out.write_all(text.as_bytes()).unwrap();
-        }
-        out.finish().unwrap().into_inner()
+        let files: Vec<_> = files.iter().map(|(n, t)| (*n, *t, None)).collect();
+        archive::testing::zip_of(&files)
     }
 
     /// A tar with the names as given, which `tar::Builder` would refuse.
@@ -612,11 +591,7 @@ mod tests {
     }
 
     #[test]
-    fn a_wrong_checksum_is_refused_and_a_missing_one_needs_consent() {
-        assert!(check("abcd", Some("ABCD")).is_ok());
-        assert_eq!(check("abcd", Some("ef01")).unwrap_err().code, "ECHECKSUM");
-        assert!(check("abcd", None).is_ok());
-
+    fn a_missing_checksum_needs_consent() {
         let dir = tempfile::tempdir().unwrap();
         let mut entry = RegistryAgent {
             id: "one".into(),

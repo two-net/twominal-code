@@ -10,7 +10,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use super::download;
+use crate::platform::download;
 use crate::platform::error::{Error, Result};
 use crate::platform::fs::atomic_write;
 

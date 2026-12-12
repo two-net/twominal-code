@@ -4,9 +4,12 @@
 
 pub mod agent_process;
 pub mod agents;
+pub mod archive;
+pub mod busy;
 pub mod child;
 pub mod dap;
 pub mod dialog;
+pub mod download;
 pub mod env;
 pub mod error;
 pub mod file_index;

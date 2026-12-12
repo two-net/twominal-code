@@ -13,11 +13,10 @@
 //! The webview names an agent by its id only. What is downloaded and run
 //! comes from the registry, read here.
 
-mod download;
 mod install;
 mod registry;
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
@@ -26,24 +25,15 @@ use tauri::ipc::Channel;
 use tauri::{AppHandle, Emitter, Manager, Runtime};
 
 use super::agent_process::AgentProcesses;
+use super::busy::Busy;
 use super::env;
 use super::error::{Error, Result};
-use super::fs::{atomic_write, blocking};
+use super::fs::{atomic_write, blocking, safe_name};
 use super::paths::AppPaths;
 pub use registry::{Registry, Source};
 
 /// Tells every window that the installed agents changed.
 const CHANGED_EVENT: &str = "agents-changed";
-
-/// Keeps an id or a version from the registry to one path segment.
-fn safe_name(name: &str) -> bool {
-    !name.is_empty()
-        && name.len() <= 100
-        && !name.starts_with('.')
-        && name
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.' | '+'))
-}
 
 /// What runs the program of an installed agent.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -113,24 +103,10 @@ pub struct Agents {
     /// Held while `installed.json` is read and written.
     manifest: Mutex<()>,
     /// The agents being installed or removed.
-    busy: Mutex<HashSet<String>>,
+    busy: Busy,
 }
 
-/// Marks an agent as busy for as long as it lives.
-struct Busy<'a>(&'a Agents, String);
-
 impl Agents {
-    fn busy(&self, id: &str) -> Result<Busy<'_>> {
-        let mut busy = self.busy.lock().unwrap_or_else(|e| e.into_inner());
-        if !busy.insert(id.to_owned()) {
-            return Err(Error::new(
-                "EBUSY",
-                "this agent is already being installed or removed",
-            ));
-        }
-        Ok(Busy(self, id.to_owned()))
-    }
-
     fn change(&self, dir: &Path, change: impl FnOnce(&mut Manifest)) -> Result<()> {
         let _held = self.manifest.lock().unwrap_or_else(|e| e.into_inner());
         let mut manifest = read_manifest(dir)?;
@@ -138,13 +114,6 @@ impl Agents {
         let text = serde_json::to_vec_pretty(&manifest)
             .map_err(|e| Error::new("EINVAL", e.to_string()))?;
         atomic_write(&dir.join("installed.json"), &text)
-    }
-}
-
-impl Drop for Busy<'_> {
-    fn drop(&mut self) {
-        let mut busy = self.0.busy.lock().unwrap_or_else(|e| e.into_inner());
-        busy.remove(&self.1);
     }
 }
 
@@ -220,12 +189,7 @@ fn sweep(dir: &Path, agents: &Agents, in_use: impl Fn(&Path) -> bool) {
     let name = |path: &Path| path.file_name().map(|n| n.to_string_lossy().into_owned());
     for agent in folders(dir) {
         let Some(id) = name(&agent) else { continue };
-        if agents
-            .busy
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .contains(&id)
-        {
+        if agents.busy.has(&id) {
             continue;
         }
         let current = manifest.agents.get(&id).map(|a| a.version.clone());
@@ -291,7 +255,7 @@ pub async fn agents_install<R: Runtime>(
         let dir = folder(&app);
         let agents = app.state::<Agents>();
         {
-            let _busy = agents.busy(&id)?;
+            let _busy = agents.busy.start(&id, "agent")?;
             let entry = registry::entry(&dir, &id)
                 .ok_or_else(|| Error::new("ENOENT", format!("{id} is not in the registry")))?;
             let processes = app.state::<AgentProcesses>();
@@ -321,7 +285,7 @@ pub async fn agents_remove<R: Runtime>(app: AppHandle<R>, id: String) -> Result<
     blocking(move || {
         let agents = app.state::<Agents>();
         {
-            let _busy = agents.busy(&id)?;
+            let _busy = agents.busy.start(&id, "agent")?;
             agents.change(&folder(&app), |manifest| {
                 manifest.agents.remove(&id);
             })?;
@@ -356,16 +320,6 @@ mod tests {
         std::fs::create_dir_all(folder.join("bin")).unwrap();
         std::fs::write(folder.join("bin/one"), "x").unwrap();
         folder
-    }
-
-    #[test]
-    fn names_stay_one_path_segment() {
-        for name in ["claude-acp", "1.0.73+180523.e6179a031de9", "a_b"] {
-            assert!(safe_name(name), "{name}");
-        }
-        for name in ["", ".", "..", "../x", "a/b", "a\\b", ".hidden", "a b"] {
-            assert!(!safe_name(name), "{name}");
-        }
     }
 
     #[test]
@@ -412,8 +366,11 @@ mod tests {
                 m.agents.insert("one".into(), installed("2.0.0"));
             })
             .unwrap();
-        let busy = agents.busy("three").unwrap();
-        assert_eq!(agents.busy("three").err().unwrap().code, "EBUSY");
+        let busy = agents.busy.start("three", "agent").unwrap();
+        assert_eq!(
+            agents.busy.start("three", "agent").err().unwrap().code,
+            "EBUSY"
+        );
         sweep(dir.path(), &agents, |path| path == old);
         assert!(old.exists() && new.exists() && installing.exists());
         assert!(!removed.exists() && !dir.path().join("two").exists());

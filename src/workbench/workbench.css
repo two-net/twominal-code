@@ -4429,6 +4429,73 @@ body.repl-nowrap .repl-text {
   border-top: 1px solid var(--wb-border);
 }
 
+.agent-thread.agent-drop {
+  outline: 2px solid var(--wb-focus);
+  outline-offset: -2px;
+}
+
+.agent-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  max-height: 120px;
+  margin-bottom: 6px;
+  overflow: auto;
+}
+
+.agent-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  padding: 0 2px 0 6px;
+  border: 1px solid var(--wb-border);
+  border-radius: 4px;
+  background: var(--wb-list-inactive);
+  font-size: 12px;
+}
+
+.agent-chip img {
+  width: 16px;
+  height: 16px;
+  border-radius: 2px;
+  object-fit: cover;
+}
+
+.agent-chip-name {
+  min-width: 0;
+  overflow: hidden;
+  padding: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+button.agent-chip-name {
+  cursor: pointer;
+}
+
+button.agent-chip-name:hover {
+  text-decoration: underline;
+}
+
+.agent-chip .action-button {
+  flex: none;
+  width: 18px;
+  height: 18px;
+}
+
+.agent-user .link-button {
+  margin-right: 12px;
+}
+
+.agent-attached summary {
+  cursor: pointer;
+}
+
 .agent-input {
   display: flex;
   align-items: flex-end;

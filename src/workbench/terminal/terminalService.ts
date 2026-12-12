@@ -97,6 +97,8 @@ function terminalMenu(instance: TerminalInstance) {
     { label: "Paste", command: "workbench.action.terminal.paste" },
     { label: "Select All", command: "workbench.action.terminal.selectAll" },
     "-" as const,
+    { label: instance.hasSelection.peek() ? "Add Selection to Agent Thread" : "Add Output to Agent Thread", command: "twominal.agents.addTerminal" },
+    "-" as const,
     { label: "Clear Terminal", command: "workbench.action.terminal.clear" },
     { label: "Rename…", command: "workbench.action.terminal.rename" },
     "-" as const,

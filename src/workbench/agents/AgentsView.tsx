@@ -1,17 +1,21 @@
 // The Agents view (SRS AP-1), docked beside the code: the list of threads, or
 // one thread with its plan, transcript, what it asks and the box to write in.
 
-import { useEffect, useState } from "preact/hooks";
+import { useCallback, useEffect, useState } from "preact/hooks";
 import type { AgentSession } from "../../agent-host/session";
 import type { Problem } from "../../agent-host/problems";
 import { executeCommand } from "../commands";
+import { RESOURCES_DRAG_TYPE } from "../editor/Tabs";
+import { notifications } from "../notifications/notifications";
 import { showContextMenu } from "../ui/contextMenu";
 import { Codicon } from "../ui/labels";
 import { moveBetweenRows } from "../ui/rowKeys";
+import { useDragEnd } from "../ui/useDragEnd";
 import { workspaceFolders } from "../workspace";
 import { agentHost, chooseMethod, deleteThread, newThread, openAgentsPage, renameThread, resumeFromAgent, showThread, shownThread, switchThread } from "./agentsService";
 import { ago, STATUS } from "./agentText";
-import { Composer, useDrafts } from "./Composer";
+import { Composer, composerFocus, useDrafts } from "./Composer";
+import { attach, droppedAttachments, pathAttachments } from "./context";
 import { ModeBadge, StatusIcon } from "./parts";
 import { PermissionCard } from "./PermissionCard";
 import { ChangesBar } from "./review/ThreadChanges";
@@ -155,13 +159,44 @@ function ThreadRow({ thread, first }: { thread: AgentSession; first: boolean }) 
 
 // ---- One thread ----
 
+async function addDropped(thread: AgentSession, paths: readonly string[], data: DataTransfer): Promise<void> {
+  // All of it has to be taken before this waits for something.
+  const entries = [...data.items].filter((item) => item.kind === "file");
+  const folder = entries.some((item) => item.webkitGetAsEntry()?.isDirectory);
+  const files = paths.length || folder ? [] : [...data.files];
+  if (folder && !paths.length) notifications.info("A folder can be added from the Explorer, or with @ in the message.");
+  attach(thread, paths.length ? await pathAttachments(paths) : await droppedAttachments(files));
+  composerFocus.value++;
+}
+
 function ThreadView({ thread }: { thread: AgentSession }) {
   const status = thread.status.value;
   const pending = thread.pending.value;
   const problem = thread.problem.value;
   const title = thread.title.value || "New Thread";
+  const [over, setOver] = useState(false);
+  useDragEnd(useCallback(() => setOver(false), []));
   return (
-    <div class="agent-thread">
+    <div
+      class={`agent-thread${over ? " agent-drop" : ""}`}
+      onDragOver={(e) => {
+        const types = e.dataTransfer?.types ?? [];
+        if (!types.includes(RESOURCES_DRAG_TYPE) && !types.includes("Files")) return;
+        e.preventDefault();
+        e.dataTransfer!.dropEffect = "copy";
+        setOver(true);
+      }}
+      onDragLeave={(e) => !(e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget)) && setOver(false)}
+      onDrop={(e) => {
+        setOver(false);
+        const data = e.dataTransfer;
+        if (!data) return;
+        const paths = data.getData(RESOURCES_DRAG_TYPE);
+        if (!paths && !data.types.includes("Files")) return;
+        e.preventDefault();
+        void addDropped(thread, paths ? (JSON.parse(paths) as string[]) : [], data);
+      }}
+    >
       <header class="agent-thread-header">
         <StatusIcon status={status} />
         <div class="agent-thread-text">

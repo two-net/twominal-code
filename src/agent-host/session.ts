@@ -128,6 +128,24 @@ function within<T>(work: Promise<T>, ms: number, message: string): Promise<T> {
   return Promise.race([work, late]).finally(() => clearTimeout(timer));
 }
 
+const nameOfPart = (part: ContentPart) => (part.type === "link" ? part.name : part.type === "resource" ? placeOf(part.uri) : "Picture");
+
+/** A file's path with its lines, or another address, to be read by people. */
+function placeOf(uri: string): string {
+  try {
+    return decodeURIComponent(uri.replace(/^[a-z]+:\/\/(?:\/(?=[a-z]:))?/i, ""));
+  } catch {
+    return uri;
+  }
+}
+
+/** Text that goes along, for an agent that takes only messages. */
+function inText({ uri, text }: ContentPart & { type: "resource" }): ContentPart {
+  // Longer than any fence in the text itself.
+  const fence = "`".repeat(Math.max(3, ...(text.match(/`{3,}/g) ?? []).map((ticks) => ticks.length + 1)));
+  return { type: "text", text: `\n\n${placeOf(uri)}:\n${fence}\n${text}${text.endsWith("\n") ? "" : "\n"}${fence}\n` };
+}
+
 export class AgentSession {
   readonly transcript = new Transcript();
   readonly title = signal("");
@@ -432,16 +450,18 @@ export class AgentSession {
 
   // ---- Turns ----
 
-  /** Sends a prompt, starting the agent first if it does not run. */
+  /** Sends a prompt, starting the agent first if it does not run. Rejects if the agent cannot take what is in it. */
   async prompt(content: ContentPart[]): Promise<boolean> {
     const said = content.flatMap((part) => (part.type === "text" ? [part.text] : [])).join(" ").trim();
     if (!content.length || this.phase.peek() === "busy") return false;
     await this.start();
     const run = this.run;
     if (!run?.connection || !run.sessionId || !run.opened || this.phase.peek() !== "idle") return false;
+    const { images, embeddedContext } = run.connection.capabilities;
+    if (!images && content.some((part) => part.type === "image")) throw new Error(`${this.agentName} does not take pictures.`);
     this.began = this.transcript.add({ type: "user", parts: content });
     this.acted = false;
-    if (!this.title.peek()) this.setTitle(said.split("\n", 1)[0].slice(0, 80));
+    if (!this.title.peek()) this.setTitle((said || content.map(nameOfPart).join(", ")).split("\n", 1)[0].slice(0, 80));
     this.touch();
     this.problem.value = undefined;
     const turn = ++this.turn;
@@ -455,7 +475,7 @@ export class AgentSession {
       this.onTurn(run, { type: "turn", state: "idle", stopReason: "cancelled" });
       return true;
     }
-    run.connection.prompt(run.sessionId, content);
+    run.connection.prompt(run.sessionId, embeddedContext ? content : content.map((part) => (part.type === "resource" ? inText(part) : part)));
     return true;
   }
 

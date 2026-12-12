@@ -1,7 +1,8 @@
-// Where the user writes to an agent, with what applies to the thread: its
-// permission mode, and the models, efforts and other options that the agent
+// Where the user writes to an agent and adds context (SRS AP-3, AP-10), with
+// what applies to the thread: its permission mode, and the models, efforts and other options that the agent
 // itself offers (SRS ACP-11, ACP-13).
 
+import { signal, useSignalEffect, type Signal } from "@preact/signals";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import type { AgentSession } from "../../agent-host/session";
 import type { AgentCommand, ConfigOption, OptionValue } from "../../agent-host/protocol/types";
@@ -10,48 +11,117 @@ import type { PermissionMode } from "../../agent-host/transcript";
 import { errorMessage } from "../../platform/ipc";
 import { notifications } from "../notifications/notifications";
 import { Codicon } from "../ui/labels";
+import { openPath } from "./agentsService";
+import { attach, attachmentsOf, droppedAttachments, findMentions, forgetAttachments, iconOf, keyOf, labelOf, partOf, type Attachment, type Mention } from "./context";
 import { MODE_ICONS, usageText } from "./parts";
 
 /** What was typed and not sent, by thread. */
 const drafts = new Map<string, string>();
+
+/** One line of the list above the box: a command of the agent (`/`), or something to add (`@`). */
+interface Suggestion {
+  key: string;
+  label: string;
+  hint?: string;
+  description?: string;
+  icon?: string;
+  accept(): void;
+}
+
+/** A mention that is being written before the cursor. */
+function mentionAt(text: string, cursor: number): { start: number; query: string } | undefined {
+  const match = /(?:^|[\s(])@([^\s@]*)$/.exec(text.slice(0, cursor));
+  return match ? { start: cursor - match[1].length - 1, query: match[1] } : undefined;
+}
+
+/** Bumped to put the cursor into the box, after a command added something. */
+export const composerFocus = signal(0);
 
 export function Composer({ thread }: { thread: AgentSession }) {
   const input = useRef<HTMLTextAreaElement>(null);
   const [text, setText] = useState(drafts.get(thread.id) ?? "");
   const [active, setActive] = useState(0);
   const [dismissed, setDismissed] = useState(false);
+  const [cursor, setCursor] = useState(text.length);
+  const [mentions, setMentions] = useState<readonly Mention[]>([]);
   const status = thread.status.value;
   const working = status === "busy" || status === "permission" || status === "starting";
+  const attachments = attachmentsOf(thread);
 
-  const change = (value: string) => {
+  const change = (value: string, at = input.current?.selectionStart ?? value.length) => {
     drafts.set(thread.id, value);
     setText(value);
+    setCursor(at);
     setActive(0);
     setDismissed(false);
+  };
+  /** Writes into the box as if the user had. */
+  const write = (value: string, at: number) => {
+    const el = input.current!;
+    el.value = value;
+    el.setSelectionRange(at, at);
+    el.focus();
+    change(value, at);
   };
   useLayoutEffect(() => {
     const el = input.current!;
     el.style.height = "auto";
     el.style.height = `${Math.min(el.scrollHeight + 2, 240)}px`;
   }, [text]);
+  useSignalEffect(() => {
+    if (composerFocus.value) input.current?.focus();
+  });
+
+  const mention = dismissed ? undefined : mentionAt(text, cursor);
+  const query = mention?.query;
+  useEffect(() => {
+    if (query === undefined) return setMentions([]);
+    let stale = false;
+    void findMentions(query).then((found) => !stale && setMentions(found));
+    return () => void (stale = true);
+  }, [query]);
 
   const typed = /^\/(\S*)$/.exec(text);
   const commands: AgentCommand[] = typed && !dismissed ? thread.commands.value.filter((command) => command.name.toLowerCase().startsWith(typed[1].toLowerCase())) : [];
   // What to write after a command, until something is written.
   const named = /^\/(\S+) $/.exec(text)?.[1];
   const hint = named && thread.commands.value.find((command) => command.name === named)?.hint;
-  const complete = (command: AgentCommand) => {
-    change(`/${command.name} `);
-    input.current!.focus();
+
+  const suggestions: Suggestion[] = mention
+    ? mentions.map((found) => ({
+        key: keyOf(found.attachment),
+        label: found.label,
+        description: found.description,
+        icon: found.icon,
+        accept() {
+          attach(thread, [found.attachment]);
+          const name = `@${found.label.replace(/\s+/g, "-")} `;
+          write(text.slice(0, mention.start) + name + text.slice(cursor), mention.start + name.length);
+        },
+      }))
+    : commands.map(({ name, hint: wants, description }) => ({ key: name, label: `/${name}`, hint: wants, description, accept: () => write(`/${name} `, name.length + 2) }));
+
+  const add = () => {
+    const at = input.current!.selectionStart;
+    const before = text.slice(0, at);
+    const sign = before && !/\s$/.test(before) ? " @" : "@";
+    write(before + sign + text.slice(at), at + sign.length);
   };
 
+  const ready = !!text.trim() || attachments.value.length > 0;
   const send = async () => {
-    if (!text.trim() || working) return;
-    const sent = text;
-    change("");
-    const accepted = await thread.prompt([{ type: "text", text: sent.trim() }]);
+    if (!ready || working) return;
+    const [sent, along] = [text, attachments.peek()];
+    change("", 0);
+    attachments.value = [];
+    try {
+      if (await thread.prompt([...(sent.trim() ? [{ type: "text" as const, text: sent.trim() }] : []), ...along.map(partOf)])) return;
+    } catch (error) {
+      notifications.warn(errorMessage(error));
+    }
     // The thread shows why; what was typed is not lost.
-    if (!accepted && !drafts.get(thread.id)) {
+    attachments.value = [...along, ...attachments.peek()];
+    if (!drafts.get(thread.id)) {
       drafts.set(thread.id, sent);
       if (input.current) setText(sent);
     }
@@ -60,49 +130,49 @@ export function Composer({ thread }: { thread: AgentSession }) {
   const usage = usageText(thread.usage.value);
   return (
     <div class="agent-composer">
-      {commands.length > 0 && (
-        <div class="agent-commands" role="listbox" id="agent-commands" aria-label="Commands of the agent">
-          {commands.map((command, index) => (
-            <div key={command.name} id={`agent-command-${index}`} role="option" aria-selected={index === active} class={`agent-command-row${index === active ? " active" : ""}`} onMouseDown={(e) => (e.preventDefault(), complete(command))}>
-              <span class="agent-command-name">
-                /{command.name}
-                {command.hint && <span class="agent-command-hint"> {command.hint}</span>}
-              </span>
-              <span class="agent-command-description">{command.description}</span>
-            </div>
-          ))}
-        </div>
-      )}
+      {suggestions.length > 0 && <Suggestions list={suggestions} active={active} label={mention ? "What to add" : "Commands of the agent"} />}
       {hint && (
         <div class="agent-label" id="agent-command-hint">
           /{named} <i>{hint}</i>
         </div>
       )}
+      <Chips list={attachments} back={() => input.current?.focus()} />
       <div class="agent-input">
         <textarea
           ref={input}
           rows={2}
           data-autofocus
           aria-label={`Message to ${thread.agentName}`}
-          aria-controls={commands.length ? "agent-commands" : undefined}
+          aria-controls={suggestions.length ? "agent-commands" : undefined}
           aria-describedby={hint ? "agent-command-hint" : undefined}
-          aria-activedescendant={commands.length ? `agent-command-${active}` : undefined}
-          placeholder={`Ask ${thread.agentName}${thread.commands.value.length ? ", or type / for its commands" : ""}`}
+          aria-activedescendant={suggestions.length ? `agent-command-${active}` : undefined}
+          placeholder={`Ask ${thread.agentName}, @ to add context${thread.commands.value.length ? ", / for commands" : ""}`}
           value={text}
           onInput={(e) => change(e.currentTarget.value)}
+          onSelect={(e) => setCursor(e.currentTarget.selectionStart)}
+          onBlur={() => setDismissed(true)}
+          onFocus={() => setDismissed(false)}
+          onPaste={(e) => {
+            const files = [...(e.clipboardData?.files ?? [])];
+            // Text that was copied with a picture of itself is text.
+            if (!files.length || e.clipboardData?.types.includes("text/plain")) return;
+            e.preventDefault();
+            void droppedAttachments(files).then((items) => attach(thread, items));
+          }}
           onKeyDown={(e) => {
             // Enter also ends the composing of a character.
             if (e.isComposing) return;
-            if (commands.length) {
+            if (suggestions.length) {
               const step = e.key === "ArrowDown" ? 1 : e.key === "ArrowUp" ? -1 : 0;
               if (step) {
                 e.preventDefault();
-                setActive((active + step + commands.length) % commands.length);
+                setActive((active + step + suggestions.length) % suggestions.length);
                 return;
               }
-              if (e.key === "Tab" || (e.key === "Enter" && !e.shiftKey && commands[active].name !== typed![1])) {
+              const chosen = suggestions[Math.min(active, suggestions.length - 1)];
+              if (e.key === "Tab" || (e.key === "Enter" && !e.shiftKey && chosen.label !== text)) {
                 e.preventDefault();
-                complete(commands[active]);
+                chosen.accept();
                 return;
               }
               if (e.key === "Escape") {
@@ -110,6 +180,11 @@ export function Composer({ thread }: { thread: AgentSession }) {
                 setDismissed(true);
                 return;
               }
+            }
+            if (e.key === "Backspace" && !text && attachments.peek().length) {
+              e.preventDefault();
+              attachments.value = attachments.peek().slice(0, -1);
+              return;
             }
             if (e.key === "Enter" && !e.shiftKey && !e.altKey && !e.metaKey && !e.ctrlKey) {
               e.preventDefault();
@@ -122,12 +197,15 @@ export function Composer({ thread }: { thread: AgentSession }) {
             <Codicon name="debug-stop" />
           </button>
         ) : (
-          <button class="action-button agent-send" title="Send (Enter)" aria-label="Send" disabled={!text.trim()} onClick={() => void send()}>
+          <button class="action-button agent-send" title="Send (Enter)" aria-label="Send" disabled={!ready} onClick={() => void send()}>
             <Codicon name="send" />
           </button>
         )}
       </div>
       <div class="agent-options">
+        <button class="action-button" title="Add files, selections, symbols, terminal output or pictures (@)" aria-label="Add Context" onClick={add}>
+          <Codicon name="mention" />
+        </button>
         <ModePicker thread={thread} />
         {sorted(thread.choices.value).map((option) => (
           <OptionPicker key={option.id} option={option} thread={thread} />
@@ -152,6 +230,67 @@ export function Composer({ thread }: { thread: AgentSession }) {
           </span>
         </div>
       )}
+    </div>
+  );
+}
+
+function Suggestions({ list, active, label }: { list: readonly Suggestion[]; active: number; label: string }) {
+  const box = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const row = box.current?.children[active] as HTMLElement | undefined;
+    if (!row || !box.current) return;
+    const { scrollTop, clientHeight } = box.current;
+    if (row.offsetTop < scrollTop) box.current.scrollTop = row.offsetTop;
+    else if (row.offsetTop + row.offsetHeight > scrollTop + clientHeight) box.current.scrollTop = row.offsetTop + row.offsetHeight - clientHeight;
+  }, [active, list.length]);
+  return (
+    <div class="agent-commands" role="listbox" id="agent-commands" aria-label={label} ref={box}>
+      {list.map((item, index) => (
+        <div key={item.key} id={`agent-command-${index}`} role="option" aria-selected={index === active} class={`agent-command-row${index === active ? " active" : ""}`} onMouseDown={(e) => (e.preventDefault(), item.accept())}>
+          {item.icon && <Codicon name={item.icon} />}
+          <span class="agent-command-name">
+            {item.label}
+            {item.hint && <span class="agent-command-hint"> {item.hint}</span>}
+          </span>
+          <span class="agent-command-description">{item.description}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** What goes along with the message. */
+function Chips({ list, back }: { list: Signal<readonly Attachment[]>; back: () => void }) {
+  if (!list.value.length) return null;
+  return (
+    <div class="agent-chips" role="list" aria-label="Added to the message">
+      {list.value.map((item) => {
+        const label = labelOf(item);
+        const open = item.kind === "file" ? () => openPath(item.path) : item.kind === "part" ? () => openPath(item.path, item.lines.start) : undefined;
+        return (
+          <span key={keyOf(item)} class="agent-chip" role="listitem" title={"path" in item ? item.path : label}>
+            {item.kind === "image" ? <img src={`data:${item.mimeType};base64,${item.data}`} alt="" /> : <Codicon name={iconOf(item)} />}
+            {open ? (
+              <button class="agent-chip-name" onClick={() => void open()}>
+                {label}
+              </button>
+            ) : (
+              <span class="agent-chip-name">{label}</span>
+            )}
+            <button
+              class="action-button"
+              title="Remove"
+              aria-label={`Remove ${label}`}
+              onClick={() => {
+                list.value = list.peek().filter((other) => other !== item);
+                back();
+              }}
+            >
+              <Codicon name="close" />
+            </button>
+          </span>
+        );
+      })}
     </div>
   );
 }
@@ -233,5 +372,6 @@ export function useDrafts(threads: readonly AgentSession[]): void {
   useEffect(() => {
     const ids = new Set(threads.map((thread) => thread.id));
     for (const id of drafts.keys()) if (!ids.has(id)) drafts.delete(id);
+    forgetAttachments(ids);
   }, [threads]);
 }

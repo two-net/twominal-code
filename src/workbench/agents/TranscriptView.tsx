@@ -9,6 +9,7 @@ import type { AgentSession } from "../../agent-host/session";
 import type { AccessEntry, Entry, Item, PermissionEntry, ToolEntry, TurnEntry } from "../../agent-host/transcript";
 import { PERMISSION_MODES } from "../../agent-host/permissions";
 import { Codicon } from "../ui/labels";
+import { fileOfLink } from "./agentText";
 import { openLink, openPath } from "./agentsService";
 import { DiffPreview, ExactText, Markdown, ToolTitle } from "./parts";
 import { TurnChangesView } from "./review/ThreadChanges";
@@ -197,20 +198,46 @@ function Parts({ parts, thread, streaming = false, plain = false }: { parts: rea
           case "link":
             return (
               <button key={index} class="link-button" title={part.uri} onClick={() => void openLink(part.uri, thread)}>
-                <Codicon name="link" />
+                <Codicon name={part.name.endsWith("/") ? "folder" : part.uri.startsWith("file:") ? "file" : "link"} />
                 {part.name}
               </button>
             );
           case "resource":
-            return (
-              <button key={index} class="link-button" title={part.uri} onClick={() => void openLink(part.uri, thread)}>
-                <Codicon name="file" />
-                {part.uri}
-              </button>
-            );
+            return <Resource key={index} part={part} thread={thread} />;
         }
       })}
     </>
+  );
+}
+
+/** A text that went along: part of a file, which can be opened, or one that is only here. */
+function Resource({ part, thread }: { part: ContentPart & { type: "resource" }; thread: AgentSession }) {
+  const file = fileOfLink(part.uri);
+  if (file) {
+    const lines = /#L(\d+)-L(\d+)$/.exec(part.uri);
+    const place = lines ? (lines[1] === lines[2] ? `:${lines[1]}` : `:${lines[1]}–${lines[2]}`) : "";
+    return (
+      <button class="link-button" title={file.path} onClick={() => void openLink(part.uri, thread)}>
+        <Codicon name={lines ? "selection" : "file"} />
+        <ExactText text={`${thread.shortPath(file.path)}${place}`} />
+      </button>
+    );
+  }
+  let name = part.uri.replace(/^[a-z]+:\/*/i, "");
+  try {
+    name = decodeURIComponent(name);
+  } catch {
+    // Then it is shown as it is.
+  }
+  return (
+    <details class="agent-attached">
+      <summary>
+        <Codicon name={part.uri.startsWith("terminal:") ? "terminal" : "file"} /> <ExactText text={name} />
+      </summary>
+      <pre class="agent-output" tabIndex={0}>
+        <ExactText text={part.text.slice(0, RAW_LIMIT)} />
+      </pre>
+    </details>
   );
 }
 

@@ -3,6 +3,8 @@
 
 import { h } from "preact";
 import { effect } from "@preact/signals";
+import { MenuId, MenuRegistry } from "monaco-editor/platform/actions/common/actions";
+import { ContextKeyExpr } from "monaco-editor/platform/contextkey/common/contextkey";
 import { monaco } from "../../editor-core/monaco";
 import { textFiles } from "../../editor-core/textFiles";
 import { errorMessage, onAgentsChanged } from "../../platform/ipc";
@@ -23,6 +25,8 @@ import { onDidFilesChange } from "../workspace";
 import { AgentsActions, AgentsView } from "./AgentsView";
 import { AgentsPage } from "./AgentsPage";
 import { addCustomAgent, agentHost, AGENTS_VIEW_ID, agentsLocation, confirm, deleteThread, forgetToolServers, LOCATION_SETTING, newThread, openAgentsPage, renameThread, resumeFromAgent, SERVERS_SETTING, setAgentsPage, showThread, shownThread, signInToAgent, stepThread, switchThread, waitingCount } from "./agentsService";
+import { composerFocus } from "./Composer";
+import { activeFileAttachment, attach, pathAttachments, selectionAttachment, terminalAttachment, type Attachment } from "./context";
 import { activeReview, startEditorReview } from "./review/editorReview";
 import { ReviewPage } from "./review/ReviewPage";
 import { accept, acceptAll, lastTurn, openChange, openReview, pageFocus, redoTurn, reject, rejectAll, REVIEW_PAGE_ID, setReviewPage, threadsWithChanges, undoTurn } from "./review/reviewService";
@@ -119,6 +123,26 @@ function registerCommands(): void {
   );
 }
 
+/** Adding to the message of the shown thread, or of a new one (AP-3). */
+function registerContextCommands(): void {
+  const add = async (items: readonly Attachment[], nothing: string) => {
+    if (!items.length) return void notifications.info(nothing);
+    const thread = shownThread.peek() ?? (await newThread());
+    if (!thread) return;
+    attach(thread, items);
+    showThread(thread);
+    // The view may only now come to the screen.
+    requestAnimationFrame(() => composerFocus.value++);
+  };
+  const list = (item: Attachment | undefined) => (item ? [item] : []);
+  const command = (id: string, title: string, run: (arg?: unknown) => unknown, f1 = true) => registerCommand({ id: `twominal.agents.${id}`, title, category: CATEGORY, f1, run });
+  command("addSelection", "Add Selection to Thread", () => add(list(selectionAttachment() ?? activeFileAttachment()), "There is nothing to add: no file is open."));
+  command("addFile", "Add File to Thread", async (path) => add(typeof path === "string" ? await pathAttachments([path]) : list(activeFileAttachment()), "There is nothing to add: no file is open."));
+  command("addTerminal", "Add Terminal Output to Thread", () => add(list(terminalAttachment()), "There is nothing to add: no terminal shows any output."));
+  MenuRegistry.appendMenuItem(MenuId.EditorContext, { command: { id: "twominal.agents.addSelection", title: "Add Selection to Thread" }, when: ContextKeyExpr.deserialize("editorHasSelection"), group: "1_agents" });
+  MenuRegistry.appendMenuItem(MenuId.EditorContext, { command: { id: "twominal.agents.addFile", title: "Add File to Thread" }, when: ContextKeyExpr.deserialize("!editorHasSelection"), group: "1_agents" });
+}
+
 /** Accepting, rejecting and undoing what agents changed (AP-4, AP-5). */
 function registerReviewCommands(): void {
   const command = (id: string, title: string, run: () => unknown, precondition?: string) => registerCommand({ id: `twominal.agents.${id}`, title, category: CATEGORY, run, ...(precondition ? { precondition } : {}) });
@@ -173,6 +197,7 @@ function registerReviewCommands(): void {
 export function startAgents(): void {
   registerCommands();
   registerReviewCommands();
+  registerContextCommands();
   registerViewContainer({
     id: AGENTS_VIEW_ID,
     title: "Agents",

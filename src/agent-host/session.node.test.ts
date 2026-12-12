@@ -507,6 +507,40 @@ describe("keeping threads", () => {
   });
 });
 
+describe("what goes along with a message", () => {
+  const along = [
+    { type: "link" as const, uri: "file:///work/a%20b.ts", name: "a b.ts" },
+    { type: "resource" as const, uri: "file:///work/c.md#L2-L3", text: "```js\nx\n```" },
+  ];
+
+  it("is sent as it is to an agent that takes it", async () => {
+    const thread = newHost().create("scripted", work);
+    await thread.prompt([{ type: "text", text: "context" }, ...along, { type: "image", mimeType: "image/png", data: "AAAA" }]);
+    await until(thread, "idle");
+    expect(said(thread)).toBe("link file:///work/a%20b.ts\nresource file:///work/c.md#L2-L3 ```js\nx\n```\nimage image/png\n");
+    expect(entries(thread).find((entry) => entry.type === "user")).toMatchObject({ parts: [{}, {}, {}, { type: "image" }] });
+  });
+
+  it("is put into the message for one that does not, and a picture is refused", async () => {
+    const thread = newHost({ PLAIN: "1" }).create("scripted", work);
+    await expect(thread.prompt([{ type: "text", text: "say one" }, { type: "image", mimeType: "image/png", data: "AAAA" }])).rejects.toThrow("Scripted does not take pictures.");
+    expect([thread.status.value, of(thread, "user").length]).toEqual(["idle", 0]);
+    await thread.prompt([{ type: "text", text: "context" }, ...along]);
+    await until(thread, "idle");
+    expect(said(thread)).toBe("link file:///work/a%20b.ts\n");
+    // The fence is longer than the one in the text.
+    const kept = JSON.parse(readFileSync(join(base, "keep", readdirSync(join(base, "keep"))[0]), "utf8")) as { history: { text: string }[] };
+    expect(kept.history.at(-2)!.text).toBe("context\n\n/work/c.md#L2-L3:\n````\n```js\nx\n```\n````\n");
+  });
+
+  it("names a thread that begins without a word", async () => {
+    const thread = newHost().create("scripted", work);
+    await thread.prompt(along);
+    expect(thread.title.value).toBe("a b.ts, /work/c.md#L2-L3");
+    await until(thread, "idle");
+  });
+});
+
 describe("what an agent changed", () => {
   const at = (name: string) => join(work, name);
   const put = (name: string, text: string) => writeFileSync(at(name), text);

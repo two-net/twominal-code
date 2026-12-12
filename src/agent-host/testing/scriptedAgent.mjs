@@ -11,13 +11,14 @@
 // Steps: say TEXT · think TEXT · write PATH TEXT · sneak-write PATH TEXT ·
 // read PATH · run COMMAND · sneak-run COMMAND · told COMMAND (that it ran itself) ·
 // touched PATH · changed PATH TEXT (both without asking) · replace PATH OLD=>NEW ·
-// edit PATH TEXT · delete PATH · move PATH TO (these three ask, and then use tools of its own) · plan · usage · choose · mode NAME · vendor · flood COUNT · wait MILLISECONDS · deaf · crash ·
+// edit PATH TEXT · delete PATH · move PATH TO (these three ask, and then use tools of its own) · plan · usage · choose · mode NAME · context (tells what went along) · vendor · flood COUNT · wait MILLISECONDS · deaf · crash ·
 // play FILE (does the steps in a file of the workspace; one digit alone
 // plays the file of that name)
 //
 // Environment: SIGNED_OUT=1 wants a sign-in first, and SIGN_IN=browser or
 // terminal offers only that way; KEEP=<folder> keeps
-// sessions there; CAN=load,resume,list says what it can do with them.
+// sessions there; CAN=load,resume,list says what it can do with them;
+// PLAIN=1 takes only messages, without pictures and texts that go along.
 
 import * as acp from "@agentclientprotocol/sdk";
 import { once } from "node:events";
@@ -171,6 +172,9 @@ async function turn(session, text, client) {
         await update({ sessionUpdate: "tool_call", toolCallId, title: `Read ${path}`, kind: "read", status: "in_progress", locations: [{ path: at }] });
         await done(toolCallId);
         break;
+      case "context":
+        await say(`${session.along.map((block) => (block.type === "resource" ? `resource ${block.resource.uri} ${block.resource.text}` : block.type === "resource_link" ? `link ${block.uri}` : `${block.type} ${block.mimeType}`)).join("\n")}\n`);
+        break;
       case "plan":
         await update({ sessionUpdate: "plan", entries: [{ content: "Look", priority: "high", status: "completed" }, { content: "Do", priority: "medium", status: "in_progress" }, { content: "Check", priority: "low", status: "pending" }] });
         break;
@@ -242,7 +246,7 @@ acp
     agentInfo: { name: "scripted", version: "1.0.0" },
     agentCapabilities: {
       loadSession: can.has("load"),
-      promptCapabilities: { image: true, embeddedContext: true },
+      promptCapabilities: process.env.PLAIN ? {} : { image: true, embeddedContext: true },
       mcpCapabilities: { http: true },
       sessionCapabilities: { ...(can.has("resume") ? { resume: {} } : {}), ...(can.has("list") ? { list: {} } : {}), close: {}, additionalDirectories: {} },
     },
@@ -285,6 +289,7 @@ acp
     const session = sessions.get(params.sessionId);
     session.cancelled = false;
     session.answers = [];
+    session.along = params.prompt.filter((block) => block.type !== "text");
     const text = params.prompt.map((block) => (block.type === "text" ? block.text : "")).join("");
     session.history.push({ role: "user", text }, { role: "agent", text: `Did ${text.split("\n").length} step(s)` });
     save(session);

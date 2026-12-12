@@ -309,3 +309,14 @@ declare module "monaco-editor/base/browser/markdownRenderer" {
     target?: HTMLElement,
   ): { element: HTMLElement; dispose(): void };
 }
+
+declare module "monaco-editor/platform/actions/common/actions" {
+  import type { ContextKeyExpression } from "monaco-editor/platform/contextkey/common/contextkey";
+  export class MenuId {
+    /** The editor's context menu. */
+    static readonly EditorContext: MenuId;
+  }
+  export const MenuRegistry: {
+    appendMenuItem(menu: MenuId, item: { command: { id: string; title: string }; when?: ContextKeyExpression; group?: string; order?: number }): { dispose(): void };
+  };
+}

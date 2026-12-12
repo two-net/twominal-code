@@ -192,7 +192,10 @@ export interface WorkspaceSymbol {
   kind: number;
   container?: string;
   path: string;
+  /** Its name in the file. */
   range: monaco.IRange;
+  /** All of it, if that is known. */
+  extent?: monaco.IRange;
 }
 
 export interface WorkspaceSymbolProvider {
@@ -218,16 +221,23 @@ const openFilesProvider: WorkspaceSymbolProvider = {
       if (!file.path || token.cancelled) continue;
       const symbols = await documentSymbols(file.model);
       for (const s of symbols ?? []) {
-        if (!query || fuzzyMatch(query, s.name)) result.push({ name: s.name, kind: s.kind, container: s.container, path: file.path, range: s.selectionRange });
+        if (!query || fuzzyMatch(query, s.name)) result.push({ name: s.name, kind: s.kind, container: s.container, path: file.path, range: s.selectionRange, extent: s.range });
       }
     }
     return result;
   },
 };
 
+const provided = (query: string, token: CancellationToken) => Promise.all([openFilesProvider, ...workspaceProviders].map((p) => p.provideWorkspaceSymbols(query, token).catch(() => [])));
+
+/** The symbols with names like `query`, each with its icon. */
+export async function workspaceSymbols(query: string): Promise<(WorkspaceSymbol & { icon: string })[]> {
+  return (await provided(query, { cancelled: false })).flat().map((symbol) => ({ ...symbol, icon: kindIcon(symbol.kind) }));
+}
+
 async function provideWorkspaceSymbols(filter: string, token: CancellationToken): Promise<SymbolItem[]> {
   const query = filter.trim();
-  const results = await Promise.all([openFilesProvider, ...workspaceProviders].map((p) => p.provideWorkspaceSymbols(query, token).catch(() => [])));
+  const results = await provided(query, token);
   if (token.cancelled) return [];
   const scored: { item: SymbolItem; score: number }[] = [];
   for (const symbol of results.flat()) {

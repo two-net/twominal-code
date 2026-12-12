@@ -48,6 +48,8 @@ function itemMenu(item: ExplorerItem | undefined): ContextMenuItem[] {
     ...(isFile
       ? ([{ label: "Open to the Side", command: "explorer.openToSide" }, "-"] as ContextMenuItem[])
       : ([{ label: "Find in Folder...", command: "filesExplorer.findInFolder", args: [item?.path ?? root?.path] }, "-"] as ContextMenuItem[])),
+    { label: "Add to Agent Thread", command: "twominal.agents.addFile", args: [item?.path ?? root?.path] },
+    "-",
     { label: "Cut", command: "filesExplorer.cut", enabled: !isRoot },
     { label: "Copy", command: "filesExplorer.copy", enabled: !isRoot },
     { label: "Paste", command: "filesExplorer.paste", enabled: !!explorer.clipboard.value },

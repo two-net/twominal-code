@@ -16,6 +16,7 @@ import { layout } from "../layout/layout";
 import { notifications } from "../notifications/notifications";
 import { product } from "../product";
 import { activeTheme } from "../themes/themeService";
+import { contextMenu } from "../menus";
 import { showContextMenu } from "../ui/contextMenu";
 import { openPanel } from "../views/views";
 import { workspaceFolders } from "../workspace";
@@ -89,32 +90,36 @@ const host: TerminalHost = {
 };
 
 function terminalMenu(instance: TerminalInstance) {
-  return [
+  return contextMenu("terminal/context", [
+    { group: "1_create" },
     { label: "New Terminal", command: "workbench.action.terminal.new" },
     { label: "Split Terminal", command: "workbench.action.terminal.split" },
-    "-" as const,
+    { group: "3_edit" },
     { label: "Copy", command: "workbench.action.terminal.copySelection", enabled: instance.hasSelection.peek() },
     { label: "Paste", command: "workbench.action.terminal.paste" },
     { label: "Select All", command: "workbench.action.terminal.selectAll" },
-    "-" as const,
+    { group: "4_agents" },
     { label: instance.hasSelection.peek() ? "Add Selection to Agent Thread" : "Add Output to Agent Thread", command: "twominal.agents.addTerminal" },
-    "-" as const,
+    { group: "5_clear" },
     { label: "Clear Terminal", command: "workbench.action.terminal.clear" },
     { label: "Rename…", command: "workbench.action.terminal.rename" },
-    "-" as const,
+    { group: "7_kill" },
     { label: "Kill Terminal", command: "workbench.action.terminal.kill" },
-  ];
+  ]);
 }
 
 /** The menu for a terminal's entry in the tab list. */
 export function showTabMenu(instance: TerminalInstance): void {
   setActiveTerminal(instance);
-  void showContextMenu([
-    { label: "Split Terminal", command: "workbench.action.terminal.split" },
-    { label: "Rename…", command: "workbench.action.terminal.rename" },
-    "-",
-    { label: "Kill Terminal", command: "workbench.action.terminal.kill" },
-  ]);
+  void showContextMenu(
+    contextMenu("terminal/title/context", [
+      { group: "1_create" },
+      { label: "Split Terminal", command: "workbench.action.terminal.split" },
+      { label: "Rename…", command: "workbench.action.terminal.rename" },
+      { group: "7_kill" },
+      { label: "Kill Terminal", command: "workbench.action.terminal.kill" },
+    ]),
+  );
 }
 
 export function groupOf(instance: TerminalInstance): TerminalGroup | undefined {

@@ -44,6 +44,7 @@ export class TextFile {
   readonly path: string | undefined;
   readonly name = signal("");
   readonly dirty = signal(false);
+  readonly language = signal("plaintext");
   /** The language its name and text stand for. The user can have chosen another. */
   private guess: string | undefined;
   /** The file was deleted on disk while open. */
@@ -67,6 +68,8 @@ export class TextFile {
     this.path = path;
     this.name.value = name;
     this.savedVersionId = model.getAlternativeVersionId();
+    this.language.value = model.getLanguageId();
+    model.onDidChangeLanguage((e) => (this.language.value = e.newLanguage));
     model.onDidChangeContent(() => this.updateDirty());
   }
 

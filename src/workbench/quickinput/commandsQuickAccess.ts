@@ -1,8 +1,9 @@
 // The command palette (">") and quick access help ("?").
 
-import { commandLabel, executeCommand, paletteCommands, registerCommand } from "../commands";
+import { commandLabel, executeCommand, registerCommand } from "../commands";
 import { keybindingLabel } from "../keybindings/defaults";
 import { fuzzyMatch } from "../../base/filters";
+import { paletteCommands } from "../menus";
 import {
   hideQuickInput,
   quickAccessProviders,

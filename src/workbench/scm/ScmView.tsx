@@ -10,7 +10,11 @@ import { createContextKey } from "../context";
 import { configuration } from "../config/configuration";
 import { settingValue } from "../config/settingValue";
 import { keybindingLabel } from "../keybindings/defaults";
+import { monaco } from "../../editor-core/monaco";
+import { contextMenu, type MenuContext } from "../menus";
+import { resourceContext } from "../resourceContext";
 import { showContextMenu, type ContextMenuItem } from "../ui/contextMenu";
+import { MenuActions } from "../ui/MenuActions";
 import { FileIcon } from "../ui/FileIcon";
 import { Codicon } from "../ui/labels";
 import { moveBetweenRows } from "../ui/rowKeys";
@@ -90,6 +94,7 @@ function RepositorySection({ repository }: { repository: Repository }) {
         <span class="scm-row-actions">
           {action("check", "Commit", () => executeCommand("git.commit", repository.root))}
           {action("refresh", "Refresh", () => executeCommand("git.refresh", repository.root))}
+          <MenuActions menu="scm/title" context={repositoryContext(repository)} args={[sourceControl(repository)]} hideMore />
           {action("ellipsis", "More Actions...", () => showContextMenu(repositoryMenu(repository)))}
         </span>
         {repository.count.value > 0 && <span class="scm-count">{repository.count.value}</span>}
@@ -332,40 +337,52 @@ function ResourceRow({ repository, resource }: { repository: Repository; resourc
   );
 }
 
+/** What extensions are told about a repository, as VS Code's `SourceControl`. */
+const sourceControl = (repository: Repository) => ({ id: "git", label: "Git", rootUri: monaco.Uri.file(repository.root) });
+const repositoryContext = (repository: Repository | undefined): MenuContext => ({ scmProvider: "git", scmProviderRootUri: repository ? monaco.Uri.file(repository.root).toString() : "", scmProviderHasRootUri: !!repository });
+
 function resourceMenu(repository: Repository, resource: GitResource): ContextMenuItem[] {
   const staged = resource.group === "index";
   const deleted = resource.type === "DELETED" || resource.type === "INDEX_DELETED";
-  return [
+  const own: ContextMenuItem[] = [
     { label: "Open Changes", run: () => openChange(repository, resource, { preview: false }) },
     { label: "Open File", run: () => openFile(repository, resource, { preview: false }), enabled: !deleted },
-    "-",
+    { group: "1_modification" },
     staged ? { label: "Unstage Changes", command: "git.unstage", args: [resource] } : { label: "Stage Changes", command: "git.stage", args: [resource] },
     ...(staged ? [] : [{ label: "Discard Changes", command: "git.clean", args: [resource] }]),
-    "-",
+    { group: "2_view" },
     { label: "Reveal in Explorer View", command: "workbench.files.action.showActiveFileInExplorer", args: [repository.abs(resource.rel)], enabled: !deleted },
   ];
+  const resourceUri = monaco.Uri.file(repository.abs(resource.rel));
+  return contextMenu("scm/resourceState/context", own, {
+    context: { ...repositoryContext(repository), ...resourceContext(resourceUri), scmResourceGroup: resource.group, scmResourceState: "" },
+    args: [{ resourceUri }],
+    without: "inline",
+  });
 }
 
 /** A repository's actions; the commands ask which repository when none is given. */
 function repositoryMenu(repository?: Repository): ContextMenuItem[] {
   const args = repository ? [repository.root] : undefined;
-  return [
+  const own: ContextMenuItem[] = [
+    { group: "1_branch" },
     { label: "Checkout to...", command: "git.checkout", args },
     { label: "Create Branch...", command: "git.branch", args },
     { label: "Create Branch From...", command: "git.branchFrom", args },
-    "-",
+    { group: "2_commit" },
     { label: "Commit", command: "git.commit", args },
     { label: "Commit Staged", command: "git.commitStaged", args },
     { label: "Commit All", command: "git.commitAll", args },
     { label: "Commit (Amend)", command: "git.commitAmend", args },
     { label: "Undo Last Commit", command: "git.undoCommit", args },
-    "-",
+    { group: "3_changes" },
     { label: "Stage All Changes", command: "git.stageAll", args },
     { label: "Unstage All Changes", command: "git.unstageAll", args },
     { label: "Discard All Changes", command: "git.cleanAll", args },
-    "-",
+    { group: "9_output" },
     { label: "Show Git Output", command: "git.showOutput" },
   ];
+  return contextMenu("scm/title", own, { context: repositoryContext(repository), args: repository ? [sourceControl(repository)] : [], without: "navigation" });
 }
 
 /** The view's title actions: commit, refresh, and the rest in a menu. */
@@ -381,12 +398,8 @@ export function ScmActions() {
       <button class="action-button" title="Refresh" aria-label="Refresh" onClick={() => void executeCommand("git.refresh")}>
         <Codicon name="refresh" />
       </button>
-      <button
-        class="action-button"
-        title="More Actions..."
-        aria-label="More Actions"
-        onClick={() => void showContextMenu(repositoryMenu(only))}
-      >
+      <MenuActions menu="scm/title" context={repositoryContext(only)} args={only ? [sourceControl(only)] : []} hideMore />
+      <button class="action-button" title="More Actions..." aria-label="More Actions" aria-haspopup="menu" onClick={() => void showContextMenu(repositoryMenu(only))}>
         <Codicon name="ellipsis" />
       </button>
     </>

@@ -8,7 +8,11 @@ import { settingValue } from "../config/settingValue";
 import { fileDecoration } from "../decorations/decorations";
 import { Codicon } from "../ui/labels";
 import { useActiveLine, useGlide } from "../ui/motion";
+import { monaco } from "../../editor-core/monaco";
+import { contextMenu, contextOfEditor, type MenuContext } from "../menus";
+import { resourceContext } from "../resourceContext";
 import { showContextMenu, type ContextMenuItem } from "../ui/contextMenu";
+import { MenuActions, RunActions } from "../ui/MenuActions";
 import { editors, inputFile, inputName, inputPath, type EditorEntry, type EditorGroup } from "./editors";
 import { closeEntries } from "./editorActions";
 import { AnyIcon } from "../ui/FileIcon";
@@ -57,26 +61,38 @@ function tabMenu(group: EditorGroup, entry: EditorEntry): ContextMenuItem[] {
   const index = group.indexOf(entry);
   const path = inputPath(entry.input);
   const close = (entries: EditorEntry[]) => () => closeEntries(group, entries);
-  return [
+  const own: ContextMenuItem[] = [
+    { group: "1_close" },
     { label: "Close", run: close([entry]) },
     { label: "Close Others", run: close(list.filter((e) => e !== entry)), enabled: list.length > 1 },
     { label: "Close to the Right", run: close(list.slice(index + 1)), enabled: index < list.length - 1 },
     { label: "Close Saved", run: close(list.filter((e) => !inputFile(e.input)?.dirty.value)) },
     { label: "Close All", run: close([...list]) },
-    "-",
+    { group: "1_cutcopypaste" },
     { label: "Copy Path", run: () => executeCommand("copyFilePath", path), enabled: !!path },
     { label: "Copy Relative Path", run: () => executeCommand("copyRelativeFilePath", path), enabled: !!path },
-    "-",
+    { group: "2_files" },
     { label: "Reveal in Finder", run: () => executeCommand("revealFileInOS", path), enabled: !!path },
     { label: "Reveal in Explorer View", run: () => executeCommand("workbench.files.action.showActiveFileInExplorer", path), enabled: !!path },
-    "-",
+    { group: "3_preview" },
     { label: "Keep Open", run: () => editors.pin(group, entry), enabled: entry.preview },
-    "-",
+    { group: "5_split" },
     { label: "Split Up", run: () => splitWith(group, entry, "up") },
     { label: "Split Down", run: () => splitWith(group, entry, "down") },
     { label: "Split Left", run: () => splitWith(group, entry, "left") },
     { label: "Split Right", run: () => splitWith(group, entry, "right") },
   ];
+  const { resource, context } = editorContext(entry);
+  return contextMenu("editor/title/context", own, { context, args: resource ? [resource, { groupId: editors.groups.peek().indexOf(group), editorIndex: index }] : [] });
+}
+
+/** What the menus of an editor are about. */
+function editorContext(entry: EditorEntry | undefined): { resource: monaco.Uri | undefined; context: MenuContext } {
+  const file = entry && inputFile(entry.input);
+  const path = entry && inputPath(entry.input);
+  const resource = file?.resource ?? (path ? monaco.Uri.file(path) : undefined);
+  const isDiff = entry?.input.kind === "diff";
+  return { resource, context: { ...resourceContext(resource, file?.language.value), isInDiffEditor: isDiff, textCompareEditorActive: isDiff, textCompareEditorVisible: isDiff } };
 }
 
 function splitWith(group: EditorGroup, entry: EditorEntry, direction: "up" | "down" | "left" | "right") {
@@ -243,37 +259,42 @@ export function Tabs({ group }: { group: EditorGroup }) {
         })}
         <div class={`tabs-filler${dropIndex === list.length ? " drop-before" : ""}`} />
       </div>
-      <div class="editor-actions">
-        <button
-          class="action-button"
-          title="Split Editor Right"
-          aria-label="Split Editor Right"
-          onClick={() => editors.splitGroup(group, "right")}
-          disabled={!active}
-        >
+      <EditorActions group={group} active={active} />
+    </div>
+  );
+}
+
+function EditorActions({ group, active }: { group: EditorGroup; active: EditorEntry | undefined }) {
+  const { resource, context } = editorContext(active);
+  // The editor's own keys, such as `editorLangId`, count here too.
+  void group.viewVersion.value;
+  const base = contextOfEditor(active ? group.view?.codeEditor() : undefined);
+  const args = resource ? [resource, { groupId: editors.groups.value.indexOf(group) }] : [];
+  return (
+    <div class="editor-actions">
+      <RunActions menu="editor/title/run" context={context} base={base} args={args} />
+      <MenuActions
+        menu="editor/title"
+        context={context}
+        base={base}
+        args={args}
+        more={() => [
+          { group: "5_close" },
+          { label: "Close All", run: () => closeEntries(group, [...group.editors.value]) },
+          { label: "Close Saved", run: () => closeEntries(group, group.editors.value.filter((e) => !inputFile(e.input)?.dirty.value)) },
+          { group: "6_split" },
+          { label: "Split Up", command: "workbench.action.splitEditorUp" },
+          { label: "Split Down", command: "workbench.action.splitEditorDown" },
+          { label: "Split Left", command: "workbench.action.splitEditorLeft" },
+          { label: "Split Right", command: "workbench.action.splitEditorRight" },
+          { group: "8_group" },
+          { label: "Close Group", run: () => closeGroup(group), enabled: editors.groups.value.length > 1 || group.editors.value.length > 0 },
+        ]}
+      >
+        <button class="action-button" title="Split Editor Right" aria-label="Split Editor Right" onClick={() => editors.splitGroup(group, "right")} disabled={!active}>
           <Codicon name="split-horizontal" />
         </button>
-        <button
-          class="action-button"
-          title="More Actions..."
-          aria-label="More Actions"
-          onClick={() =>
-            void showContextMenu([
-              { label: "Close All", run: () => closeEntries(group, [...group.editors.value]) },
-              { label: "Close Saved", run: () => closeEntries(group, group.editors.value.filter((e) => !inputFile(e.input)?.dirty.value)) },
-              "-",
-              { label: "Split Up", command: "workbench.action.splitEditorUp" },
-              { label: "Split Down", command: "workbench.action.splitEditorDown" },
-              { label: "Split Left", command: "workbench.action.splitEditorLeft" },
-              { label: "Split Right", command: "workbench.action.splitEditorRight" },
-              "-",
-              { label: "Close Group", run: () => closeGroup(group), enabled: editors.groups.value.length > 1 || group.editors.value.length > 0 },
-            ])
-          }
-        >
-          <Codicon name="ellipsis" />
-        </button>
-      </div>
+      </MenuActions>
     </div>
   );
 }

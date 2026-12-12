@@ -20,6 +20,7 @@ import { workspaceMemento } from "../session/session";
 import { loadChosenFileIcons } from "../themes/fileIcons";
 import { loadChosenThemes } from "../themes/themeService";
 import { restrictedByExtensions, workspaceTrusted } from "../trust/trust";
+import { registerCommandPoints } from "./commandPoints";
 import { startContributions } from "./contributions";
 import { registerLanguagePoints } from "./languagePoints";
 import { registerSettingPoints } from "./settingPoints";
@@ -72,6 +73,7 @@ export async function loadExtensions(): Promise<void> {
   registerLanguagePoints();
   registerThemePoints();
   registerSettingPoints();
+  registerCommandPoints();
   startContributions(extensionCatalog.enabled);
   // The first frame has the chosen theme's colours and icons.
   await Promise.all([loadChosenThemes(), loadChosenFileIcons()]);

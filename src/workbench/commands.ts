@@ -3,15 +3,19 @@
 // thing; this module adds the metadata the palette and menus show.
 
 import { CommandsRegistry } from "monaco-editor/platform/commands/common/commands";
-import { ContextKeyExpr } from "monaco-editor/platform/contextkey/common/contextkey";
 import { toDisposable, type Disposable } from "../base/event";
-import { commandService, contextKeyService } from "./services";
+import { commandService } from "./services";
 import { notifications } from "./notifications/notifications";
 import { errorMessage } from "../platform/ipc";
+
+/** A codicon, or files of pictures for the two appearances. */
+export type CommandIcon = string | { light: string; dark: string };
 
 export interface CommandDescriptor {
   id: string;
   title: string;
+  /** In a toolbar or a menu. */
+  icon?: CommandIcon;
   /** Shown before the title in the command palette, e.g. "View". */
   category?: string;
   /** Listed in the command palette. Default true. */
@@ -41,20 +45,6 @@ export function titledCommands(): CommandDescriptor[] {
 
 export function getCommand(id: string): CommandDescriptor | undefined {
   return descriptors.get(id);
-}
-
-/** Commands the palette may list now: titled, `f1`, precondition met. */
-export function paletteCommands(): CommandDescriptor[] {
-  const result: CommandDescriptor[] = [];
-  for (const command of descriptors.values()) {
-    if (command.f1 === false) continue;
-    if (command.precondition) {
-      const expr = ContextKeyExpr.deserialize(command.precondition);
-      if (!contextKeyService().contextMatchesRules(expr)) continue;
-    }
-    result.push(command);
-  }
-  return result;
 }
 
 export function commandLabel(command: CommandDescriptor): string {

@@ -130,7 +130,7 @@ describe("the Extensions view (EXT-2)", () => {
   });
 
   it("offers what makes sense for an extension", async () => {
-    const enabled = (id: string) => Object.fromEntries(extensionMenu(extensionCatalog.entry(id)!).flatMap((item) => (item === "-" ? [] : [[item.label, item.enabled ?? true]])));
+    const enabled = (id: string) => Object.fromEntries(extensionMenu(extensionCatalog.entry(id)!).flatMap((item) => (item === "-" || "group" in item ? [] : [[item.label, item.enabled ?? true]])));
     expect(enabled("pub.one")).toMatchObject({ Enable: false, Disable: true, "Disable (Workspace)": true, "Enable (Workspace)": false });
     expect(enabled("pub.two")).toMatchObject({ Enable: true, Disable: false, "Disable (Workspace)": false, "Enable (Workspace)": true, Uninstall: true });
     extensionCatalog.safeMode.value = true;

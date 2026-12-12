@@ -6,6 +6,7 @@ vi.mock("./debugService", () => ({}));
 vi.mock("../editor/editors", () => ({ editors: {} }));
 vi.mock("../quickinput/quickinput", () => ({ quickInput: {} }));
 vi.mock("../ui/contextMenu", () => ({ showContextMenu: () => undefined }));
+vi.mock("../menus", () => ({ contextMenu: () => [], contextOfEditor: () => undefined }));
 
 const { expressionAt } = await import("./debugEditor");
 

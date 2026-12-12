@@ -12,6 +12,7 @@ import { DebugToolbar } from "./DebugToolbar";
 import { editors } from "../editor/editors";
 import { keybindingLabel } from "../keybindings/defaults";
 import { quickInput } from "../quickinput/quickinput";
+import { contextMenu } from "../menus";
 import { showContextMenu, type ContextMenuItem } from "../ui/contextMenu";
 import { Codicon } from "../ui/labels";
 import { moveBetweenRows } from "../ui/rowKeys";
@@ -334,7 +335,10 @@ function variableMenu(session: DebugSession, item: TreeItem): ContextMenuItem[] 
     items.push({ label: "Copy as Expression", run: () => writeText(variable.evaluateName!) });
     items.push("-", { label: "Add to Watch", run: () => addWatch(variable.evaluateName!) });
   }
-  return items;
+  return contextMenu("debug/variables/context", items, {
+    context: { debugType: session.configuration.type, debugProtocolVariableMenuContext: variable.__vscodeVariableMenuContext, variableEvaluateNamePresent: !!variable.evaluateName },
+    args: [{ sessionId: session.id, container: { variablesReference: item.parentReference, name: "" }, variable }],
+  });
 }
 
 function VariablesView() {
@@ -513,7 +517,9 @@ function FrameRow({ session, thread, frame, depth }: { session: DebugSession; th
       }}
       onContextMenu={(e) => {
         e.preventDefault();
-        void showContextMenu([{ label: "Copy Call Stack", run: () => writeText(thread.frames.peek().map((f) => `${f.name}${f.source?.path ? ` (${f.source.path}:${f.line})` : ""}`).join("\n")) }]);
+        const own: ContextMenuItem[] = [{ label: "Copy Call Stack", run: () => writeText(thread.frames.peek().map((f) => `${f.name}${f.source?.path ? ` (${f.source.path}:${f.line})` : ""}`).join("\n")) }];
+        const context = { debugType: session.configuration.type, callStackItemType: "stackFrame", callStackItemStopped: true };
+        void showContextMenu(contextMenu("debug/callstack/context", own, { context, args: [{ sessionId: session.id, threadId: `thread:${session.id}:${thread.id}`, frameId: `frame:${session.id}:${frame.id}` }] }));
       }}
     >
       <span class="debug-twistie">{thread.frames.value[0] === frame && <Codicon name="debug-stackframe" class="debug-frame-arrow" />}</span>

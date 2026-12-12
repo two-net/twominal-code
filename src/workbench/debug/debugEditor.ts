@@ -9,6 +9,7 @@ import type { TextFile } from "../../editor-core/textFile";
 import { settingValue } from "../config/settingValue";
 import { editors } from "../editor/editors";
 import { quickInput } from "../quickinput/quickinput";
+import { contextMenu, contextOfEditor } from "../menus";
 import { showContextMenu, type ContextMenuItem } from "../ui/contextMenu";
 import { debuggers } from "./adapters";
 import { breakpointIcon, breakpointMessage, type SourceBreakpoint } from "./breakpoints";
@@ -201,7 +202,7 @@ function attach(editor: monaco.editor.ICodeEditor): void {
       const path = pathOf(model!);
       if (e.event.rightButton || (e.event.ctrlKey && e.event.leftButton && navigator.platform.startsWith("Mac"))) {
         e.event.preventDefault();
-        void showContextMenu(glyphMenu(model!, line));
+        void showContextMenu(contextMenu("editor/lineNumber/context", glyphMenu(model!, line), { base: contextOfEditor(editor), args: [{ uri: model!.uri, lineNumber: line }] }));
         return;
       }
       if (!e.event.leftButton) return;

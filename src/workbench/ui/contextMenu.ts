@@ -2,7 +2,7 @@
 // run workbench commands or their own action; a command's keybinding is
 // shown next to it.
 
-import { Menu, type CheckMenuItemOptions, type MenuItemOptions, type PredefinedMenuItemOptions } from "@tauri-apps/api/menu";
+import { Menu, type CheckMenuItemOptions, type MenuItemOptions, type PredefinedMenuItemOptions, type SubmenuOptions } from "@tauri-apps/api/menu";
 import { executeCommand } from "../commands";
 import { keybindingService } from "../services";
 
@@ -15,17 +15,27 @@ export type ContextMenuItem =
       enabled?: boolean;
       /** A check mark: shown as a checkable item. */
       checked?: boolean;
+      /** Those of a submenu. */
+      items?: ContextMenuItem[];
     }
-  | "-";
+  | "-"
+  /** Starts a group: a line, and where extensions add to it (see menus.ts). */
+  | { group: string };
 
 let open: Menu | undefined;
 
-export async function showContextMenu(items: readonly ContextMenuItem[]): Promise<void> {
-  const options: (MenuItemOptions | CheckMenuItemOptions | PredefinedMenuItemOptions)[] = [];
+type NativeItem = MenuItemOptions | CheckMenuItemOptions | PredefinedMenuItemOptions | SubmenuOptions;
+
+function nativeItems(items: readonly ContextMenuItem[]): NativeItem[] {
+  const options: NativeItem[] = [];
   for (const item of items) {
-    if (item === "-") {
+    if (item === "-" || "group" in item) {
       const last = options[options.length - 1];
       if (last && !("item" in last)) options.push({ item: "Separator" });
+      continue;
+    }
+    if (item.items) {
+      options.push({ text: item.label, enabled: item.enabled ?? true, items: nativeItems(item.items) } satisfies SubmenuOptions);
       continue;
     }
     const accelerator = item.command
@@ -43,6 +53,11 @@ export async function showContextMenu(items: readonly ContextMenuItem[]): Promis
     });
   }
   while (options.length && "item" in options[options.length - 1]) options.pop();
+  return options;
+}
+
+export async function showContextMenu(items: readonly ContextMenuItem[]): Promise<void> {
+  const options = nativeItems(items);
   if (options.length === 0) return;
   // The previous menu's resources go once a new one opens.
   void open?.close();

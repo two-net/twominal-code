@@ -11,6 +11,7 @@ import { setProduct } from "./workbench/product";
 import { startServices } from "./workbench/services";
 import { monacoNotificationBridge, notifications } from "./workbench/notifications/notifications";
 import { startGlobalContextKeys } from "./workbench/context";
+import { startMenus } from "./workbench/menus";
 import { configuration } from "./workbench/config/configuration";
 import { startLayout } from "./workbench/layout/layoutContribution";
 import { startCommandsQuickAccess } from "./workbench/quickinput/commandsQuickAccess";
@@ -79,6 +80,7 @@ export async function start(): Promise<void> {
 
   startServices(monacoNotificationBridge);
   startGlobalContextKeys();
+  startMenus();
   await startMainLog().catch((err) => console.error(err));
   setEditorSettings(configuration);
   await configuration

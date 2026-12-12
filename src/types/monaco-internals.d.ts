@@ -64,6 +64,18 @@ declare module "monaco-editor/platform/contextkey/common/contextkey" {
   export const IContextKeyService: ServiceIdentifier<IContextKeyService>;
 }
 
+declare module "monaco-editor/platform/contextkey/browser/contextKeyService" {
+  import type { IContextKeyService } from "monaco-editor/platform/contextkey/common/contextkey";
+  import type { IDisposable } from "monaco-editor/base/common/lifecycle";
+  /** What it needs to know the values of `config.*` keys. */
+  export interface ConfigurationForKeys {
+    getValue(key: string): unknown;
+    /** `source` 7: the defaults changed. */
+    onDidChangeConfiguration(listener: (e: { source: number; affectedKeys: Iterable<string> }) => void): IDisposable;
+  }
+  export const ContextKeyService: new (configuration: ConfigurationForKeys) => IContextKeyService;
+}
+
 declare module "monaco-editor/platform/commands/common/commands" {
   import type { ServiceIdentifier } from "monaco-editor/platform/instantiation/common/instantiation";
   import type { IDisposable } from "monaco-editor/base/common/lifecycle";
@@ -320,11 +332,17 @@ declare module "monaco-editor/base/browser/markdownRenderer" {
 declare module "monaco-editor/platform/actions/common/actions" {
   import type { ContextKeyExpression } from "monaco-editor/platform/contextkey/common/contextkey";
   export class MenuId {
+    constructor(id: string);
     /** The editor's context menu. */
     static readonly EditorContext: MenuId;
   }
+  interface Place {
+    when?: ContextKeyExpression;
+    group?: string;
+    order?: number;
+  }
   export const MenuRegistry: {
-    appendMenuItem(menu: MenuId, item: { command: { id: string; title: string }; when?: ContextKeyExpression; group?: string; order?: number }): { dispose(): void };
+    appendMenuItem(menu: MenuId, item: Place & ({ command: { id: string; title: string; precondition?: ContextKeyExpression } } | { title: string; submenu: MenuId })): { dispose(): void };
   };
 }
 

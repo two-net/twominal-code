@@ -1,0 +1,195 @@
+// Menus that more than one part of the app adds to (SRS EXT-5). They have
+// VS Code's names, such as "explorer/context", and its groups. The place that
+// shows a menu has items of its own, and gets those of extensions with them.
+
+import { signal } from "@preact/signals";
+import { MenuId, MenuRegistry } from "monaco-editor/platform/actions/common/actions";
+import { ContextKeyExpr, type ContextKeyExpression, type IContextKeyService } from "monaco-editor/platform/contextkey/common/contextkey";
+import { DisposableStore, toDisposable, type Disposable } from "../base/event";
+import { getCommand, titledCommands, type CommandDescriptor, type CommandIcon } from "./commands";
+import { contextKeyService } from "./services";
+import type { ContextMenuItem } from "./ui/contextMenu";
+
+export interface MenuItem {
+  /** One of these two. */
+  command?: string;
+  submenu?: string;
+  /** Runs instead while Alt is held. */
+  alt?: string;
+  when?: string;
+  /** "navigation" comes first and, in a toolbar, is what shows there. */
+  group?: string;
+  order?: number;
+}
+
+export interface Submenu {
+  id: string;
+  label: string;
+  icon?: CommandIcon;
+}
+
+const menus = new Map<string, MenuItem[]>();
+const submenus = new Map<string, Submenu>();
+/** The context keys that decide about items. */
+const keys = new Set<string>();
+/** Goes up when a menu may have other items. */
+export const menusVersion = signal(0);
+
+/** Menus that Monaco shows itself. */
+const MONACO: Readonly<Record<string, MenuId>> = { "editor/context": MenuId.EditorContext };
+
+const expressions = new Map<string, ContextKeyExpression | undefined>();
+function expression(when: string | undefined): ContextKeyExpression | undefined {
+  if (!when) return undefined;
+  if (!expressions.has(when)) expressions.set(when, ContextKeyExpr.deserialize(when));
+  return expressions.get(when);
+}
+
+/** Values of context keys that hold only for what a menu is about. */
+export type MenuContext = Readonly<Record<string, unknown>>;
+
+/** Whether a `when` clause holds. `context` counts before `base`, which is the window's if it is not given. */
+export function holds(when: string | undefined, context: MenuContext = {}, base: IContextKeyService = contextKeyService()): boolean {
+  const own = expression(when);
+  return !own || own.evaluate({ getValue: (key) => (Object.hasOwn(context, key) ? context[key] : base.getContextKeyValue(key)) });
+}
+
+export function registerMenuItems(menu: string, items: readonly MenuItem[]): Disposable {
+  const added = [...items];
+  menus.set(menu, [...(menus.get(menu) ?? []), ...added]);
+  const store = new DisposableStore();
+  store.add(
+    toDisposable(() => {
+      menus.set(menu, (menus.get(menu) ?? []).filter((item) => !added.includes(item)));
+      menusVersion.value++;
+    }),
+  );
+  for (const item of added) expression(item.when)?.keys().forEach((key) => keys.add(key));
+  // An item may come before its command, so Monaco's get theirs when they are looked at.
+  if (MONACO[menu]) store.add(addToMonaco(MONACO[menu], added));
+  menusVersion.value++;
+  return store;
+}
+
+function addToMonaco(menu: MenuId, items: readonly MenuItem[]): Disposable {
+  const store = new DisposableStore();
+  for (const item of items) {
+    const common = { when: expression(item.when), group: item.group, order: item.order };
+    const submenu = item.submenu ? submenus.get(item.submenu) : undefined;
+    const command = item.command ? getCommand(item.command) : undefined;
+    if (submenu) store.add(MenuRegistry.appendMenuItem(menu, { ...common, title: submenu.label, submenu: monacoSubmenu(submenu.id, store) }));
+    else if (command) store.add(MenuRegistry.appendMenuItem(menu, { ...common, command: { id: command.id, title: command.title, precondition: expression(command.precondition) } }));
+  }
+  return store;
+}
+
+let submenuCount = 0;
+/** Monaco's own copy of a submenu, as it is now. */
+function monacoSubmenu(id: string, store: DisposableStore): MenuId {
+  const menu = new MenuId(`twominal.submenu.${submenuCount++}`);
+  store.add(addToMonaco(menu, menus.get(id) ?? []));
+  return menu;
+}
+
+export function registerSubmenu(submenu: Submenu): Disposable {
+  submenus.set(submenu.id, submenu);
+  menusVersion.value++;
+  return toDisposable(() => {
+    if (submenus.get(submenu.id) === submenu) submenus.delete(submenu.id);
+    menusVersion.value++;
+  });
+}
+
+export interface ResolvedItem {
+  label: string;
+  icon?: CommandIcon;
+  group: string;
+  command?: string;
+  alt?: string;
+  enabled: boolean;
+  /** Those of a submenu. */
+  items?: ResolvedItem[];
+}
+
+/** VS Code's order of groups: "navigation" first, then by name, then what is in none. */
+export function compareGroups(a: string, b: string): number {
+  if (a === b) return 0;
+  if (!a || !b) return a ? -1 : 1;
+  if (a === "navigation" || b === "navigation") return a === "navigation" ? -1 : 1;
+  return a < b ? -1 : 1;
+}
+
+/** The items of a menu that apply now, in order. */
+export function menuItems(menu: string, context?: MenuContext, base?: IContextKeyService, around: readonly string[] = []): ResolvedItem[] {
+  const found = (menus.get(menu) ?? []).flatMap((item): (ResolvedItem & { order: number })[] => {
+    if (!holds(item.when, context, base)) return [];
+    const common = { group: item.group ?? "", order: item.order ?? 0 };
+    if (item.submenu) {
+      const submenu = submenus.get(item.submenu);
+      // One could be inside itself.
+      const items = submenu && !around.includes(submenu.id) ? menuItems(submenu.id, context, base, [...around, submenu.id]) : [];
+      return submenu && items.length ? [{ ...common, label: submenu.label, icon: submenu.icon, enabled: true, items }] : [];
+    }
+    const command = item.command ? getCommand(item.command) : undefined;
+    return command ? [{ ...common, label: command.title, icon: command.icon, command: command.id, alt: item.alt, enabled: holds(command.precondition, context, base) }] : [];
+  });
+  return found.sort((a, b) => compareGroups(a.group, b.group) || a.order - b.order || a.label.localeCompare(b.label));
+}
+
+/** Items as a context menu shows them, with a line between the groups. */
+export function asContextMenu(items: readonly ResolvedItem[], args: readonly unknown[]): ContextMenuItem[] {
+  return items.flatMap((item, i): ContextMenuItem[] => {
+    const one: ContextMenuItem = { label: item.label, command: item.command, args: [...args], enabled: item.enabled, items: item.items && asContextMenu(item.items, args) };
+    return i > 0 && items[i - 1]!.group !== item.group ? ["-", one] : [one];
+  });
+}
+
+/**
+ * The items of the place that shows the menu, with those of extensions in
+ * their groups. In `own`, `{ group }` starts one; its name is VS Code's.
+ * `without`: a group that a toolbar shows as buttons.
+ */
+export function contextMenu(menu: string, own: readonly ContextMenuItem[], { context, base, args = [], without }: { context?: MenuContext; base?: IContextKeyService; args?: readonly unknown[]; without?: string } = {}): ContextMenuItem[] {
+  const groups = new Map<string, ContextMenuItem[]>();
+  const groupOf = (name: string) => {
+    if (!groups.has(name)) groups.set(name, []);
+    return groups.get(name)!;
+  };
+  let current = "navigation";
+  for (const item of own) {
+    if (typeof item === "object" && "group" in item) current = item.group;
+    else groupOf(current).push(item);
+  }
+  for (const item of menuItems(menu, context, base)) if (item.group !== without) groupOf(item.group).push(...asContextMenu([item], args));
+  return [...groups].sort(([a], [b]) => compareGroups(a, b)).flatMap(([, items]) => ["-" as const, ...items]);
+}
+
+/** An editor's own context keys, such as `editorLangId`, with the window's behind them. */
+export function contextOfEditor(editor: object | undefined): IContextKeyService | undefined {
+  return (editor as { contextKeyService?: IContextKeyService } | undefined)?.contextKeyService;
+}
+
+let activeContext: () => IContextKeyService | undefined = () => undefined;
+/** Where the context keys of the active editor are, such as `editorLangId`. */
+export function setActiveContext(active: () => IContextKeyService | undefined): void {
+  activeContext = active;
+}
+
+/** Commands the palette may list now: titled, `f1`, and nothing says otherwise. */
+export function paletteCommands(): CommandDescriptor[] {
+  const base = activeContext();
+  const shown = new Map<string, boolean>();
+  for (const { command, when } of menus.get("commandPalette") ?? []) if (command) shown.set(command, shown.get(command) === true || holds(when, {}, base));
+  return titledCommands().filter((command) => command.f1 !== false && shown.get(command.id) !== false && holds(command.precondition, {}, base));
+}
+
+/** Tells about changes of the context that can change a menu. After `startMenus`, for the window's own context. */
+export function followContext(base: IContextKeyService, changed: () => void): Disposable {
+  return base.onDidChangeContext((e) => {
+    if (e.affectsSome(keys)) changed();
+  });
+}
+
+export function startMenus(): void {
+  followContext(contextKeyService(), () => menusVersion.value++);
+}

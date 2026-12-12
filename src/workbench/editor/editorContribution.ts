@@ -5,7 +5,6 @@ import { effect } from "@preact/signals";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
-import { dirname, extname } from "../../base/paths";
 import { isMac, isWindows } from "../../base/os";
 import { textFiles } from "../../editor-core/textFiles";
 import { monaco } from "../../editor-core/monaco";
@@ -13,7 +12,9 @@ import { recentAdd } from "../../platform/ipc";
 import { registerCommand } from "../commands";
 import { createContextKey } from "../context";
 import { configuration } from "../config/configuration";
+import { contextOfEditor, setActiveContext } from "../menus";
 import { product } from "../product";
+import { resourceContext } from "../resourceContext";
 import { notifications } from "../notifications/notifications";
 import { editorAreaContent } from "../layout/Workbench";
 import { h } from "preact";
@@ -318,6 +319,7 @@ function registerEditorCommands(): void {
 }
 
 function startContextKeys(): void {
+  setActiveContext(() => contextOfEditor(editors.activeCodeEditor()));
   const editorIsOpen = createContextKey("editorIsOpen", false);
   const groupEmpty = createContextKey("activeEditorGroupEmpty", true);
   const multipleGroups = createContextKey("multipleEditorGroups", false);
@@ -327,12 +329,7 @@ function startContextKeys(): void {
   const dirty = createContextKey("activeEditorIsDirty", false);
   const notPreview = createContextKey("activeEditorIsNotPreview", false);
   const activeEditor = createContextKey<string>("activeEditor", "");
-  const langId = createContextKey<string>("resourceLangId", "");
-  const filename = createContextKey<string>("resourceFilename", "");
-  const ext = createContextKey<string>("resourceExtname", "");
-  const dir = createContextKey<string>("resourceDirname", "");
-  const path = createContextKey<string>("resourcePath", "");
-  const scheme = createContextKey<string>("resourceScheme", "");
+  const resourceKeys = Object.entries(resourceContext(undefined)).map(([name, none]) => [name, createContextKey<unknown>(name, none)] as const);
   const compareActive = createContextKey("textCompareEditorActive", false);
   effect(() => {
     const groups = editors.groups.value;
@@ -360,13 +357,8 @@ function startContextKeys(): void {
               : "workbench.editors.binaryResourceEditor",
     );
     compareActive.set(entry?.input.kind === "diff");
-    const p = entry ? inputPath(entry.input) : undefined;
-    langId.set(file?.model.getLanguageId() ?? "");
-    filename.set(entry ? inputName(entry.input) : "");
-    ext.set(p ? extname(p) : "");
-    dir.set(p ? dirname(p) : "");
-    path.set(p ?? "");
-    scheme.set(file ? file.resource.scheme : p ? "file" : "");
+    const context = resourceContext(file?.resource ?? (entry && inputPath(entry.input)), file?.language.value);
+    for (const [name, key] of resourceKeys) key.set(context[name]);
   });
 }
 

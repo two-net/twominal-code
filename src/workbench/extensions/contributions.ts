@@ -71,9 +71,13 @@ export function contributorOf(entry: Pick<ExtensionEntry, "id" | "name" | "built
 function contribute(entry: ExtensionEntry): Disposable {
   const store = new DisposableStore();
   const extension = contributorOf(entry);
-  for (const [key, value] of Object.entries(entry.manifest?.contributes ?? {})) {
+  const contributes = entry.manifest?.contributes ?? {};
+  // In the order the points were named: what others build on comes first.
+  for (const [key, add] of points) {
+    const value = contributes[key];
+    if (value === undefined || value === null) continue;
     try {
-      const added = points.get(key)?.(extension, value);
+      const added = add(extension, value);
       if (added) store.add(added);
     } catch (error) {
       extension.warn(`"${key}" cannot be used: ${errorMessage(error)}`);

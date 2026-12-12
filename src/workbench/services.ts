@@ -10,21 +10,28 @@ import { IKeybindingService } from "monaco-editor/platform/keybinding/common/key
 import type { IKeybindingService as KeybindingService } from "monaco-editor/platform/keybinding/common/keybinding";
 import { IContextKeyService } from "monaco-editor/platform/contextkey/common/contextkey";
 import type { IContextKeyService as ContextKeyService } from "monaco-editor/platform/contextkey/common/contextkey";
+import { ContextKeyService as MonacoContextKeyService } from "monaco-editor/platform/contextkey/browser/contextKeyService";
 import { ICommandService } from "monaco-editor/platform/commands/common/commands";
 import type { ICommandService as CommandService } from "monaco-editor/platform/commands/common/commands";
 import { IConfigurationService } from "monaco-editor/platform/configuration/common/configuration";
 import { IStandaloneThemeService } from "monaco-editor/editor/standalone/common/standaloneTheme";
+import { configuration } from "./config/configuration";
 
 let started = false;
 
 /**
  * Starts the services, replacing Monaco's console-only notification service
- * with the workbench's. Must run before anything creates an editor.
+ * with the workbench's, and giving `when` clauses the app's settings
+ * (`config.editor.tabSize`). Must run before anything creates an editor.
  */
 export function startServices(notificationService: object): void {
   if (started) return;
   started = true;
-  StandaloneServices.initialize({ notificationService });
+  const settings = {
+    getValue: (key: string) => configuration.get(key),
+    onDidChangeConfiguration: (listener: (e: { source: number; affectedKeys: readonly string[] }) => void) => configuration.onDidChange(({ keys }) => listener({ source: 2, affectedKeys: keys })),
+  };
+  StandaloneServices.initialize({ notificationService, contextKeyService: new MonacoContextKeyService(settings) });
   // Installs the codicon and theme CSS for the whole window, not only
   // inside editors: the workbench uses the same icons.
   StandaloneServices.get(IStandaloneThemeService).registerEditorContainer(document.body);

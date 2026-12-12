@@ -13,6 +13,9 @@ import { fileDecoration } from "../decorations/decorations";
 import { Codicon } from "../ui/labels";
 import { explorerIcons } from "../themes/fileIcons";
 import { FileIcon } from "../ui/FileIcon";
+import { monaco } from "../../editor-core/monaco";
+import { contextMenu } from "../menus";
+import { resourceContext } from "../resourceContext";
 import { showContextMenu, type ContextMenuItem } from "../ui/contextMenu";
 import { notifications } from "../notifications/notifications";
 import { vimActive } from "../vim/vimMode";
@@ -41,29 +44,33 @@ function itemMenu(item: ExplorerItem | undefined): ContextMenuItem[] {
   const isWorkspaceFolder = !!item && !!model?.multiRoot && model.isRoot(item);
   const isFile = !!item && !item.isDirectory;
   const reveal = isMac() ? "Reveal in Finder" : "Reveal in File Explorer";
-  return [
+  const path = item?.path ?? root?.path;
+  const own: ContextMenuItem[] = [
     { label: "New File...", command: "explorer.newFile" },
     { label: "New Folder...", command: "explorer.newFolder" },
-    { label: reveal, command: "revealFileInOS", args: [item?.path ?? root?.path] },
+    { label: reveal, command: "revealFileInOS", args: [path] },
     "-",
-    ...(isFile
-      ? ([{ label: "Open to the Side", command: "explorer.openToSide" }, "-"] as ContextMenuItem[])
-      : ([{ label: "Find in Folder...", command: "filesExplorer.findInFolder", args: [item?.path ?? root?.path] }, "-"] as ContextMenuItem[])),
-    { label: "Add to Agent Thread", command: "twominal.agents.addFile", args: [item?.path ?? root?.path] },
-    "-",
+    isFile ? { label: "Open to the Side", command: "explorer.openToSide" } : { label: "Find in Folder...", command: "filesExplorer.findInFolder", args: [path] },
+    { group: "4_agents" },
+    { label: "Add to Agent Thread", command: "twominal.agents.addFile", args: [path] },
+    { group: "5_cutcopypaste" },
     { label: "Cut", command: "filesExplorer.cut", enabled: !isRoot },
     { label: "Copy", command: "filesExplorer.copy", enabled: !isRoot },
     { label: "Paste", command: "filesExplorer.paste", enabled: !!explorer.clipboard.value },
-    "-",
-    { label: "Copy Path", command: "copyFilePath", args: [item?.path ?? root?.path] },
-    { label: "Copy Relative Path", command: "copyRelativeFilePath", args: [item?.path ?? root?.path] },
-    "-",
+    { group: "6_copypath" },
+    { label: "Copy Path", command: "copyFilePath", args: [path] },
+    { label: "Copy Relative Path", command: "copyRelativeFilePath", args: [path] },
+    { group: "7_modification" },
     { label: "Rename...", command: "renameFile", enabled: !isRoot },
     { label: "Delete", command: "moveFileToTrash", enabled: !isRoot },
     ...(isWorkspaceFolder
-      ? (["-", { label: "Add Folder to Workspace...", command: "workbench.action.addRootFolder" }, { label: "Remove Folder from Workspace", command: "workbench.action.removeRootFolder", args: [item!.path] }] as ContextMenuItem[])
+      ? ([{ group: "8_workspace" }, { label: "Add Folder to Workspace...", command: "workbench.action.addRootFolder" }, { label: "Remove Folder from Workspace", command: "workbench.action.removeRootFolder", args: [item!.path] }] as ContextMenuItem[])
       : []),
   ];
+  const selected = explorer.selection.value;
+  const uris = (item && selected.includes(item) ? selected : item ? [item] : []).map((one) => monaco.Uri.file(one.path));
+  const context = { ...resourceContext(path, isFile ? undefined : ""), explorerResourceIsFolder: !isFile, explorerResourceIsRoot: isRoot, listMultiSelection: uris.length > 1, listDoubleSelection: uris.length === 2 };
+  return contextMenu("explorer/context", own, { context, args: path ? [monaco.Uri.file(path), uris.length ? uris : [monaco.Uri.file(path)]] : [] });
 }
 
 function InlineInput({ initial, siblings, current, isDirectory, depth, onCommit }: {

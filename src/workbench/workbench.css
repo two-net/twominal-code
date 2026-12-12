@@ -530,6 +530,27 @@ body.sash-dragging-horizontal * {
   background: var(--wb-list-hover);
 }
 
+/* From an extension, without an icon. */
+.action-button.labelled {
+  width: auto;
+  padding: 0 6px;
+}
+
+.action-button.narrow {
+  width: 14px;
+}
+
+.command-icon {
+  display: inline-flex;
+  width: 16px;
+  height: 16px;
+}
+
+.command-icon > img {
+  width: 100%;
+  height: 100%;
+}
+
 .action-button.checked {
   background: var(--wb-list-active);
   outline: 1px solid var(--wb-accent);

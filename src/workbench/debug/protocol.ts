@@ -68,6 +68,8 @@ export interface Variable {
   namedVariables?: number;
   indexedVariables?: number;
   presentationHint?: { kind?: string; attributes?: string[]; visibility?: string };
+  /** What `when` clauses of extensions can ask for, from their own adapter. */
+  __vscodeVariableMenuContext?: string;
 }
 
 /** A breakpoint as the adapter reports it. */

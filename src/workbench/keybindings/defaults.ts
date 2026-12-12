@@ -28,7 +28,7 @@ export interface DefaultKeybinding {
   source?: string;
 }
 
-function keyForThisPlatform(key: DefaultKeybinding["key"]): string | null | undefined {
+export function keyForThisPlatform(key: DefaultKeybinding["key"]): string | null | undefined {
   if (typeof key === "string") return key;
   switch (os()) {
     case "macos":

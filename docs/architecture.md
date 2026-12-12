@@ -241,6 +241,10 @@ A layer's forbidden settings are removed from the values after a file is read (`
 
 - **`src/workbench/extensions/contributions.ts`** puts in what manifests declare, and takes it out again when an extension is turned off. Each kind is a contribution point, registered with `contributionPoint(key, add)`. `add` gives back how to undo it, so whatever a point registers with needs a `dispose`.
 
+A menu that extensions add to has a name of VS Code's, such as "explorer/context". The place that shows it calls `contextMenu(name, its own items, { context, args })`, or draws `<MenuActions menu=name />` in a toolbar (`src/workbench/menus.ts`). `context` has the keys that hold only for what the menu is about; `holds()` tests `when` clauses with them. The app's settings are there as `config.*`.
+
+Commands, menus and keys of an extension are left out until `setCommandRunner` has been called, because only the extension's program can run them.
+
 Extensions that come with the app are ordinary ones, with `source.kind` "builtin". `scripts/builtin-extensions.mjs` names them and the commit of VS Code they are from. They are not in this repository.
 
 `installed.json` is the truth about what is installed. An update unpacks beside the old version and then changes that file, so a window that runs the old version keeps its files. Folders that the file does not name go when no window uses them (`sweep`).

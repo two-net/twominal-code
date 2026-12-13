@@ -82,6 +82,8 @@ export interface CustomInput {
   focus?(): void;
   /** No tab shows it any more. */
   dispose?(): void;
+  /** Asks the user, if something would be lost that is no document. */
+  mayClose?(): Promise<boolean>;
   /** What a saved layout keeps, for what `registerEditorType` was given. */
   save?(): { type: string; data: unknown } | undefined;
 
@@ -453,6 +455,7 @@ class Editors {
       }
     }
     const dirty = [...new Set(entries.map((e) => inputDocument(e.input)).filter((f): f is Unsaved => !!f && f.dirty.value && !stillShown.has(f)))];
+    for (const { input } of entries) if (input.kind === "custom" && input.mayClose && !(await input.mayClose())) return false;
     if (dirty.length > 0 && !(await confirm(dirty))) return false;
     batch(() => {
       for (const entry of entries) {

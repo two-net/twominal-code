@@ -74,7 +74,7 @@ export async function startTestHost(extensions: Record<string, TestExtension>, o
     app: { name: "Test", version: "0.0.0", uriScheme: "test", language: "en", sessionId: "s", machineId: "m" },
     extensions: await Promise.all(Object.entries(extensions).map(([name, extension]) => makeExtension(join(folder, "extensions"), name, extension))),
     workspace: { folders: [], trusted: true },
-    shell: "/bin/sh",
+    shell: "/bin/sh", environment: {},
     paths: { data: join(folder, "data"), workspaceData: join(folder, "workspace"), logs: join(folder, "logs") },
     ...options.init,
   };

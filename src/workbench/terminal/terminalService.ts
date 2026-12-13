@@ -1,13 +1,14 @@
 // The integrated terminals of this window (SRS WB-8): groups of side-by-side
-// terminals, the active one, profiles, and the context keys VS Code's
-// terminal keybindings test.
+// terminals in the panel, those in editors and those that nobody sees, the
+// active one, profiles, and the context keys VS Code's terminal keybindings
+// test.
 
 import { batch, computed, effect, signal, untracked } from "@preact/signals";
 import { message } from "@tauri-apps/plugin-dialog";
 import { caretBlinks, motionLevel } from "../../base/motion";
 import { os } from "../../base/os";
 import { FONT_FEATURES_SETTING } from "../../editor-core/fonts";
-import { terminalDefaultShell, terminalKillWindow, terminalWhich } from "../../platform/ipc";
+import { errorMessage, terminalDefaultShell, terminalKillWindow, terminalWhich } from "../../platform/ipc";
 import { executeCommand } from "../commands";
 import { configuration } from "../config/configuration";
 import { settingValue } from "../config/settingValue";
@@ -17,11 +18,12 @@ import { notifications } from "../notifications/notifications";
 import { product } from "../product";
 import { activeTheme } from "../themes/themeService";
 import { contextMenu } from "../menus";
+import type { ItemIcon } from "../ui/FileIcon";
 import { showContextMenu } from "../ui/contextMenu";
 import { openPanel } from "../views/views";
 import { workspaceFolders } from "../workspace";
 import { activeWorkspaceFolder, pickWorkspaceFolder } from "../workspacePicker";
-import { TerminalInstance, type TerminalHost, type TerminalLaunch } from "./terminalInstance";
+import { TerminalInstance, type CloseReason, type TerminalHost, type TerminalLaunch } from "./terminalInstance";
 import {
   commandsToSkipShell,
   DEFAULT_PROFILES,
@@ -47,8 +49,25 @@ export class TerminalGroup {
 
 export const terminalGroups = signal<TerminalGroup[]>([]);
 export const activeGroup = signal<TerminalGroup | undefined>(undefined);
+/** Those in the panel. */
 export const allTerminals = computed(() => terminalGroups.value.flatMap((g) => g.instances.value));
-export const activeTerminal = computed(() => activeGroup.value?.active.value);
+export const activePanelTerminal = computed(() => activeGroup.value?.active.value);
+
+/** Where a terminal is, if it is not in the panel. */
+export interface TerminalPlace {
+  /** False for one that nobody sees yet. */
+  readonly visible: boolean;
+  reveal(preserveFocus: boolean): void;
+  /** The terminal is gone, or goes somewhere else. */
+  leave(): void;
+}
+const places = signal<ReadonlyMap<TerminalInstance, TerminalPlace>>(new Map());
+export const placeOf = (instance: TerminalInstance): TerminalPlace | undefined => places.value.get(instance);
+/** Those in the panel, in editors, and those that nobody sees. */
+export const everyTerminal = computed(() => [...allTerminals.value, ...places.value.keys()]);
+/** One in an editor, while it was the last that was used. */
+const activeElsewhere = signal<TerminalInstance | undefined>(undefined);
+export const activeTerminal = computed(() => activeElsewhere.value ?? activePanelTerminal.value);
 /** The terminal with keyboard focus, if any. */
 export const focusedTerminal = signal<TerminalInstance | undefined>(undefined);
 /** Focus is in a terminal's find box. */
@@ -78,9 +97,9 @@ const host: TerminalHost = {
   exited(instance, code) {
     if (code !== null && code !== 0 && instance.exitCode.peek() !== -1 && settingValue("terminal.integrated.showExitAlert", true)) {
       const command = [instance.shell.peek() ?? instance.launch.shell ?? "shell", ...instance.args.map((a) => `'${a}'`)].join(" ");
-      notifications.warn(`The terminal process "${command}" terminated with exit code: ${code}.`);
+      notifications.warn(`The terminal process ${instance.launch.pseudo ? "" : `"${command}" `}terminated with exit code: ${code}.`);
     }
-    removeTerminal(instance);
+    removeTerminal(instance, "process");
   },
   contextMenu(instance) {
     setActiveTerminal(instance);
@@ -128,8 +147,12 @@ export function groupOf(instance: TerminalInstance): TerminalGroup | undefined {
 
 export function setActiveTerminal(instance: TerminalInstance): void {
   const group = groupOf(instance);
-  if (!group) return;
+  if (!group) {
+    if (places.peek().get(instance)?.visible) activeElsewhere.value = instance;
+    return;
+  }
   batch(() => {
+    activeElsewhere.value = undefined;
     activeGroup.value = group;
     group.active.value = instance;
   });
@@ -143,10 +166,63 @@ export interface CreateOptions {
   profile?: string;
   /** Split this terminal's pane instead of starting a group. */
   splitFrom?: TerminalInstance;
-  /** Show the panel (default true). */
+  /** Show the panel (default true). One that is not shown leaves the active terminal as it is. */
   reveal?: boolean;
   /** Focus the new terminal (default true, when revealed). */
   focus?: boolean;
+  /** Told at once, before anybody sees it. */
+  created?(instance: TerminalInstance): void;
+  /** Puts it somewhere else than into the panel. */
+  place?(instance: TerminalInstance): void;
+  /** Nobody sees it until it is shown. */
+  hidden?: boolean;
+}
+
+/** Puts a terminal where `place` says; it is not in the panel then. */
+export function putElsewhere(instance: TerminalInstance, place: TerminalPlace): void {
+  batch(() => {
+    places.peek().get(instance)?.leave();
+    takeFromPanel(instance);
+    places.value = new Map(places.peek()).set(instance, place);
+  });
+}
+
+/** Puts one that is elsewhere into the panel. */
+export function putIntoPanel(instance: TerminalInstance, focus: boolean): void {
+  const place = places.peek().get(instance);
+  if (place) {
+    batch(() => {
+      leavePlace(instance);
+      addGroup(instance);
+    });
+  }
+  setActiveTerminal(instance);
+  openPanel(TERMINAL_VIEW_ID, false);
+  if (focus) focusWhenShown(instance);
+}
+
+function leavePlace(instance: TerminalInstance): void {
+  const place = places.peek().get(instance);
+  if (!place) return;
+  places.value = new Map([...places.peek()].filter(([other]) => other !== instance));
+  if (activeElsewhere.peek() === instance) activeElsewhere.value = undefined;
+  place.leave();
+}
+
+function addGroup(instance: TerminalInstance, activate = true): void {
+  const group = new TerminalGroup();
+  group.instances.value = [instance];
+  group.sizes.value = [1];
+  group.active.value = instance;
+  terminalGroups.value = [...terminalGroups.peek(), group];
+  if (activate || !activeGroup.peek()) activeGroup.value = group;
+}
+
+/** Shows a terminal, wherever it is. */
+export function showTerminal(instance: TerminalInstance, preserveFocus = false): void {
+  const place = places.peek().get(instance);
+  if (place) place.reveal(preserveFocus);
+  else putIntoPanel(instance, !preserveFocus);
 }
 
 /** `env` over this platform's `terminal.integrated.env.*`, as every terminal starts with. */
@@ -154,13 +230,50 @@ export function withTerminalEnv(env: Record<string, string | null> | undefined):
   return { ...settingValue<Record<string, string | null>>(`terminal.integrated.env.${platformKey(os())}`, {}), ...env };
 }
 
+/** A profile that an extension has in its manifest. The extension says what to start. */
+export interface ContributedProfile {
+  id: string;
+  title: string;
+  extension: string;
+  icon?: ItemIcon;
+  color?: string;
+}
+export const contributedProfiles = signal<readonly ContributedProfile[]>([]);
+/** Has an extension start the terminal of a profile of its own. */
+let openContributed: ((profile: ContributedProfile, options: CreateOptions) => Promise<TerminalInstance | undefined>) | undefined;
+export function setProfileOpener(open: typeof openContributed): void {
+  openContributed = open;
+}
+
 /** Starts a terminal. */
 export async function createTerminal(options: CreateOptions = {}): Promise<TerminalInstance> {
   await reset;
+  if (!options.launch) {
+    const wanted = options.profile ?? defaultProfileName();
+    const contributed = contributedProfiles.peek().find(({ title }) => title === wanted);
+    try {
+      const opened = contributed && (await openContributed?.(contributed, options));
+      if (opened) return opened;
+    } catch (error) {
+      notifications.error(`The terminal profile "${wanted}" could not be opened: ${errorMessage(error)}`);
+    }
+    // The extension does not run: the user still gets a terminal.
+    if (contributed) options = { ...options, launch: {} };
+  }
   const launch = { ...(options.launch ?? (await profileLaunch(options.profile))) };
   launch.cwd ??= options.folder || !options.splitFrom ? defaultFolder(options.folder) : splitFolder(options.splitFrom);
-  launch.env = withTerminalEnv(launch.env);
+  if (!launch.strictEnv) launch.env = withTerminalEnv(launch.env);
   const instance = new TerminalInstance(launch, host);
+  options.created?.(instance);
+  if (options.hidden) {
+    putElsewhere(instance, { visible: false, reveal: (preserveFocus) => putIntoPanel(instance, !preserveFocus), leave: () => undefined });
+    void instance.start();
+    return instance;
+  }
+  if (options.place) {
+    options.place(instance);
+    return instance;
+  }
   batch(() => {
     const parentGroup = options.splitFrom && groupOf(options.splitFrom);
     if (parentGroup) {
@@ -173,14 +286,8 @@ export async function createTerminal(options: CreateOptions = {}): Promise<Termi
       parentGroup.sizes.value = sizes;
       parentGroup.active.value = instance;
       activeGroup.value = parentGroup;
-    } else {
-      const group = new TerminalGroup();
-      group.instances.value = [instance];
-      group.sizes.value = [1];
-      group.active.value = instance;
-      terminalGroups.value = [...terminalGroups.peek(), group];
-      activeGroup.value = group;
-    }
+    } else addGroup(instance, options.reveal !== false);
+    if (options.reveal !== false) activeElsewhere.value = undefined;
   });
   if (options.reveal === false) {
     void instance.start();
@@ -199,10 +306,34 @@ export function focusWhenShown(instance: TerminalInstance, frames = 20): void {
   });
 }
 
-/** Removes a terminal from its group, ending its program. */
-export function removeTerminal(instance: TerminalInstance): void {
-  const group = groupOf(instance);
+/** Ends a terminal and its program. */
+export function removeTerminal(instance: TerminalInstance, reason: CloseReason = "user"): void {
+  if (instance.isDisposed) return;
   const hadFocus = focusedTerminal.peek() === instance;
+  // Those who hear that it is gone can ask why.
+  instance.closeReason = reason;
+  if (places.peek().has(instance)) {
+    leavePlace(instance);
+    if (hadFocus) focusedTerminal.value = undefined;
+    instance.dispose(reason);
+    return;
+  }
+  takeFromPanel(instance);
+  instance.dispose(reason);
+  if (allTerminals.peek().length === 0) {
+    if (layout.activePanel.peek() === TERMINAL_VIEW_ID && settingValue("terminal.integrated.hideOnLastClosed", true)) {
+      const wasShowing = layout.panelVisible.peek();
+      layout.panelVisible.value = false;
+      if (wasShowing && hadFocus) void executeCommand("workbench.action.focusActiveEditorGroup");
+    }
+  } else if (hadFocus) {
+    const next = activePanelTerminal.peek();
+    if (next) focusWhenShown(next);
+  }
+}
+
+function takeFromPanel(instance: TerminalInstance): void {
+  const group = groupOf(instance);
   if (group) {
     batch(() => {
       const instances = group.instances.peek();
@@ -224,34 +355,27 @@ export function removeTerminal(instance: TerminalInstance): void {
       if (focusedTerminal.peek() === instance) focusedTerminal.value = undefined;
     });
   }
-  instance.dispose();
-  if (allTerminals.peek().length === 0) {
-    if (layout.activePanel.peek() === TERMINAL_VIEW_ID && settingValue("terminal.integrated.hideOnLastClosed", true)) {
-      const wasShowing = layout.panelVisible.peek();
-      layout.panelVisible.value = false;
-      if (wasShowing && hadFocus) void executeCommand("workbench.action.focusActiveEditorGroup");
-    }
-  } else if (hadFocus) {
-    const next = activeTerminal.peek();
-    if (next) focusWhenShown(next);
-  }
 }
 
 /** Kills a terminal, asking first if `terminal.integrated.confirmOnKill` says so and a program runs in it. */
 export async function killTerminal(instance: TerminalInstance): Promise<void> {
+  if (await mayKill(instance, placeOf(instance) ? "editor" : "panel")) removeTerminal(instance);
+}
+
+/** Asks, if the user wants to be asked for terminals there. */
+export async function mayKill(instance: TerminalInstance, place: "panel" | "editor"): Promise<boolean> {
   const confirm = settingValue<string>("terminal.integrated.confirmOnKill", "editor");
-  if ((confirm === "panel" || confirm === "always") && hasChildProcess(instance)) {
-    const answer = await message("Do you want to terminate the active terminal and its running processes?", {
-      title: product.name,
-      kind: "warning",
-      buttons: { ok: "Terminate", cancel: "Cancel" },
-    });
-    if (answer !== "Terminate" && answer !== "Ok") return;
-  }
-  removeTerminal(instance);
+  if ((confirm !== place && confirm !== "always") || !hasChildProcess(instance)) return true;
+  const answer = await message("Do you want to terminate the active terminal and its running processes?", {
+    title: product.name,
+    kind: "warning",
+    buttons: { ok: "Terminate", cancel: "Cancel" },
+  });
+  return answer === "Terminate" || answer === "Ok";
 }
 
 function hasChildProcess(instance: TerminalInstance): boolean {
+  if (!instance.running) return false;
   const name = instance.processName.peek();
   const shell = instance.shell.peek();
   return !!name && !!shell && name !== programName(shell) && name !== `-${programName(shell)}`;
@@ -293,10 +417,15 @@ export function terminalProfiles(): NamedProfile[] {
   return profileList(settingValue(`terminal.integrated.profiles.${key}`, DEFAULT_PROFILES[key]));
 }
 
+const defaultProfileName = () => settingValue<string | null>(`terminal.integrated.defaultProfile.${platformKey(os())}`, null);
+
+/** How to start the default profile. One of an extension is for people, not for tasks and other extensions. */
+export const defaultLaunch = async (): Promise<TerminalLaunch> => (contributedProfiles.peek().some(({ title }) => title === defaultProfileName()) ? {} : profileLaunch());
+
 /** How to start a profile (or the default profile, or the user's shell). */
 async function profileLaunch(name?: string): Promise<TerminalLaunch> {
   const key = platformKey(os());
-  const wanted = name ?? settingValue<string | null>(`terminal.integrated.defaultProfile.${key}`, null);
+  const wanted = name ?? defaultProfileName();
   if (!wanted) return {};
   const entry = terminalProfiles().find((p) => p.name === wanted);
   if (!entry) {
@@ -328,7 +457,7 @@ export async function automationShell(): Promise<{ shell: string; args: string[]
     const found = (await terminalWhich([automation.path]).catch(() => []))[0];
     return { shell: found ?? automation.path, args: automation.args ?? [] };
   }
-  const launch = await profileLaunch();
+  const launch = await defaultLaunch();
   if (launch.shell) return { shell: launch.shell, args: launch.args ?? [] };
   return { shell: await terminalDefaultShell(), args: os() === "macos" ? ["-l"] : [] };
 }
@@ -363,10 +492,10 @@ export function startTerminalContextKeys(): void {
   const findFocusedKey = createContextKey("terminalFindFocused", false);
   const findInputFocused = createContextKey("terminalFindInputFocused", false);
   const altBuffer = createContextKey("terminalAltBufferActive", false);
-  createContextKey("terminalEditorFocus", false);
-  createContextKey("terminalShellIntegrationEnabled", false);
+  const editorFocus = createContextKey("terminalEditorFocus", false);
+  const integrated = createContextKey("terminalShellIntegrationEnabled", false);
   effect(() => {
-    const terminals = allTerminals.value;
+    const terminals = everyTerminal.value;
     if (terminals.length) hasBeenCreated.set(true);
     isOpen.set(terminals.length > 0);
     count.set(terminals.length);
@@ -385,10 +514,12 @@ export function startTerminalContextKeys(): void {
     findFocusedKey.set(!!find);
     findInputFocused.set(find === "input");
     altBuffer.set(!!active?.altBuffer.value);
+    editorFocus.set(!!focused && !!places.value.get(focused));
+    integrated.set(!!active?.integration.value?.ready.value);
   });
   // The panel's "focus" goes to the active terminal.
   effect(() => {
-    const active = activeTerminal.value;
+    const active = activePanelTerminal.value;
     for (const instance of allTerminals.value) instance.xterm.textarea?.toggleAttribute("data-autofocus", instance === active);
   });
 }
@@ -401,17 +532,17 @@ export function startTerminalSettings(): void {
       skipShell = commandsToSkipShell(settingValue("terminal.integrated.commandsToSkipShell", []));
     }
     if (e.affects("terminal.integrated") || e.affects("editor.fontFamily") || e.affects(FONT_FEATURES_SETTING)) {
-      for (const instance of allTerminals.peek()) instance.applySettings();
+      for (const instance of everyTerminal.peek()) instance.applySettings();
     }
   });
   effect(() => {
     void [motionLevel.value, caretBlinks.value];
-    for (const instance of allTerminals.peek()) instance.applyMotion();
+    for (const instance of everyTerminal.peek()) instance.applyMotion();
   });
   effect(() => {
     void activeTheme.value;
     untracked(() => {
-      for (const instance of allTerminals.value) instance.applySettings();
+      for (const instance of everyTerminal.value) instance.applySettings();
     });
   });
 }

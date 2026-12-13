@@ -3,7 +3,7 @@
 // Node.js that it brings along.
 
 import { format } from "node:util";
-import { createEnvironment, createModelAccess } from "./api/contextParts";
+import { createModelAccess } from "./api/contextParts";
 import { ApiParts } from "./api/api";
 import { setErrorReporter } from "./api/events";
 import { Activator } from "./activator";
@@ -78,7 +78,7 @@ async function start(init: InitData): Promise<void> {
         init,
         extensionOf: (one) => parts.extensions.object(one),
         secrets: (extension) => parts.secrets.storage(extension),
-        environment: createEnvironment,
+        environment: (extension) => parts.terminals.environment(extension),
         languageModels: createModelAccess,
       });
     },

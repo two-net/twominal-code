@@ -5,7 +5,8 @@
 //! across chunks); input is queued to a writer thread so keystrokes stay in
 //! order and a full pty never blocks the app. The shell runs with the login
 //! shell's environment (`platform::env`), `TERM=xterm-256color`,
-//! `COLORTERM=truecolor` and `TERM_PROGRAM`.
+//! `COLORTERM=truecolor` and `TERM_PROGRAM`. A plain shell also runs a script
+//! of ours, so that it says where commands start and end (`shell`).
 
 use std::collections::HashMap;
 use std::io::{Read, Write};
@@ -20,6 +21,9 @@ use tauri::ipc::{Channel, InvokeResponseBody};
 use tauri::{AppHandle, Manager, Runtime, State, WebviewWindow};
 
 use crate::platform::env;
+use crate::platform::paths::AppPaths;
+
+mod shell;
 
 /// What TERM_PROGRAM says to programs in the terminal.
 const TERM_PROGRAM: &str = "twominal-code";
@@ -67,6 +71,21 @@ impl Terminals {
     }
 }
 
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ChangeKind {
+    Replace,
+    Append,
+    Prepend,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct EnvChange {
+    name: String,
+    kind: ChangeKind,
+    value: String,
+}
+
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SpawnOptions {
@@ -80,6 +99,15 @@ pub struct SpawnOptions {
     /// Variables to set; `null` removes one.
     #[serde(default)]
     pub env: HashMap<String, Option<String>>,
+    /// The environment is only `env`.
+    #[serde(default)]
+    pub strict_env: bool,
+    /// What extensions change in the environment, in this order, after `env`.
+    #[serde(default)]
+    pub changes: Vec<EnvChange>,
+    /// Have the shell say what it runs, if it is one that we have a script for.
+    #[serde(default)]
+    pub integration: Option<shell::Integration>,
     pub cols: u16,
     pub rows: u16,
 }
@@ -92,6 +120,8 @@ pub struct Spawned {
     /// The program that runs, as resolved.
     pub shell: String,
     pub args: Vec<String>,
+    /// The shell runs our script.
+    pub integrated: bool,
 }
 
 /// The shell to run and its arguments: the user's login shell by default
@@ -110,17 +140,8 @@ pub fn default_shell() -> (String, Vec<String>) {
     (shell, args)
 }
 
-fn command(options: &SpawnOptions, version: &str) -> (CommandBuilder, String, Vec<String>) {
-    let (shell, args) = match options.shell.as_deref().filter(|s| !s.trim().is_empty()) {
-        Some(shell) => (shell.to_owned(), options.args.clone().unwrap_or_default()),
-        None => default_shell(),
-    };
-    let program = env::which(&shell)
-        .map(|p| p.to_string_lossy().into_owned())
-        .unwrap_or_else(|| shell.clone());
-    let mut cmd = CommandBuilder::new(&program);
-    cmd.args(&args);
-    cmd.env_clear();
+/// The login shell's environment, and what says which terminal this is.
+fn usual_env(cmd: &mut CommandBuilder, version: &str) {
     for (key, value) in env::login_env() {
         if !matches!(
             key.as_str(),
@@ -137,6 +158,22 @@ fn command(options: &SpawnOptions, version: &str) -> (CommandBuilder, String, Ve
     if cfg!(target_os = "macos") && !env::login_env().contains_key("LANG") {
         cmd.env("LANG", "en_US.UTF-8");
     }
+}
+
+fn command(options: &SpawnOptions, version: &str) -> (CommandBuilder, String, Vec<String>) {
+    let (shell, args) = match options.shell.as_deref().filter(|s| !s.trim().is_empty()) {
+        Some(shell) => (shell.to_owned(), options.args.clone().unwrap_or_default()),
+        None => default_shell(),
+    };
+    let program = env::which(&shell)
+        .map(|p| p.to_string_lossy().into_owned())
+        .unwrap_or_else(|| shell.clone());
+    let mut cmd = CommandBuilder::new(&program);
+    cmd.args(&args);
+    cmd.env_clear();
+    if !options.strict_env {
+        usual_env(&mut cmd, version);
+    }
     for (key, value) in &options.env {
         match value {
             Some(value) => {
@@ -146,6 +183,15 @@ fn command(options: &SpawnOptions, version: &str) -> (CommandBuilder, String, Ve
                 cmd.env(key, value)
             }
             None => cmd.env_remove(key),
+        }
+    }
+    for EnvChange { name, kind, value } in &options.changes {
+        let now = cmd.get_env(name).map(|v| v.to_string_lossy().into_owned());
+        let now = now.unwrap_or_default();
+        match kind {
+            ChangeKind::Replace => cmd.env(name, value),
+            ChangeKind::Append => cmd.env(name, now + value),
+            ChangeKind::Prepend => cmd.env(name, format!("{value}{now}")),
         }
     }
     let cwd = options
@@ -196,7 +242,17 @@ pub async fn terminal_spawn<R: Runtime>(
         .openpty(size)
         .map_err(|e| format!("cannot open a pty: {e}"))?;
     let version = app.package_info().version.to_string();
-    let (cmd, program, args) = command(&options, &version);
+    let (mut cmd, program, args) = command(&options, &version);
+    let integrated = match &options.integration {
+        Some(integration) => {
+            let data = AppPaths::resolve(&app).map_err(|e| e.to_string())?.data_dir;
+            // Without the scripts it is still a terminal.
+            shell::integrate(&mut cmd, &program, &args, integration, &data)
+                .inspect_err(|e| log::warn!("cannot set up the shell integration: {e}"))
+                .unwrap_or(false)
+        }
+        None => false,
+    };
     let mut child = pair
         .slave
         .spawn_command(cmd)
@@ -263,6 +319,7 @@ pub async fn terminal_spawn<R: Runtime>(
         pid,
         shell: program,
         args,
+        integrated,
     })
 }
 
@@ -426,6 +483,19 @@ mod tests {
             args: Some(vec!["-c".into(), "true".into()]),
             cwd: Some(PathBuf::from("/definitely/not/here")),
             env,
+            strict_env: false,
+            changes: [
+                (ChangeKind::Append, "+"),
+                (ChangeKind::Prepend, "-"),
+                (ChangeKind::Append, "!"),
+            ]
+            .map(|(kind, value)| EnvChange {
+                name: "FOO".to_owned(),
+                kind,
+                value: value.to_owned(),
+            })
+            .into(),
+            integration: None,
             cols: 80,
             rows: 24,
         };
@@ -436,7 +506,16 @@ mod tests {
         assert_eq!(cmd.get_env("COLORTERM").unwrap(), "truecolor");
         assert_eq!(cmd.get_env("TERM_PROGRAM").unwrap(), TERM_PROGRAM);
         assert_eq!(cmd.get_env("TERM_PROGRAM_VERSION").unwrap(), "1.2.3");
-        assert_eq!(cmd.get_env("FOO").unwrap(), "bar");
+        assert_eq!(cmd.get_env("FOO").unwrap(), "-bar+!");
+        let strict = SpawnOptions {
+            shell: Some("sh".into()),
+            env: HashMap::from([("ONLY".to_owned(), Some("this".to_owned()))]),
+            strict_env: true,
+            ..Default::default()
+        };
+        let (strict, _, _) = command(&strict, "1.2.3");
+        assert!(strict.get_env("TERM").is_none() && strict.get_env("PATH").is_none());
+        assert_eq!(strict.get_env("ONLY").unwrap(), "this");
         // A folder that is gone falls back to the home folder.
         assert_ne!(
             cmd.get_cwd().map(PathBuf::from),

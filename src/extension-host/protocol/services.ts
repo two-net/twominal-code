@@ -10,6 +10,7 @@ import type { HostLanguages, WindowLanguages } from "./languages";
 import type { Token } from "./rpc";
 import type { HostTrees, WindowTrees } from "./views";
 import type { HostCustomEditors, WindowCustomEditors } from "./customEditors";
+import type { EnvironmentData, HostTerminals, WindowTerminals } from "./terminals";
 import type { HostWebviews, WindowWebviews } from "./webviews";
 
 /** One extension, as the window found it. */
@@ -65,6 +66,8 @@ export interface InitData {
   };
   /** The shell that terminals start with. */
   shell: string;
+  /** What extensions changed in the environment of terminals before, by their ids in lower case. */
+  environment: Record<string, EnvironmentData>;
   paths: {
     /** Holds `extension-state/` and `extension-storage/`. */
     data: string;
@@ -331,6 +334,7 @@ export interface HostServices {
   languages: HostLanguages;
   trees: HostTrees;
   webviews: HostWebviews;
+  terminals: HostTerminals;
   customEditors: HostCustomEditors;
   editors: {
     /** Which are on the screen, all of them. */
@@ -420,6 +424,7 @@ export interface WindowServices {
   languages: WindowLanguages;
   trees: WindowTrees;
   webviews: WindowWebviews;
+  terminals: WindowTerminals;
   customEditors: WindowCustomEditors;
   editors: {
     /** Gives the editor's id, which the host knows by then. */

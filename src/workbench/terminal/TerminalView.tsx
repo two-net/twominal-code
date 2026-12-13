@@ -7,6 +7,7 @@ import { executeCommand } from "../commands";
 import { settingValue } from "../config/settingValue";
 import { configuration } from "../config/configuration";
 import { Sash } from "../layout/Sash";
+import { AnyIcon, type ItemIcon } from "../ui/FileIcon";
 import { Codicon } from "../ui/labels";
 import { useSplitMotion } from "../ui/motion";
 import { moveBetweenRows } from "../ui/rowKeys";
@@ -14,7 +15,7 @@ import type { TerminalInstance } from "./terminalInstance";
 import { evenSizes, resizePanes } from "./terminalModel";
 import {
   activeGroup,
-  activeTerminal,
+  activePanelTerminal,
   allTerminals,
   createTerminal,
   findFocused,
@@ -99,7 +100,7 @@ function GroupView({ group }: { group: TerminalGroup }) {
   );
 }
 
-function TerminalPane({ instance, size, active }: { instance: TerminalInstance; size: number; active: boolean }) {
+export function TerminalPane({ instance, size, active }: { instance: TerminalInstance; size: number; active: boolean }) {
   const body = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     instance.attach(body.current!);
@@ -121,8 +122,14 @@ function TerminalPane({ instance, size, active }: { instance: TerminalInstance; 
   );
 }
 
+/** Its icon, in its colour. */
+export function iconOf({ launch: { icon = "terminal", color } }: TerminalInstance): ItemIcon {
+  if (!color) return icon;
+  return typeof icon === "string" ? { codicon: icon, color } : "codicon" in icon ? { color, ...icon } : icon;
+}
+
 function TerminalTabs() {
-  const active = activeTerminal.value;
+  const active = activePanelTerminal.value;
   return (
     <div class="terminal-tabs" role="list" aria-label="Terminals" data-vim-keys onKeyDown={(e) => moveBetweenRows(e, ".terminal-tab")} style={{ width: `${tabsWidth.value}px` }}>
       {terminalGroups.value.map((group) => {
@@ -157,7 +164,7 @@ function TerminalTabs() {
             <span class="terminal-tab-tree" aria-hidden="true">
               {instances.length > 1 ? (i === 0 ? "┌" : i === instances.length - 1 ? "└" : "├") : ""}
             </span>
-            <Codicon name={instance.launch.icon ?? "terminal"} />
+            <AnyIcon icon={iconOf(instance)} />
             <span class="terminal-tab-label">{instance.title.value}</span>
             <span class="terminal-tab-actions">
               <button
@@ -260,7 +267,7 @@ function FindWidget({ instance }: { instance: TerminalInstance }) {
 
 /** The panel title's actions: the terminal's name when the list is hidden, new, split and kill. */
 export function TerminalActions() {
-  const active = activeTerminal.value;
+  const active = activePanelTerminal.value;
   return (
     <>
       {!tabListShown() && active && <span class="terminal-title">{active.title.value}</span>}

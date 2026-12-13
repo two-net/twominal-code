@@ -16,6 +16,7 @@ import type { QuickInputs } from "./quickInput";
 import type { Trees } from "./trees";
 import { unfinished } from "./unfinished";
 import type { CustomEditors } from "./customEditors";
+import type { Terminals } from "./terminals";
 import type { Webviews } from "./webviews";
 import type { Workspace } from "./workspace";
 
@@ -51,6 +52,7 @@ export class WindowPart {
     private readonly trees: Trees,
     private readonly webviews: Webviews,
     private readonly customEditors: CustomEditors,
+    private readonly terminals: Terminals,
   ) {}
 
   readonly service: HostServices["window"] = {
@@ -205,7 +207,7 @@ export class WindowPart {
     const { editors, inputs } = this;
     const { messages } = this.host.window;
     const message = (severity: Severity) => (text: string, ...rest: unknown[]) => this.message(extension, severity, text, rest);
-    const done = {
+    const done = extend(this.terminals.api(extension), {
       tabGroups: editors.tabs.api(extension),
       get activeTextEditor() {
         return editors.active;
@@ -222,8 +224,6 @@ export class WindowPart {
       // These are still to come, but many extensions look at them when they start.
       visibleNotebookEditors: [],
       activeNotebookEditor: undefined,
-      terminals: [],
-      activeTerminal: undefined,
       get state() {
         return part.state;
       },
@@ -263,7 +263,7 @@ export class WindowPart {
       registerCustomEditorProvider: (viewType, provider, options) => this.customEditors.register(extension, viewType, provider, options),
       registerWebviewViewProvider: (view, provider, options) => this.webviews.registerProvider(extension, view, provider, options),
       registerFileDecorationProvider: (provider: vscode.FileDecorationProvider) => this.workspace.files.registerDecorations(extension, provider),
-    } satisfies Partial<Window>;
+    } satisfies Partial<Window>);
     return unfinished<Window>("window", done);
   }
 }

@@ -44,7 +44,7 @@ const canvas = new Proxy({ measureText: (text: string) => ({ width: text.length 
   get: (target, name) => (name in target ? target[name] : () => undefined),
 });
 HTMLCanvasElement.prototype.getContext = (() => canvas) as never;
-window.matchMedia = () => Object.assign(new EventTarget(), { matches: false }) as unknown as MediaQueryList;
+window.matchMedia = () => Object.assign(new EventTarget(), { matches: false, addListener: () => undefined, removeListener: () => undefined }) as unknown as MediaQueryList;
 Object.assign(globalThis, {
   // Monaco's own language services have nobody to ask, and wait.
   Worker: class extends EventTarget {
@@ -147,10 +147,12 @@ export async function startTestWindow({ home, folder, extensions, settings = {},
   Object.assign(world.handlers, {
     trust_list: () => [folder],
     extensions_installed: () => ({ extensions, disabled: [] }),
-    extension_host_start: async ({ args }: { args: { messages: { onmessage(bytes: ArrayBuffer): void }; watchdog: { onmessage(bytes: ArrayBuffer): void } } }) => {
+    extension_host_start: async ({ args }: { args: { events: { onmessage(event: object): void }; messages: { onmessage(bytes: ArrayBuffer): void }; watchdog: { onmessage(bytes: ArrayBuffer): void } } }) => {
       host = await launch({ messages: (bytes) => args.messages.onmessage(buffer(bytes) as ArrayBuffer), watchdog: (bytes) => args.watchdog.onmessage(buffer(bytes) as ArrayBuffer), output: (text) => output.push(text) });
+      void host.exited.then((code) => args.events.onmessage({ kind: "exit", code, signal: null }));
       return 1;
     },
+    extension_host_stop: ({ args }: { args: { now: boolean } }) => (args.now ? host?.dispose() : host?.leave()),
     extension_host_send: ({ args }: { args: Uint8Array }) => host!.send(args),
   });
 

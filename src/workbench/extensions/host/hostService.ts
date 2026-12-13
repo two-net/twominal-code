@@ -15,6 +15,7 @@ import { otherDocuments } from "../../editor/documents";
 import { notifications } from "../../notifications/notifications";
 import { mainLog } from "../../output/output";
 import { product } from "../../product";
+import { setProfileOpener } from "../../terminal/terminalService";
 import { workspaceTrusted } from "../../trust/trust";
 import { enabledExtensionsChanged } from "../../vim/conflicts";
 import { onDidShowPane } from "../../views/paneRegistry";
@@ -33,6 +34,7 @@ import { followSettings, settingsServices } from "./settings";
 import { envServices, followSurroundings, loadMachineId, secretServices, workspaceServices } from "./surroundings";
 import { treeServices } from "./trees";
 import { customEditorServices } from "./customEditors";
+import { followTerminals, keptEnvironment, openProfile, startEnvironment, terminalServices } from "./terminals";
 import { followWebviews, webviewServices } from "./webviews";
 
 const SOURCE = "Extensions";
@@ -75,6 +77,7 @@ function initData(): InitData {
       trusted: workspaceTrusted.peek(),
     },
     shell,
+    environment: keptEnvironment(),
     paths: { data: dataDir, workspaceData: product.workspaceId ? join(dataDir, "workspaceStorage", product.workspaceId) : undefined, logs: logDir },
   };
 }
@@ -116,6 +119,7 @@ export const extensionHost = new ExtensionHostClient({
     trees: treeServices(run),
     webviews: webviewServices(run),
     customEditors: customEditorServices(run),
+    terminals: terminalServices(run),
     messages: messageServices(run),
     progress: progressServices(run),
     quickInput: quickInputServices(run),
@@ -140,6 +144,7 @@ export const extensionHost = new ExtensionHostClient({
     documents.start();
     editors.start();
     followWebviews(run);
+    followTerminals(run);
   },
   onError: (text, error) => {
     logLine("error", `${text}: ${errorMessage(error)}`);
@@ -184,6 +189,12 @@ async function runCommand(extension: string, id: string, args: unknown[]): Promi
 export function prepareExtensionHost(): void {
   setCommandRunner(runCommand);
   onDidShowPane((id) => void activateByEvent(`onView:${id}`));
+  startEnvironment();
+  setProfileOpener(async (profile, options) => {
+    const run = await extensionHost.whenReady();
+    if (!run) throw new Error("extensions do not run now.");
+    return openProfile(run, profile, options);
+  });
 }
 
 /** `now`: one is stuck, and gets no time to clean up. */

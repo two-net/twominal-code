@@ -6,29 +6,34 @@ import { isMac, isWindows, os } from "../../base/os";
 import { executeCommand, registerCommand } from "../commands";
 import { configuration } from "../config/configuration";
 import { registerSettings } from "../config/schema";
-import { editors, inputPath } from "../editor/editors";
+import { editors, inputPath, type EditorGroup } from "../editor/editors";
 import { layout } from "../layout/layout";
 import { notifications } from "../notifications/notifications";
 import { quickInput, type QuickPickItem } from "../quickinput/quickinput";
 import { registerPanelView } from "../views/views";
 import { TerminalActions, TerminalView } from "./TerminalView";
+import { createTerminalEditor, isInEditor, putIntoEditor } from "./terminalEditor";
 import type { TerminalInstance } from "./terminalInstance";
 import { DEFAULT_PROFILES, platformKey, resizePanes } from "./terminalModel";
 import {
   activeGroup,
+  activePanelTerminal,
   activeTerminal,
   allTerminals,
   availableProfiles,
   chooseTerminalFolder,
+  contributedProfiles,
   createTerminal,
   defaultShellLabel,
+  everyTerminal,
   focusedTerminal,
   focusWhenShown,
   groupOf,
   killTerminal,
+  putIntoPanel,
   removeTerminal,
   resetWindowTerminals,
-  setActiveTerminal,
+  showTerminal,
   splitAsksFolder,
   startTerminalContextKeys,
   startTerminalSettings,
@@ -85,6 +90,13 @@ function registerTerminalSettings(): void {
     env("osx", "macOS"),
     env("linux", "Linux"),
     env("windows", "Windows"),
+    {
+      key: "terminal.integrated.shellIntegration.enabled",
+      type: "boolean",
+      default: true,
+      description: "Determines whether or not shell integration is auto-injected, so that the terminal and extensions know which commands run and how they end. Works in bash, zsh, fish and PowerShell.",
+      category: SECTION,
+    },
     {
       key: "terminal.integrated.cwd",
       type: "string",
@@ -267,11 +279,7 @@ async function activeOrNew(): Promise<TerminalInstance> {
 }
 
 function focusInstance(instance: TerminalInstance | undefined): void {
-  if (!instance) return;
-  setActiveTerminal(instance);
-  layout.activePanel.value = TERMINAL_VIEW_ID;
-  layout.panelVisible.value = true;
-  focusWhenShown(instance);
+  if (instance) showTerminal(instance);
 }
 
 function focusGroup(step: number): void {
@@ -309,8 +317,9 @@ async function pickProfile(placeholder: string): Promise<{ profile?: string } | 
   const [profiles, shell] = await Promise.all([availableProfiles(), defaultShellLabel()]);
   type Item = QuickPickItem & { profile?: string };
   const items: Item[] = [
-    { label: `$(terminal) ${shell}`, description: "Default shell" },
-    ...profiles.map((p) => ({ label: `$(${p.profile.icon ?? "terminal"}) ${p.name}`, description: p.path, profile: p.name })),
+    { label: shell, icon: "terminal", description: "Default shell" },
+    ...profiles.map((p) => ({ label: p.name, icon: p.profile.icon ?? "terminal", description: p.path, profile: p.name })),
+    ...contributedProfiles.value.map(({ title, icon }) => ({ label: title, icon: icon ?? "terminal", description: "Contributed", profile: title })),
   ];
   const picked = await quickInput.pick(items, { placeholder, matchOnDescription: true, keepOrder: true });
   return picked ? { profile: picked.profile } : undefined;
@@ -358,7 +367,23 @@ function registerTerminalCommands(): void {
     if (instance) return killTerminal(instance);
   });
   command("workbench.action.terminal.killAll", "Kill All Terminals", () => {
-    for (const instance of allTerminals.peek()) removeTerminal(instance);
+    for (const instance of everyTerminal.peek()) removeTerminal(instance);
+  });
+  // In the editor area.
+  const inEditor = (group?: () => EditorGroup) => async () => {
+    const folder = await chooseTerminalFolder();
+    if (folder !== null) await createTerminalEditor({ folder, group: group?.() });
+  };
+  command("workbench.action.createTerminalEditor", "Create New Terminal in Editor Area", inEditor());
+  command("workbench.action.createTerminalEditorSameGroup", undefined, inEditor());
+  command("workbench.action.createTerminalEditorSide", "Create New Terminal in Editor Area to the Side", inEditor(() => editors.neighbourOf(editors.activeGroup.peek(), "right") ?? editors.splitGroup(editors.activeGroup.peek(), "right", false)));
+  command("workbench.action.terminal.moveToEditor", "Move Terminal into Editor Area", () => {
+    const instance = target();
+    if (instance && !isInEditor(instance)) putIntoEditor(instance);
+  });
+  command("workbench.action.terminal.moveToTerminalPanel", "Move Terminal into Panel", () => {
+    const instance = target();
+    if (instance && isInEditor(instance)) putIntoPanel(instance, true);
   });
   command("workbench.action.terminal.toggleTerminal", "Toggle Terminal", async () => {
     if (layout.panelVisible.peek() && layout.activePanel.peek() === TERMINAL_VIEW_ID) {
@@ -366,7 +391,7 @@ function registerTerminalCommands(): void {
       await executeCommand("workbench.action.focusActiveEditorGroup");
       return;
     }
-    const instance = activeTerminal.peek();
+    const instance = activePanelTerminal.peek();
     if (instance) focusInstance(instance);
     else await createTerminal();
   });
@@ -428,8 +453,7 @@ function registerTerminalCommands(): void {
     if (!editor || !model || !selection) return;
     const text = selection.isEmpty() ? model.getLineContent(selection.positionLineNumber) : model.getValueInRange(selection);
     const instance = await activeOrNew();
-    layout.activePanel.value = TERMINAL_VIEW_ID;
-    layout.panelVisible.value = true;
+    showTerminal(instance, true);
     instance.sendText(text, true);
   });
   command("workbench.action.terminal.runActiveFile", "Run Active File In Active Terminal", async () => {
@@ -440,8 +464,7 @@ function registerTerminalCommands(): void {
       return;
     }
     const instance = await activeOrNew();
-    layout.activePanel.value = TERMINAL_VIEW_ID;
-    layout.panelVisible.value = true;
+    showTerminal(instance, true);
     instance.sendText(quotePath(path), true);
   });
   command("workbench.action.terminal.sendSequence", undefined, async (args) => {

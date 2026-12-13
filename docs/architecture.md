@@ -12,7 +12,7 @@ The six components of the SRS (ARC-1):
 | Editor core | `src/editor-core/` | Text files and their models. It loads them (decoding), saves them (save participants, conflict checks) and reverts them. It also handles untitled files, hot-exit backups and the Monaco setup. **`workspaceEdit.ts` is the one way to change files programmatically**: search and replace, the settings writers and the VS Code import all use it. Agents use it (ARC-4). `resources.ts` says where a text comes from: the disk, or an extension that provides files under a scheme of its own. |
 | Agent host | `src/agent-host/` | AI coding agents over ACP: the registry and the installed agents, sessions, transcripts, and what an agent may do. It draws nothing; see [Agents](#agents). |
 | Extension host | `src/extension-host/` | VS Code extensions: their manifests, whether they fit and may run, installing them, and the program that runs them, which is a Node.js process of its own. It draws nothing; see [Extensions](#extensions). |
-| Terminal service | `src-tauri/src/terminal.rs` | Pseudo-terminal sessions for the integrated terminal and for tasks. |
+| Terminal service | `src-tauri/src/terminal.rs` | Pseudo-terminal sessions for the integrated terminal and for tasks. `terminal/shell.rs` has shells say what they run. |
 | Platform services | `src-tauri/src/platform/` | `fs`, `watch`, `walk`, `file_index`, `search`, `git`, `env` (the login shell's environment), `dap` (debug adapter transport), `git_snapshot` and `git_worktree`, `agent_process` (agents' processes), `agents/` and `extensions/` (their registries; installing and removing them), `download` and `archive` (shared by those two), `lane_tools` (the way from an agent to this app's own tools), `extension_host` (the process that runs extensions, and its messages), `secrets` (what extensions keep secret), `find_files` (finding files by name for them), `transcripts`, `handoffs`, `session` (per-workspace state and backups), `state` (`state.json`), `paths`, `dialog` and `vscode_import`. |
 
 Extensions plug into registries that the workbench has for itself, too:
@@ -306,6 +306,12 @@ A thread beside the host's (`watchdog.ts`) sees whether the host still answers. 
 - A document that only the extension understands. It lives in the host (`node/api/customEditors.ts`), with the list of what can be undone. The window knows whether it has changes, and asks for it to be saved, undone or backed up.
 
 `workbench/editor/documents.ts` has the second kind (`OtherDocument`) beside the texts: auto save, and a backup a second after a change. The extension writes the backup into its own storage, and the window keeps its name with the other backups. `unsaved` is the list of everything with changes; whoever warns before something is lost has to ask for that one, not for the text files.
+
+**Terminals.** `workbench/terminal/` does not know extensions. A `TerminalInstance` has a program, which is one in a pty or a `PseudoProgram`: somebody who gets the keys and says what is shown. It is in the panel, in an editor (`terminalEditor.tsx`) or nowhere yet (`putElsewhere`); `everyTerminal` has them all. `host/terminals.ts` tells the host about each one, whoever made it, and makes those that extensions ask for.
+
+What a shell runs is known from marks in its output, `OSC 633` as VS Code documents them. `src-tauri/shell/` has the scripts that write them, `terminal/shell.rs` has a shell run the right one, and `workbench/terminal/shellIntegration.ts` reads them. A number that only the window and the shell know tells the shell's marks from what a program prints. The output of commands goes to the host only if an extension wants to read it.
+
+Changes that extensions make to the environment (`terminal/environment.ts`) are kept with the workspace, since the first terminal is there before the extensions run. A login shell puts its own folders first in the `PATH` again, so the script repeats such a change after the user's files.
 
 Secrets are in `secrets.json`, encrypted with a key from the system's keychain (`secrets.rs`). There is one keychain entry however many secrets there are, and the name of the extension is part of what is encrypted, so one extension's secret cannot be passed off as another's.
 

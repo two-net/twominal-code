@@ -319,8 +319,20 @@ export interface TerminalSpawnOptions {
   cwd?: string;
   /** Variables to set; null removes one. */
   env?: Record<string, string | null>;
+  /** The environment is only `env`. */
+  strictEnv?: boolean;
+  /** What extensions change after that, in this order. */
+  changes?: EnvironmentChange[];
+  /** Has the shell say what it runs. `env` is for our script (src-tauri/shell/env.sh). */
+  integration?: { nonce: string; env: string };
   cols: number;
   rows: number;
+}
+
+export interface EnvironmentChange {
+  name: string;
+  kind: "replace" | "append" | "prepend";
+  value: string;
 }
 
 export interface SpawnedTerminal {
@@ -328,6 +340,8 @@ export interface SpawnedTerminal {
   pid: number | null;
   shell: string;
   args: string[];
+  /** The shell runs our script. */
+  integrated: boolean;
 }
 
 /** Starts a terminal. Output comes to `onData` as bytes; its exit code to `onExit`. */

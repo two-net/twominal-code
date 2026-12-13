@@ -1,7 +1,8 @@
-// One integrated terminal: an xterm.js view joined to a pty in the terminal
-// service (src-tauri/src/terminal.rs). The view lives in its own element,
-// which the panel moves in and out of the page, so switching panels keeps
-// the terminal as it was.
+// One integrated terminal: an xterm.js view joined to a program. Mostly that
+// is one in a pty of the terminal service (src-tauri/src/terminal.rs); an
+// extension can stand in for it (SRS EXT-6). The view lives in its own
+// element, which the panel moves in and out of the page, so switching panels
+// keeps the terminal as it was.
 
 import { computed, signal, type Signal } from "@preact/signals";
 import { readText, writeText } from "@tauri-apps/plugin-clipboard-manager";
@@ -11,7 +12,7 @@ import { SearchAddon, type ISearchOptions } from "@xterm/addon-search";
 import { Unicode11Addon } from "@xterm/addon-unicode11";
 import { WebLinksAddon } from "@xterm/addon-web-links";
 import { WebglAddon } from "@xterm/addon-webgl";
-import { Terminal, type ILink } from "@xterm/xterm";
+import { Terminal, type IBuffer, type ILink } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
 import { StandardKeyboardEvent } from "monaco-editor/base/browser/keyboardEvent";
 import { caretBlinks, motionLevel } from "../../base/motion";
@@ -26,6 +27,7 @@ import {
   terminalResize,
   terminalSpawn,
   terminalWrite,
+  type TerminalProcessInfo,
 } from "../../platform/ipc";
 import { configuration } from "../config/configuration";
 import { settingValue } from "../config/settingValue";
@@ -33,20 +35,59 @@ import { editors } from "../editor/editors";
 import { keybindingService } from "../services";
 import { activeTheme } from "../themes/themeService";
 import { resolveColor } from "../themes/workbenchColors";
+import type { ItemIcon } from "../ui/FileIcon";
 import { findPathCandidates, formatTerminalMessage, formatTitle, programName, resolveOutputPath } from "./terminalModel";
 import { fontWithFeatures, redrawNewAtlas, renderers } from "./terminalGlyphs";
 import { LigatureFinder, longestLigature } from "./terminalLigatures";
+import { changesFor } from "./environment";
+import { newNonce, ShellIntegration } from "./shellIntegration";
 import { terminalTheme } from "./terminalTheme";
 
+/** What stands in for a program: somebody else says what is in the terminal. */
+export interface PseudoProgram {
+  /** The terminal is there, in this size if it was shown already. */
+  open(size: { cols: number; rows: number } | undefined, terminal: PseudoTerminal): void;
+  input(data: string): void;
+  resize(cols: number, rows: number): void;
+  /** The terminal is gone. */
+  close(): void;
+}
+
+/** What such a program can do. */
+export interface PseudoTerminal {
+  write(text: string): void;
+  exit(code: number | undefined): void;
+  rename(name: string): void;
+  /** Keeps it in this size, or lets it fill its place again. */
+  size(size: { cols: number; rows: number } | undefined): void;
+}
+
+/** A program as the terminal uses it. */
+interface Program {
+  write(data: string): void;
+  resize(cols: number, rows: number): void;
+  kill(): void;
+  look?(): Promise<TerminalProcessInfo>;
+}
+
+/** Why a terminal is not there any more. */
+export type CloseReason = "process" | "user" | "extension";
+
 export interface TerminalLaunch {
+  /** In place of a program. */
+  pseudo?: PseudoProgram;
   /** The program; the user's shell if none. */
   shell?: string;
   args?: string[];
   cwd?: string;
   env?: Record<string, string | null>;
+  /** The environment is only `env`. */
+  strictEnv?: boolean;
   /** The profile's name, shown until the program's own name is known. */
   name?: string;
-  icon?: string;
+  icon?: ItemIcon;
+  /** The icon's colour, by its id in the theme. */
+  color?: string;
   /** A fixed title (a task's name, say). */
   title?: string;
   /** Keep the terminal when its program ends: `true`, the message to show, or one made from the exit code. */
@@ -88,7 +129,7 @@ export class TerminalInstance {
   private longestLigature = 0;
   private pixelRatio = window.devicePixelRatio;
   private opened = false;
-  private ptyId: number | undefined;
+  private program: Program | undefined;
   private starting: Promise<void> | undefined;
   private pendingInput: string[] = [];
   private disposed = false;
@@ -100,6 +141,9 @@ export class TerminalInstance {
   private readonly launchState: Signal<TerminalLaunch>;
   private readonly dataListeners = new Set<(text: string) => void>();
   private readonly exitListeners = new Set<(code: number | null) => void>();
+  private fixedSize: { cols: number; rows: number } | undefined;
+  /** Set when it is gone. */
+  closeReason: CloseReason | undefined;
 
   /** The program that runs, as the service resolved it, and its arguments. */
   readonly shell = signal<string | undefined>(undefined);
@@ -113,6 +157,10 @@ export class TerminalInstance {
   readonly userTitle = signal<string | undefined>(undefined);
   /** The exit code once the program ends (null when there is none). */
   readonly exitCode = signal<number | null | undefined>(undefined);
+  /** Something was typed in it, by whoever. */
+  readonly interacted = signal(false);
+  /** What its shell says of what it runs, if it may. */
+  readonly integration = signal<ShellIntegration | undefined>(undefined);
   readonly hasSelection = signal(false);
   readonly altBuffer = signal(false);
 
@@ -150,11 +198,12 @@ export class TerminalInstance {
     this.xterm.unicode.activeVersion = "11";
     this.xterm.loadAddon(new WebLinksAddon((event, uri) => this.openLink(event, () => void openUrl(uri))));
     this.xterm.registerLinkProvider({ provideLinks: (line, callback) => void this.fileLinks(line).then(callback) });
+    this.xterm.registerLinkProvider({ provideLinks: (line, callback) => void this.otherLinks(line).then(callback, () => callback(undefined)) });
     this.xterm.attachCustomKeyEventHandler((e) => this.onKey(e));
     this.xterm.onData((data) => this.sendData(data));
     this.xterm.onBinary((data) => this.sendData(data));
     this.xterm.onResize(({ cols, rows }) => {
-      if (this.ptyId !== undefined) void terminalResize(this.ptyId, cols, rows).catch(() => undefined);
+      this.program?.resize(cols, rows);
     });
     this.xterm.onSelectionChange(() => {
       const selected = this.xterm.hasSelection();
@@ -169,9 +218,16 @@ export class TerminalInstance {
     this.observer.observe(this.element);
   }
 
+  /** An icon and a colour, for one that has none of its own. */
+  look({ icon, color }: Pick<TerminalLaunch, "icon" | "color">): void {
+    const launch = this.launchState.peek();
+    this.launchState.value = { ...launch, icon: launch.icon ?? icon, color: launch.color ?? color };
+  }
+
   /** Puts the view into `parent` (the panel's pane), opening it the first time. */
   attach(parent: HTMLElement): void {
     if (this.disposed) return;
+    const first = !this.opened;
     if (this.element.parentElement !== parent) parent.appendChild(this.element);
     if (!this.opened) {
       this.opened = true;
@@ -183,6 +239,8 @@ export class TerminalInstance {
     }
     this.fitNow();
     this.xterm.refresh(0, this.xterm.rows - 1);
+    // One that started without being seen did not know its size.
+    if (first) this.program?.resize(this.xterm.cols, this.xterm.rows);
     void this.start();
   }
 
@@ -224,8 +282,8 @@ export class TerminalInstance {
   /** Runs another program in this terminal (a task reusing it), ending the last one if it still runs. */
   async relaunch(launch: TerminalLaunch): Promise<void> {
     this.generation++;
-    if (this.ptyId !== undefined) void terminalKill(this.ptyId).catch(() => undefined);
-    this.ptyId = undefined;
+    this.program?.kill();
+    this.program = undefined;
     this.pendingInput = [];
     this.exitCode.value = undefined;
     this.processName.value = undefined;
@@ -238,7 +296,9 @@ export class TerminalInstance {
 
   /** Ends the program; the terminal stays, as a task's does. */
   terminate(): void {
-    if (this.ptyId !== undefined) void terminalKill(this.ptyId).catch(() => undefined);
+    this.program?.kill();
+    // Nobody else says that this one has ended.
+    if (this.launch.pseudo) this.exited(null);
   }
 
   /** Starts the program, once; text sent before then waits for it. */
@@ -248,20 +308,28 @@ export class TerminalInstance {
   }
 
   private async spawn(): Promise<void> {
-    const { shell, args, cwd, env, preamble } = this.launch;
+    const { shell, args, cwd, env, strictEnv, preamble, pseudo } = this.launch;
     const generation = this.generation;
     if (preamble) this.xterm.write(preamble);
+    if (pseudo) return this.open(pseudo);
     const decoder = new TextDecoder();
+    const { changes, script } = strictEnv ? { changes: [], script: "" } : changesFor(cwd);
+    const nonce = newNonce();
+    let integration: ShellIntegration | undefined;
+    if (!strictEnv && settingValue("terminal.integrated.shellIntegration.enabled", true)) {
+      integration = new ShellIntegration(nonce);
+      this.integration.value = integration;
+    }
     try {
       const spawned = await terminalSpawn(
-        { shell, args, cwd, env, cols: this.xterm.cols, rows: this.xterm.rows },
+        { shell, args, cwd, env, strictEnv, changes, integration: integration && { nonce, env: script }, cols: this.xterm.cols, rows: this.xterm.rows },
         (bytes) => {
           if (generation !== this.generation) return;
           this.output(bytes);
-          if (this.dataListeners.size) {
-            const text = decoder.decode(bytes, { stream: true });
-            for (const listener of [...this.dataListeners]) listener(text);
-          }
+          if (!this.dataListeners.size && !integration) return;
+          const text = decoder.decode(bytes, { stream: true });
+          for (const listener of [...this.dataListeners]) listener(text);
+          if (integration) this.heed(integration, text);
         },
         (code) => {
           if (generation === this.generation) this.exited(code);
@@ -271,14 +339,22 @@ export class TerminalInstance {
         void terminalKill(spawned.id);
         return;
       }
-      this.ptyId = spawned.id;
+      if (!spawned.integrated) this.integration.value = integration = undefined;
+      const { id } = spawned;
+      const program: Program = {
+        write: (data) => void terminalWrite(id, data).catch(() => undefined),
+        resize: (cols, rows) => void terminalResize(id, cols, rows).catch(() => undefined),
+        kill: () => void terminalKill(id).catch(() => undefined),
+        look: () => terminalProcess(id),
+      };
+      this.program = program;
       this.pid.value = spawned.pid;
       this.shell.value = spawned.shell;
       this.args = spawned.args;
       this.host.titleChanged();
       // The size may have changed while it started.
-      void terminalResize(spawned.id, this.xterm.cols, this.xterm.rows).catch(() => undefined);
-      for (const data of this.pendingInput.splice(0)) void terminalWrite(spawned.id, data).catch(() => undefined);
+      program.resize(this.xterm.cols, this.xterm.rows);
+      for (const data of this.pendingInput.splice(0)) program.write(data);
       this.pollProcess();
     } catch (err) {
       if (generation !== this.generation) return;
@@ -290,6 +366,49 @@ export class TerminalInstance {
     }
   }
 
+  /** Has an extension, or whoever it is, fill the terminal. */
+  private open(pseudo: PseudoProgram): void {
+    const generation = this.generation;
+    const now = <A extends unknown[]>(run: (...args: A) => void) => (...args: A) => {
+      if (generation === this.generation && !this.disposed) run(...args);
+    };
+    this.integration.value = undefined;
+    this.pid.value = null;
+    this.program = { write: (data) => pseudo.input(data), resize: (cols, rows) => pseudo.resize(cols, rows), kill: () => pseudo.close() };
+    pseudo.open(this.opened ? { cols: this.xterm.cols, rows: this.xterm.rows } : undefined, {
+      write: now((text) => {
+        this.xterm.write(text);
+        for (const listener of [...this.dataListeners]) listener(text);
+      }),
+      exit: now((code) => this.exited(code ?? null)),
+      rename: now((title) => (this.launchState.value = { ...this.launchState.peek(), title })),
+      size: now((size) => {
+        this.fixedSize = size;
+        if (size) this.xterm.resize(size.cols, size.rows);
+        else this.fitNow();
+      }),
+    });
+    for (const data of this.pendingInput.splice(0)) pseudo.input(data);
+  }
+
+  private heed(integration: ShellIntegration, text: string): void {
+    integration.read(text);
+    const cwd = integration.cwd.peek();
+    if (cwd && cwd !== this.cwd.peek()) {
+      this.cwd.value = cwd;
+      this.host.titleChanged();
+    }
+  }
+
+  /** Runs a command line at the prompt, ending what runs there now. `key` is what it is known by when it starts. */
+  execute(line: string, key: string): void {
+    const integration = this.integration.peek();
+    if (!integration) return this.sendText(line, true);
+    if (integration.execution.peek()) this.sendData("\x03");
+    integration.expect(key);
+    this.sendText(line, true);
+  }
+
   private output(bytes: Uint8Array): void {
     this.xterm.write(bytes);
     // The foreground program changes as commands start and end, which shows in the output.
@@ -298,8 +417,9 @@ export class TerminalInstance {
   }
 
   private pollProcess(): void {
-    if (this.ptyId === undefined || this.disposed) return;
-    void terminalProcess(this.ptyId)
+    if (!this.program?.look || this.disposed) return;
+    void this.program
+      .look()
       .then((info) => {
         let changed = false;
         if (info.name && info.name !== this.processName.peek()) {
@@ -316,8 +436,10 @@ export class TerminalInstance {
   }
 
   private exited(code: number | null): void {
-    if (this.disposed) return;
-    this.ptyId = undefined;
+    if (this.disposed || this.exitCode.peek() !== undefined) return;
+    this.program = undefined;
+    this.integration.peek()?.end(code ?? undefined);
+    this.integration.value = undefined;
     this.exitCode.value = code;
     for (const listener of [...this.exitListeners]) listener(code);
     const launch = this.launch;
@@ -342,17 +464,18 @@ export class TerminalInstance {
 
   /** Sends data to the program as typed: keys, escape sequences. */
   sendData(data: string): void {
+    this.interacted.value = true;
     if (this.exitCode.peek() !== undefined) {
       // Any key closes a terminal that waits after its program ended.
       if (this.launch.waitOnExit) this.host.exited(this, this.exitCode.peek() ?? null);
       return;
     }
-    if (this.ptyId === undefined) {
+    if (!this.program) {
       this.pendingInput.push(data);
       void this.start();
       return;
     }
-    void terminalWrite(this.ptyId, data).catch(() => undefined);
+    this.program.write(data);
   }
 
   /** Sends text as if typed; with `run`, ends it with Enter. Lines use bracketed paste when the shell asks for it. */
@@ -421,6 +544,20 @@ export class TerminalInstance {
       });
     }
     return links.length ? links : undefined;
+  }
+
+  /** Links that others find in a line, which may go over several rows. */
+  private async otherLinks(row: number): Promise<ILink[] | undefined> {
+    if (!linkSources.size) return undefined;
+    const { text, places } = wrappedLine(this.xterm.buffer.active, row - 1);
+    if (!text.trim()) return undefined;
+    const found = (await Promise.all([...linkSources].map((source) => source(this, text)))).flat();
+    return found.flatMap(({ start, length, tooltip, open }): ILink[] => {
+      const from = places[start];
+      const to = places[start + length - 1];
+      if (!from || !to) return [];
+      return [{ range: { start: from, end: to }, text: text.slice(start, start + length), decorations: { pointerCursor: true, underline: true }, activate: (event) => this.openLink(event, open), hover: () => (this.element.title = tooltip ?? ""), leave: () => this.element.removeAttribute("title") }];
+    });
   }
 
   private onContextMenu(e: MouseEvent): void {
@@ -590,22 +727,25 @@ export class TerminalInstance {
   private fitNow(): void {
     if (!this.opened || !this.element.isConnected || this.element.clientWidth === 0 || this.element.clientHeight === 0) return;
     try {
-      this.fit.fit();
+      if (this.fixedSize) this.xterm.resize(this.fixedSize.cols, this.fixedSize.rows);
+      else this.fit.fit();
     } catch {
       // Not measured yet.
     }
     this.measureLigatures();
   }
 
-  dispose(): void {
+  dispose(reason: CloseReason = "user"): void {
     if (this.disposed) return;
     this.disposed = true;
+    this.closeReason = reason;
+    this.integration.peek()?.end(undefined);
     if (this.exitCode.peek() === undefined) for (const listener of [...this.exitListeners]) listener(null);
     clearTimeout(this.processTimer);
     cancelAnimationFrame(this.resizeFrame);
     this.observer.disconnect();
-    if (this.ptyId !== undefined) void terminalKill(this.ptyId).catch(() => undefined);
-    this.ptyId = undefined;
+    this.program?.kill();
+    this.program = undefined;
     if (this.webgl) renderers.delete(this.webgl);
     this.xterm.dispose();
     this.element.remove();
@@ -627,6 +767,37 @@ function openMeasuredInPage(xterm: Terminal, parent: HTMLElement): void {
   } finally {
     scope.OffscreenCanvas = OffscreenCanvas;
   }
+}
+
+/** A link that somebody else finds in a line of a terminal. */
+export interface FoundLink {
+  start: number;
+  length: number;
+  tooltip?: string;
+  open(): void;
+}
+/** Who looks for links, besides the terminal. */
+export const linkSources = new Set<(terminal: TerminalInstance, line: string) => Promise<FoundLink[]>>();
+
+/** The line that a row belongs to, with the place of each character in it, counted from 1. */
+function wrappedLine(buffer: IBuffer, row: number): { text: string; places: { x: number; y: number }[] } {
+  let first = row;
+  while (first > 0 && buffer.getLine(first)?.isWrapped) first--;
+  let text = "";
+  const places: { x: number; y: number }[] = [];
+  for (let y = first; y === first || buffer.getLine(y)?.isWrapped; y++) {
+    const line = buffer.getLine(y);
+    for (let x = 0; line && x < line.length; x++) {
+      const cell = line.getCell(x);
+      // The second half of a wide character has no width.
+      if (!cell?.getWidth()) continue;
+      const characters = cell.getChars() || " ";
+      text += characters;
+      for (let i = 0; i < characters.length; i++) places.push({ x: x + 1, y: y + 1 });
+    }
+  }
+  const { length } = text.trimEnd();
+  return { text: text.slice(0, length), places: places.slice(0, length) };
 }
 
 let lastFinder: { font: string; features: string; finder: LigatureFinder } | undefined;

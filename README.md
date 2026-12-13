@@ -16,7 +16,7 @@ Twominal Code is a local-first desktop code editor. It runs VS Code extensions, 
 - animated state changes, with a Full, Reduced or Off setting that follows the operating system by default; see [Motion](#motion)
 - a splash screen that shows how far the start is, and offers a way out if it gets stuck; see [Starting](#starting)
 - session restore with hot exit: windows, editors and unsaved changes come back after a quit or a crash
-- the integrated terminal: your login shell, several terminals and side-by-side splits, and terminal profiles from `terminal.integrated.*` settings
+- the integrated terminal: your login shell, several terminals and side-by-side splits, terminals in the editor area, and terminal profiles from `terminal.integrated.*` settings; see [Terminal](#terminal)
 - Git source control: stage, commit and switch branches from the Source Control view, with Git colours in the explorer and change bars in the editor (it uses your installed `git`)
 - multi-root workspaces: several folders in one window, opened from or saved to a VS Code `.code-workspace` file, with search, Quick Open, Git and terminals covering each folder, and settings per folder
 - tasks from `.vscode/tasks.json`, run in the terminal; their problem matchers (such as `$tsc`) fill the Problems panel
@@ -26,7 +26,7 @@ Twominal Code is a local-first desktop code editor. It runs VS Code extensions, 
 - Vim mode, built in and off by default: modes, motions, operators, text objects, registers, macros and `:` commands, with Vim keys for the editor's language features and for moving in lists; see [Vim mode](#vim-mode)
 - snippets from your snippet files and `.vscode/*.code-snippets`
 - workspace trust: a folder runs nothing of its own until you say that you trust it; see [Workspace trust](#workspace-trust)
-- VS Code extensions, installed from [Open VSX](https://open-vsx.org) or a VSIX file, updated, and turned on and off for everything or one workspace. Themes, languages, snippets and settings work. Programs run: what extensions know about a language (completions, problems, fixes, formatting) is in the editor, and they can use files, editors, messages and settings. Their views and pages work, such as the list of a test runner, a preview or a chat. Terminals and debuggers of extensions do not work yet. See [Extensions](#extensions)
+- VS Code extensions, installed from [Open VSX](https://open-vsx.org) or a VSIX file, updated, and turned on and off for everything or one workspace. Themes, languages, snippets and settings work. Programs run: what extensions know about a language (completions, problems, fixes, formatting) is in the editor, and they can use files, editors, messages and settings. Their views and pages work, such as the list of a test runner, a preview or a chat, and so do their terminals. Debuggers of extensions do not work yet. See [Extensions](#extensions)
 - importing your settings, keyboard shortcuts and snippets from VS Code (or VS Code Insiders, or VSCodium): offered on the first launch, and later with **Import Settings from VS Code...** in the Command Palette
 
 See [SRS.md](SRS.md) for what it will do, and the issues for progress.
@@ -68,7 +68,7 @@ It changes one of these files only when you change a setting or a key binding th
 
 Known limits, until later work:
 
-- The programs of VS Code extensions run, but they do not have all of the extension API yet ([#11](https://github.com/two-net/twominal-code/issues/11)). They can use commands, documents and editors, files, settings, storage and secrets, and can show messages, lists, progress, status bar items, output, tree views and pages of their own (webviews). They can add completions and the other language features, and editors for files (custom editors). They cannot yet add terminals, tasks or debuggers. The log says which missing part an extension asked for. Until the rest is there:
+- The programs of VS Code extensions run, but they do not have all of the extension API yet ([#11](https://github.com/two-net/twominal-code/issues/11)). They can use commands, documents and editors, files, settings, storage and secrets, and can show messages, lists, progress, status bar items, output, tree views and pages of their own (webviews). They can add completions and the other language features, editors for files (custom editors), and terminals. They cannot yet add tasks or debuggers. The log says which missing part an extension asked for. Until the rest is there:
   - Syntax colouring and typing rules are VS Code's, for all of its languages. Completions and checks are what the Monaco editor has built in: for TypeScript, JavaScript, JSON, CSS and HTML. TypeScript and JavaScript type checks are off, because without a project's own language server they would report false errors.
   - Anything only an extension provides is reported as needing one rather than run. That covers task types other than `shell`, `process`, `npm` and `typescript`, debug types other than the built-in ones (such as `node` or `cppdbg`), and `${command:...}` variables that name an extension's command.
 - Files dragged in from Finder are not opened yet; drag and drop works within the app (tabs, the explorer, editor groups).
@@ -110,6 +110,8 @@ The search box knows VS Code's filters, such as `@installed`, `@disabled`, `@upd
 **Formatting and fixes.** If two extensions can format a language, Twominal Code asks once which one is to do it, and keeps the answer in `editor.defaultFormatter` for that language. **Format Document With...** uses another one for once. `editor.formatOnSave` formats what you save, and `editor.codeActionsOnSave` first applies fixes, such as `"source.fixAll": "explicit"` or `"source.organizeImports": "explicit"`. A save waits for them, but not for ever: if an extension takes too long, the file is saved without them and the log says so. What extensions say about a language, such as the version of a tool, is behind one item of the status bar.
 
 **Editors for files.** An extension can bring an editor for some kinds of files, such as pictures or tables. **Open With...** in the Explorer's menu and **Reopen Editor With...** in a tab's menu list what there is for a file, and can make one the default. The setting `workbench.editorAssociations` keeps that choice. What you change in such an editor is saved, undone and kept safe like text.
+
+**Terminals.** An extension can open terminals, add kinds of them to the lists of **Create New Terminal (With Profile)** and **Select Default Profile**, find links in them, and change the environment that new ones start with, such as the Python environment to use. It also learns which commands you run in a terminal, and what they write. `terminal.integrated.shellIntegration.enabled` turns that off.
 
 **Telemetry.** Twominal Code collects none, and tells every extension that telemetry is off. An extension that sends data all the same does so by itself, as any program could.
 
@@ -341,6 +343,12 @@ Good to know:
 - <kbd>⌘</kbd> shortcuts work as always. On Windows and Linux, <kbd>Ctrl+N</kbd> and <kbd>Ctrl+P</kbd> stay New File and Quick Open in Normal mode, unless `handleKeys` gives them to Vim.
 - A macro does not record keys that are mapped to commands, such as `gd`.
 - `.vimrc` files are not read.
+
+## Terminal
+
+**View › Terminal** shows the panel with your login shell. **Create New Terminal in Editor Area** opens one in a tab instead, and **Move Terminal into Editor Area** and **Move Terminal into Panel** take a terminal from one place to the other while its program runs.
+
+A shell tells the app which commands it runs, in which folder, and how they end (shell integration). That works in bash, zsh, fish and PowerShell, if they start without special arguments. For this the app has the shell run a script of its own after your files; it changes none of them. The scripts are in `shell/` in the app's data folder. `"terminal.integrated.shellIntegration.enabled": false` turns it off.
 
 ## Fonts and ligatures
 

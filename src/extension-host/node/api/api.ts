@@ -23,6 +23,7 @@ import * as objects from "./objects";
 import { QuickInputs } from "./quickInput";
 import { Trees } from "./trees";
 import { unfinished } from "./unfinished";
+import { Terminals } from "./terminals";
 import { Webviews } from "./webviews";
 import { WindowPart } from "./window";
 import { Workspace } from "./workspace";
@@ -71,6 +72,7 @@ export class ApiParts {
   readonly secrets: Secrets;
   readonly trees: Trees;
   readonly webviews: Webviews;
+  readonly terminals: Terminals;
   readonly customEditors: CustomEditors;
   private readonly inputs: QuickInputs;
   private readonly window: WindowPart;
@@ -89,7 +91,8 @@ export class ApiParts {
     this.trees = new Trees(host, this.commands);
     this.webviews = new Webviews(host);
     this.customEditors = new CustomEditors(host, this.documents, this.webviews);
-    this.window = new WindowPart(host, this.editors, this.inputs, this.workspace, this.trees, this.webviews, this.customEditors);
+    this.terminals = new Terminals(host);
+    this.window = new WindowPart(host, this.editors, this.inputs, this.workspace, this.trees, this.webviews, this.customEditors, this.terminals);
     this.env = createEnv(host);
     // A document in some language starts the extensions for that language.
     this.documents.onOpen = (document) => void host.activator.activateByEvent(`onLanguage:${document.language}`).then(() => host.activator.activateByEvent("onLanguage"));
@@ -105,6 +108,7 @@ export class ApiParts {
       languages: this.languages.service,
       trees: this.trees.service,
       webviews: this.webviews.service,
+      terminals: this.terminals.service,
       customEditors: this.customEditors.service,
       configuration: this.workspace.configuration.service,
       workspace: this.workspace.service,

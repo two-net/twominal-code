@@ -50,6 +50,7 @@ function inputData(input: EditorInput): TabInputData {
     case "binary":
       return { kind: "text", uri: monaco.Uri.file(input.path) };
     default: {
+      if (input.type === "terminalEditor") return { kind: "terminal" };
       if (input.editorType && input.resource) return { kind: "custom", uri: input.resource, viewType: input.editorType };
       const viewType = input.context?.activeWebviewPanelId;
       return typeof viewType === "string" ? { kind: "webview", viewType } : { kind: "other" };

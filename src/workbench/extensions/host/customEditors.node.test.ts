@@ -334,7 +334,12 @@ describe("an editor with documents of its own", () => {
     world.answers = ["Don't Save"];
     await closeEntries(editors.activeGroup.value, [entry]);
     expect(world.backups.size).toBe(0);
-    await vi.waitFor(async () => expect(await seen()).toContainEqual(["drops", "one.bytes"]), settled);
+    // The host removes the copy at the same time as the document.
+    const dropped = async () => {
+      await vi.waitFor(async () => expect(await seen()).toContainEqual(["drops", "one.bytes"]), settled);
+      await vi.waitFor(async () => expect(await readdir(join(home, "data", copy!, ".."))).toEqual([]), settled);
+    };
+    await dropped();
 
     // As it was when the app ended; without a layout, it opens by itself.
     for (const editorsThen of [layout, undefined]) {
@@ -347,8 +352,7 @@ describe("an editor with documents of its own", () => {
       expect(await value("one.bytes")).toBe("1");
       world.answers = ["Don't Save"];
       await closeEntries(editors.activeGroup.value, [...editors.activeGroup.value.editors.value]);
-      await vi.waitFor(async () => expect(await seen()).toContainEqual(["drops", "one.bytes"]), settled);
-      expect(await readdir(join(home, "data", copy!, ".."))).toEqual([]);
+      await dropped();
     }
     expect(backups.others.size).toBe(0);
   });

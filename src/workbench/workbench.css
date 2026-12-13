@@ -1756,7 +1756,7 @@ kbd {
 }
 
 .tree-row:hover .tree-end .action-button,
-.tree:focus .tree-row.focused .tree-end .action-button {
+.tree:focus-within .tree-row.focused .tree-end .action-button {
   display: inline-flex;
 }
 
@@ -3048,14 +3048,15 @@ button:is(.notebook-diff-same, .notebook-diff-part):hover {
   font-style: italic;
 }
 
+/* Not hidden, or Tab would pass it by. */
 .setting-gear {
   margin-left: auto;
-  visibility: hidden;
+  opacity: 0;
 }
 
 .setting-item:hover .setting-gear,
-.setting-gear:focus-visible {
-  visibility: visible;
+.setting-item:focus-within .setting-gear {
+  opacity: 1;
 }
 
 .setting-description {

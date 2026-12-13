@@ -108,7 +108,6 @@ function startContextKeys(): void {
   const fileOrMatch = createContextKey("fileMatchOrMatchFocus", false);
   const fileOrFolder = createContextKey("fileMatchOrFolderMatchFocus", false);
   const editable = createContextKey("isEditableItem", true);
-  const listFocus = createContextKey("listFocus", false);
   const searchState = createContextKey("searchState", "0");
   const active = createContextKey(`${SEARCH_ID}.active`, false);
   effect(() => {
@@ -125,7 +124,6 @@ function startContextKeys(): void {
     fileOrMatch.set(inList && !!row);
     fileOrFolder.set(inList && row?.kind === "file");
     editable.set(true);
-    listFocus.set(inList);
     searchState.set(searchModel.searching.value ? "1" : "0");
   });
 }

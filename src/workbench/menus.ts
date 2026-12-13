@@ -179,12 +179,12 @@ export function setActiveContext(active: () => IContextKeyService | undefined): 
   activeContext = active;
 }
 
-/** Commands the palette may list now: titled, `f1`, and nothing says otherwise. */
-export function paletteCommands(): CommandDescriptor[] {
+/** Commands the palette may list now: titled, `f1`, and nothing says otherwise. `context`: where the focus was before. */
+export function paletteCommands(context: MenuContext = {}): CommandDescriptor[] {
   const base = activeContext();
   const shown = new Map<string, boolean>();
-  for (const { command, when } of menus.get("commandPalette") ?? []) if (command) shown.set(command, shown.get(command) === true || holds(when, {}, base));
-  return titledCommands().filter((command) => command.f1 !== false && shown.get(command.id) !== false && holds(command.precondition, {}, base));
+  for (const { command, when } of menus.get("commandPalette") ?? []) if (command) shown.set(command, shown.get(command) === true || holds(when, context, base));
+  return titledCommands().filter((command) => command.f1 !== false && shown.get(command.id) !== false && holds(command.precondition, context, base));
 }
 
 /** Tells about changes of the context that can change a menu. After `startMenus`, for the window's own context. */

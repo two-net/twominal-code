@@ -2,7 +2,7 @@
 // container shows several under one another, also beside what the app itself
 // has in the Explorer, Source Control and Run and Debug.
 
-import { batch, computed, signal, type ReadonlySignal } from "@preact/signals";
+import { batch, computed, signal, type ReadonlySignal, type Signal } from "@preact/signals";
 import type { ComponentChildren } from "preact";
 import { DisposableStore, Emitter, toDisposable, type Disposable } from "../../base/event";
 import { registerCommand } from "../commands";
@@ -136,12 +136,46 @@ export function revealPane(id: string, focus = true): void {
   if (!focus) return;
   requestAnimationFrame(() => {
     const take = contents.peek().get(id)?.focus;
-    if (take) return take();
-    const element = document.querySelector<HTMLElement>(`[data-pane="${CSS.escape(id)}"]`);
-    const target = element?.querySelector<HTMLElement>("[data-autofocus], .pane-body button, .pane-body [tabindex]") ?? element?.querySelector<HTMLElement>(".pane-header");
-    if (target) target.focus();
-    else focusPart("sidebar");
+    if (take) take();
+    else focusPane(id);
   });
+}
+
+function focusPane(id: string): void {
+  const element = document.querySelector<HTMLElement>(`[data-pane="${CSS.escape(id)}"]`);
+  const target = element?.querySelector<HTMLElement>("[data-autofocus], .pane-body button, .pane-body [tabindex]") ?? element?.querySelector<HTMLElement>(".pane-header");
+  if (target) target.focus();
+  else focusPart("sidebar");
+}
+
+/** One of the app's own among the views of a container. */
+export interface AppPane {
+  id: string;
+  container: string;
+  name: string;
+  expanded: Signal<boolean>;
+}
+
+const appPanes: AppPane[] = [];
+/** The views of a container that can be gone to, the app's own first. */
+export const namedPanes = (container: string): { id: string; name: string; open: () => void }[] => [
+  ...appPanes.filter((pane) => pane.container === container).map((pane) => ({ id: pane.id, name: pane.name, open: () => openAppPane(pane) })),
+  ...panesIn(container).map((pane) => ({ id: pane.id, name: paneTitle(pane), open: () => revealPane(pane.id) })),
+];
+
+function openAppPane({ id, container, expanded }: AppPane): void {
+  batch(() => {
+    expanded.value = true;
+    openViewContainer(container, false);
+  });
+  requestAnimationFrame(() => focusPane(id));
+}
+
+/** Gives an own view of the app its command. The container draws it. */
+export function registerAppPane(pane: AppPane): void {
+  appPanes.push(pane);
+  const category = viewContainers.peek().find((container) => container.id === pane.container)?.title;
+  registerCommand({ id: `${pane.id}.focus`, title: `Focus on ${pane.name} View`, category, run: () => openAppPane(pane) });
 }
 
 export function registerPane(pane: Pane): Disposable {

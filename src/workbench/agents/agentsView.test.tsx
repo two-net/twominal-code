@@ -91,7 +91,8 @@ describe("the list of threads", () => {
     press("F2");
     press("End");
     press("Delete");
-    press("F10", { shiftKey: true });
+    // What the command for it does.
+    document.activeElement!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
     expect(service.showThread).toHaveBeenCalledWith(threads[1]);
     expect(service.renameThread).toHaveBeenCalledWith(threads[1]);
     expect(worktree.deleteThread).toHaveBeenCalledWith(threads[2]);

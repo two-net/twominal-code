@@ -3,12 +3,13 @@
 import { effect } from "@preact/signals";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { registerCommand } from "../commands";
+import { executeCommand, registerCommand } from "../commands";
 import { configuration } from "../config/configuration";
 import { registerSettings } from "../config/schema";
 import { createContextKey } from "../context";
-import { containersIn, focusPart, openPanel, openViewContainer, panelViews } from "../views/views";
+import { containersIn, focusPart, neighbourPart, openPanel, openViewContainer, panelViews, type Part } from "../views/views";
 import { activityBarVisible, layout, sideBarPosition, statusBarVisible, zoomFactor, zoomLevel } from "./layout";
+import { resizeAround } from "./Sash";
 
 registerSettings([
   {
@@ -177,6 +178,43 @@ export function startLayout(): void {
       layout.panelMaximized.value = !layout.panelMaximized.value;
     },
   });
+  const goTo = (part: Part) => (part === "editor" ? executeCommand("workbench.action.focusActiveEditorGroup") : focusPart(part));
+  registerCommand({ id: "workbench.action.focusNextPart", title: "Focus Next Part", category: view, run: () => goTo(neighbourPart(1)) });
+  registerCommand({ id: "workbench.action.focusPreviousPart", title: "Focus Previous Part", category: view, run: () => goTo(neighbourPart(-1)) });
+  registerCommand({
+    id: "workbench.action.focusActivityBar",
+    title: "Focus Activity Bar",
+    category: view,
+    run: async () => {
+      if (!activityBarVisible.peek()) await configuration.update("workbench.activityBar.location", "default");
+      focusPart("activitybar");
+    },
+  });
+  registerCommand({
+    id: "workbench.action.focusStatusBar",
+    title: "Focus Status Bar",
+    category: view,
+    run: async () => {
+      if (statusBarVisible.peek() === false) await configuration.update("workbench.statusBar.visible", true);
+      focusPart("statusbar");
+    },
+  });
+  // What has the focus is meant: a side bar, the panel, a group of editors, a view among others.
+  const resize = (grow: boolean, ...orientations: ("vertical" | "horizontal")[]) => {
+    const focused = document.activeElement?.closest("[data-part]") ? document.activeElement : document.querySelector(".editor-group.active");
+    for (const orientation of orientations) if (focused) resizeAround(focused, orientation, grow);
+  };
+  const resizePart = (grow: boolean) => {
+    const part = document.activeElement?.closest(".part-panel, .part-sidebar");
+    if (part) resizeAround(part, part.classList.contains("part-panel") ? "horizontal" : "vertical", grow);
+    else resize(grow, "vertical", "horizontal");
+  };
+  registerCommand({ id: "workbench.action.increaseViewSize", title: "Increase Current View Size", category: view, run: () => resizePart(true) });
+  registerCommand({ id: "workbench.action.decreaseViewSize", title: "Decrease Current View Size", category: view, run: () => resizePart(false) });
+  registerCommand({ id: "workbench.action.increaseViewWidth", title: "Increase Editor Width", category: view, run: () => resize(true, "vertical") });
+  registerCommand({ id: "workbench.action.decreaseViewWidth", title: "Decrease Editor Width", category: view, run: () => resize(false, "vertical") });
+  registerCommand({ id: "workbench.action.increaseViewHeight", title: "Increase Editor Height", category: view, run: () => resize(true, "horizontal") });
+  registerCommand({ id: "workbench.action.decreaseViewHeight", title: "Decrease Editor Height", category: view, run: () => resize(false, "horizontal") });
   registerCommand({
     id: "workbench.action.toggleFullScreen",
     title: "Toggle Full Screen",

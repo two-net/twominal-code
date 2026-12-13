@@ -353,6 +353,21 @@ They apply while the Harness has the focus, and can be changed like all others.
 | To the transcript, back to the box | <kbd>⌘↑</kbd> (with the cursor at the start), <kbd>⌘↓</kbd> | <kbd>Ctrl+↑</kbd>, <kbd>Ctrl+↓</kbd> |
 | Permission mode, model and effort | <kbd>⌘.</kbd>, <kbd>⌥⌘.</kbd> | <kbd>Ctrl+.</kbd>, <kbd>Ctrl+Alt+.</kbd> |
 
+## Without a mouse
+
+You can reach all parts of the window, and everything in them, with the keyboard. The default keys are VS Code's:
+
+| Keys | What they do |
+| --- | --- |
+| **F6**, **⇧F6** | Go to the next part of the window, or to the one before: editor, panel, side bars, status bar, activity bar |
+| **⌃Q** | Pick a view, a terminal or an output channel. Hold Control and press Q again for the next one |
+| **⇧F10** or the Menu key | Open the context menu of what has the focus |
+| **⌘K ⌘I** | Show what a hover says about it, and go there. Escape goes back |
+| **⌥↑**, **⌥↓** in a list | Move the focus and keep the selection. **⇧⌘↩** adds the row to it |
+| **⌘K ⇧⌘N** | Go to the notifications. **⌘⌫** clears one, Escape closes the list |
+
+Dividers move with **Increase Current View Size** and **Decrease Current View Size**, and with commands of the same kind for the width and the height. They act on what has the focus, and have no keys until you give them some.
+
 ## Vim mode
 
 **Toggle Vim Mode** in the Command Palette turns it on and off, at once and in every window. The first launch offers it, too. No extension is needed. If you enable a Vim extension one day, the built-in mode steps aside and says so.

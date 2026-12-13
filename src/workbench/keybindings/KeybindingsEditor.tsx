@@ -1,18 +1,21 @@
 // The Keyboard Shortcuts editor (⌘K ⌘S): every command with its keys,
 // searchable by name or by key, and changes written to keybindings.json.
 
-import { computed, signal } from "@preact/signals";
+import { computed, effect, signal } from "@preact/signals";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { StandardKeyboardEvent } from "monaco-editor/base/browser/keyboardEvent";
+import type { IContextKey } from "monaco-editor/platform/contextkey/common/contextkey";
 import { useLayoutEffect, useRef, useState } from "preact/hooks";
-import { isMac } from "../../base/os";
 import { errorMessage } from "../../platform/ipc";
-import { executeCommand } from "../commands";
+import { executeCommand, registerCommand } from "../commands";
+import { createContextKey } from "../context";
 import { notifications } from "../notifications/notifications";
 import { keybindingService } from "../services";
 import { showContextMenu } from "../ui/contextMenu";
 import { Codicon } from "../ui/labels";
+import { drawnRows } from "../ui/rowKeys";
 import { vimActive } from "../vim/vimMode";
+import { keybindingLabel } from "./defaults";
 import { OWN_KEYS_ATTRIBUTE } from "./dispatcher";
 import { addKeybinding, changeWhen, defineKeybinding, normalizeKey, parseKeybindingsFile, removeKeybinding, resetKeybinding } from "./keybindingsFile";
 import { filterRows, keybindingRows, type KeybindingRow } from "./keybindingsEditorModel";
@@ -64,62 +67,74 @@ function bindingJson(row: KeybindingRow): string {
   return JSON.stringify(value, null, 2);
 }
 
-/** The editor's commands, also run from the row's context menu. */
 function focusedRow(): KeybindingRow | undefined {
   return rows.peek().find((r) => r.id === focusedId.peek());
 }
 
-export const keybindingsEditor = {
-  focused: focusedRow,
-  define(row = focusedRow()) {
-    if (row) editing.value = { kind: row.key ? "define" : "add", row };
-  },
-  add(row = focusedRow()) {
-    if (row) editing.value = { kind: "add", row };
-  },
-  editWhen(row = focusedRow()) {
-    if (row?.key) editing.value = { kind: "when", row };
-  },
-  remove(row = focusedRow()) {
-    if (row?.key) void change((text) => removeKeybinding(text, row));
-  },
-  reset(row = focusedRow()) {
-    if (row) void change((text) => resetKeybinding(text, row.command));
-  },
-  copy(row = focusedRow()) {
-    if (row) void writeText(bindingJson(row));
-  },
-  showSame(row = focusedRow()) {
-    if (row?.key) query.value = `"${row.key}"`;
-  },
-  search(text?: string) {
-    if (text !== undefined) query.value = text;
-    searchFocusRequest.value++;
-  },
-  toggleRecordSearch() {
-    recordingSearch.value = !recordingSearch.peek();
-    searchFocusRequest.value++;
-  },
-};
-
 const searchFocusRequest = signal(0);
+const listFocusRequest = signal(0);
 
+/** Goes to the search box, with a text to look for. */
+export function searchKeybindings(text?: string): void {
+  if (text !== undefined) query.value = text;
+  searchFocusRequest.value++;
+}
+
+const define = (row: KeybindingRow) => (editing.value = { kind: row.key ? "define" : "add", row });
+
+/** The menu of the row with the focus: all of its commands are about that. */
 function rowMenu(row: KeybindingRow) {
   void showContextMenu([
-    { label: "Copy", run: () => keybindingsEditor.copy(row) },
-    { label: "Copy Command ID", run: () => void writeText(row.command) },
-    { label: "Copy Command Title", run: () => void writeText(row.title) },
+    { label: "Copy", command: "keybindings.editor.copyKeybindingEntry" },
+    { label: "Copy Command ID", command: "keybindings.editor.copyCommandKeybindingEntry" },
+    { label: "Copy Command Title", command: "keybindings.editor.copyCommandTitle" },
     "-",
-    { label: row.key ? "Change Keybinding..." : "Add Keybinding...", run: () => keybindingsEditor.define(row) },
-    ...(row.key ? [{ label: "Add Keybinding...", run: () => keybindingsEditor.add(row) }] : []),
-    { label: "Change When Expression", enabled: !!row.key, run: () => keybindingsEditor.editWhen(row) },
+    { label: row.key ? "Change Keybinding..." : "Add Keybinding...", command: "keybindings.editor.defineKeybinding" },
+    ...(row.key ? [{ label: "Add Keybinding...", command: "keybindings.editor.addKeybinding" }] : []),
+    { label: "Change When Expression", enabled: !!row.key, command: "keybindings.editor.defineWhenExpression" },
     "-",
-    { label: "Remove Keybinding", enabled: !!row.key, run: () => keybindingsEditor.remove(row) },
-    { label: "Reset Keybinding", enabled: hasUserEntries(row), run: () => keybindingsEditor.reset(row) },
+    { label: "Remove Keybinding", enabled: !!row.key, command: "keybindings.editor.removeKeybinding" },
+    { label: "Reset Keybinding", enabled: hasUserEntries(row), command: "keybindings.editor.resetKeybinding" },
     "-",
-    { label: "Show Same Keybindings", enabled: !!row.key, run: () => keybindingsEditor.showSame(row) },
+    { label: "Show Same Keybindings", enabled: !!row.key, command: "keybindings.editor.showConflicts" },
   ]);
 }
+
+export function registerKeybindingsEditorCommands(): void {
+  const ofRow = (id: string, title: string, run: (row: KeybindingRow) => void) =>
+    registerCommand({
+      id: `keybindings.editor.${id}`,
+      title,
+      category: "Keyboard Shortcuts",
+      precondition: "inKeybindings && keybindingFocus",
+      run: () => {
+        const row = focusedRow();
+        if (row) run(row);
+      },
+    });
+  ofRow("defineKeybinding", "Change Keybinding...", define);
+  ofRow("addKeybinding", "Add Keybinding...", (row) => (editing.value = { kind: "add", row }));
+  ofRow("defineWhenExpression", "Change When Expression", (row) => row.key && (editing.value = { kind: "when", row }));
+  ofRow("removeKeybinding", "Remove Keybinding", (row) => row.key && void change((text) => removeKeybinding(text, row)));
+  ofRow("resetKeybinding", "Reset Keybinding", (row) => void change((text) => resetKeybinding(text, row.command)));
+  ofRow("showConflicts", "Show Same Keybindings", (row) => row.key && (query.value = `"${row.key}"`));
+  ofRow("copyKeybindingEntry", "Copy", (row) => void writeText(bindingJson(row)));
+  ofRow("copyCommandKeybindingEntry", "Copy Command ID", (row) => void writeText(row.command));
+  ofRow("copyCommandTitle", "Copy Command Title", (row) => void writeText(row.title));
+  const inEditor = (id: string, title: string, run: () => void) => registerCommand({ id: `keybindings.editor.${id}`, title, category: "Keyboard Shortcuts", precondition: "inKeybindings", run });
+  inEditor("searchKeybindings", "Search Keybindings", () => searchKeybindings());
+  inEditor("clearSearchResults", "Clear Keybindings Search Input", () => searchKeybindings(""));
+  inEditor("recordSearchKeys", "Record Keys", () => {
+    recordingSearch.value = !recordingSearch.peek();
+    searchFocusRequest.value++;
+  });
+  inEditor("focusKeybindings", "Focus on Keybindings List", () => void listFocusRequest.value++);
+  focusKeys = { row: createContextKey("keybindingFocus", false), search: createContextKey("inKeybindingsSearch", false) };
+  const hasQuery = createContextKey("keybindingsSearchHasValue", false);
+  effect(() => hasQuery.set(query.value !== ""));
+}
+
+let focusKeys: Record<"row" | "search", IContextKey<boolean>> | undefined;
 
 /** A keyboard event as keybindings.json writes it ("shift+cmd+p"), and as shown ("⇧⌘P"). */
 function recordKey(e: KeyboardEvent): { key: string; label: string } | undefined {
@@ -227,7 +242,7 @@ function Row({ row, focused }: { row: KeybindingRow; focused: boolean }) {
     <div
       class={`keybinding-row${focused ? " focused" : ""}${row.source === "User" ? " user" : ""}`}
       onMouseDown={() => (focusedId.value = row.id)}
-      onDblClick={() => keybindingsEditor.define(row)}
+      onDblClick={() => define(row)}
       onContextMenu={(e) => {
         e.preventDefault();
         focusedId.value = row.id;
@@ -235,7 +250,7 @@ function Row({ row, focused }: { row: KeybindingRow; focused: boolean }) {
       }}
     >
       <span class="keybinding-cell command" title={row.command}>
-        <span class="keybinding-edit" title={row.key ? "Change Keybinding" : "Add Keybinding"} onClick={() => keybindingsEditor.define(row)}>
+        <span class="keybinding-edit" title={row.key ? "Change Keybinding" : "Add Keybinding"} onClick={() => define(row)}>
           <Codicon name={row.key ? "edit" : "add"} />
         </span>
         <span class="keybinding-title">{row.title}</span>
@@ -249,6 +264,8 @@ function Row({ row, focused }: { row: KeybindingRow; focused: boolean }) {
     </div>
   );
 }
+
+const rowId = (row: KeybindingRow) => `keybinding:${row.id}`;
 
 function List() {
   const list = useRef<HTMLDivElement>(null);
@@ -281,21 +298,26 @@ function List() {
   };
   const onKeyDown = (e: KeyboardEvent) => {
     const page = Math.max(1, Math.floor(height / ROW_HEIGHT) - 1);
-    const mod = isMac() ? e.metaKey : e.ctrlKey;
+    if (e.metaKey || e.ctrlKey || e.target !== e.currentTarget) return;
     if (e.key === "ArrowDown") move(index + 1);
     else if (e.key === "ArrowUp") move(index - 1);
     else if (e.key === "PageDown") move(index + page);
     else if (e.key === "PageUp") move(index - page);
     else if (e.key === "Home") move(0);
     else if (e.key === "End") move(items.length - 1);
-    else if (e.key === "Enter") keybindingsEditor.define();
-    else if (e.key === "Delete" || (isMac() && mod && e.key === "Backspace")) keybindingsEditor.remove();
-    else if (mod && e.key === "c") keybindingsEditor.copy();
-    else if ((mod && e.key === "f") || (vimActive.peek() && e.key === "/")) keybindingsEditor.search();
+    else if (e.key === "Enter") items[index] && define(items[index]);
+    else if (vimActive.peek() && e.key === "/") searchKeybindings();
     else return;
     e.preventDefault();
     e.stopPropagation();
   };
+  const followed = useRef(listFocusRequest.peek());
+  useLayoutEffect(() => {
+    if (listFocusRequest.value === followed.current) return;
+    followed.current = listFocusRequest.value;
+    list.current?.focus();
+  }, [listFocusRequest.value]);
+  useLayoutEffect(() => () => focusKeys?.row.set(false), []);
   const first = Math.max(0, Math.floor(scrollTop / ROW_HEIGHT) - OVERSCAN);
   const last = Math.min(items.length, Math.ceil((scrollTop + height) / ROW_HEIGHT) + OVERSCAN);
   return (
@@ -306,16 +328,18 @@ function List() {
       role="grid"
       aria-label="Keybindings"
       data-vim-keys
-      {...{ [OWN_KEYS_ATTRIBUTE]: "" }}
+      aria-activedescendant={index < 0 ? undefined : rowId(items[index]!)}
       onScroll={(e) => setScrollTop((e.currentTarget as HTMLElement).scrollTop)}
       onKeyDown={onKeyDown}
       onFocus={() => {
         if (index < 0 && items[0]) focusedId.value = items[0].id;
+        focusKeys?.row.set(true);
       }}
+      onBlur={() => focusKeys?.row.set(false)}
     >
       <div class="keybindings-spacer" style={{ height: `${items.length * ROW_HEIGHT}px` }}>
-        {items.slice(first, last).map((row, i) => (
-          <div key={row.id} class="keybinding-row-slot" style={{ top: `${(first + i) * ROW_HEIGHT}px` }} role="row">
+        {drawnRows(items, first, last, index).map(([at, row]) => (
+          <div key={row.id} id={rowId(row)} class="keybinding-row-slot" style={{ top: `${at * ROW_HEIGHT}px` }} role="row">
             <Row row={row} focused={row.id === focus} />
           </div>
         ))}
@@ -324,14 +348,19 @@ function List() {
   );
 }
 
+const RECORD_KEYS = "keybindings.editor.recordSearchKeys";
+
 function SearchBox() {
   const input = useRef<HTMLInputElement>(null);
   const recording = recordingSearch.value;
+  void version.value;
+  const recordLabel = keybindingLabel(RECORD_KEYS);
   useLayoutEffect(() => {
     if (searchFocusRequest.value === 0) return;
     input.current?.focus();
     input.current?.select();
   }, [searchFocusRequest.value]);
+  useLayoutEffect(() => () => focusKeys?.search.set(false), []);
   return (
     <div class="keybindings-search">
       <input
@@ -343,14 +372,10 @@ function SearchBox() {
         value={query.value}
         data-autofocus
         {...(recording ? { [OWN_KEYS_ATTRIBUTE]: "" } : {})}
+        onFocus={() => focusKeys?.search.set(true)}
+        onBlur={() => focusKeys?.search.set(false)}
         onInput={(e) => (query.value = (e.currentTarget as HTMLInputElement).value)}
         onKeyDown={(e) => {
-          const mod = isMac() ? e.metaKey : e.ctrlKey;
-          if (mod && e.altKey && e.key.toLowerCase() === "k") {
-            e.preventDefault();
-            keybindingsEditor.toggleRecordSearch();
-            return;
-          }
           if (recording) {
             e.preventDefault();
             e.stopPropagation();
@@ -360,6 +385,11 @@ function SearchBox() {
             }
             const recorded = recordKey(e);
             if (!recorded) return;
+            // Its own key ends it, too.
+            if (keybindingLabel(RECORD_KEYS) === recorded.label) {
+              recordingSearch.value = false;
+              return;
+            }
             // A second key makes a chord with the first, as in VS Code.
             const current = query.peek().match(/^"([^"]*)"$/)?.[1];
             query.value = current && !current.includes(" ") ? `"${current} ${recorded.key}"` : `"${recorded.key}"`;
@@ -367,7 +397,7 @@ function SearchBox() {
           }
           if (e.key === "ArrowDown") {
             e.preventDefault();
-            (e.currentTarget.closest(".keybindings-editor")?.querySelector(".keybindings-list") as HTMLElement | null)?.focus();
+            listFocusRequest.value++;
           }
         }}
       />
@@ -375,10 +405,10 @@ function SearchBox() {
       <button
         type="button"
         class={`search-toggle${recording ? " checked" : ""}`}
-        title={`Record Keys (${isMac() ? "⌥⌘K" : "Alt+Ctrl+K"})`}
+        title={["Record Keys", recordLabel && `(${recordLabel})`].filter(Boolean).join(" ")}
         aria-label="Record Keys"
         aria-pressed={recording}
-        onClick={() => keybindingsEditor.toggleRecordSearch()}
+        onClick={() => void executeCommand(RECORD_KEYS)}
       >
         <Codicon name="record-keys" />
       </button>

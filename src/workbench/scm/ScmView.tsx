@@ -276,7 +276,7 @@ function ResourceRow({ repository, resource }: { repository: Repository; resourc
       onClick={() => open(true)}
       onDblClick={() => open(false)}
       onKeyDown={(e) => {
-        if (e.key === "Enter") {
+        if (e.key === "Enter" && e.target === e.currentTarget) {
           e.preventDefault();
           open(false);
         }

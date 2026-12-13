@@ -6,8 +6,16 @@ import { contextKeyService } from "./services";
 import { os } from "../base/os";
 import { product } from "./product";
 
+const aboutFocus = new Set<string>();
+
 export function createContextKey<T>(key: string, defaultValue: T): IContextKey<T> {
+  if (/focus/i.test(key)) aboutFocus.add(key);
   return contextKeyService().createKey<T>(key, defaultValue);
+}
+
+/** The context keys that say where the focus is, with what they are now. */
+export function focusContext(): Record<string, unknown> {
+  return Object.fromEntries([...aboutFocus].map((key) => [key, contextKeyService().getContextKeyValue(key)]));
 }
 
 /** Whether typing in the element enters text. */

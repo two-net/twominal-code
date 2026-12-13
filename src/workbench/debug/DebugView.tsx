@@ -1,7 +1,7 @@
 // The Run and Debug view (SRS WB-13): the configuration to start, then the
 // Variables, Watch, Call Stack and Breakpoints sections, as in VS Code.
 
-import { signal } from "@preact/signals";
+import { signal, type Signal } from "@preact/signals";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { basename } from "../../base/paths";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
@@ -12,6 +12,7 @@ import { editors } from "../editor/editors";
 import { keybindingLabel } from "../keybindings/defaults";
 import { quickInput } from "../quickinput/quickinput";
 import { contextMenu } from "../menus";
+import { registerAppPane } from "../views/paneRegistry";
 import { Panes, Welcomes, type OwnPane } from "../views/Panes";
 import { showContextMenu, type ContextMenuItem } from "../ui/contextMenu";
 import { Codicon } from "../ui/labels";
@@ -115,6 +116,14 @@ function ActionButton({ icon, title, command, onClick, checked }: { icon: string
 }
 
 const startExpanded = signal(true);
+
+export function registerDebugPanes(): void {
+  const pane = (id: string, name: string, expanded: Signal<boolean>) => registerAppPane({ id, container: DEBUG_VIEW_ID, name, expanded });
+  pane("workbench.debug.variablesView", "Variables", sectionState.variables);
+  pane("workbench.debug.watchExpressionsView", "Watch", sectionState.watch);
+  pane("workbench.debug.callStackView", "Call Stack", sectionState.callStack);
+  pane("workbench.debug.breakPointsView", "Breakpoints", sectionState.breakpoints);
+}
 
 export function DebugView() {
   const hasConfigs = launchChoices.value.length > 0;
@@ -728,6 +737,7 @@ function BreakpointsView() {
               onClick={() => openBreakpoint(b, true)}
               onDblClick={() => openBreakpoint(b, false)}
               onKeyDown={(e) => {
+                if (e.target !== e.currentTarget) return;
                 if (e.key === "Enter") openBreakpoint(b, false);
                 if (e.key === "Delete" || e.key === "Backspace") breakpoints.remove([b]);
               }}

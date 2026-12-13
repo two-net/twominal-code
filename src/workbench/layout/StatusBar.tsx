@@ -51,7 +51,8 @@ export function StatusBar() {
         <button
           class="statusbar-item"
           title={unread ? `${unread} notification${unread === 1 ? "" : "s"}` : "No notifications"}
-          onClick={() => (notificationCenterVisible.value = !notificationCenterVisible.value)}
+          aria-expanded={notificationCenterVisible.value}
+          onClick={() => void executeCommand("notifications.toggleList")}
         >
           <Codicon name={unread ? "bell-dot" : "bell"} />
         </button>

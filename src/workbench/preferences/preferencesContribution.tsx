@@ -2,6 +2,7 @@
 // their JSON files (watched, with schemas for completion and checks), the
 // notice for settings that need a restart, and the keys menu items show.
 
+import { effect } from "@preact/signals";
 import { h } from "preact";
 import { findNodeAtLocation, parseTree } from "jsonc-parser";
 import { isEqualOrParent, join } from "../../base/paths";
@@ -11,11 +12,12 @@ import { textFiles } from "../../editor-core/textFiles";
 import { errorMessage, menuSetAccelerators, mkdir, readTextFile, watch, writeTextFile, type FileChange } from "../../platform/ipc";
 import { commandLabel, executeCommand, registerCommand, titledCommands } from "../commands";
 import { configuration, type ConfigTarget } from "../config/configuration";
+import { createContextKey } from "../context";
 import { setJsonSchema } from "../jsonSchemas";
 import { allSettings, onDidRegisterSettings, registerSettings, settingSchema, typesOf } from "../config/schema";
 import { settingValue } from "../config/settingValue";
 import { editors, registerCustomEditor, type CustomInput } from "../editor/editors";
-import { KeybindingsEditor, keybindingsEditor } from "../keybindings/KeybindingsEditor";
+import { KeybindingsEditor, registerKeybindingsEditorCommands, searchKeybindings } from "../keybindings/KeybindingsEditor";
 import { EMPTY_KEYBINDINGS_FILE } from "../keybindings/keybindingsFile";
 import { keybindingsFilePath, loadUserKeybindings, userKeybindingsText, applyUserKeybindings } from "../keybindings/userKeybindings";
 import { notifications } from "../notifications/notifications";
@@ -64,7 +66,7 @@ function openSettingsEditor(options: { query?: string; target?: ConfigTarget; fo
 
 function openKeybindingsEditor(query?: string): void {
   editors.openInput(keybindingsInput(), { preview: false });
-  keybindingsEditor.search(query);
+  searchKeybindings(query);
 }
 
 /**
@@ -161,6 +163,12 @@ function registerCommands(): void {
   });
   registerCommand({ id: "workbench.action.openGlobalKeybindings", title: "Open Keyboard Shortcuts", category: "Preferences", run: (query?: string) => openKeybindingsEditor(typeof query === "string" ? query : undefined) });
   registerCommand({ id: "workbench.action.openGlobalKeybindingsFile", title: "Open Keyboard Shortcuts (JSON)", category: "Preferences", run: () => openKeybindingsFile() });
+  registerKeybindingsEditorCommands();
+  const inKeybindings = createContextKey("inKeybindings", false);
+  effect(() => {
+    const input = editors.activeEntry.value?.input;
+    inKeybindings.set(input?.kind === "custom" && input.id === KEYBINDINGS_EDITOR_ID);
+  });
 }
 
 // ---- JSON schemas for settings.json and keybindings.json ----

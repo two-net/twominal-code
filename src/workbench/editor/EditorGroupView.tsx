@@ -377,7 +377,19 @@ function ImageView({ path }: { path: string }) {
   }, [path]);
   if (error) return <div class="editor-placeholder">{error}</div>;
   return (
-    <div class={`image-view${actual ? " actual" : ""}`} onClick={() => setActual(!actual)} title={actual ? "Fit to window" : "Show actual size"}>
+    <div
+      class={`image-view${actual ? " actual" : ""}`}
+      role="button"
+      tabIndex={0}
+      aria-label={`${basename(path)}: ${actual ? "Fit to window" : "Show actual size"}`}
+      onClick={() => setActual(!actual)}
+      onKeyDown={(e) => {
+        if (e.key !== "Enter" && e.key !== " ") return;
+        e.preventDefault();
+        setActual(!actual);
+      }}
+      title={actual ? "Fit to window" : "Show actual size"}
+    >
       {url && (
         <img
           src={url}

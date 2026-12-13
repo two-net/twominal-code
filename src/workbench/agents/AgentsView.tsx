@@ -122,9 +122,6 @@ function ThreadRow({ thread, first }: { thread: AgentSession; first: boolean }) 
           } else if (e.key === "F2") {
             e.preventDefault();
             void renameThread(thread);
-          } else if (e.key === "ContextMenu" || (e.key === "F10" && e.shiftKey)) {
-            e.preventDefault();
-            menu();
           }
         }}
       >

@@ -82,7 +82,7 @@ export function TranscriptView({ thread }: { thread: AgentSession }) {
   /** True if the key scrolls. */
   const step = (key: string): boolean => {
     const el = list.current!;
-    const by = { ArrowDown: 40, ArrowUp: -40, PageDown: el.clientHeight - 40, PageUp: 40 - el.clientHeight, Home: -el.scrollHeight, End: el.scrollHeight }[key];
+    const by = { ArrowDown: 40, ArrowUp: -40, PageDown: el.clientHeight - 40, " ": el.clientHeight - 40, PageUp: 40 - el.clientHeight, Home: -el.scrollHeight, End: el.scrollHeight }[key];
     if (by === undefined) return false;
     acted();
     el.scrollTop += by;

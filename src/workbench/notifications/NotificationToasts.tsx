@@ -1,10 +1,14 @@
 import { useRef } from "preact/hooks";
-import { signal } from "@preact/signals";
+import { computed, signal } from "@preact/signals";
+import { executeCommand } from "../commands";
 import { Codicon } from "../ui/labels";
 import { useGlide, usePresence } from "../ui/motion";
+import { moveBetweenRows } from "../ui/rowKeys";
 import { notificationList, notifications, type Notification } from "./notifications";
 
 export const notificationCenterVisible = signal(false);
+/** Those in the corner, the newest last. */
+export const shownToasts = computed(() => (notificationCenterVisible.value ? [] : notificationList.value.filter((n) => n.toast).slice(-3)));
 
 const ICON = { info: "info", warning: "warning", error: "error" } as const;
 
@@ -15,6 +19,8 @@ function Entry({ n, inCenter, element }: { n: Notification; inCenter: boolean; e
     <div
       ref={element}
       class={`notification ${n.severity}`}
+      data-notification={n.id}
+      tabIndex={0}
       role={n.severity === "error" ? "alert" : "status"}
     >
       <Codicon name={ICON[n.severity]} class="notification-icon" />
@@ -31,11 +37,7 @@ function Entry({ n, inCenter, element }: { n: Notification; inCenter: boolean; e
             {n.actions.map((action) => (
               <button
                 class="button"
-                onClick={() => {
-                  // What was chosen counts before that the notification is gone.
-                  void action.run();
-                  notifications.close(n.id);
-                }}
+                onClick={() => notifications.choose(n, action)}
               >
                 {action.label}
               </button>
@@ -58,13 +60,13 @@ export function Notifications() {
   const list = notificationList.value;
   const inCenter = notificationCenterVisible.value;
   const container = useRef<HTMLDivElement>(null);
-  const shown = inCenter ? [] : list.filter((n) => n.toast).slice(-3);
+  const shown = shownToasts.value;
   const toasts = usePresence(shown, (n) => n.id, HIDDEN);
   useGlide(container, shown.map((n) => n.id).join());
   const centers = usePresence(inCenter ? ["center"] : [], String, HIDDEN);
   return (
     <>
-      <div class="notifications-toasts" ref={container}>
+      <div class="notifications-toasts" ref={container} role="list" aria-label="New notifications" data-vim-keys onKeyDown={(e) => moveBetweenRows(e, ".notification")}>
         {toasts.map(({ key, item, ref }) => (
           <Entry key={key} n={item} inCenter={false} element={ref} />
         ))}
@@ -74,15 +76,15 @@ export function Notifications() {
           <header class="notifications-header">
             <span>{list.length ? "Notifications" : "No New Notifications"}</span>
             <div class="part-actions">
-              <button class="action-button" title="Clear All Notifications" onClick={() => notifications.clearAll()}>
+              <button class="action-button" title="Clear All Notifications" onClick={() => void executeCommand("notifications.clearAll")}>
                 <Codicon name="clear-all" />
               </button>
-              <button class="action-button" title="Hide Notifications" onClick={() => (notificationCenterVisible.value = false)}>
+              <button class="action-button" title="Hide Notifications" onClick={() => void executeCommand("notifications.hideList")}>
                 <Codicon name="chevron-down" />
               </button>
             </div>
           </header>
-          <div class="notifications-list">
+          <div class="notifications-list" role="list" data-vim-keys onKeyDown={(e) => moveBetweenRows(e, ".notification")}>
             {[...list].reverse().map((n) => (
               <Entry key={n.id} n={n} inCenter />
             ))}

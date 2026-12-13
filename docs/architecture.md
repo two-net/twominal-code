@@ -69,6 +69,16 @@ flowchart LR
 
 The workbench may use the editor core. The editor core never imports from the workbench, and neither do the two hosts: the workbench hands the agent host what it needs as `AgentServices` (terminals, tool servers, questions to the user), and the extension host gets `WindowServices`. `architecture.test.ts` checks this. All of them reach Rust only through `src/platform/ipc.ts`.
 
+## Keys and the focus
+
+Whatever the mouse can do, the keyboard can (WB-12). These parts see to it:
+
+- **Lists handle the usual keys themselves**, and carry `data-vim-keys`. The `list.*` commands press those keys in the list that has the focus (`ui/listCommands.ts`, `sendKey`), and so does Vim mode with its letters. The dispatcher does not look at keys that a command sends, or a key would run its own command for ever.
+- **A list that draws only some of its rows** keeps the focus itself and names its row with `aria-activedescendant`. `drawnRows` always draws that one: `focusedRow()` finds it, and menus and hovers open at it.
+- **Context menus** come from the event `contextmenu`. The command for it sends that event to the focused row, so a view needs nothing else for it. `showContextMenu` opens at the row if a key was pressed last, and at the pointer after a click.
+- **Dividers** are always a `Sash`. The commands for sizes move the one that is nearest to the focus.
+- **The palette takes the focus**, so it remembers the context keys about the focus from before, and asks with them which commands to list. It gives the focus back before it runs one.
+
 ## Talking to Rust
 
 Two ways:

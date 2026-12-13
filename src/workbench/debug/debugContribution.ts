@@ -50,7 +50,7 @@ import {
 import { DebugToolbar } from "./DebugToolbar";
 import { startInlineValues } from "./inlineValues";
 import type { LaunchConfig } from "./launchConfig";
-import { addFunctionBreakpoint, addWatchExpression, DebugActions, DebugView } from "./DebugView";
+import { addFunctionBreakpoint, addWatchExpression, DebugActions, DebugView, registerDebugPanes } from "./DebugView";
 import { repl } from "./repl";
 import { focusReplInput, ReplActions, ReplView } from "./ReplView";
 
@@ -364,6 +364,7 @@ export function startDebug(): void {
     render: () => h(DebugView, {}),
     actions: () => h(DebugActions, {}),
   });
+  registerDebugPanes();
   registerPanelView(
     { id: REPL_VIEW_ID, title: "Debug Console", order: 35, render: () => h(ReplView, {}), actions: () => h(ReplActions, {}) },
     { id: "workbench.debug.action.toggleRepl", title: "Debug Console" },

@@ -9,6 +9,7 @@ import { executeCommand } from "../commands";
 import { keybindingLabel } from "../keybindings/defaults";
 import { FileIcon } from "../ui/FileIcon";
 import { Codicon } from "../ui/labels";
+import { drawnRows } from "../ui/rowKeys";
 import { vimActive } from "../vim/vimMode";
 import { folderOf, relativeLabel, workspaceFolders } from "../workspace";
 import { settingValue } from "../config/settingValue";
@@ -333,6 +334,8 @@ function Row({ row, focused }: { row: ResultRow; focused: boolean }) {
   );
 }
 
+const rowId = (row: ResultRow) => `search:${row.key}`;
+
 function Results() {
   const list = useRef<HTMLDivElement>(null);
   const [scrollTop, setScrollTop] = useState(0);
@@ -425,6 +428,7 @@ function Results() {
       role="tree"
       aria-label="Search results"
       data-vim-keys
+      aria-activedescendant={index < 0 ? undefined : rowId(rows[index]!)}
       onScroll={(e) => setScrollTop((e.currentTarget as HTMLElement).scrollTop)}
       onKeyDown={onKeyDown}
       onFocus={() => {
@@ -434,8 +438,8 @@ function Results() {
       onBlur={() => (searchView.listFocused.value = false)}
     >
       <div class="search-spacer" style={{ height: `${rows.length * ROW_HEIGHT}px` }}>
-        {rows.slice(first, last).map((row, i) => (
-          <div key={row.key} class="search-row-slot" style={{ top: `${(first + i) * ROW_HEIGHT}px` }} role="treeitem" aria-level={row.kind === "file" ? 1 : 2}>
+        {drawnRows(rows, first, last, index).map(([at, row]) => (
+          <div key={row.key} id={rowId(row)} class="search-row-slot" style={{ top: `${at * ROW_HEIGHT}px` }} role="treeitem" aria-level={row.kind === "file" ? 1 : 2}>
             <Row row={row} focused={row.key === focusedKey} />
           </div>
         ))}

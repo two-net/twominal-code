@@ -101,6 +101,13 @@ export const notifications = {
   close(id: number) {
     replaceList(notificationList.value.filter((n) => n.id !== id));
   },
+  /** Runs an action of one, which then is gone. */
+  choose(n: Notification, action = n.actions[0]) {
+    if (!action) return;
+    // What was chosen counts before that the notification is gone.
+    void action.run();
+    this.close(n.id);
+  },
   clearAll() {
     // What still runs goes on, and so does its notification.
     replaceList(notificationList.value.filter((n) => n.progress !== undefined));

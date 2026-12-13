@@ -1,15 +1,18 @@
 // The command palette (">") and quick access help ("?").
 
 import { commandLabel, executeCommand, registerCommand } from "../commands";
+import { focusContext } from "../context";
 import { keybindingLabel } from "../keybindings/defaults";
 import { fuzzyMatch } from "../../base/filters";
 import { paletteCommands } from "../menus";
 import {
   acceptQuickInput,
+  contextBeforeQuickInput,
   hideQuickInput,
   quickAccessProviders,
   quickInput,
   registerQuickAccessProvider,
+  setFocusContext,
   toggleItem,
   type QuickPickItem,
 } from "./quickinput";
@@ -63,7 +66,7 @@ function clearRecentCommands(): void {
 function allCommands(): { id: string; label: string }[] {
   const seen = new Set<string>();
   const result: { id: string; label: string }[] = [];
-  for (const command of paletteCommands()) {
+  for (const command of paletteCommands(contextBeforeQuickInput())) {
     seen.add(command.id);
     result.push({ id: command.id, label: commandLabel(command) });
   }
@@ -115,6 +118,7 @@ export function provideCommandItems(filter: string): CommandItem[] {
 }
 
 export function startCommandsQuickAccess(): void {
+  setFocusContext(focusContext);
   loadRecentCommands();
   registerQuickAccessProvider({
     prefix: ">",

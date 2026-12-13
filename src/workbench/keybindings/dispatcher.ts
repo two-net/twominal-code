@@ -18,10 +18,33 @@ export function interceptKeys(interceptor: KeyInterceptor): void {
   interceptors.push(interceptor);
 }
 
+/** Monaco's lists look at the number. */
+const KEY_CODES: Readonly<Record<string, number>> = { Enter: 13, Escape: 27, " ": 32, PageUp: 33, PageDown: 34, End: 35, Home: 36, ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40, a: 65 };
+
+/** A key as the keyboard would press it. */
+export function keyEvent(key: string, init: KeyboardEventInit = {}): KeyboardEvent {
+  return new KeyboardEvent("keydown", { key, code: key, keyCode: KEY_CODES[key], ...init, bubbles: true, cancelable: true });
+}
+
+/** One that a command sends is for the element alone: the key's own command would send it again. */
+let sending = false;
+
+/** Presses a key in an element that handles it itself, such as a list. True if it did something with it. */
+export function sendKey(target: Element, key: string, modifiers: KeyboardEventInit = {}): boolean {
+  const before = sending;
+  sending = true;
+  try {
+    return !target.dispatchEvent(keyEvent(key, modifiers));
+  } finally {
+    sending = before;
+  }
+}
+
 export function startKeyboardDispatcher(): void {
   window.addEventListener(
     "keydown",
     (e) => {
+      if (sending) return;
       const target = e.target instanceof Element ? e.target : null;
       const inEditor = !!target?.closest(".monaco-editor, .monaco-diff-editor");
       // A list in a peek view is inside an editor, too.

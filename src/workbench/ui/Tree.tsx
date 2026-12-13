@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import { isMac } from "../../base/os";
 import { hideHover, hover, type HoverText } from "./hover";
 import { Codicon } from "./labels";
+import { drawnRows } from "./rowKeys";
 import type { TreeModel, TreeNode } from "./treeModel";
 
 const ROW_HEIGHT = 22;
@@ -96,10 +97,13 @@ export function Tree<T>({ model, label, row, onOpen, foldsOnClick = () => true, 
     const page = Math.max(1, Math.floor(height / ROW_HEIGHT) - 1);
     const go = (to: number) => model.focus(rows[Math.max(0, Math.min(rows.length - 1, to))], many && e.shiftKey ? "range" : "only");
     const plain = !e.metaKey && !e.ctrlKey && !e.altKey;
-    if (many && e.key === "a" && (isMac() ? e.metaKey : e.ctrlKey)) {
+    const mod = isMac() ? e.metaKey : e.ctrlKey;
+    if (many && e.key === "a" && mod) {
       model.focus(rows[0]);
       model.focus(rows.at(-1), "range");
-    } else if (!plain) return;
+    } else if (many && e.key === "Enter" && mod && e.shiftKey) model.focus(focused, "toggle");
+    else if (e.altKey && !mod && (e.key === "ArrowDown" || e.key === "ArrowUp")) model.focus(rows[Math.max(0, Math.min(rows.length - 1, index + (e.key === "ArrowDown" ? 1 : -1)))], "keep");
+    else if (!plain) return;
     else if (e.key === "ArrowDown") go(index + 1);
     else if (e.key === "ArrowUp") go(index - 1);
     else if (e.key === "PageDown") go(index + page);
@@ -114,6 +118,7 @@ export function Tree<T>({ model, label, row, onOpen, foldsOnClick = () => true, 
       if (focused?.expanded) model.collapse(focused);
       else if (focused?.parent) model.focus(focused.parent);
     } else if (e.key === "Enter") {
+      if (focused && !model.selection.peek().includes(focused)) model.focus(focused);
       if (focused) open(focused, false);
     } else if (e.key === " ") {
       const box = focused && row(focused).checkbox;
@@ -175,7 +180,7 @@ export function Tree<T>({ model, label, row, onOpen, foldsOnClick = () => true, 
       onDrop={(e) => drop(e, undefined)}
     >
       <div class="tree-rows" style={{ height: `${rows.length * ROW_HEIGHT}px` }}>
-        {rows.slice(first, last).map((node, i) => {
+        {drawnRows(rows, first, last, focused ? rows.indexOf(focused) : -1).map(([at, node]) => {
           const look = row(node);
           const selected = selection.includes(node);
           const { checkbox } = look;
@@ -184,7 +189,7 @@ export function Tree<T>({ model, label, row, onOpen, foldsOnClick = () => true, 
               key={node.id}
               id={idOf(node)}
               class={`tree-row${selected ? " selected" : ""}${node === focused ? " focused" : ""}${target === node.id ? " drop-target" : ""}${look.class ? ` ${look.class}` : ""}`}
-              style={{ top: `${(first + i) * ROW_HEIGHT}px`, paddingLeft: `${node.depth * INDENT + 8}px` }}
+              style={{ top: `${at * ROW_HEIGHT}px`, paddingLeft: `${node.depth * INDENT + 8}px` }}
               role={(look.role ?? "treeitem") as "treeitem"}
               aria-level={node.depth + 1}
               aria-expanded={node.state === "leaf" ? undefined : node.expanded}

@@ -1,14 +1,16 @@
 // What is told about something when the mouse rests on it. A short text can
 // be a plain `title`; this is for texts with links, pictures and code, and
-// for those that have to be asked for first.
+// for those that have to be asked for first. A command shows the same about
+// what has the keyboard focus.
 
 import { signal } from "@preact/signals";
 import { useLayoutEffect, useRef } from "preact/hooks";
 import { renderMarkdown } from "monaco-editor/base/browser/markdownRenderer";
 import { monaco } from "../../editor-core/monaco";
-import { executeCommand } from "../commands";
+import { executeCommand, registerCommand } from "../commands";
 import { findLanguage } from "../../editor-core/languages";
 import { commandOfLink } from "../views/paneRegistry";
+import { focusedRow } from "./rowKeys";
 
 export type HoverText = string | monaco.IMarkdownString;
 type Content = () => HoverText | undefined | Promise<HoverText | undefined>;
@@ -18,6 +20,8 @@ interface Shown {
   /** Where the thing is. */
   at: DOMRect;
   beside: boolean;
+  /** A key asked for it: it has the focus until it closes. */
+  focus?: boolean;
 }
 
 const shown = signal<Shown | undefined>(undefined);
@@ -27,6 +31,9 @@ const GRACE = 200;
 let timer: ReturnType<typeof setTimeout> | undefined;
 /** What the mouse is over. */
 let over: Element | undefined;
+
+/** Where the focus goes back to. */
+let before: HTMLElement | undefined;
 
 export function hideHover(): void {
   clearTimeout(timer);
@@ -40,6 +47,9 @@ const leave = () => {
 };
 
 const isEmpty = (text: HoverText | undefined) => !(typeof text === "object" ? text.value : text)?.trim();
+
+/** What a key asks an element for, see `showFocusedHover`. */
+const ASKED = "showhover";
 
 /** For an element: tells `content` when the mouse rests on it. `beside` puts it to the side, as for rows, which have others beneath them. */
 export function hover(content: Content, { beside = false }: { beside?: boolean } = {}) {
@@ -60,7 +70,34 @@ export function hover(content: Content, { beside = false }: { beside?: boolean }
     },
     onMouseLeave: leave,
     onMouseDown: hideHover,
+    [`on${ASKED}`]: (e: Event) => {
+      const element = e.currentTarget as HTMLElement;
+      e.preventDefault();
+      e.stopPropagation();
+      void Promise.resolve(content())
+        .catch(() => undefined)
+        .then((text) => showAt(element, isEmpty(text) ? element.title : text!, beside));
+    },
   };
+}
+
+function showAt(element: HTMLElement, text: HoverText, beside: boolean): void {
+  if (isEmpty(text) || !element.isConnected) return;
+  hideHover();
+  before = document.activeElement instanceof HTMLElement ? document.activeElement : undefined;
+  shown.value = { text, at: element.getBoundingClientRect(), beside, focus: true };
+}
+
+/** Shows what is told about the element with the focus, and goes there. */
+function showFocusedHover(): void {
+  const row = focusedRow();
+  if (!row || !row.dispatchEvent(new CustomEvent(ASKED, { bubbles: true, cancelable: true }))) return;
+  const titled = row.closest<HTMLElement>("[title]:not([title=''])") ?? row.querySelector<HTMLElement>("[title]:not([title=''])");
+  if (titled) showAt(titled, titled.title, false);
+}
+
+export function startHovers(): void {
+  registerCommand({ id: "workbench.action.showHover", title: "Show or Focus Hover", category: "View", run: showFocusedHover });
 }
 
 /** Follows a link of a text. Commands run only if whoever wrote it may have them run. */
@@ -132,14 +169,30 @@ export function HoverLayer() {
     element.style.visibility = "visible";
     const stop = new AbortController();
     const options = { capture: true, signal: stop.signal };
-    window.addEventListener("keydown", hideHover, options);
-    window.addEventListener("blur", hideHover, options);
+    if (now.focus) {
+      element.focus({ preventScroll: true });
+      element.addEventListener("focusout", (e) => !element.contains(e.relatedTarget as Node | null) && hideHover(), options);
+    }
+    window.addEventListener(
+      "keydown",
+      (e) => {
+        if (!now.focus) return hideHover();
+        if (e.key !== "Escape") return;
+        e.preventDefault();
+        e.stopPropagation();
+        hideHover();
+        before?.focus();
+      },
+      options,
+    );
+    // Also when something else loses the focus, but not to this.
+    window.addEventListener("blur", (e) => (!now.focus || e.target === window) && hideHover(), options);
     window.addEventListener("wheel", (e) => !element.contains(e.target as Node) && hideHover(), options);
     return () => stop.abort();
   }, [now]);
   if (!now) return null;
   return (
-    <div ref={box} class="hover-box" role="tooltip" style={{ visibility: "hidden" }} onMouseEnter={() => clearTimeout(timer)} onMouseLeave={leave}>
+    <div ref={box} class="hover-box" role="tooltip" tabIndex={-1} style={{ visibility: "hidden" }} onMouseEnter={() => clearTimeout(timer)} onMouseLeave={() => !now.focus && leave()}>
       <HoverText text={now.text} />
     </div>
   );

@@ -7,14 +7,13 @@
 // In a palette the letters are text, so only Ctrl with a letter moves.
 
 import { isEditable } from "../context";
-import { interceptKeys } from "../keybindings/dispatcher";
+import { interceptKeys, keyEvent } from "../keybindings/dispatcher";
 import { handlesKey, vimActive } from "./vimMode";
 
 /** Marks a list: `data-vim-keys`, or `data-vim-keys="text"` where letters are typed into it. */
 export const LIST_KEYS_ATTRIBUTE = "data-vim-keys";
 
-const KEY_CODES = { ArrowDown: 40, ArrowUp: 38, ArrowLeft: 37, ArrowRight: 39, Home: 36, End: 35, PageDown: 34, PageUp: 33, Enter: 13 } as const;
-type ListKey = keyof typeof KEY_CODES;
+type ListKey = "ArrowDown" | "ArrowUp" | "ArrowLeft" | "ArrowRight" | "Home" | "End" | "PageDown" | "PageUp" | "Enter";
 
 const PLAIN: Record<string, ListKey> = { j: "ArrowDown", k: "ArrowUp", h: "ArrowLeft", l: "ArrowRight", G: "End", o: "Enter" };
 /** Lists move by whole pages only, so half a page is a page, too. */
@@ -54,7 +53,7 @@ export function startListKeys(): void {
     if (isEditable(target) && list.getAttribute(LIST_KEYS_ATTRIBUTE) !== "text") return false;
     const key = translateListKey(e, list);
     if (!key) return false;
-    if (key !== "pending") target.dispatchEvent(new KeyboardEvent("keydown", { key, code: key, keyCode: KEY_CODES[key], repeat: e.repeat, bubbles: true, cancelable: true }));
+    if (key !== "pending") target.dispatchEvent(keyEvent(key, { repeat: e.repeat }));
     return true;
   });
 }

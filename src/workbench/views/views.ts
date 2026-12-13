@@ -157,8 +157,12 @@ export function togglePanelView(id: string): void {
   }
 }
 
+/** The parts of the window, in the order that the focus goes through them. */
+const PARTS = ["editor", "panel", "auxiliarybar", "statusbar", "activitybar", "sidebar"] as const;
+export type Part = (typeof PARTS)[number];
+
 /** Moves focus into a part once it has rendered. */
-export function focusPart(part: "sidebar" | "auxiliarybar" | "panel" | "editor"): void {
+export function focusPart(part: Part): void {
   requestAnimationFrame(() => {
     const root = document.querySelector<HTMLElement>(`[data-part="${part}"]`);
     if (!root) return;
@@ -170,4 +174,15 @@ export function focusPart(part: "sidebar" | "auxiliarybar" | "panel" | "editor")
       );
     (focusable ?? root).focus();
   });
+}
+
+/** The next part, or the one before, that is on the screen. */
+export function neighbourPart(step: 1 | -1): Part {
+  const now = PARTS.indexOf(document.activeElement?.closest("[data-part]")?.getAttribute("data-part") as Part);
+  if (now < 0) return "editor";
+  for (let i = 1; i < PARTS.length; i++) {
+    const part = PARTS[(now + i * step + i * PARTS.length) % PARTS.length]!;
+    if (document.querySelector(`[data-part="${part}"]`)) return part;
+  }
+  return PARTS[now]!;
 }

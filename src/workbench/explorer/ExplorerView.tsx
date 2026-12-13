@@ -2,6 +2,7 @@
 // folders stay fast.
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
+import { drawnRows } from "../ui/rowKeys";
 import { useDragEnd } from "../ui/useDragEnd";
 import { isMac } from "../../base/os";
 import { dirname } from "../../base/paths";
@@ -79,6 +80,8 @@ function itemMenu(item: ExplorerItem | undefined): ContextMenuItem[] {
   const context = { ...resourceContext(path, isFile ? undefined : ""), explorerResourceIsFolder: !isFile, explorerResourceIsRoot: isRoot, listMultiSelection: uris.length > 1, listDoubleSelection: uris.length === 2 };
   return contextMenu("explorer/context", own, { context, args: path ? [monaco.Uri.file(path), uris.length ? uris : [monaco.Uri.file(path)]] : [] });
 }
+
+const rowId = (item: ExplorerItem) => `explorer:${item.path}`;
 
 function InlineInput({ initial, siblings, current, isDirectory, depth, onCommit }: {
   initial: string;
@@ -201,6 +204,16 @@ export function ExplorerView() {
     }
   };
 
+  /** Moves the focus and keeps what is selected. */
+  const focusOnly = (item: ExplorerItem | undefined) => {
+    if (item) explorer.select(explorer.selection.value, item);
+  };
+  const toggleRow = (item: ExplorerItem) => {
+    const current = explorer.selection.value;
+    explorer.select(current.includes(item) ? current.filter((i) => i !== item) : [...current, item], item);
+    explorer.anchor = item;
+  };
+
   const onClick = (e: MouseEvent, item: ExplorerItem) => {
     list.current?.focus();
     const toggle = isMac() ? e.metaKey : e.ctrlKey;
@@ -209,9 +222,7 @@ export function ExplorerView() {
       return;
     }
     if (toggle) {
-      const current = explorer.selection.value;
-      explorer.select(current.includes(item) ? current.filter((i) => i !== item) : [...current, item], item);
-      explorer.anchor = item;
+      toggleRow(item);
       return;
     }
     focusRow(item);
@@ -261,6 +272,10 @@ export function ExplorerView() {
     const page = Math.max(1, Math.floor(height / ROW_HEIGHT) - 1);
     switch (e.key) {
       case "ArrowDown":
+        if (e.altKey) {
+          focusOnly(rows[Math.min(rows.length - 1, index + 1)]);
+          break;
+        }
         if (isMac() && e.metaKey) {
           if (focused) openItem(focused, { preview: false });
           break;
@@ -268,6 +283,10 @@ export function ExplorerView() {
         focusRow(rows[Math.min(rows.length - 1, index + 1)], e.shiftKey);
         break;
       case "ArrowUp":
+        if (e.altKey) {
+          focusOnly(rows[Math.max(0, index - 1)]);
+          break;
+        }
         if (isMac() && e.metaKey) {
           focusRow(focused?.parent !== model.root ? focused?.parent : focused);
           break;
@@ -298,6 +317,11 @@ export function ExplorerView() {
       case "Enter":
       case " ":
         if (!focused) break;
+        if (e.shiftKey && (isMac() ? e.metaKey : e.ctrlKey)) {
+          toggleRow(focused);
+          break;
+        }
+        if (!selection.includes(focused)) focusRow(focused);
         if (focused.isDirectory) {
           if (focused.expanded) model.collapse(focused);
           else void model.expand(focused);
@@ -364,6 +388,7 @@ export function ExplorerView() {
       data-vim-keys={finding === undefined ? "" : "text"}
       data-autofocus
       aria-multiselectable="true"
+      aria-activedescendant={focused && !edit ? rowId(focused) : undefined}
       tabIndex={0}
       onScroll={(e) => setScrollTop((e.currentTarget as HTMLElement).scrollTop)}
       onKeyDown={onKeyDown}
@@ -386,8 +411,8 @@ export function ExplorerView() {
       onDrop={(e) => onDrop(e, undefined)}
     >
       <div class="explorer-spacer" style={{ height: `${display.length * ROW_HEIGHT}px` }}>
-        {display.slice(first, last).map((row, i) => {
-          const top = (first + i) * ROW_HEIGHT;
+        {drawnRows(display, first, last, display.findIndex((row) => "item" in row && row.item === focused)).map(([at, row]) => {
+          const top = at * ROW_HEIGHT;
           if ("create" in row) {
             const parent = row.create.parent;
             return (
@@ -431,6 +456,7 @@ export function ExplorerView() {
           return (
             <div
               key={item.path}
+              id={rowId(item)}
               class={`explorer-row${selected ? " selected" : ""}${item === focused ? " focused" : ""}${cut?.has(item.path) ? " cut" : ""}${inDropTarget ? " drop-target" : ""}`}
               style={{ top: `${top}px`, paddingLeft: `${item.depth * INDENT + 8}px` }}
               role="treeitem"

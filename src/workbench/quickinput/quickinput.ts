@@ -117,6 +117,15 @@ function providerFor(value: string): QuickAccessProvider | undefined {
 }
 
 let restoreFocus: HTMLElement | null = null;
+let focusContext = (): Record<string, unknown> => ({});
+/** Says how to read the context keys about the focus. */
+export function setFocusContext(read: typeof focusContext): void {
+  focusContext = read;
+}
+/** They, as they were before the quick input took the focus. */
+let focusBefore: Record<string, unknown> = {};
+/** For what is about the place the user came from, and goes back to: the commands in the palette. */
+export const contextBeforeQuickInput = (): Readonly<Record<string, unknown>> => (currentQuickInput.peek() ? focusBefore : {});
 let stopFollowing: (() => void) | undefined;
 
 /** Shows a session in place of the one that is open. */
@@ -124,6 +133,7 @@ export function openQuickInput(session: QuickInputSession): void {
   currentQuickInput.value?.onHide();
   if (!currentQuickInput.value) {
     restoreFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    focusBefore = focusContext();
   }
   stopFollowing?.();
   currentQuickInput.value = session;

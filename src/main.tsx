@@ -12,6 +12,10 @@ import { startServices } from "./workbench/services";
 import { monacoNotificationBridge, notifications } from "./workbench/notifications/notifications";
 import { startGlobalContextKeys } from "./workbench/context";
 import { startFocusKeys } from "./workbench/views/focus";
+import { startContextMenus } from "./workbench/ui/contextMenu";
+import { startHovers } from "./workbench/ui/hover";
+import { startListCommands } from "./workbench/ui/listCommands";
+import { startNotifications } from "./workbench/notifications/notificationsContribution";
 import { startWebviews } from "./workbench/webviews/webviewCommands";
 import { startMenus } from "./workbench/menus";
 import { configuration } from "./workbench/config/configuration";
@@ -51,6 +55,7 @@ import { startEditorHistory } from "./workbench/editor/history";
 import { startFilesQuickAccess } from "./workbench/quickinput/filesQuickAccess";
 import { startEditorQuickAccess } from "./workbench/quickinput/editorQuickAccess";
 import { startEditorsQuickAccess } from "./workbench/quickinput/editorsQuickAccess";
+import { startViewQuickAccess } from "./workbench/quickinput/viewQuickAccess";
 import { startFileIndex } from "./workbench/quickinput/fileIndex";
 import { startSearch } from "./workbench/search/searchContribution";
 import { startPreferences, startUserPreferences } from "./workbench/preferences/preferencesContribution";
@@ -94,6 +99,9 @@ export async function start(): Promise<void> {
   startGlobalContextKeys();
   startMenus();
   startFocusKeys();
+  startListCommands();
+  startContextMenus();
+  startHovers();
   await startMainLog().catch((err) => console.error(err));
   setEditorSettings(configuration);
   await configuration
@@ -114,6 +122,7 @@ export async function start(): Promise<void> {
 
   startTrustViews();
   startLayout();
+  startNotifications();
   startCommandsQuickAccess();
   startWindowCommands();
   startOutput();
@@ -129,6 +138,7 @@ export async function start(): Promise<void> {
   startFilesQuickAccess();
   startEditorQuickAccess();
   startEditorsQuickAccess();
+  startViewQuickAccess();
   startPreferences();
   startSnippets();
   startTerminal();

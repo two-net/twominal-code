@@ -257,7 +257,7 @@ function Section({ title, rows, empty }: { title: string; rows: readonly Row[]; 
         {!!rows.length && <span class="extensions-count">{rows.length}</span>}
       </h3>
       {rows.length ? (
-        <ul class="extensions-list" aria-label={title} onKeyDown={(e) => moveBetweenRows(e, ROW)}>
+        <ul class="extensions-list" aria-label={title} data-vim-keys onKeyDown={(e) => moveBetweenRows(e, ROW)}>
           {rows.map((row) => (
             <ExtensionRow key={row.id} row={row} />
           ))}
@@ -336,7 +336,7 @@ export function ExtensionsView() {
             !searching.value && !found.value.length && <p class="extensions-empty">No extension found.</p>
           )}
           {!!found.value.length && (
-            <ul class="extensions-list" aria-label="Found extensions" onKeyDown={(e) => moveBetweenRows(e, ROW)}>
+            <ul class="extensions-list" aria-label="Found extensions" data-vim-keys onKeyDown={(e) => moveBetweenRows(e, ROW)}>
               {found.value.map((one) => (
                 <ExtensionRow key={one.id} row={ofFound(one)} />
               ))}

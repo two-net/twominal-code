@@ -188,14 +188,23 @@ export function titleOf(thread: CommentThread): string {
   return names.length ? `Participants: ${names.join(", ")}` : "Start discussion";
 }
 
-export function ThreadBox({ thread, onClose }: { thread: CommentThread; onClose(): void }) {
+interface ThreadBoxProps {
+  thread: CommentThread;
+  /** The thread whose box gets the focus, until it has it. */
+  begun: Signal<CommentThread | undefined>;
+  /** The user is about to write, so the box has grown. */
+  onWrite(): void;
+  onClose(): void;
+}
+
+export function ThreadBox({ thread, begun, onWrite, onClose }: ThreadBoxProps) {
   const { comments, canReply, resolved } = thread.info.value;
   const { controller } = thread;
   const context = thread.context();
   const argument = thread.args.thread();
   const [answering, setAnswering] = useState(false);
   const empty = comments.length === 0;
-  const wanted = thread.focus.value;
+  const wanted = begun.value === thread;
   const shown = empty || answering || wanted || !!thread.answer.value;
   const height = settingValue<boolean>("comments.maxHeight", true) ? "min(60vh, 480px)" : undefined;
   const leave = () => {
@@ -235,7 +244,10 @@ export function ThreadBox({ thread, onClose }: { thread: CommentThread; onClose(
               label={empty ? "New comment" : "Reply"}
               placeholder={controller.placeholder ?? (empty ? "Type a new comment" : "Reply...")}
               focus={wanted || answering}
-              onFocused={() => (thread.focus.value = false)}
+              onFocused={() => {
+                if (begun.peek() === thread) begun.value = undefined;
+                onWrite();
+              }}
               onLeave={leave}
             />
           ) : (

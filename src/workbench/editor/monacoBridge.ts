@@ -15,6 +15,7 @@ import { errorMessage } from "../../platform/ipc";
 import { settingValue } from "../config/settingValue";
 import { applyEditData, showUnsaved } from "../extensions/host/edits";
 import { editData } from "../extensions/host/languageData";
+import { CELL_SCHEME } from "../notebook/notebookModel";
 import { notifications } from "../notifications/notifications";
 import { product } from "../product";
 import { editors, type EditorGroup } from "./editors";
@@ -32,6 +33,12 @@ const textModelService = {
     // Some texts are no file, such as one side of a comparison.
     const other = textFiles.byUri(uri.toString()) ? null : monaco.editor.getModel(uri);
     if (other) return referenceTo(other, () => undefined);
+    // To mark the word at the cursor in all cells, Monaco still asks for the
+    // cell that had it when that is gone, and does not expect an error.
+    if (uri.scheme === CELL_SCHEME) {
+      const nothing = monaco.editor.createModel("", "plaintext");
+      return referenceTo(nothing, () => nothing.dispose());
+    }
     const file = await textFiles.openResource(uri);
     textFiles.acquire(file);
     let done = false;

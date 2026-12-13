@@ -25,6 +25,8 @@ export const twominalDark: ColorTheme = {
     focusBorder: AMBER,
     "textLink.foreground": AMBER,
     "textLink.activeForeground": AMBER_LIGHT,
+    "textBlockQuote.background": INK_RAISED,
+    "textBlockQuote.border": "#ffb54780",
     "widget.shadow": "#00000080",
     "progressBar.background": AMBER,
 

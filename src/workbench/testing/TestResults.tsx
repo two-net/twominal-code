@@ -12,7 +12,7 @@ import { activeTheme } from "../themes/themeService";
 import { terminalTheme } from "../terminal/terminalTheme";
 import { ansiParts, type AnsiStyle } from "../ui/ansi";
 import { showContextMenu } from "../ui/contextMenu";
-import { HoverText } from "../ui/hover";
+import { HoverText, plainText } from "../ui/hover";
 import { Codicon } from "../ui/labels";
 import { MenuActions } from "../ui/MenuActions";
 import { Tree, type TreeRow } from "../ui/Tree";
@@ -25,7 +25,6 @@ type Item = { id: string; result: TestResult; outcome?: Outcome; message?: TestM
 
 const idOf = (result: TestResult, key?: TestKey, message?: number) => [result.number, ...(key === undefined ? [] : [key]), ...(message === undefined ? [] : [`#${message}`])].join("\0");
 const failed = ({ state }: Outcome) => state === "failed" || state === "errored";
-export const plainText = (text: TestMessage["text"]): string => (typeof text === "string" ? text : text.value);
 const firstLine = (text: string) => text.trim().split("\n")[0]!.slice(0, 200);
 
 /** What is looked at on the left: the item's id. */
@@ -121,9 +120,10 @@ function Output({ text }: { text: string }) {
 function Difference({ expected, actual }: { expected: string; actual: string }) {
   const element = useRef<HTMLDivElement>(null);
   useEffect(() => {
+    // Beside each other also in a narrow panel: the titles above say which is which.
     const original = monaco.editor.createModel(expected, "plaintext");
     const modified = monaco.editor.createModel(actual, "plaintext");
-    const editor = monaco.editor.createDiffEditor(element.current!, { ...editorOptions(undefined), automaticLayout: true, readOnly: true, originalEditable: false, lineNumbers: "off", minimap: { enabled: false }, scrollBeyondLastLine: false, glyphMargin: false, folding: false, originalAriaLabel: "Expected", modifiedAriaLabel: "Actual" });
+    const editor = monaco.editor.createDiffEditor(element.current!, { ...editorOptions(undefined), renderSideBySide: true, useInlineViewWhenSpaceIsLimited: false, enableSplitViewResizing: false, renderOverviewRuler: false, automaticLayout: true, readOnly: true, originalEditable: false, lineNumbers: "off", minimap: { enabled: false }, scrollBeyondLastLine: false, glyphMargin: false, folding: false, originalAriaLabel: "Expected", modifiedAriaLabel: "Actual" });
     editor.setModel({ original, modified });
     return () => {
       editor.dispose();

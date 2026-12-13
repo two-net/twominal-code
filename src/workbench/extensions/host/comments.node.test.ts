@@ -182,6 +182,27 @@ describe("a thread", () => {
     expect([only().info.value.resolved, await ext("return seen.at(-1)")]).toEqual([true, ["close", 2]]);
   });
 
+  it("takes the focus in the editor where it began, not in the one beside it", async () => {
+    await ext(START);
+    const left = editors.activeGroup.value;
+    editors.splitGroup(left, "right");
+    const right = editors.activeGroup.value;
+    await vi.waitFor(() => expect(document.querySelectorAll(".editor-group .monaco-editor")).toHaveLength(2), settled);
+    for (const group of [left, right]) {
+      editors.focusGroup(group);
+      await vi.waitFor(() => expect(key("activeEditorHasCommentingRange")).toBe(true), settled);
+      const wanted = editor().getContainerDomNode();
+      await executeCommand("workbench.action.addComment");
+      await vi.waitFor(() => expect(boxes()).toHaveLength(2), settled);
+      await vi.waitFor(() => expect(document.activeElement?.closest(".comment-writer")).toBeTruthy(), settled);
+      expect(wanted.contains(document.activeElement)).toBe(true);
+      await executeCommand("workbench.action.hideComment");
+      await vi.waitFor(() => expect(boxes()).toEqual([]), settled);
+    }
+    await executeCommand("workbench.action.closeGroup");
+    expect(editors.groups.value).toEqual([left]);
+  });
+
   it("goes again if nothing was written", async () => {
     await ext(START);
     await vi.waitFor(() => expect(key("activeEditorHasCommentingRange")).toBe(true), settled);
@@ -318,6 +339,19 @@ describe("the Comments panel", () => {
     row.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
     await vi.waitFor(() => expect(editor().getModel()!.uri.fsPath).toBe(join(folder, "b.txt")), settled);
     expect(textOf((await box()).querySelector(".comment-text"))).toBe("in b");
+    render(null, root);
+    root.remove();
+  });
+
+  it("shows a comment in Markdown as plain text", async () => {
+    const root = document.createElement("div");
+    document.body.append(root);
+    render(h(CommentsView, {}), root);
+    const texts = ["Why `List<T>`? It is **slower** than [this](https://example.com):\n\n```js\nfor (;;) {}\n```", "## Title\n\nand more", "- a & b\n- c"];
+    await ext(`${START}
+      kept.threads = ${JSON.stringify(texts)}.map((text, line) => c.createCommentThread(file, new vscode.Range(line, 0, line, 0), [kept.comment(new vscode.MarkdownString(text))]));`);
+    const rows = () => all(root, ".tree-row").sort((a, b) => parseInt(a.style.top) - parseInt(b.style.top)).map((row) => row.querySelector(".tree-label")!.firstChild!.textContent);
+    await vi.waitFor(() => expect(rows()).toEqual(["a.txt", "Ada: Why List<T>? It is slower than this:", "Ada: Title", "Ada: a & b"]), settled);
     render(null, root);
     root.remove();
   });

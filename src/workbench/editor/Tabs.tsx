@@ -1,13 +1,14 @@
 // A group's tab bar: one tab per editor, the dirty marker, preview tabs in
 // italics, drag to reorder or to another group, and the group's actions.
 
-import { useCallback, useEffect, useRef, useState } from "preact/hooks";
+import { useCallback, useRef, useState } from "preact/hooks";
 import { useDragEnd } from "../ui/useDragEnd";
 import { executeCommand } from "../commands";
 import { settingValue } from "../config/settingValue";
 import { fileDecoration } from "../decorations/decorations";
 import { Codicon } from "../ui/labels";
 import { useActiveLine, useGlide } from "../ui/motion";
+import { scrollSideways, useActiveInView } from "../ui/tabStrip";
 import { monaco } from "../../editor-core/monaco";
 import { contextMenu, contextOfEditor, type MenuContext } from "../menus";
 import { resourceContext } from "../resourceContext";
@@ -117,11 +118,7 @@ export function Tabs({ group }: { group: EditorGroup }) {
   const labels = descriptions(list);
   useGlide(strip, list.map((e) => e.input.id).join("\n"));
   useActiveLine(strip, active?.input.id);
-
-  // Keep the active tab in view.
-  useEffect(() => {
-    strip.current?.querySelector<HTMLElement>(".tab.active")?.scrollIntoView({ block: "nearest", inline: "nearest" });
-  }, [active, list.length]);
+  useActiveInView(strip, `${active?.input.id} ${list.length}`);
 
   const onDrop = (e: DragEvent, index: number) => {
     setDropIndex(undefined);
@@ -175,10 +172,7 @@ export function Tabs({ group }: { group: EditorGroup }) {
             void executeCommand("workbench.action.files.newUntitledFile");
           }
         }}
-        onWheel={(e) => {
-          // A vertical wheel scrolls the tabs sideways.
-          if (strip.current && Math.abs(e.deltaY) > Math.abs(e.deltaX)) strip.current.scrollLeft += e.deltaY;
-        }}
+        onWheel={scrollSideways}
         onDragOver={(e) => onDragOver(e, list.length)}
         onDragLeave={(e) => {
           if (!strip.current?.contains(e.relatedTarget as Node)) setDropIndex(undefined);

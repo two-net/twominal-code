@@ -95,6 +95,14 @@ export class EditorZone {
     if (top < scrolled || top + own > scrolled + height) this.editor.setScrollTop(Math.max(0, top - height / 4));
   }
 
+  /** Brings the lower end of the box to the screen, where one writes. */
+  revealEnd(): void {
+    const line = this.options.after();
+    const end = (line > 0 ? this.editor.getBottomForLineNumber(line) : 0) + (this.zone.heightInPx ?? 0);
+    const { height } = this.editor.getLayoutInfo();
+    if (end > this.editor.getScrollTop() + height) this.editor.setScrollTop(end + MARGIN - height);
+  }
+
   /** Whoever drew into the node has to clear it. */
   dispose(): void {
     this.listener.dispose();

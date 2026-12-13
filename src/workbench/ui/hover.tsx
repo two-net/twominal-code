@@ -98,6 +98,16 @@ export function HoverText({ text }: { text: HoverText }) {
   return typeof text === "string" ? <div class="hover-text">{text}</div> : <div ref={ref} class="hover-text hover-markdown" />;
 }
 
+/** What a text says, without its Markdown: for where there is only a line for it. */
+export function plainText(text: HoverText): string {
+  if (typeof text === "string") return text;
+  // Nothing is fetched for pictures that nobody sees.
+  const { element, dispose } = renderMarkdown({ value: text.value, supportHtml: text.supportHtml, supportThemeIcons: text.supportThemeIcons }, { sanitizerConfig: { remoteImageIsAllowed: () => false } });
+  for (const start of element.querySelectorAll("br, pre, ul, ol, table, blockquote")) start.before("\n");
+  dispose();
+  return element.textContent!.trim();
+}
+
 const GAP = 4;
 
 /** Draws what is told, once for the window. */

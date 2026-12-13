@@ -6,6 +6,7 @@ import type { monaco } from "../../editor-core/monaco";
 import { ago } from "../agents/agentText";
 import { editors } from "../editor/editors";
 import { FileIcon } from "../ui/FileIcon";
+import { plainText } from "../ui/hover";
 import { Codicon } from "../ui/labels";
 import { Tree, type TreeRow } from "../ui/Tree";
 import { TreeModel, type TreeNode } from "../ui/treeModel";
@@ -48,7 +49,7 @@ function rowOf({ value: { uri, thread } }: TreeNode<Item>): TreeRow {
   const info = thread.info.value;
   const [first, ...rest] = info.comments;
   if (!first) return { label: "", text: "" };
-  const said = firstLine(first.body.value);
+  const said = firstLine(plainText(first.body));
   const place = info.range ? `[Ln ${info.range.startLineNumber}]` : "[File]";
   const more = rest.length ? `${rest.length} ${rest.length === 1 ? "reply" : "replies"}, the last by ${rest.at(-1)!.author.name}` : "";
   const time = first.time === undefined ? "" : ago(first.time);

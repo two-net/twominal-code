@@ -1,3 +1,5 @@
+import { useRef } from "preact/hooks";
+import { scrollSideways, useActiveInView } from "../ui/tabStrip";
 import { containersIn, type ViewContainer } from "../views/views";
 import { layout } from "./layout";
 
@@ -30,6 +32,8 @@ export function SideBar() {
 export function AuxiliaryBar() {
   const containers = containersIn("secondarySideBar");
   const container = containers.find((c) => c.id === layout.activeAuxiliary.value) ?? containers[0];
+  const tabs = useRef<HTMLDivElement>(null);
+  useActiveInView(tabs, `${container?.id} ${containers.length}`);
   if (!container) return null;
   return (
     <aside class="sidebar" data-part="auxiliarybar" aria-label={container.title}>
@@ -37,7 +41,7 @@ export function AuxiliaryBar() {
         {containers.length === 1 ? (
           <ContainerTitle container={container} />
         ) : (
-          <div class="panel-tabs" role="tablist">
+          <div class="panel-tabs" role="tablist" ref={tabs} onWheel={scrollSideways}>
             {containers.map(({ id, title }) => (
               <button key={id} role="tab" aria-selected={id === container.id} class={`panel-tab${id === container.id ? " active" : ""}`} onClick={() => (layout.activeAuxiliary.value = id)}>
                 {title}

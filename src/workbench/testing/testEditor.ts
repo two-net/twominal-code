@@ -10,10 +10,10 @@ import { configuration } from "../config/configuration";
 import { breakpointItems } from "../debug/debugEditor";
 import { contextMenu, contextOfEditor } from "../menus";
 import { showContextMenu, type ContextMenuItem } from "../ui/contextMenu";
+import { plainText } from "../ui/hover";
 import { lastOutcome, resultsVersion, stateOf, type TestMessage } from "./results";
 import { runTests } from "./runTests";
 import { argumentOf, contextOfTest, menuOf, STATE_ICONS } from "./TestingView";
-import { plainText } from "./TestResults";
 import { allTests, canRun, testsIn, testsVersion, type TestNode } from "./tests";
 
 const GLYPH = "testing-glyph";

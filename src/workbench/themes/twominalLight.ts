@@ -25,6 +25,8 @@ export const twominalLight: ColorTheme = {
     focusBorder: EMBER,
     "textLink.foreground": EMBER,
     "textLink.activeForeground": EMBER_DEEP,
+    "textBlockQuote.background": SAND,
+    "textBlockQuote.border": "#b8441c80",
     "widget.shadow": "#1512292e",
     "progressBar.background": EMBER,
 

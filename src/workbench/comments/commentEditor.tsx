@@ -59,6 +59,8 @@ class EditorComments {
   private readonly shown = new Map<CommentThread, Shown>();
   private readonly places: monaco.editor.IEditorDecorationsCollection;
   private readonly commentable = new Map<CommentController, Commentable>();
+  /** The thread that the user began here. Its box gets the focus, but not where the same file is beside. */
+  private readonly begun = signal<CommentThread | undefined>(undefined);
   private readonly listeners: monaco.IDisposable[];
   /** Counts the questions, as only the last one's answers are used. */
   private asked = 0;
@@ -174,6 +176,8 @@ class EditorComments {
     render(
       <ThreadBox
         thread={thread}
+        begun={this.begun}
+        onWrite={() => zone.revealEnd()}
         onClose={() => {
           thread.setOpen(false);
           this.editor.focus();
@@ -181,7 +185,7 @@ class EditorComments {
       />,
       zone.node,
     );
-    if (thread.focus.peek()) requestAnimationFrame(() => shown.zone === zone && zone.reveal());
+    if (this.begun.peek() === thread) requestAnimationFrame(() => shown.zone === zone && zone.reveal());
   }
 
   private close(shown: Shown): void {
@@ -218,7 +222,7 @@ class EditorComments {
     const controller = takers.length === 1 ? takers[0] : (await quickInput.pick(takers.map((one) => ({ label: one.label, controller: one })), { placeholder: "Who is the comment for?" }))?.controller;
     const thread = await controller?.begin(uri, lines);
     if (!thread) return;
-    thread.focus.value = true;
+    this.begun.value = thread;
     thread.setOpen(true);
     this.shown.get(thread)?.zone?.reveal();
   }

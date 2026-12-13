@@ -356,6 +356,7 @@ body.sash-dragging-horizontal * {
 }
 
 .part-actions {
+  flex: none;
   display: flex;
   align-items: center;
   gap: 2px;
@@ -378,16 +379,28 @@ body.sash-dragging-horizontal * {
 }
 
 .panel-title {
+  container-type: inline-size;
+  gap: 8px;
   padding-left: 8px;
 }
 
+/* Extensions bring more of them than fit into a narrow window. */
 .panel-tabs {
   display: flex;
   gap: 4px;
-  overflow: hidden;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+
+.panel-tabs::-webkit-scrollbar {
+  display: none;
 }
 
 .panel-tab {
+  flex: none;
+  white-space: nowrap;
   border: none;
   background: none;
   padding: 4px 8px;
@@ -515,8 +528,9 @@ body.sash-dragging-horizontal * {
   text-align: center;
 }
 
+/* In a narrow panel it leaves room for the tabs. */
 .problems-filter {
-  width: 260px;
+  width: clamp(80px, 30cqi, 260px);
   height: 22px;
   margin-right: 4px;
 }
@@ -2714,8 +2728,9 @@ ins.search-replacement {
   visibility: hidden;
 }
 
+/* Not "visible": it would be seen through the tab that covers its notebook. */
 .notebook-cell:is(.focused, .hovered, :hover, :focus-within) > .cell-body > .cell-toolbar {
-  visibility: visible;
+  visibility: inherit;
 }
 
 .cell-status-bar {

@@ -609,6 +609,29 @@ it("has breakpoints in cells, as long as those are there", async () => {
   expect(breakpoints.source.peek()).toEqual([]);
 });
 
+it("marks no words of a notebook that is closed, and does not fail at it", async () => {
+  const failed: unknown[] = [];
+  const onFailed = (reason: unknown) => failed.push(reason);
+  const others = process.listeners("unhandledRejection");
+  process.removeAllListeners("unhandledRejection").on("unhandledRejection", onFailed);
+  try {
+    const view = await open("one.dnb");
+    const cell = view.notebook.cells.peek()[0]!;
+    // Monaco keeps the word at the cursor, and looks for it in each editor that comes after.
+    view.editorOf(cell)!.focus();
+    view.editorOf(cell)!.setPosition({ lineNumber: 1, column: 2 });
+    await new Promise((done) => setTimeout(done, 100));
+    await closeEntries(editors.activeGroup.value, [...editors.activeGroup.value.editors.value]);
+    await vi.waitFor(() => expect(cell.model.isDisposed()).toBe(true), settled);
+    await open("two.dnb");
+    await new Promise((done) => setTimeout(done, 50));
+    expect(failed).toEqual([]);
+  } finally {
+    process.off("unhandledRejection", onFailed);
+    for (const listener of others) process.on("unhandledRejection", listener);
+  }
+});
+
 it("shows line numbers if the settings say so", async () => {
   const view = await open("two.dnb");
   await executeCommand("notebook.toggleLineNumbers");

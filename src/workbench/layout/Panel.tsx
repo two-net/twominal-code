@@ -2,6 +2,7 @@ import { useRef } from "preact/hooks";
 import { executeCommand } from "../commands";
 import { Codicon } from "../ui/labels";
 import { useActiveLine } from "../ui/motion";
+import { scrollSideways, useActiveInView } from "../ui/tabStrip";
 import { panelViews } from "../views/views";
 import { layout } from "./layout";
 
@@ -10,12 +11,13 @@ export function Panel() {
   const active = views.find((v) => v.id === layout.activePanel.value) ?? views[0];
   const tabs = useRef<HTMLDivElement>(null);
   useActiveLine(tabs, active?.id);
+  useActiveInView(tabs, `${active?.id} ${views.length}`);
   if (!active) return null;
   const maximized = layout.panelMaximized.value;
   return (
     <section class="panel" data-part="panel" aria-label="Panel">
       <header class="panel-title">
-        <div class="panel-tabs" role="tablist" ref={tabs}>
+        <div class="panel-tabs" role="tablist" ref={tabs} onWheel={scrollSideways}>
           {views.map((view) => (
             <button
               key={view.id}

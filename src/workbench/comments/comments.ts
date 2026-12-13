@@ -68,8 +68,6 @@ export class CommentThread {
   /** What the user writes: an answer, and changes to comments by their numbers. */
   readonly answer = signal("");
   readonly changes = new Map<number, Signal<string>>();
-  /** The box for an answer gets the focus when it is there. */
-  readonly focus = signal(false);
 
   constructor(
     readonly id: number,

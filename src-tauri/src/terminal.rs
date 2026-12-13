@@ -14,6 +14,7 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::mpsc::{self, Sender};
 use std::sync::Mutex;
+use std::time::Duration;
 
 use portable_pty::{native_pty_system, ChildKiller, CommandBuilder, MasterPty, PtySize};
 use serde::{Deserialize, Serialize};
@@ -27,6 +28,13 @@ mod shell;
 
 /// What TERM_PROGRAM says to programs in the terminal.
 const TERM_PROGRAM: &str = "twominal-code";
+/// How long to gather output after a message to the page, and how much goes
+/// into one. This is also as fast as a program can write: some 8 MB a second,
+/// which the page can draw.
+const PAUSE: Duration = Duration::from_millis(8);
+const MAX_MESSAGE: usize = 64 * 1024;
+/// How many pieces wait for that. With more, the program has to.
+const WAITING: usize = 64;
 
 struct Session {
     window: String,
@@ -222,6 +230,25 @@ fn expand_env(value: &str, lookup: impl Fn(&str) -> Option<String>) -> String {
     out
 }
 
+/// Gives on what a program writes, until it ends or nobody takes it.
+///
+/// A program that writes much does so in pieces of a kilobyte, and each
+/// message costs the page as much as one that is a hundred times as long. So
+/// what comes shortly after another message goes together. The first piece
+/// after a while goes at once: the echo of a key does not wait.
+fn forward(output: &mpsc::Receiver<Vec<u8>>, send: impl Fn(Vec<u8>) -> bool) {
+    while let Ok(mut bytes) = output.recv() {
+        while bytes.len() < MAX_MESSAGE {
+            let Ok(more) = output.try_recv() else { break };
+            bytes.extend_from_slice(&more);
+        }
+        if !send(bytes) {
+            break;
+        }
+        std::thread::sleep(PAUSE);
+    }
+}
+
 /// Starts a terminal; its output comes on `on_data` (raw bytes) and its exit
 /// code on `on_exit`.
 #[tauri::command]
@@ -290,17 +317,14 @@ pub async fn terminal_spawn<R: Runtime>(
         }
     });
 
-    let app_handle = app.clone();
+    let (read, output) = mpsc::sync_channel::<Vec<u8>>(WAITING);
     std::thread::spawn(move || {
         let mut buffer = vec![0u8; 64 * 1024];
         loop {
             match reader.read(&mut buffer) {
                 Ok(0) => break,
                 Ok(n) => {
-                    if on_data
-                        .send(InvokeResponseBody::Raw(buffer[..n].to_vec()))
-                        .is_err()
-                    {
+                    if read.send(buffer[..n].to_vec()).is_err() {
                         break;
                     }
                 }
@@ -309,6 +333,15 @@ pub async fn terminal_spawn<R: Runtime>(
                 Err(_) => break,
             }
         }
+    });
+
+    let app_handle = app.clone();
+    std::thread::spawn(move || {
+        forward(&output, |bytes| {
+            on_data.send(InvokeResponseBody::Raw(bytes)).is_ok()
+        });
+        // Then nobody has to read any more.
+        drop(output);
         let code = child.wait().ok().map(|status| status.exit_code() as i32);
         app_handle.state::<Terminals>().lock().remove(&id);
         let _ = on_exit.send(code);
@@ -472,6 +505,53 @@ fn process_cwd(pid: libc::pid_t) -> Option<String> {
 #[cfg(all(test, unix))]
 mod tests {
     use super::*;
+
+    /// What arrives, if this is written as fast as it goes.
+    fn messages(pieces: Vec<Vec<u8>>) -> Vec<Vec<u8>> {
+        let (read, output) = mpsc::sync_channel(WAITING);
+        std::thread::spawn(move || pieces.into_iter().all(|piece| read.send(piece).is_ok()));
+        let sent = Mutex::new(Vec::new());
+        forward(&output, |bytes| {
+            sent.lock().unwrap().push(bytes);
+            true
+        });
+        sent.into_inner().unwrap()
+    }
+
+    #[test]
+    fn much_output_comes_whole_and_in_few_messages() {
+        let pieces: Vec<Vec<u8>> = (0..2000u32)
+            .map(|n| format!("{n:>1000}\r\n").into_bytes())
+            .collect();
+        let sent = messages(pieces.clone());
+        assert_eq!(sent.concat(), pieces.concat());
+        assert!(sent.len() < 200, "{} messages", sent.len());
+        assert!(sent.iter().all(|m| m.len() <= MAX_MESSAGE + 2000));
+    }
+
+    #[test]
+    fn the_first_output_does_not_wait_for_more() {
+        let (read, output) = mpsc::sync_channel(WAITING);
+        let (seen, sent) = mpsc::channel();
+        std::thread::spawn(move || forward(&output, |bytes| seen.send(bytes).is_ok()));
+        for echo in [b"l", b"s"] {
+            read.send(echo.to_vec()).unwrap();
+            // Nothing else is written.
+            let got = sent.recv_timeout(Duration::from_secs(10)).unwrap();
+            assert_eq!(got, echo);
+        }
+        drop(read);
+        assert!(sent.recv_timeout(Duration::from_secs(10)).is_err());
+    }
+
+    #[test]
+    fn it_ends_when_nobody_takes_the_output() {
+        let (read, output) = mpsc::sync_channel(WAITING);
+        read.send(vec![1]).unwrap();
+        forward(&output, |_| false);
+        drop(output);
+        assert!(read.send(vec![2]).is_err());
+    }
 
     #[test]
     fn the_command_has_the_terminal_variables() {

@@ -5,6 +5,7 @@
 import { EditorExtensionsRegistry } from "monaco-editor/editor/browser/editorExtensions";
 import type { ResolvedKeybinding } from "monaco-editor/base/common/keybindings";
 import { commandLabel, getCommand, titledCommands } from "../commands";
+import { monacoCommands } from "../menus";
 import { keybindingService } from "../services";
 import { keybindingOwner } from "./contributed";
 import { normalizeKey, type BindingRef } from "./keybindingsFile";
@@ -19,8 +20,9 @@ export interface KeybindingRow extends BindingRef {
   source: string;
 }
 
+/** Those of Monaco, which have no descriptor. */
 function editorActionTitles(): Map<string, string> {
-  const titles = new Map<string, string>();
+  const titles = new Map<string, string>(monacoCommands().map(({ id, label }) => [id, label]));
   for (const action of EditorExtensionsRegistry.getEditorActions()) titles.set(action.id, action.label);
   return titles;
 }
@@ -28,6 +30,12 @@ function editorActionTitles(): Map<string, string> {
 export function titleOf(command: string, actions = editorActionTitles()): string {
   const descriptor = getCommand(command);
   return descriptor ? commandLabel(descriptor) : (actions.get(command) ?? command);
+}
+
+/** Every command that can have a key, with its name. */
+export function commandTitles(actions = editorActionTitles()): Map<string, string> {
+  const own = titledCommands().filter(({ id }) => !id.startsWith("_"));
+  return new Map([...actions, ...own.map((command) => [command.id, commandLabel(command)] as const)]);
 }
 
 function chordsOf(resolved: ResolvedKeybinding): string[] {
@@ -63,8 +71,7 @@ export function keybindingRows(): KeybindingRow[] {
     seen.add(command);
     unbound.push({ id: `${n++}`, command, title, chords: [], isDefault: true, source: "" });
   };
-  for (const command of titledCommands()) if (!command.id.startsWith("_")) add(command.id, commandLabel(command));
-  for (const [id, title] of actions) add(id, title);
+  for (const [id, title] of commandTitles(actions)) add(id, title);
   const byTitle = (a: KeybindingRow, b: KeybindingRow) => a.title.localeCompare(b.title) || a.command.localeCompare(b.command);
   return [...bound.sort(byTitle), ...unbound.sort(byTitle)];
 }

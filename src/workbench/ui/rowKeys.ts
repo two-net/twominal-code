@@ -42,6 +42,42 @@ export function moveBetweenRows(e: KeyboardEvent, selector: string): void {
   rows[Math.max(0, Math.min(last, next))].focus();
 }
 
+const ROW = ":is([role=treeitem], [role=option], [role=listitem])";
+
+/**
+ * When the row with the focus goes, such as a file that is staged, the next
+ * one gets the focus, or else the one before. Keys would lead nowhere
+ * otherwise. This is for every list that gives its rows the focus.
+ */
+export function startRowFocus(): void {
+  let row: Element | undefined;
+  let list: Element | undefined;
+  let rows: HTMLElement[] = [];
+  const read = () => void (rows = [...list!.querySelectorAll<HTMLElement>(ROW)]);
+  const observer = new MutationObserver(() => {
+    if (!row || !list) return;
+    if (row.isConnected) return read();
+    const index = rows.indexOf(row as HTMLElement);
+    const next = [...rows.slice(index + 1), ...rows.slice(0, index).reverse()].find((other) => other.isConnected);
+    row = undefined;
+    if (document.activeElement === document.body || !document.activeElement) next?.focus();
+  });
+  window.addEventListener(
+    "focusin",
+    ({ target }) => {
+      observer.disconnect();
+      row = (target as Element).closest?.(ROW) ?? undefined;
+      list = row?.closest("[data-vim-keys]") ?? undefined;
+      if (!list) return void (row = undefined);
+      read();
+      observer.observe(list, { childList: true, subtree: true });
+    },
+    true,
+  );
+  // The user went elsewhere, to nothing that has the focus.
+  window.addEventListener("focusout", () => queueMicrotask(() => row?.isConnected && !list?.contains(document.activeElement) && (row = undefined)), true);
+}
+
 /** The rows in view, less one to keep the place. */
 function pageOf(list: HTMLElement, row: HTMLElement): number {
   const scroller = scrollParent(list);

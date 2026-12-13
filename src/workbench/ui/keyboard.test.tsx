@@ -5,12 +5,12 @@ import { render } from "preact";
 import { act } from "preact/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const native = vi.hoisted(() => ({ popup: vi.fn(async (_at?: { x: number; y: number }) => undefined) }));
+const native = vi.hoisted(() => ({ popup: vi.fn(async (_at?: { x: number; y: number }) => undefined), window: {} as Record<string, unknown> }));
 vi.mock("@tauri-apps/api/menu", () => ({ Menu: { new: async () => ({ popup: native.popup, close: async () => undefined }) } }));
-vi.mock("@tauri-apps/api/core", async (original) => ({ ...(await original<object>()), invoke: async () => undefined }));
+vi.mock("@tauri-apps/api/core", async (original) => ({ ...(await original<object>()), invoke: async (command: string) => native.window[command] }));
 Object.defineProperty(navigator, "clipboard", { value: undefined });
 window.matchMedia = () => Object.assign(new EventTarget(), { matches: false }) as unknown as MediaQueryList;
-Object.assign(window, { __TAURI_INTERNALS__: { invoke: async () => undefined, metadata: { currentWindow: { label: "main" }, currentWebview: { label: "main" } } } });
+Object.assign(window, { __TAURI_INTERNALS__: { invoke: async (command: string) => native.window[command], metadata: { currentWindow: { label: "main" }, currentWebview: { label: "main" } } } });
 
 const { setOS } = await import("../../base/os");
 setOS("macos");
@@ -19,7 +19,7 @@ const { monacoNotificationBridge, notificationList, notifications } = await impo
 startServices({ notificationService: monacoNotificationBridge });
 const { executeCommand, registerCommand } = await import("../commands");
 const { startGlobalContextKeys } = await import("../context");
-const { startMenus, paletteCommands } = await import("../menus");
+const { monacoPaletteCommands, startMenus, paletteCommands } = await import("../menus");
 const { startFocusKeys } = await import("../views/focus");
 const { registerDefaultKeybindings } = await import("../keybindings/defaults");
 const { default: table } = await import("../keybindings/defaultKeybindings.json");
@@ -37,7 +37,8 @@ const { startLayout } = await import("../layout/layoutContribution");
 const { showContextMenu, startContextMenus } = await import("./contextMenu");
 const { hover, HoverLayer, startHovers } = await import("./hover");
 const { startListCommands } = await import("./listCommands");
-const { drawnRows, moveBetweenRows } = await import("./rowKeys");
+const { drawnRows, moveBetweenRows, startRowFocus } = await import("./rowKeys");
+const { commandTitles } = await import("../keybindings/keybindingsEditorModel");
 const { rowKind, startRowKinds } = await import("./rowKind");
 const { Tree } = await import("./Tree");
 const { TreeModel } = await import("./treeModel");
@@ -47,6 +48,7 @@ startMenus();
 startFocusKeys();
 startListCommands();
 startRowKinds();
+startRowFocus();
 startContextMenus();
 startHovers();
 startCommandsQuickAccess();
@@ -210,6 +212,12 @@ describe("a context menu", () => {
     await frame();
     expect(asked).toHaveBeenCalledOnce();
     expect(native.popup.mock.calls[0]![0]).toMatchObject({ x: 10, y: 42 });
+    // macOS counts from the top of the window, which has a title bar above the page.
+    native.window = { "plugin:window|inner_size": { width: 2048, height: (innerHeight + 32) * 2 }, "plugin:window|scale_factor": 2 };
+    press("F10", { shiftKey: true });
+    await frame();
+    expect(native.popup.mock.calls[1]![0]).toMatchObject({ x: 10, y: 42 + 32 });
+    native.window = {};
   });
 
   it("opens at the pointer after a click", async () => {
@@ -260,6 +268,51 @@ describe("what is told about something", () => {
       expect(root.querySelector(".hover-box")).toBeNull();
       expect(document.activeElement?.id).toBe(id);
     }
+  });
+});
+
+describe("a row that goes while it has the focus", () => {
+  const Rows = ({ of }: { of: string[] }) => (
+    <div data-vim-keys role="tree">
+      {of.map((id) => (
+        <div key={id} id={id} role="treeitem" tabIndex={0}>
+          <button id={`${id}-button`} />
+        </div>
+      ))}
+    </div>
+  );
+  const at = () => document.activeElement?.id;
+  const goTo = (id: string) => act(() => document.getElementById(id)!.focus());
+
+  it("gives the focus to its neighbour, also from a button in it", async () => {
+    draw(<Rows of={["a", "b", "c"]} />);
+    goTo("b-button");
+    // A new row comes before it in the same step, as for a file that is staged.
+    draw(<Rows of={["new", "a", "c"]} />);
+    await frame();
+    expect(at()).toBe("c");
+    draw(<Rows of={["new", "a"]} />);
+    await frame();
+    expect(at()).toBe("a");
+  });
+
+  it("takes it from nobody else", async () => {
+    draw(
+      <>
+        <Rows of={["a", "b"]} />
+        <input id="box" />
+      </>,
+    );
+    goTo("a");
+    goTo("box");
+    draw(
+      <>
+        <Rows of={["b"]} />
+        <input id="box" />
+      </>,
+    );
+    await frame();
+    expect(at()).toBe("box");
   });
 });
 
@@ -350,6 +403,16 @@ describe("sizes", () => {
 });
 
 describe("the command palette", () => {
+  it("has the commands that Monaco names only in its own", () => {
+    const listed = monacoPaletteCommands();
+    const labels = listed.map(({ label }) => label);
+    expect(labels).toEqual(expect.arrayContaining(["Undo", "Redo", "Select All", "Cut", "Copy", "Paste"]));
+    // Those about a language are there where it has them.
+    expect(labels).not.toContain("Go to Definition");
+    expect(monacoPaletteCommands({ editorHasDefinitionProvider: true }).map(({ id }) => id)).toContain("editor.action.revealDefinition");
+    expect(commandTitles().get("editor.action.revealDefinition")).toBe("Go to Definition");
+  });
+
   it("lists commands about the place where the focus was", () => {
     const command = registerCommand({ id: "test.onRow", title: "On Row", precondition: "listFocus", run: () => undefined });
     draw(

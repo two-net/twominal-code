@@ -188,6 +188,20 @@ export function paletteCommands(context: MenuContext = {}): CommandDescriptor[] 
   return titledCommands().filter((command) => command.f1 !== false && shown.get(command.id) !== false && holds(command.precondition, context, base));
 }
 
+/**
+ * Monaco's commands that are not actions of an editor, such as Paste, Undo
+ * and "Go to Definition". Monaco names them in the menu of its own palette,
+ * and nowhere else.
+ */
+export function monacoCommands(): { id: string; label: string; when: string | undefined }[] {
+  return MenuRegistry.getMenuItems(MenuId.CommandPalette).flatMap(({ command, when }) =>
+    command && !getCommand(command.id) ? [{ id: command.id, label: typeof command.title === "string" ? command.title : command.title.value, when: when?.serialize() || undefined }] : [],
+  );
+}
+
+/** Those the palette may list now. */
+export const monacoPaletteCommands = (context: MenuContext = {}) => monacoCommands().filter(({ when }) => holds(when, context, activeContext()));
+
 /** Tells about changes of the context that can change a menu. After `startMenus`, for the window's own context. */
 export function followContext(base: IContextKeyService, changed: () => void): Disposable {
   return base.onDidChangeContext((e) => {

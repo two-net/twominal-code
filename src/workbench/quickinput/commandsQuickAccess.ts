@@ -4,7 +4,7 @@ import { commandLabel, executeCommand, registerCommand } from "../commands";
 import { focusContext } from "../context";
 import { keybindingLabel } from "../keybindings/defaults";
 import { fuzzyMatch } from "../../base/filters";
-import { paletteCommands } from "../menus";
+import { monacoPaletteCommands, paletteCommands } from "../menus";
 import {
   acceptQuickInput,
   contextBeforeQuickInput,
@@ -70,11 +70,11 @@ function allCommands(): { id: string; label: string }[] {
     seen.add(command.id);
     result.push({ id: command.id, label: commandLabel(command) });
   }
-  for (const source of sources) {
+  for (const source of [() => monacoPaletteCommands(contextBeforeQuickInput()), ...sources]) {
     for (const command of source()) {
       if (!seen.has(command.id)) {
         seen.add(command.id);
-        result.push(command);
+        result.push({ id: command.id, label: command.label });
       }
     }
   }

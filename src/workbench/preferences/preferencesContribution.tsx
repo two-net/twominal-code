@@ -10,7 +10,7 @@ import { monaco } from "../../editor-core/monaco";
 import { writeFileThroughEditor } from "../../editor-core/workspaceEdit";
 import { textFiles } from "../../editor-core/textFiles";
 import { errorMessage, menuSetAccelerators, mkdir, readTextFile, watch, writeTextFile, type FileChange } from "../../platform/ipc";
-import { commandLabel, executeCommand, registerCommand, titledCommands } from "../commands";
+import { executeCommand, registerCommand } from "../commands";
 import { configuration, type ConfigTarget } from "../config/configuration";
 import { createContextKey } from "../context";
 import { setJsonSchema } from "../jsonSchemas";
@@ -18,6 +18,7 @@ import { allSettings, onDidRegisterSettings, registerSettings, settingSchema, ty
 import { settingValue } from "../config/settingValue";
 import { editors, registerCustomEditor, type CustomInput } from "../editor/editors";
 import { KeybindingsEditor, registerKeybindingsEditorCommands, searchKeybindings } from "../keybindings/KeybindingsEditor";
+import { commandTitles } from "../keybindings/keybindingsEditorModel";
 import { EMPTY_KEYBINDINGS_FILE } from "../keybindings/keybindingsFile";
 import { keybindingsFilePath, loadUserKeybindings, userKeybindingsText, applyUserKeybindings } from "../keybindings/userKeybindings";
 import { notifications } from "../notifications/notifications";
@@ -196,7 +197,7 @@ function settingsJsonSchema(): object {
 }
 
 function keybindingsJsonSchema(): object {
-  const commands = titledCommands().filter((c) => !c.id.startsWith("_"));
+  const commands = [...commandTitles()];
   return {
     type: "array",
     items: {
@@ -207,7 +208,7 @@ function keybindingsJsonSchema(): object {
         key: { type: "string", description: "Key or key sequence (chords separated by a space), e.g. `cmd+k cmd+s`." },
         command: {
           description: "The command to run. A leading `-` removes a default keybinding of the command.",
-          anyOf: [{ type: "string", enum: commands.map((c) => c.id), markdownEnumDescriptions: commands.map((c) => commandLabel(c)) }, { type: "string" }],
+          anyOf: [{ type: "string", enum: commands.map(([id]) => id), markdownEnumDescriptions: commands.map(([, title]) => title) }, { type: "string" }],
         },
         when: { type: "string", description: "When the key is active, e.g. `editorTextFocus && !editorReadonly`." },
         args: { description: "Arguments for the command." },

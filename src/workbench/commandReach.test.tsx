@@ -7,6 +7,7 @@ import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import { CommandsRegistry } from "monaco-editor/platform/commands/common/commands";
 import { beforeAll, expect, it, vi } from "vitest";
 import { commandLabel, titledCommands } from "./commands";
+import { monacoCommands } from "./menus";
 import defaultKeybindings from "./keybindings/defaultKeybindings.json";
 
 /** The commands that the palette leaves out, and why. */
@@ -81,6 +82,8 @@ it("has every command in the palette, or a reason why not", () => {
 
 it("calls no two of them the same", () => {
   const labels = new Map<string, string[]>();
-  for (const command of titledCommands()) if (command.f1 !== false) labels.set(commandLabel(command), [...(labels.get(commandLabel(command)) ?? []), command.id]);
+  const add = (id: string, label: string) => labels.set(label, [...(labels.get(label) ?? []), id]);
+  for (const command of titledCommands()) if (command.f1 !== false) add(command.id, commandLabel(command));
+  for (const { id, label } of monacoCommands()) add(id, label);
   expect([...labels].filter(([, ids]) => ids.length > 1)).toEqual([]);
 });

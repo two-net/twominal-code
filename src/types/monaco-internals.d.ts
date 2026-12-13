@@ -556,6 +556,7 @@ declare module "monaco-editor/platform/actions/common/actions" {
     constructor(id: string);
     /** The editor's context menu. */
     static readonly EditorContext: MenuId;
+    static readonly CommandPalette: MenuId;
   }
   interface Place {
     when?: ContextKeyExpression;
@@ -563,6 +564,7 @@ declare module "monaco-editor/platform/actions/common/actions" {
     order?: number;
   }
   export const MenuRegistry: {
+    getMenuItems(menu: MenuId): readonly (Place & { command?: { id: string; title: string | { value: string } } })[];
     appendMenuItem(menu: MenuId, item: Place & ({ command: { id: string; title: string; precondition?: ContextKeyExpression } } | { title: string; submenu: MenuId })): { dispose(): void };
   };
 }

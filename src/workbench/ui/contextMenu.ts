@@ -3,6 +3,7 @@
 // opens at the pointer, or at what has the focus if a key opened it.
 
 import { LogicalPosition } from "@tauri-apps/api/dpi";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { Menu, type CheckMenuItemOptions, type MenuItemOptions, type PredefinedMenuItemOptions, type SubmenuOptions } from "@tauri-apps/api/menu";
 import { executeCommand, registerCommand } from "../commands";
 import { zoomFactor, zoomLevel } from "../layout/layout";
@@ -65,6 +66,13 @@ function nativeItems(items: readonly ContextMenuItem[]): NativeItem[] {
 
 let byKey = false;
 
+/** What the window has above the page, such as the title bar on macOS: places for menus count from there. */
+async function heightAbovePage(): Promise<number> {
+  const window = getCurrentWindow();
+  const [{ height }, scale] = await Promise.all([window.innerSize(), window.scaleFactor()]);
+  return Math.max(0, height / scale - innerHeight * zoomFactor(zoomLevel.peek() ?? 0));
+}
+
 /** Where a menu goes that a key opened: under the row or button it is about. */
 function atFocus(): LogicalPosition | undefined {
   const row = byKey ? focusedRow() : undefined;
@@ -102,5 +110,5 @@ export async function showContextMenu(items: readonly ContextMenuItem[]): Promis
   // The previous menu's resources go once a new one opens.
   void open?.close();
   open = await Menu.new({ items: options });
-  await open.popup(at);
+  await open.popup(at && new LogicalPosition(at.x, at.y + (await heightAbovePage().catch(() => 0))));
 }

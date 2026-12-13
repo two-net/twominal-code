@@ -1,0 +1,45 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "bundle": {
+    "fileAssociations": [
+      {
+        "ext": [],
+        "contentTypes": ["public.text", "public.source-code", "public.script", "public.shell-script"],
+        "name": "Text",
+        "role": "Editor",
+        "rank": "Alternate"
+      },
+      {
+        "ext": [
+          "asp", "aspx", "bash", "bash_login", "bash_logout", "bash_profile", "bashrc", "bat", "bowerrc", "c", "c++", "cc", "cfg", "cjs",
+          "cjsx", "clj", "cljs", "cljx", "clojure", "cls", "cmake", "cmd", "coffee", "conf", "config", "containerfile", "cpp", "cs",
+          "cshtml", "csproj", "css", "csv", "csx", "ctp", "cts", "cxx", "dart", "diff", "dockerfile", "dot", "dtd", "edn", "editorconfig",
+          "env", "erb", "ex", "exs", "eyaml", "eyml", "fs", "fsi", "fsscript", "fsx", "gemspec", "gitattributes", "gitconfig", "gitignore",
+          "go", "gradle", "graphql", "groovy", "h", "h++", "handlebars", "hbs", "hh", "hpp", "hxx", "ini", "ipynb", "jade", "jav", "java",
+          "jl", "js", "jscsrc", "jshintrc", "jshtm", "jsonc", "jsonl", "jsp", "jsx", "kt", "kts", "less", "lock", "log", "lua", "m",
+          "makefile", "markdown", "md", "mdoc", "mdown", "mdtext", "mdtxt", "mdwn", "mdx", "mjs", "mk", "mkd", "mkdn", "ml", "mli", "mm",
+          "mts", "nix", "patch", "php", "phtml", "pl", "pl6", "plist", "pm", "pm6", "pod", "pp", "prisma", "profile", "properties", "proto",
+          "ps1", "psd1", "psgi", "psm1", "pug", "py", "pyi", "r", "rb", "rhistory", "rprofile", "rs", "rst", "rt", "sass", "scala", "scss",
+          "sh", "shtml", "sql", "svelte", "swift", "t", "tex", "tf", "toml", "ts", "tsx", "vb", "vue", "wxi", "wxl", "wxs", "xaml", "xhtml",
+          "yaml", "yml", "zig", "zlogin", "zlogout", "zprofile", "zsh", "zshenv", "zshrc"
+        ],
+        "name": "Source Code",
+        "role": "Editor",
+        "rank": "Alternate"
+      },
+      {
+        "ext": [],
+        "contentTypes": ["public.folder"],
+        "name": "Folder",
+        "role": "Editor",
+        "rank": "Alternate"
+      },
+      {
+        "ext": ["code-workspace"],
+        "name": "Code Workspace",
+        "role": "Editor",
+        "rank": "Default"
+      }
+    ]
+  }
+}

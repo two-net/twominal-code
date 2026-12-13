@@ -7,7 +7,9 @@
 
 use std::path::{Path, PathBuf};
 
-use tauri::{AppHandle, Manager, Runtime};
+use tauri::{AppHandle, Manager, Runtime, Url};
+
+use crate::platform::paths::as_on_disk;
 
 /// Starts the app in safe mode, under VS Code's name for it (SRS EXT-14).
 pub const DISABLE_EXTENSIONS: &str = "--disable-extensions";
@@ -70,11 +72,26 @@ pub fn is_link(argv: &[String]) -> bool {
     matches!(argv, [_, link] if link.starts_with(SCHEME))
 }
 
+fn file_of(arg: &str) -> Option<PathBuf> {
+    let url = arg.starts_with("file://").then(|| Url::parse(arg).ok())??;
+    url.to_file_path().ok()
+}
+
+/// Parts what the system asks the app to open into files and links to the app.
+pub fn files_and_links(urls: Vec<Url>) -> (Vec<PathBuf>, Vec<Url>) {
+    let (files, links): (Vec<_>, Vec<_>) = urls.into_iter().partition(|url| url.scheme() == "file");
+    let paths = files
+        .iter()
+        .filter_map(|url| Some(as_on_disk(&url.to_file_path().ok()?)));
+    (paths.collect(), links)
+}
+
 /// Returns the paths named on the command line, made absolute against `cwd`.
 ///
 /// `argv[0]` is the executable and is skipped. Options before `--` are ignored
 /// (including the `-psn_…` argument that older macOS versions add); every
-/// argument after `--` is a path.
+/// argument after `--` is a path. Before it, a file manager on Linux may name
+/// a file by its URL.
 pub fn parse(argv: &[String], cwd: &Path) -> Vec<PathBuf> {
     let mut paths = Vec::new();
     if is_link(argv) {
@@ -88,6 +105,10 @@ pub fn parse(argv: &[String], cwd: &Path) -> Vec<PathBuf> {
                 continue;
             }
             if arg.starts_with('-') {
+                continue;
+            }
+            if let Some(path) = file_of(arg) {
+                paths.push(path);
                 continue;
             }
         }
@@ -139,6 +160,23 @@ mod tests {
         assert!(is_link(&link));
         assert!(parse(&link, Path::new("/work")).is_empty());
         assert!(!is_link(&argv(&["--", "twominal-code:x"])));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_system_may_name_files_by_their_url() {
+        assert_eq!(
+            parse(
+                &argv(&["file:///w/a%20b.txt", "--", "file:///w/c"]),
+                Path::new("/w")
+            ),
+            vec![PathBuf::from("/w/a b.txt"), PathBuf::from("/w/file:///w/c")]
+        );
+        let urls = ["file:///w/%C3%BC", "twominal-code://a.b/c", "file:///w/d/"];
+        let (files, links) =
+            files_and_links(urls.iter().map(|url| Url::parse(url).unwrap()).collect());
+        assert_eq!(files, [PathBuf::from("/w/ü"), PathBuf::from("/w/d/")]);
+        assert_eq!(links, [Url::parse("twominal-code://a.b/c").unwrap()]);
     }
 
     #[test]

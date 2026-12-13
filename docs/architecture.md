@@ -47,6 +47,8 @@ Nothing waits for the splash screen but one frame, and the workbench's script is
 
 If a stage throws, or 15 seconds pass, the same screen names the stage and offers the logs and safe mode. This works in every window. It is part of the page, so it cannot appear while a script blocks the page, or when Rust hangs before there is a window.
 
+**What the system opens.** On Windows and Linux, the files come as arguments. On macOS they come in an event, together with the app's links: before `setup` at a launch, and later through the deep-link plugin. `launch::files_and_links` parts them. While that plugin tells of the event, all plugins are locked, and a new window asks them. So whatever can open a window has to wait until the event is over, as `lib.rs` does, or the app hangs. macOS may also write an "ü" in a path as a "u" and its dots; `paths::as_on_disk` gives the name that the folder lists. The types of files are in `tauri.macos.conf.json` and only there, because the installer for Windows would make the app the one that opens them. An entry with content types is matched by these alone, so its extensions would not count.
+
 **Safe mode** is the app started with `--disable-extensions`. `product.safeMode` is then set, and `ExtensionCatalog` says of every extension that it is off. Loading extensions is a stage of its own, which safe mode skips: the list is read once the window is up.
 
 ## Dependencies point one way

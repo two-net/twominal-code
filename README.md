@@ -57,6 +57,10 @@ Each folder or workspace opens in its own window; opening it again brings that w
 
 The **Uninstall 'twc' Command from PATH** item next to it undoes this.
 
+### From Finder
+
+On macOS, Twominal Code is in the **Open With** menu of text files, source code and folders. It does not become the app that opens them on a double-click, unless you choose that yourself with **Get Info › Open with**. You can also drop files and folders on its icon in the Dock. A file opens in the window that has its folder, or else in one of its own.
+
 ## Working with VS Code projects
 
 Twominal Code reads the files VS Code uses, as they are:

@@ -263,16 +263,26 @@ pub fn run() {
                 .collect();
             let cwd = std::env::current_dir().unwrap_or_default();
             app.manage(launch::SafeMode(launch::safe_mode(&argv)));
-            workspace_windows::start(app.handle(), launch::parse(&argv, &cwd))?;
+            // macOS says by an event what to open, which comes before this.
+            let opened = app.deep_link().get_current().ok().flatten();
+            let (files, links) = launch::files_and_links(opened.unwrap_or_default());
+            let mut paths = launch::parse(&argv, &cwd);
+            paths.extend(files);
+            workspace_windows::start(app.handle(), paths)?;
             // The menu was built before the recent list and the mode were
             // loaded. The window, and so the splash screen, comes first.
             menu::refresh(app.handle());
-            if let Ok(Some(urls)) = app.deep_link().get_current() {
-                platform::links::arrived(app.handle(), &urls);
-            }
+            platform::links::arrived(app.handle(), &links);
             let handle = app.handle().clone();
-            app.deep_link()
-                .on_open_url(move |event| platform::links::arrived(&handle, &event.urls()));
+            app.deep_link().on_open_url(move |event| {
+                let (app, urls) = (handle.clone(), event.urls());
+                // Not here: a new window asks the plugins, which wait for this
+                // to return.
+                tauri::async_runtime::spawn(async move {
+                    let main = app.clone();
+                    let _ = main.run_on_main_thread(move || open_urls(&app, urls));
+                });
+            });
             Ok(())
         })
         .build(tauri::generate_context!())
@@ -282,6 +292,16 @@ pub fn run() {
             RunEvent::ExitRequested {
                 code: None, api, ..
             } if cfg!(target_os = "macos") => api.prevent_exit(),
+            // A click on the Dock icon.
+            #[cfg(target_os = "macos")]
+            RunEvent::Reopen {
+                has_visible_windows: false,
+                ..
+            } => {
+                if let Err(err) = workspace_windows::open(app, Vec::new()) {
+                    log::error!("cannot show a window: {err}");
+                }
+            }
             // Windows closing from here on are part of quitting, not of the session.
             RunEvent::ExitRequested { .. } => app.state::<Quit>().set_exiting(),
             RunEvent::Exit => {
@@ -291,4 +311,16 @@ pub fn run() {
             }
             _ => {}
         });
+}
+
+/// The system asks for these: files, as from "Open With" in Finder, or links.
+fn open_urls(app: &tauri::AppHandle, urls: Vec<tauri::Url>) {
+    let (files, links) = launch::files_and_links(urls);
+    platform::links::arrived(app, &links);
+    if files.is_empty() {
+        return;
+    }
+    if let Err(err) = workspace_windows::open(app, files) {
+        log::error!("cannot open what the system names: {err}");
+    }
 }

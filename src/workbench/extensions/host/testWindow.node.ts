@@ -223,7 +223,11 @@ export async function startTestWindow({ home, folder, extensions, settings = {},
       if (!run) throw new Error(`The host does not run. ${world.logged.join("\n")}`);
       return run.host.commands.run(command, args);
     },
-    dispose: async () => host?.dispose(),
+    dispose: async () => {
+      // So that the window does not take it for a crash.
+      await extensionHost.stop(true);
+      await host?.dispose();
+    },
   };
 }
 export type TestWindow = Awaited<ReturnType<typeof startTestWindow>>;

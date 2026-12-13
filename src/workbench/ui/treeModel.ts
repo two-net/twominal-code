@@ -55,8 +55,8 @@ export class TreeModel<T> {
   private readonly nodes = new Map<string, TreeNode<T>>();
   /** Where a range of selected items starts. */
   private anchor: TreeNode<T> | undefined;
-  /** Counts the readings of each item, as only the last one's answer is used. */
-  private readonly turns = new Map<string, number>();
+  /** The last reading of each item: only its answer is used. */
+  private readonly readings = new Map<string, Promise<void>>();
 
   constructor(
     private readonly source: TreeSource<T>,
@@ -90,11 +90,19 @@ export class TreeModel<T> {
 
   // ---- Reading ----
 
-  /** Reads what is in an item, or at the top, with all that is open in it. */
-  async load(parent?: TreeNode<T>): Promise<void> {
+  /** Reads what is in an item, or at the top, with all that is open in it. Done when it is there. */
+  load(parent?: TreeNode<T>): Promise<void> {
     const key = parent ? `/${parent.id}` : "";
-    const turn = (this.turns.get(key) ?? 0) + 1;
-    this.turns.set(key, turn);
+    const own: Promise<void> = this.read(parent, () => {
+      const last = this.readings.get(key);
+      return last === own ? undefined : last;
+    });
+    this.readings.set(key, own);
+    return own;
+  }
+
+  /** `newer`: the reading that came after this one, if there is one. */
+  private async read(parent: TreeNode<T> | undefined, newer: () => Promise<void> | undefined): Promise<void> {
     this.reading.value++;
     let values: readonly T[];
     try {
@@ -105,7 +113,10 @@ export class TreeModel<T> {
     } finally {
       this.reading.value--;
     }
-    if (this.turns.get(key) !== turn || (parent && !this.isThere(parent))) return;
+    // Who waits for this one wants the items, which the newer one brings.
+    const last = newer();
+    if (last) return last;
+    if (parent && !this.isThere(parent)) return;
     const children = this.put(parent, values);
     batch(() => {
       if (!parent) this.loaded.value = true;

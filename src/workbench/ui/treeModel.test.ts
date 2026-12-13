@@ -80,6 +80,20 @@ describe("a tree that is read as it is opened", () => {
     expect([model.reading.value, model.loaded.value]).toEqual([0, true]);
   });
 
+  it("is done with a reading only when the items are there, also if a newer one overtook it", async () => {
+    const waiting: ((items: Item[]) => void)[] = [];
+    const model = new TreeModel<Item>({ children: () => new Promise((done) => waiting.push(done)), idOf: ({ id }) => id, stateOf: () => "leaf" });
+    const seen: string[][] = [];
+    const first = model.load().then(() => seen.push(ids(model.rows())));
+    const second = model.load();
+    waiting[0]!([{ id: "old" }]);
+    await new Promise((done) => setTimeout(done));
+    expect(seen).toEqual([]);
+    waiting[1]!([{ id: "new" }]);
+    await Promise.all([first, second]);
+    expect(seen).toEqual([["new"]]);
+  });
+
   it("goes on when something cannot be read", async () => {
     const { model, children, events, shown, node } = treeOf({ "": [{ id: "a" }], a: [{ id: "a1" }] });
     await model.load();

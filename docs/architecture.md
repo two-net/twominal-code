@@ -289,6 +289,8 @@ Secrets are in `secrets.json`, encrypted with a key from the system's keychain (
 
 Tests start the real host with small extensions (`testHost.node.ts`). `testWindow.node.ts` is a window without its Rust side: the real services, editors and settings on the real disk, in happy-dom. The tests `host/*.node.test.ts` connect it to the real host.
 
+`npm run compat` (`scripts/compat/`) uses the same window to try real extensions. `run.mjs` downloads those that `extensions.json` names, in the versions given there, so that two runs can be compared. It starts one container for each, without a network. Inside, `trial.node.test.ts` starts the window with a small project, waits until the extension is active and tries what it declares. The result says for each what did not work, and which part of the API was asked for and is not there yet. Results are in `node_modules/.cache/twominal/compat/`.
+
 ## Files on disk
 
 All local and human-readable (ARC-6). The README lists them, under "Where Twominal Code keeps its files". Writes are atomic. JSONC files are changed with `jsonc-parser` edits, so their comments survive.

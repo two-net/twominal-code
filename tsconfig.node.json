@@ -3,6 +3,6 @@
   // itself runs in a web view, where none of it exists.
   "extends": "./tsconfig.json",
   "compilerOptions": { "types": ["vite/client", "node", "vscode"] },
-  "include": ["src/**/*.node.test.ts", "src/**/*.node.ts", "src/types"],
+  "include": ["src/**/*.node.test.ts", "src/**/*.node.ts", "src/types", "scripts/compat"],
   "exclude": []
 }

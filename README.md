@@ -467,6 +467,8 @@ cargo clippy --all-targets -- -D warnings
 cargo test
 ```
 
+`npm run compat` tries the 100 most installed extensions of Open VSX (SRS EXT-13): each is installed and started in a window without a screen. It needs Docker, because these are the programs of many publishers: each runs in a container with no network, an empty home folder and none of your files. `npm run compat -- <id>` tries only those you name, and shows the log. `scripts/compat/extensions.json` has the list with its versions, and `npm run compat -- --list` makes it anew.
+
 [docs/architecture.md](docs/architecture.md) describes how the code is laid out.
 
 ## Build

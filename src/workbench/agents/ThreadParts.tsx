@@ -9,10 +9,11 @@ import { RESOURCES_DRAG_TYPE } from "../editor/Tabs";
 import { notifications } from "../notifications/notifications";
 import { showContextMenu } from "../ui/contextMenu";
 import { Codicon } from "../ui/labels";
+import { isNamed, pathsOfDrop } from "../ui/systemDrop";
 import { useDragEnd } from "../ui/useDragEnd";
 import { agentHost, chooseMethod, newThread, openAgentsPage } from "./agentsService";
 import { focusComposer, type ComposerPlace } from "./Composer";
-import { attach, droppedAttachments, pathAttachments } from "./context";
+import { attach, droppedAttachments, isPicture, pathAttachments } from "./context";
 import { addLane } from "./harness/harnessService";
 import { duration } from "./agentText";
 import { useSeconds } from "./parts";
@@ -91,9 +92,13 @@ async function addDropped(thread: AgentSession, place: ComposerPlace, paths: rea
   // All of it has to be taken before this waits for something.
   const entries = [...data.items].filter((item) => item.kind === "file");
   const folder = entries.some((item) => item.webkitGetAsEntry()?.isDirectory);
-  const files = paths.length || folder ? [] : [...data.files];
-  if (folder && !paths.length) notifications.info("A folder can be added from the Explorer, or with @ in the message.");
-  attach(thread, paths.length ? await pathAttachments(paths) : await droppedAttachments(files));
+  const files = [...data.files];
+  const places = paths.length ? paths : await pathsOfDrop(data);
+  // A picture goes along itself, so that the agent sees it.
+  const pictures = paths.length ? [] : files.filter(isPicture);
+  if (places.length) attach(thread, [...(await droppedAttachments(pictures)), ...(await pathAttachments(places.filter((path) => !pictures.some(({ name }) => isNamed(path, name)))))]);
+  else if (folder) notifications.info("A folder can be added from the Explorer, or with @ in the message.");
+  else attach(thread, await droppedAttachments(files));
   focusComposer(place);
 }
 

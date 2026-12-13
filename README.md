@@ -61,6 +61,14 @@ The **Uninstall 'twc' Command from PATH** item next to it undoes this.
 
 On macOS, Twominal Code is in the **Open With** menu of text files, source code and folders. It does not become the app that opens them on a double-click, unless you choose that yourself with **Get Info › Open with**. You can also drop files and folders on its icon in the Dock. A file opens in the window that has its folder, or else in one of its own.
 
+**Copy** and **Paste** in the Explorer use the system's clipboard, so you can copy files to Finder and back. Files that you cut in the Explorer move when you paste them there. Files from another program are always copied.
+
+You can also drop files and folders from Finder:
+
+- **on the Explorer**, to copy them into the folder under the pointer
+- **on an editor or its tabs**, to open them there; a folder opens in its own window
+- **on the message to an agent**, to add them to it
+
 ## Working with VS Code projects
 
 Twominal Code reads the files VS Code uses, as they are:
@@ -75,7 +83,7 @@ Known limits, until later work:
 
 - Extensions get VS Code's stable extension API, version 1.150. What VS Code calls proposed API is still being worked on there and is not for installed extensions here, so one that cannot do without it does not run. The output “Extension Host” says which of it an extension asks for.
 - In [safe mode](#starting), TypeScript, JavaScript, JSON, CSS and HTML only have what the Monaco editor knows about them, without type checks.
-- Files dragged in from Finder are not opened yet; drag and drop works within the app (tabs, the explorer, editor groups).
+- On Windows and Linux, files can be dropped from a file manager only on the message to an agent. The system does not say where they are. Copy and paste them instead.
 - It has been built and tested on macOS only so far ([#18](https://github.com/two-net/twominal-code/issues/18)).
 - On macOS, the first time a debugger starts a program, the system asks for permission to use the developer tools. Until that is allowed, a C, C++, Rust or Swift debug session waits at the start.
 
@@ -183,7 +191,7 @@ The view is docked in the secondary side bar, opposite the primary one; the sett
 ### Giving an agent context
 
 - **`@`** in the message box offers the selection, the terminal's output, files, folders and symbols.
-- **Drag** files and folders in from the Explorer or the tabs, and files and pictures from outside the app. Pictures can be pasted, too.
+- **Drag** files and folders in from the Explorer or the tabs, and files, folders and pictures from outside the app. Pictures can be pasted, too.
 - **Add Selection to Thread**, **Add File to Thread** and **Add Terminal Output to Thread** are in the context menus and the Command Palette.
 
 A file with unsaved changes goes along as you see it, not as it is on disk. An agent that takes no pictures is not sent any, and Twominal Code tells you.

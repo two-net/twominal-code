@@ -81,6 +81,13 @@ Whatever the mouse can do, the keyboard can (WB-12). These parts see to it:
 - **Dividers** are always a `Sash`. The commands for sizes move the one that is nearest to the focus.
 - **The palette takes the focus**, so it remembers the context keys about the focus from before, and asks with them which commands to list. It gives the focus back before it runs one.
 
+## The clipboard and dropped files
+
+- **The keys of the menu bar** (⌘C, ⌘V) are the web view's. Commands from the palette or from other keys come too late for what a page may do, so `workbench/clipboard.ts` does it with the app's own access. Monaco gets its `clipboardService` from there. Do not use `navigator.clipboard`: on macOS it asks the user each time.
+- **Files** go through `platform/pasteboard.rs`. The Explorer remembers what it cut. It moves those files only while the clipboard still has the same ones, and copies all others.
+- **Reading the clipboard may be shown to the user** by macOS. Read it when the user pastes, and not to find out whether a menu item makes sense.
+- **A drop from another program** names files without their folders. `pathsOfDrop` (`ui/systemDrop.ts`) reads the pasteboard that macOS keeps for drags, and takes only the files that this drop names. `main.tsx` refuses files where no view takes them, or the web view would open them in place of the workbench.
+
 ## Talking to Rust
 
 Two ways:

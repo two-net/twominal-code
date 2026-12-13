@@ -185,12 +185,14 @@ export async function pathAttachments(paths: readonly string[]): Promise<Attachm
   return found.filter((item) => item !== undefined);
 }
 
+export const isPicture = ({ type }: File): boolean => type.startsWith("image/") && type !== "image/svg+xml";
+
 /** Pictures and texts that were dropped or pasted. The system says only what is in them, not where they are. */
 export async function droppedAttachments(files: readonly File[]): Promise<Attachment[]> {
   const items: Attachment[] = [];
   for (const file of files) {
     try {
-      if (file.type.startsWith("image/") && file.type !== "image/svg+xml") {
+      if (isPicture(file)) {
         items.push({ kind: "image", name: file.name || "Picture", ...(await picture(file)) });
         continue;
       }

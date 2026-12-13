@@ -12,6 +12,7 @@ import { startServices } from "./workbench/services";
 import { monacoNotificationBridge, notifications } from "./workbench/notifications/notifications";
 import { startGlobalContextKeys } from "./workbench/context";
 import { startFocusKeys } from "./workbench/views/focus";
+import { startClipboard } from "./workbench/clipboard";
 import { startContextMenus } from "./workbench/ui/contextMenu";
 import { startHovers } from "./workbench/ui/hover";
 import { startListCommands } from "./workbench/ui/listCommands";
@@ -76,8 +77,8 @@ import { startImport } from "./workbench/import/importContribution";
 import { startVim, vimReady } from "./workbench/vim/vimContribution";
 import { loadAgents, startAgents } from "./workbench/agents/agentsContribution";
 
-// Files dragged in from Finder are not opened yet. Refuse them where no view
-// accepts them, or WebKit would load the file in place of the workbench.
+// Refuse files from other programs where no view accepts them, or the web view
+// would load the file in place of the workbench.
 window.addEventListener("dragover", (e) => {
   if (e.defaultPrevented || !e.dataTransfer?.types.includes("Files")) return;
   e.preventDefault();
@@ -115,6 +116,7 @@ export async function start(): Promise<void> {
   await startWorkspace();
   startMonaco(() => editors.activeCodeEditor() ?? null);
   startMonacoBridge();
+  startClipboard();
   startJsonSchemas();
   startMotion();
   startThemes();

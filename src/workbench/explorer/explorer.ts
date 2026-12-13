@@ -6,7 +6,7 @@ import { batch, signal } from "@preact/signals";
 import { message } from "@tauri-apps/plugin-dialog";
 import { basename, dirname, isEqualOrParent, join, relative } from "../../base/paths";
 import { excludeMatcher, type GlobExpression } from "../../base/glob";
-import { errorMessage, listDir } from "../../platform/ipc";
+import { clipboardFiles, clipboardSetFiles, errorMessage, listDir } from "../../platform/ipc";
 import { configuration } from "../config/configuration";
 import { settingValue } from "../config/settingValue";
 import { unsaved } from "../editor/documents";
@@ -254,19 +254,32 @@ class Explorer {
     if (items.length) this.select(items);
   }
 
-  setClipboard(cut: boolean): void {
-    const items = this.targets().filter((i) => !this.model?.isRoot(i));
-    if (items.length) this.clipboard.value = { paths: items.map((i) => i.path), cut };
+  /** Copies or cuts the selected files, for this window and for other programs. */
+  async setClipboard(cut: boolean): Promise<void> {
+    const paths = this.targets().filter((i) => !this.model?.isRoot(i)).map((i) => i.path);
+    if (!paths.length) return;
+    this.clipboard.value = { paths, cut };
+    try {
+      await clipboardSetFiles(paths);
+    } catch (err) {
+      this.clipboard.value = undefined;
+      notifications.error(`Cannot copy to the clipboard: ${errorMessage(err)}`);
+    }
   }
 
+  /** Files that were cut here move, as long as the clipboard still has them. All others are copied. */
   async paste(): Promise<void> {
-    const clip = this.clipboard.value;
     const folder = this.targetFolder();
-    if (!clip || !folder) return;
-    if (clip.cut) this.clipboard.value = undefined;
+    if (!folder) return;
+    const paths = await clipboardFiles();
+    const own = this.clipboard.peek();
+    const cut = !!own?.cut && own.paths.length === paths.length && own.paths.every((path) => paths.includes(path));
+    // They are gone from there, or something else was copied since.
+    if (own?.cut) this.clipboard.value = undefined;
+    if (!paths.length) return void notifications.info("There are no files on the clipboard.", { source: "Explorer" });
     // Pasting a folder into itself would never end.
-    const sources = clip.paths.filter((p) => !isEqualOrParent(folder.path, p));
-    await this.transfer(sources, folder, !clip.cut);
+    const sources = paths.filter((p) => !isEqualOrParent(folder.path, p));
+    await this.transfer(sources, folder, !cut);
   }
 
   // ---- Delete ----

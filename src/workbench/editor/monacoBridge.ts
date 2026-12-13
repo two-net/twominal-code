@@ -12,6 +12,7 @@ import { externalAddress } from "../../base/address";
 import { monaco } from "../../editor-core/monaco";
 import { textFiles } from "../../editor-core/textFiles";
 import { errorMessage } from "../../platform/ipc";
+import { clipboardService } from "../clipboard";
 import { settingValue } from "../config/settingValue";
 import { applyEditData, showUnsaved } from "../extensions/host/edits";
 import { editData } from "../extensions/host/languageData";
@@ -102,7 +103,7 @@ const dialogService = {
 };
 
 /** In place of Monaco's own, by the names it looks them up with. */
-export const monacoOverrides = { textModelService, IWorkspaceEditService: bulkEditService, dialogService };
+export const monacoOverrides = { textModelService, IWorkspaceEditService: bulkEditService, dialogService, clipboardService };
 
 /** How long a tab takes at most to show its text. */
 const SHOWN = 2_000;

@@ -2,6 +2,8 @@
 // italics, drag to reorder or to another group, and the group's actions.
 
 import { useCallback, useRef, useState } from "preact/hooks";
+import { openDropped } from "./openDropped";
+import { canPlace, pathsOfDrop } from "../ui/systemDrop";
 import { useDragEnd } from "../ui/useDragEnd";
 import { executeCommand } from "../commands";
 import { settingValue } from "../config/settingValue";
@@ -139,15 +141,20 @@ export function Tabs({ group }: { group: EditorGroup }) {
           await editors.openFile(path, { group, preview: false, index: at++ });
         }
       })();
+    } else if (canPlace(e.dataTransfer)) {
+      e.preventDefault();
+      e.stopPropagation();
+      void pathsOfDrop(e.dataTransfer).then((paths) => openDropped(paths, group, index));
     }
   };
 
   const onDragOver = (e: DragEvent, index: number) => {
     const types = e.dataTransfer?.types ?? [];
-    if (!types.includes(EDITOR_DRAG_TYPE) && !types.includes(RESOURCES_DRAG_TYPE)) return;
+    const placed = canPlace(e.dataTransfer);
+    if (!types.includes(EDITOR_DRAG_TYPE) && !types.includes(RESOURCES_DRAG_TYPE) && !placed) return;
     e.preventDefault();
     e.stopPropagation();
-    if (e.dataTransfer) e.dataTransfer.dropEffect = e.altKey ? "copy" : "move";
+    if (e.dataTransfer) e.dataTransfer.dropEffect = e.altKey || placed ? "copy" : "move";
     setDropIndex(index);
   };
 

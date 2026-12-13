@@ -3,6 +3,7 @@
 // tabs swaps the model and restores that tab's view state.
 
 import { useCallback, useEffect, useRef, useState } from "preact/hooks";
+import { canPlace, pathsOfDrop } from "../ui/systemDrop";
 import { useDragEnd } from "../ui/useDragEnd";
 import { untracked, useSignalEffect } from "@preact/signals";
 import { FONT_FEATURES_SETTING } from "../../editor-core/fonts";
@@ -16,6 +17,7 @@ import { autoSaveOn } from "./documents";
 import { executeCommand } from "../commands";
 import { diffView, editors, inputFile, type CustomInput, type EditorEntry, type EditorGroup } from "./editors";
 import { vimActive } from "../vim/vimMode";
+import { openDropped } from "./openDropped";
 import { wordWrapOverrides } from "./wordWrap";
 import type { Direction } from "./grid";
 
@@ -242,9 +244,10 @@ export function EditorGroupView({ group }: { group: EditorGroup }) {
 
   const onDragOver = (e: DragEvent) => {
     const types = e.dataTransfer?.types ?? [];
-    if (!types.includes(EDITOR_DRAG_TYPE) && !types.includes(RESOURCES_DRAG_TYPE)) return;
+    const placed = canPlace(e.dataTransfer);
+    if (!types.includes(EDITOR_DRAG_TYPE) && !types.includes(RESOURCES_DRAG_TYPE) && !placed) return;
     e.preventDefault();
-    if (e.dataTransfer) e.dataTransfer.dropEffect = e.altKey ? "copy" : "move";
+    if (e.dataTransfer) e.dataTransfer.dropEffect = e.altKey || placed ? "copy" : "move";
     setZone(dropZone(e, body.current!));
   };
 
@@ -253,6 +256,12 @@ export function EditorGroupView({ group }: { group: EditorGroup }) {
     setZone(undefined);
     const editorData = e.dataTransfer?.getData(EDITOR_DRAG_TYPE);
     const resources = e.dataTransfer?.getData(RESOURCES_DRAG_TYPE);
+    if (!editorData && !resources && canPlace(e.dataTransfer)) {
+      e.preventDefault();
+      const paths = await pathsOfDrop(e.dataTransfer);
+      if (paths.length) await openDropped(paths, where === "center" ? group : editors.splitGroup(group, where, false));
+      return;
+    }
     if (!editorData && !resources) return;
     e.preventDefault();
     const target = where === "center" ? group : editors.splitGroup(group, where, false);

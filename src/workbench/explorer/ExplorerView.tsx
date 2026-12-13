@@ -3,6 +3,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { drawnRows } from "../ui/rowKeys";
+import { canPlace, pathsOfDrop } from "../ui/systemDrop";
 import { useDragEnd } from "../ui/useDragEnd";
 import { isMac } from "../../base/os";
 import { dirname } from "../../base/paths";
@@ -64,7 +65,7 @@ function itemMenu(item: ExplorerItem | undefined): ContextMenuItem[] {
     { group: "5_cutcopypaste" },
     { label: "Cut", command: "filesExplorer.cut", enabled: !isRoot },
     { label: "Copy", command: "filesExplorer.copy", enabled: !isRoot },
-    { label: "Paste", command: "filesExplorer.paste", enabled: !!explorer.clipboard.value },
+    { label: "Paste", command: "filesExplorer.paste" },
     { group: "6_copypath" },
     { label: "Copy Path", command: "copyFilePath", args: [path] },
     { label: "Copy Relative Path", command: "copyRelativeFilePath", args: [path] },
@@ -358,14 +359,13 @@ export function ExplorerView() {
   };
   const canDrop = (e: DragEvent) =>
     settingValue("explorer.enableDragAndDrop", true) &&
-    !!e.dataTransfer?.types.includes(RESOURCES_DRAG_TYPE) &&
-    !e.dataTransfer.types.includes(EDITOR_DRAG_TYPE);
+    (canPlace(e.dataTransfer) || (!!e.dataTransfer?.types.includes(RESOURCES_DRAG_TYPE) && !e.dataTransfer.types.includes(EDITOR_DRAG_TYPE)));
 
   const onDragOver = (e: DragEvent, item: ExplorerItem | undefined) => {
     if (!canDrop(e)) return;
     e.preventDefault();
     e.stopPropagation();
-    if (e.dataTransfer) e.dataTransfer.dropEffect = e.altKey ? "copy" : "move";
+    if (e.dataTransfer) e.dataTransfer.dropEffect = e.altKey || canPlace(e.dataTransfer) ? "copy" : "move";
     setDropTarget(dropFolder(item)?.path);
   };
 
@@ -374,9 +374,12 @@ export function ExplorerView() {
     if (!canDrop(e)) return;
     e.preventDefault();
     e.stopPropagation();
-    const paths = JSON.parse(e.dataTransfer!.getData(RESOURCES_DRAG_TYPE)) as string[];
     const folder = dropFolder(item);
-    if (folder) void explorer.drop(paths, folder, e.altKey);
+    if (!folder) return;
+    // From another program, files are copied: they are not this one's to take away.
+    if (canPlace(e.dataTransfer)) return void pathsOfDrop(e.dataTransfer).then((paths) => explorer.drop(paths, folder, true));
+    const paths = JSON.parse(e.dataTransfer!.getData(RESOURCES_DRAG_TYPE)) as string[];
+    void explorer.drop(paths, folder, e.altKey);
   };
 
   return (

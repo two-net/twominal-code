@@ -876,7 +876,7 @@ export async function configureTasks(): Promise<void> {
 }
 
 /** Indentation for new text in a JSON file: what it already uses, else tabs as VS Code writes. */
-function formattingOf(text: string) {
+export function formattingOf(text: string) {
   const spaces = /^( +)["{[]/m.exec(text)?.[1];
   return spaces ? { insertSpaces: true, tabSize: spaces.length, eol: "\n" } : { insertSpaces: false, tabSize: 4, eol: "\n" };
 }

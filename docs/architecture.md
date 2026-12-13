@@ -283,6 +283,8 @@ What an extension reads, the host has already: every open document, the visible 
 
 What an extension changes happens in the window. An edit of an editor names the version of the document that it was made for, and nothing happens if the user has typed since. Three things wait for extensions, each with a limit: saving a document, and renaming, creating or deleting files (`workbench/files/fileOperations.ts`, the one way to do that, also for the edits of extensions). It does so on the disk and in the file systems of extensions: `resources.tree(uri)` gives whatever can make, move and delete there. Who takes part hears of all files of one step together. What an extension adds to a move stays unsaved, as in VS Code, so that the user sees it.
 
+`launch` and `tasks` are settings for extensions, although they are files of their own. `host/fileSettings.ts` puts those files into the layers that the host gets, and writes changes back into them.
+
 Call an extension's code only through `Extension.run`, `wrap` or `event`. They keep the account for Running Extensions, and errors and the log can then name the extension.
 
 A thread beside the host's (`watchdog.ts`) sees whether the host still answers. When it does not for three seconds, the thread has the debugger tell what runs, and so knows whose fault it is. It also ends a host whose window is gone and whose extensions do not let it end.

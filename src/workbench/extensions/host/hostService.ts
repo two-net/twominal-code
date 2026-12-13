@@ -34,6 +34,7 @@ import { commandServices, followAwaitedCommands } from "./commands";
 import { documentServices, HostDocuments } from "./documents";
 import { editorServices, HostEditors } from "./editors";
 import { fileServices, followFiles } from "./files";
+import { loadFileSettings } from "./fileSettings";
 import { languageServices } from "./languages";
 import { LOG_CHANNEL, logLine } from "./log";
 import { followNotebooks, notebookHostOf, notebookServices } from "./notebooks";
@@ -118,7 +119,7 @@ export const extensionHost = new ExtensionHostClient({
   types: windowTypes,
   init: initData,
   launch: async (listeners): Promise<HostProcess> => {
-    [machineId, shell] = await Promise.all([loadMachineId(), terminalDefaultShell().catch(() => "")]);
+    [machineId, shell] = await Promise.all([loadMachineId(), terminalDefaultShell().catch(() => ""), loadFileSettings()]);
     const id = await extensionHostStart(token(), {
       messages: listeners.onMessages,
       watchdog: listeners.onWatchdog,

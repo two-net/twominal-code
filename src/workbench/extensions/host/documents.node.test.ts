@@ -14,6 +14,7 @@ import { launchHost } from "../../../extension-host/node/testHost.node";
 import { monaco } from "../../../editor-core/monaco";
 import { textFiles } from "../../../editor-core/textFiles";
 import { executeCommand } from "../../commands";
+import { configuration } from "../../config/configuration";
 import { editors } from "../../editor/editors";
 import { startCommandsQuickAccess } from "../../quickinput/commandsQuickAccess";
 import { acceptQuickInput, currentQuickInput } from "../../quickinput/quickinput";
@@ -257,5 +258,26 @@ describe("lists to pick from", () => {
     expect(labels()).toEqual([["file.ts", "sub"], ["Mine", "a.ts"]]);
     acceptQuickInput();
     expect(await picked).toBe("file.ts");
+  });
+});
+
+describe("the settings of launches and tasks", () => {
+  it("are in files of their own", async () => {
+    await writeFiles(folder, { ".vscode/launch.json": `{\n  // Mine\n  "version": "0.2.0",\n  "configurations": [{ "name": "a", "type": "x", "request": "launch" }],\n}\n` });
+    for (const tell of world.watches.values()) tell([{ path: path(".vscode/launch.json"), kind: "created" }]);
+    const names = () => ext(`return vscode.workspace.getConfiguration("launch", vscode.Uri.file(args.folder)).get("configurations").map(({ name }) => name)`);
+    await vi.waitFor(async () => expect(await names()).toEqual(["a"]), settled);
+    expect(await ext(`
+      const launch = vscode.workspace.getConfiguration("launch");
+      kept.changed = vscode.workspace.onDidChangeConfiguration((event) => seen.push(["changed", event.affectsConfiguration("launch"), event.affectsConfiguration("tasks")]));
+      await launch.update("configurations", [...launch.get("configurations"), { name: "b", type: "x", request: "launch" }], vscode.ConfigurationTarget.Workspace);
+      await vscode.workspace.getConfiguration("tasks").update("tasks", [{ label: "t", type: "shell", command: "true" }], vscode.ConfigurationTarget.Workspace);
+      kept.changed.dispose();
+      return [vscode.workspace.getConfiguration("launch").get("configurations").length, vscode.workspace.getConfiguration("tasks").get("tasks")[0].label];`)).toEqual([2, "t"]);
+    expect(await seen(/changed/)).toEqual([["changed", true, false], ["changed", false, true]]);
+    // What is there is kept, and the settings have nothing of it.
+    expect(await readFile(path(".vscode/launch.json"), "utf8")).toMatch(/^\{\n {2}\/\/ Mine\n {2}"version": "0\.2\.0",[^]*"name": "b"/);
+    expect(JSON.parse(await readFile(path(".vscode/tasks.json"), "utf8"))).toEqual({ tasks: [{ label: "t", type: "shell", command: "true" }] });
+    expect([existsSync(path(".vscode/settings.json")), configuration.get("launch")]).toEqual([false, undefined]);
   });
 });

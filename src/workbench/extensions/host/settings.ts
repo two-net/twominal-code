@@ -9,7 +9,8 @@ import { merge, type SettingsContents, type SettingsLayers } from "../../../base
 import { configuration, type ConfigTarget } from "../../config/configuration";
 import { allSettings, isUserOnly, settingSchema, typesOf } from "../../config/schema";
 import { activeTheme, chooseTheme, colorThemes } from "../../themes/themeService";
-import { folderOf, workbenchState } from "../../workspace";
+import { folderOf, workbenchState, workspaceData } from "../../workspace";
+import { isInFile, ofFolders, updateInFile, withFiles } from "./fileSettings";
 
 const dataOf = ({ values, overrides }: SettingsContents): SettingsData => ({ values, overrides: Object.fromEntries(overrides) });
 
@@ -44,7 +45,7 @@ async function setTheme(name: unknown): Promise<void> {
 export function followSettings({ host, store }: HostRun): void {
   let sent: SettingsLayers | undefined;
   const send = () => {
-    const now = withTheme(configuration.layers, activeTheme.peek().id);
+    const now = withFiles(withTheme(configuration.layers, activeTheme.peek().id));
     const changed = changedLayers(sent, now);
     if (changed.defaults) changed.objects = allSettings().flatMap((setting) => (typesOf(setting).includes("object") ? setting.key : []));
     sent = now;
@@ -52,7 +53,7 @@ export function followSettings({ host, store }: HostRun): void {
   };
   store.add({
     dispose: effect(() => {
-      void activeTheme.value.id;
+      void [activeTheme.value.id, ofFolders.value, workspaceData.value];
       untracked(send);
     }),
   });
@@ -82,6 +83,7 @@ export const settingsServices: WindowServices["configuration"] = {
   update: async (key, value, asked, { resource, language }) => {
     if (key === THEME) return setTheme(value);
     const { target, folder } = settingsTarget(key, asked, resource);
+    if (isInFile(key, target)) return updateInFile(key, value, target, folder);
     await configuration.update(key, value, target, language, folder);
   },
 };

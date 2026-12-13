@@ -23,6 +23,7 @@ import * as objects from "./objects";
 import { QuickInputs } from "./quickInput";
 import { Trees } from "./trees";
 import { unfinished } from "./unfinished";
+import { Tasks } from "./tasks";
 import { Terminals } from "./terminals";
 import { Webviews } from "./webviews";
 import { WindowPart } from "./window";
@@ -73,6 +74,7 @@ export class ApiParts {
   readonly trees: Trees;
   readonly webviews: Webviews;
   readonly terminals: Terminals;
+  private readonly tasks: Tasks;
   readonly customEditors: CustomEditors;
   private readonly inputs: QuickInputs;
   private readonly window: WindowPart;
@@ -92,6 +94,7 @@ export class ApiParts {
     this.webviews = new Webviews(host);
     this.customEditors = new CustomEditors(host, this.documents, this.webviews);
     this.terminals = new Terminals(host);
+    this.tasks = new Tasks(host, this.workspace, this.terminals);
     this.window = new WindowPart(host, this.editors, this.inputs, this.workspace, this.trees, this.webviews, this.customEditors, this.terminals);
     this.env = createEnv(host);
     // A document in some language starts the extensions for that language.
@@ -109,6 +112,7 @@ export class ApiParts {
       trees: this.trees.service,
       webviews: this.webviews.service,
       terminals: this.terminals.service,
+      tasks: this.tasks.service,
       customEditors: this.customEditors.service,
       configuration: this.workspace.configuration.service,
       workspace: this.workspace.service,
@@ -136,7 +140,7 @@ export class ApiParts {
       env: this.env,
       l10n: createL10n(extension, this.host.init.app.language),
       debug: unfinished<typeof vscode.debug>("debug"),
-      tasks: unfinished<typeof vscode.tasks>("tasks"),
+      tasks: this.tasks.api(extension),
       scm: unfinished<typeof vscode.scm>("scm"),
       comments: unfinished<typeof vscode.comments>("comments"),
       tests: unfinished<typeof vscode.tests>("tests"),

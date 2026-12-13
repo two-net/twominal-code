@@ -69,6 +69,7 @@ class HostTerminals {
         for (const id of [...this.programs.keys()]) {
           const instance = this.byId.get(id);
           if (instance) removeTerminal(instance, "extension");
+          else this.programs.get(id)?.exit(1);
         }
         for (const [extension, { persistent }] of sent) if (!persistent) setEnvironmentChanges(extension, undefined);
         sent.clear();
@@ -161,7 +162,7 @@ class HostTerminals {
 
   // ---- Where an extension is the program ----
 
-  private pseudo(id: string): PseudoProgram {
+  pseudo(id: string): PseudoProgram {
     const { terminals } = this.run.host;
     return {
       open: (size, terminal) => {
@@ -265,6 +266,11 @@ function terminalsOf(run: HostRun): HostTerminals {
   return found;
 }
 export const terminalServices = (run: HostRun): WindowTerminals => terminalsOf(run).services;
+/** An extension as the program of a terminal that the window makes. One that ends without a code has done well. */
+export function programOf(run: HostRun, id: string): PseudoProgram {
+  const program = terminalsOf(run).pseudo(id);
+  return { ...program, open: (size, terminal) => program.open(size, { ...terminal, exit: (code) => terminal.exit(code ?? 0) }) };
+}
 export const followTerminals = (run: HostRun): void => terminalsOf(run).start();
 export const openProfile = (run: HostRun, profile: ContributedProfile, options: CreateOptions) => terminalsOf(run).openProfile(profile, options);
 

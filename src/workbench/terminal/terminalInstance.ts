@@ -141,6 +141,8 @@ export class TerminalInstance {
   private readonly launchState: Signal<TerminalLaunch>;
   private readonly dataListeners = new Set<(text: string) => void>();
   private readonly exitListeners = new Set<(code: number | null) => void>();
+  /** It was ended before its program had started. */
+  private unwanted = false;
   private fixedSize: { cols: number; rows: number } | undefined;
   /** Set when it is gone. */
   closeReason: CloseReason | undefined;
@@ -287,6 +289,8 @@ export class TerminalInstance {
     this.pendingInput = [];
     this.exitCode.value = undefined;
     this.processName.value = undefined;
+    this.pid.value = null;
+    this.unwanted = false;
     this.applyMotion();
     this.launchState.value = launch;
     this.cwd.value = launch.cwd;
@@ -296,7 +300,8 @@ export class TerminalInstance {
 
   /** Ends the program; the terminal stays, as a task's does. */
   terminate(): void {
-    this.program?.kill();
+    if (this.program) this.program.kill();
+    else if (this.running) this.unwanted = true;
     // Nobody else says that this one has ended.
     if (this.launch.pseudo) this.exited(null);
   }
@@ -348,6 +353,7 @@ export class TerminalInstance {
         look: () => terminalProcess(id),
       };
       this.program = program;
+      if (this.unwanted) program.kill();
       this.pid.value = spawned.pid;
       this.shell.value = spawned.shell;
       this.args = spawned.args;
@@ -449,7 +455,7 @@ export class TerminalInstance {
         // As VS Code's task terminals: the exit code when it failed, then the message.
         if (code !== null && code !== 0) {
           const commandLine = `${this.shell.peek() ?? launch.shell ?? ""}${this.args.map((a) => ` '${a}'`).join()}`;
-          this.xterm.write(formatTerminalMessage(`The terminal process "${commandLine}" terminated with exit code: ${code}.`));
+          this.xterm.write(formatTerminalMessage(`The terminal process ${launch.pseudo ? "" : `"${commandLine}" `}terminated with exit code: ${code}.`));
         }
         if (typeof wait === "string") this.xterm.write(formatTerminalMessage(wait, true));
       } else {

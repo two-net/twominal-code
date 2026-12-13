@@ -3,8 +3,10 @@
 // VS Code's rules: per-OS overrides, top-level defaults, groups, dependsOn,
 // background tasks and problem matchers. "npm" and "typescript" tasks, which
 // VS Code's built-in extensions provide, become the shell commands those
-// extensions run.
+// extensions run. What other kinds of tasks run, their extension says.
 
+import type { Disposable } from "../../base/event";
+import type { PseudoProgram } from "../terminal/terminalInstance";
 import { NAMED_MATCHERS, parseMatcher, type MatcherConfig, type ProblemMatcher } from "./problemMatcher";
 
 export type Os = "osx" | "windows" | "linux";
@@ -63,15 +65,15 @@ export interface TaskFolder {
 
 export interface Task {
   label: string;
-  /** The type written in tasks.json: shell, process, npm, typescript. */
+  /** The type written in tasks.json: shell, process, npm, typescript, or one of an extension. */
   type: string;
-  /** How it runs: through the shell, or the command as a process. */
-  runtime: "shell" | "process";
+  /** How it runs: through the shell, the command as a process, or as whatever fills the terminal (`open`). */
+  runtime: "shell" | "process" | "custom";
   /** The folder whose tasks.json has it; for a workspace file's task, the first folder. */
   folder?: TaskFolder;
   /** Defined in the workspace file rather than a folder's tasks.json. */
   inWorkspaceFile: boolean;
-  /** Its place in the file's "tasks" array. */
+  /** Its place in the file's "tasks" array; -1 if it is in no file. */
   index: number;
   command?: CommandString;
   args: CommandString[];
@@ -88,10 +90,20 @@ export interface Task {
   runOn: "default" | "folderOpen";
   instanceLimit: number;
   reevaluateOnRerun: boolean;
-  /** An npm task's script and package folder, or a typescript task's tsconfig and option. */
+  /** What tells it from others of its type, such as an npm task's script and package folder. */
   identity?: Record<string, unknown>;
-  /** Why it cannot run here (a type from an extension). */
+  /** Why it cannot run. */
   unsupported?: string;
+  /** It is in a file, and only an extension can say what it runs. */
+  needsProvider?: boolean;
+  /** Where it comes from, if it is in no file. */
+  provided?: { source: string; name: string };
+  /** The matchers by name, as a file has them. */
+  matcherNames?: string[];
+  /** Whoever provides it, or says what it runs, knows it by this. */
+  handle?: number;
+  /** Starts what fills the terminal. */
+  open?(identity: Record<string, unknown>): Promise<PseudoProgram>;
 }
 
 export interface InputConfig {
@@ -253,6 +265,29 @@ function dependsOf(value: unknown): TaskReference[] {
 
 const BUILT_IN_TYPES = new Set(["shell", "process", "npm", "typescript"]);
 
+/** A type of tasks that an extension has. */
+export interface TaskType {
+  type: string;
+  /** What tells its tasks apart, by name. */
+  properties: readonly string[];
+  required: readonly string[];
+}
+const taskTypes = new Map<string, TaskType>();
+export const contributedTypes = (): TaskType[] => [...taskTypes.values()];
+/** Adds a type. The first one stays if there are two of the same name. */
+export function contributeTaskType(type: TaskType): Disposable {
+  if (!taskTypes.has(type.type)) taskTypes.set(type.type, type);
+  return { dispose: () => void (taskTypes.get(type.type) === type && taskTypes.delete(type.type)) };
+}
+
+/** What every task may say about itself, whatever its type. */
+const COMMON = new Set(["label", "taskName", "identifier", "command", "args", "options", "group", "dependsOn", "dependsOrder", "isBackground", "problemMatcher", "presentation", "detail", "hide", "icon", "runOptions", "promptOnClose", "osx", "windows", "linux"]);
+/** What tells a task of an extension's type from the others of it. */
+function identityOf(type: string, item: Json): Record<string, unknown> {
+  const own = taskTypes.get(type)?.properties ?? [];
+  return { type, ...Object.fromEntries(Object.entries(item).filter(([key]) => key !== "type" && (own.includes(key) || !COMMON.has(key)))) };
+}
+
 /** The label VS Code's npm and TypeScript extensions give their tasks. */
 function providedLabel(type: string, task: Json): string | undefined {
   if (type === "npm" && typeof task.script === "string") {
@@ -261,6 +296,11 @@ function providedLabel(type: string, task: Json): string | undefined {
   }
   if (type === "typescript" && typeof task.tsconfig === "string") {
     return `tsc: ${task.option === "watch" ? "watch" : "build"} - ${task.tsconfig}`;
+  }
+  if (!BUILT_IN_TYPES.has(type)) {
+    const { type: _, ...own } = identityOf(type, task);
+    const values = Object.values(own).filter((value) => typeof value === "string" || typeof value === "number");
+    return values.length ? `${type}: ${values.join(" ")}` : undefined;
   }
   return undefined;
 }
@@ -339,7 +379,8 @@ export function parseTaskFile(json: unknown, context: ParseContext): TaskFile {
       if (item.group === undefined) task.group = { kind: "build", isDefault: false };
       if (item.problemMatcher === undefined) task.problemMatchers = [{ ...NAMED_MATCHERS[watch ? "tsc-watch" : "tsc"]! }];
     } else if (!BUILT_IN_TYPES.has(type)) {
-      task.unsupported = `The task type "${type}" comes from an extension, which Twominal Code cannot run yet.`;
+      task.identity = identityOf(type, item);
+      task.needsProvider = true;
     } else if (command === undefined && task.dependsOn.length === 0) {
       issues.push(`Error: the task '${label}' neither specifies a command nor a dependsOn property. The task will be ignored.`);
       continue;
@@ -371,7 +412,7 @@ export function parseTaskFile(json: unknown, context: ParseContext): TaskFile {
 export function refersTo(reference: TaskReference, task: Task): boolean {
   if (typeof reference === "string") return reference === task.label;
   if (!task.identity || reference.type !== task.identity.type) return false;
-  return Object.entries(reference).every(([key, value]) => key === "type" || task.identity![key] === value || (key === "path" && String(value).replace(/\/+$/, "") === String(task.identity![key]).replace(/\/+$/, "")));
+  return Object.entries(reference).every(([key, value]) => key === "type" || JSON.stringify(task.identity![key]) === JSON.stringify(value) || (key === "path" && String(value).replace(/\/+$/, "") === String(task.identity![key]).replace(/\/+$/, "")));
 }
 
 /** The default task of a group: the one marked default (a glob default when it matches the file), else none. */

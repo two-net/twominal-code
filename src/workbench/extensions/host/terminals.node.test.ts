@@ -8,10 +8,10 @@ import { mkdir, mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { installedIn, RUNNER, startTestWindow, world, type TestWindow } from "./testWindow.node";
+import { installedIn, RUNNER, startTestWindow, type TestWindow } from "./testWindow.node";
+import { lastShell, useTestShells, type Shell } from "./testShells.node";
 import { makeExtension } from "../../../extension-host/node/testFiles.node";
 import { launchHost } from "../../../extension-host/node/testHost.node";
-import type { TerminalSpawnOptions } from "../../../platform/ipc";
 import { closeEntries } from "../../editor/editorActions";
 import { editors, inputName } from "../../editor/editors";
 import { layout } from "../../layout/layout";
@@ -30,37 +30,14 @@ const ext = async <T = unknown>(body: string, args: object = {}): Promise<T> => 
 const seen = <T = unknown[]>() => ext<T>("return seen.splice(0)");
 const settled = { timeout: 20_000, interval: 20 };
 
-/** A shell that does what the test says. */
-interface Shell {
-  id: number;
-  options: TerminalSpawnOptions;
-  typed: string;
-  say(text: string): void;
-  exit(code: number | null): void;
-}
-const shells: Shell[] = [];
 const mark = (text: string) => `\x1b]633;${text}\x07`;
 const prompt = mark("A") + "$ " + mark("B");
 const runs = (shell: Shell, line: string) => `${mark(`E;${line};${shell.options.integration!.nonce}`)}${mark("C")}`;
-const lastShell = () => shells.at(-1)!;
 
 beforeAll(async () => {
   home = await realpath(await mkdtemp(join(tmpdir(), "twominal-terminals-")));
   folder = join(home, "work");
-  Object.assign(world.handlers, {
-    terminal_spawn: ({ args }: { args: { options: TerminalSpawnOptions; onData: { onmessage(data: ArrayBuffer): void }; onExit: { onmessage(code: number | null): void } } }) => {
-      const { options, onData, onExit } = args;
-      const id = shells.length + 1;
-      if (options.shell === "/not/there") throw { code: "ENOENT", message: "It is not there." };
-      shells.push({ id, options, typed: "", say: (text) => onData.onmessage(new TextEncoder().encode(text).buffer as ArrayBuffer), exit: (code) => onExit.onmessage(code) });
-      return { id, pid: 1000 + id, shell: options.shell ?? "/bin/zsh", args: options.args ?? [], integrated: !!options.integration };
-    },
-    terminal_write: ({ args }: { args: { id: number; data: string } }) => void (shells[args.id - 1]!.typed += args.data),
-    terminal_resize: () => undefined,
-    terminal_kill: () => undefined,
-    terminal_process: () => ({ name: null, cwd: null }),
-    terminal_which: ({ args }: { args: { programs: string[] } }) => args.programs.map((program) => program),
-  });
+  useTestShells();
   await mkdir(folder);
   ({ path } = await makeExtension(join(home, "extensions"), "shells", {
     manifest: { activationEvents: ["onCommand:run", "onTerminalProfile:shells.own"], contributes: { commands: [{ command: "run", title: "Run" }], terminal: { profiles: [{ id: "shells.own", title: "Own Shell", icon: "$(beaker)" }] } } },

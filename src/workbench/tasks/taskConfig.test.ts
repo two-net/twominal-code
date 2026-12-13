@@ -70,7 +70,7 @@ describe("tasks.json", () => {
     expect(tsc!.problemMatchers[0]!.watching).toBeDefined();
     expect(all!.dependsOrder).toBe("sequence");
     expect(all!.dependsOn.map((d) => [npm, tsc].findIndex((t) => refersTo(d, t!)))).toEqual([0, 1]);
-    expect(go!.unsupported).toContain("comes from an extension");
+    expect(go).toMatchObject({ needsProvider: true, identity: { type: "go" } });
     expect(file.tasks.map((t) => t.label)).not.toContain("nothing");
     expect(file.issues.some((i) => i.includes("'nothing' neither specifies a command nor a dependsOn"))).toBe(true);
     expect(file.inputs.map((i) => i.id)).toEqual(["name", "env"]);

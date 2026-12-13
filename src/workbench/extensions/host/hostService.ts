@@ -15,6 +15,7 @@ import { otherDocuments } from "../../editor/documents";
 import { notifications } from "../../notifications/notifications";
 import { mainLog } from "../../output/output";
 import { product } from "../../product";
+import { setTaskProviders } from "../../tasks/taskService";
 import { setProfileOpener } from "../../terminal/terminalService";
 import { workspaceTrusted } from "../../trust/trust";
 import { enabledExtensionsChanged } from "../../vim/conflicts";
@@ -34,6 +35,7 @@ import { followSettings, settingsServices } from "./settings";
 import { envServices, followSurroundings, loadMachineId, secretServices, workspaceServices } from "./surroundings";
 import { treeServices } from "./trees";
 import { customEditorServices } from "./customEditors";
+import { followTasks, taskProviders, taskServices } from "./tasks";
 import { followTerminals, keptEnvironment, openProfile, startEnvironment, terminalServices } from "./terminals";
 import { followWebviews, webviewServices } from "./webviews";
 
@@ -120,6 +122,7 @@ export const extensionHost = new ExtensionHostClient({
     webviews: webviewServices(run),
     customEditors: customEditorServices(run),
     terminals: terminalServices(run),
+    tasks: taskServices(run),
     messages: messageServices(run),
     progress: progressServices(run),
     quickInput: quickInputServices(run),
@@ -145,6 +148,7 @@ export const extensionHost = new ExtensionHostClient({
     editors.start();
     followWebviews(run);
     followTerminals(run);
+    followTasks(run);
   },
   onError: (text, error) => {
     logLine("error", `${text}: ${errorMessage(error)}`);
@@ -195,6 +199,7 @@ export function prepareExtensionHost(): void {
     if (!run) throw new Error("extensions do not run now.");
     return openProfile(run, profile, options);
   });
+  setTaskProviders(taskProviders(() => extensionHost.whenReady()));
 }
 
 /** `now`: one is stuck, and gets no time to clean up. */

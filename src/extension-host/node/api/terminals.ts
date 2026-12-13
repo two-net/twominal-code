@@ -221,6 +221,11 @@ export class Terminals {
     this.closed.fire(terminal.api);
   }
 
+  /** An extension fills a terminal that the window makes, such as that of a task. */
+  adopt(id: string, pty: vscode.Pseudoterminal, extension: Extension): void {
+    this.pseudo.set(id, { pty, extension, listening: [] });
+  }
+
   /** `tell`: it was not the extension itself that ended. */
   private endPseudo(id: string, tell: boolean): void {
     const state = this.pseudo.get(id);
@@ -253,7 +258,11 @@ export class Terminals {
     };
     extension.run(() => {
       listening.push(pty.onDidWrite((text) => write(String(text))));
-      if (pty.onDidClose) listening.push(pty.onDidClose((code) => queueMicrotask(() => terminals.onExit(id, typeof code === "number" ? code : undefined))));
+      const ended = (code: number | undefined) => {
+        terminals.onExit(id, code);
+        this.endPseudo(id, false);
+      };
+      if (pty.onDidClose) listening.push(pty.onDidClose((code) => queueMicrotask(() => ended(typeof code === "number" ? code : undefined))));
       if (pty.onDidChangeName) listening.push(pty.onDidChangeName((name) => terminals.onName(id, String(name))));
       if (pty.onDidOverrideDimensions) listening.push(pty.onDidOverrideDimensions((given) => terminals.onFixedSize(id, given && { columns: given.columns, rows: given.rows })));
       pty.open(size);

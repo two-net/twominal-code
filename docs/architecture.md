@@ -313,6 +313,8 @@ What a shell runs is known from marks in its output, `OSC 633` as VS Code docume
 
 Changes that extensions make to the environment (`terminal/environment.ts`) are kept with the workspace, since the first terminal is there before the extensions run. A login shell puts its own folders first in the `PATH` again, so the script repeats such a change after the user's files.
 
+**Tasks.** `workbench/tasks/taskService.ts` runs every task, whoever starts it. It asks extensions through `TaskProviders` (`host/tasks.ts`) when somebody wants to see their tasks, or runs one from a file whose type is an extension's (`needsProvider`). A task that an extension runs itself fills the terminal as a `PseudoProgram`. The host keeps the task objects that it has told of (`node/api/tasks.ts`), so extensions get their own objects back with each event.
+
 Secrets are in `secrets.json`, encrypted with a key from the system's keychain (`secrets.rs`). There is one keychain entry however many secrets there are, and the name of the extension is part of what is encrypted, so one extension's secret cannot be passed off as another's.
 
 Tests start the real host with small extensions (`testHost.node.ts`). `testWindow.node.ts` is a window without its Rust side: the real services, editors and settings on the real disk, in happy-dom. The tests `host/*.node.test.ts` connect it to the real host.

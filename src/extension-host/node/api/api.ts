@@ -9,6 +9,8 @@ import type { Extension } from "../extension";
 import type { Api, Host } from "../host";
 import * as basics from "./basics";
 import { Accounts } from "./accounts";
+import { AgentTools } from "./agentTools";
+import { Chat } from "./chat";
 import { Commands } from "./commands";
 import { Comments } from "./comments";
 import { CustomEditors } from "./customEditors";
@@ -20,6 +22,7 @@ import { createEnv, createL10n, Secrets } from "./env";
 import { CancellationError, CancellationTokenSource, Disposable, EventEmitter } from "./events";
 import { ExtensionList } from "./extensions";
 import { languageCommands } from "./languageCommands";
+import { LanguageModels } from "./languageModels";
 import { Languages } from "./languages";
 import * as language from "./languageTypes";
 import * as objects from "./objects";
@@ -30,7 +33,6 @@ import { withProposed } from "./proposed";
 import { QuickInputs } from "./quickInput";
 import { Scm } from "./scm";
 import { Trees } from "./trees";
-import { unfinished } from "./unfinished";
 import { Tasks } from "./tasks";
 import { Terminals } from "./terminals";
 import { Tests } from "./tests";
@@ -94,6 +96,9 @@ export class ApiParts {
   private readonly timelines: Timelines;
   readonly customEditors: CustomEditors;
   readonly notebooks: Notebooks;
+  readonly models: LanguageModels;
+  private readonly chat: Chat;
+  private readonly agentTools: AgentTools;
   private readonly inputs: QuickInputs;
   private readonly window: WindowPart;
   private readonly env: typeof vscode.env;
@@ -124,6 +129,9 @@ export class ApiParts {
     this.commands.builtIn.set("workbench.getCodeExchangeProxyEndpoints", () => undefined);
     this.links = new Links(host);
     this.comments = new Comments(host, this.documents);
+    this.models = new LanguageModels(host);
+    this.chat = new Chat(host, this.models, this.languages.kept);
+    this.agentTools = new AgentTools(host, this.chat.sessionOf);
     this.window = new WindowPart(host, this.editors, this.inputs, this.workspace, this.trees, this.webviews, this.customEditors, this.terminals, this.links, this.notebooks);
     this.env = createEnv(host);
     // A document in some language starts the extensions for that language.
@@ -151,6 +159,7 @@ export class ApiParts {
       timelines: this.timelines.service,
       customEditors: this.customEditors.service,
       notebooks: this.notebooks.service,
+      ai: { ...this.models.service, ...this.agentTools.service, ...this.chat.service },
       configuration: this.workspace.configuration.service,
       workspace: this.workspace.service,
       files: this.workspace.files.service,
@@ -184,8 +193,9 @@ export class ApiParts {
       tests: this.tests.api(extension),
       notebooks: this.notebooks.api(extension),
       authentication: this.accounts.api(extension),
-      chat: unfinished<typeof vscode.chat>("chat"),
-      lm: unfinished<typeof vscode.lm>("lm"),
+      chat: this.chat.api(extension),
+      // Its list of tools is read anew each time.
+      lm: extend(this.agentTools.api(extension), this.models.api(extension)),
     } satisfies Checked;
     return withProposed(Object.freeze(api) as unknown as Api, this, extension);
   }

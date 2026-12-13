@@ -17,6 +17,7 @@ import { openExtensionPage, setExtensionPage } from "./extensionPages";
 import { AUTO_CHECK_SETTING, AUTO_UPDATE_SETTING, UNTRUSTED_SETTING, checkDaily, checkForUpdates, extensionCatalog, installExtension, installFromVsix, loadExtensions, removeExtension, updateAll } from "./extensionsService";
 import { ExtensionsView, ExtensionsViewActions, focusExtensionSearch, searchExtensions } from "./ExtensionsView";
 import { startEditorPoints } from "./editorPoints";
+import { manageModelAccess } from "./host/ai";
 import { restartExtensions } from "./host/hostService";
 import { openRunningExtensions } from "./host/RunningExtensions";
 import { configureRecommendations, recommendations, refreshRecommendations, watchRecommendations } from "./recommendations";
@@ -105,6 +106,7 @@ export function startExtensions(): void {
   ];
   for (const [id, title, run] of commands) registerCommand({ id: `workbench.extensions.action.${id}`, title, category: CATEGORY, run });
   registerCommand({ id: "workbench.extensions.action.copyExtensionId", title: "Copy Extension ID", f1: false, run: (id: string) => writeText(id) });
+  registerCommand({ id: "workbench.action.chat.manageLanguageModelAccess", title: "Manage Access to Agents as Language Models...", category: CATEGORY, run: manageModelAccess });
   registerCommand({ id: "workbench.action.showRuntimeExtensions", title: "Show Running Extensions", category: "Developer", run: openRunningExtensions });
   registerCommand({ id: "workbench.action.restartExtensionHost", title: "Restart Extension Host", category: "Developer", run: () => restartExtensions() });
   // Other features and settings open these by VS Code's names.

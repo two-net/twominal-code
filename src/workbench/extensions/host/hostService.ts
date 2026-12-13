@@ -23,6 +23,8 @@ import { setProfileOpener } from "../../terminal/terminalService";
 import { workspaceTrusted } from "../../trust/trust";
 import { enabledExtensionsChanged } from "../../vim/conflicts";
 import { setKernelFinder } from "../../notebook/kernels";
+import { setAiHost } from "../../agents/extensionAi";
+import { aiServices, followAi } from "./ai";
 import { setNotebookHost } from "../../notebook/notebookFile";
 import { onDidShowPane } from "../../views/paneRegistry";
 import { workspaceFile, workspaceFolders, workspaceName } from "../../workspace";
@@ -144,6 +146,7 @@ export const extensionHost = new ExtensionHostClient({
     comments: commentServices(run),
     timelines: timelineServices(run),
     notebooks: notebookServices(run),
+    ai: aiServices(run),
     messages: messageServices(run),
     progress: progressServices(run),
     quickInput: quickInputServices(run),
@@ -173,6 +176,7 @@ export const extensionHost = new ExtensionHostClient({
     followDebug(run);
     followGit(run);
     followNotebooks(run, documents);
+    followAi(run);
   },
   onError: (text, error) => {
     logLine("error", `${text}: ${errorMessage(error)}`);
@@ -237,10 +241,14 @@ export function prepareExtensionHost(): void {
     const run = await extensionHost.whenReady();
     return run && notebookHostOf(run);
   });
-  setKernelFinder(async (type) => {
+  const ready = async () => {
     // An extension may be on only since a moment ago, when the user said that they trust the folder.
     await last;
-    const run = await extensionHost.whenReady();
+    return extensionHost.whenReady();
+  };
+  setAiHost(ready, nameOf);
+  setKernelFinder(async (type) => {
+    const run = await ready();
     await run?.host.extensions.activateByEvent(`onNotebook:${type}`);
   });
   onDidShowPane((id) => void activateByEvent(`onView:${id}`));

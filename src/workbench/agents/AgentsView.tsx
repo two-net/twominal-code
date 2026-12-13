@@ -9,6 +9,7 @@ import { moveBetweenRows } from "../ui/rowKeys";
 import { workspaceFolders } from "../workspace";
 import { agentHost, newThread, openAgentsPage, renameThread, resumeFromAgent, showThread, shownThread, surface, switchThread } from "./agentsService";
 import { ago, STATUS } from "./agentText";
+import { AnswerBar } from "./AnswerBar";
 import { Composer, focusComposer, useDrafts } from "./Composer";
 import { following, toggleFollow } from "./follow";
 import { openHarness } from "./harness/harnessService";
@@ -188,6 +189,7 @@ function ThreadView({ thread }: { thread: AgentSession }) {
       {problem && <ProblemView problem={problem} thread={thread} place="view" />}
       {pending.length > 0 && <PermissionCard key={pending[0].id} request={pending[0]} thread={thread} waiting={pending.length} back={() => focusComposer("view")} />}
       <WaitView thread={thread} back={() => focusComposer("view")} />
+      <AnswerBar thread={thread} />
       <ChangesBar thread={thread} />
       <QueueView thread={thread} back={() => focusComposer("view")} />
       <Composer thread={thread} />

@@ -69,7 +69,7 @@ It changes one of these files only when you change a setting or a key binding th
 
 Known limits, until later work:
 
-- The programs of VS Code extensions run, but they do not have all of the extension API yet ([#11](https://github.com/two-net/twominal-code/issues/11)). They can use commands, documents and editors, files, settings, storage and secrets, and can show messages, lists, progress, status bar items, output, tree views and pages of their own (webviews). They can add completions and the other language features, editors for files (custom editors), terminals, tasks, debuggers, source control, tests, comments, sign-ins and notebooks. They cannot yet add AI features. The log says which missing part an extension asked for.
+- Extensions get VS Code's stable extension API, version 1.150. What VS Code calls proposed API is still being worked on there and is not for installed extensions here, so one that cannot do without it does not run. The log says which part an extension asked for.
 - In [safe mode](#starting), TypeScript, JavaScript, JSON, CSS and HTML only have what the Monaco editor knows about them, without type checks.
 - Files dragged in from Finder are not opened yet; drag and drop works within the app (tabs, the explorer, editor groups).
 - It has been built and tested on macOS only so far ([#18](https://github.com/two-net/twominal-code/issues/18)).
@@ -265,6 +265,19 @@ A request shows the operation, its target and, for an edit, the difference. **Al
 A workspace's settings cannot define agents, because they name programs to run.
 
 Tool (MCP) servers come from `mcp.json` in your `User` folder and from a folder's `.vscode/mcp.json`, in VS Code's format, and are passed on to each agent. Twominal Code shows you the exact commands of a workspace's servers before it passes them on for the first time, and again when they change.
+
+### What extensions add to agents
+
+**Tools.** Agents in threads can use the tools that your extensions have for language models, such as one that runs tests, and their tool (MCP) servers. The permission mode of the thread decides about them as about everything else. If an agent uses such a tool without asking first, Twominal Code asks you. **Choose the Tools of Extensions...** says which ones agents are offered, and the setting `twominal.agents.extensionTools` turns all of them off, with the tool servers. An agent that started while no extension had a tool gets them when it starts again.
+
+**Chat participants** answer in threads of their own. They are in the list when you begin a thread, below your agents. Their slash commands, the files you add with `@`, the queue and Stop work as with an agent. A participant is a part of an extension, so what it does itself is not asked about here. `@name` within the thread of an agent does not call one.
+
+**Language models.** Extensions that ask for a language model get your installed agents, because Twominal Code has no access to models itself. The first time, it asks you whether the extension may. What the extension asks goes to the agent with your account there, and counts as your use. The agent may read files of the workspace for the answer. It is refused everything else. **Manage Access to Agents as Language Models...** takes the permission back.
+
+- An agent that cannot be made to ask before it acts is not offered to extensions. That goes for Google Antigravity, and for your own agents without an `askMode`.
+- An answer takes longer than from a model itself, as an agent has to begin a session for it.
+- The sizes that extensions are told are estimates: no agent says how long a text it takes.
+- The models are not Copilot's, and do not claim to be. An extension that only looks for `copilot` finds none.
 
 ### Keys
 

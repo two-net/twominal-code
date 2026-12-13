@@ -6528,6 +6528,32 @@ body.repl-nowrap .repl-text {
   align-self: center;
 }
 
+.agent-answer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  max-height: 30%;
+  padding: 6px 12px;
+  overflow: auto;
+}
+
+.agent-answer .button {
+  width: auto;
+}
+
+.agent-followup {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  text-align: start;
+}
+
+.agent-rating {
+  display: inline-flex;
+  margin-inline-start: auto;
+}
+
 .agent-chips {
   display: flex;
   flex-wrap: wrap;

@@ -13,6 +13,7 @@ import type { HostCustomEditors, WindowCustomEditors } from "./customEditors";
 import type { HostDebug, WindowDebug } from "./debug";
 import type { HostNotebooks, NotebookEditEntry, WindowNotebooks } from "./notebooks";
 import type { HostAccounts, HostLinks, WindowAccounts } from "./accounts";
+import type { HostAi, WindowAi } from "./ai";
 import type { HostScm, WindowScm } from "./scm";
 import type { HostTests, WindowTests } from "./tests";
 import type { HostComments, WindowComments } from "./comments";
@@ -356,6 +357,7 @@ export interface HostServices {
   timelines: HostTimelines;
   customEditors: HostCustomEditors;
   notebooks: HostNotebooks;
+  ai: HostAi;
   editors: {
     /** Which are on the screen, all of them. */
     onEditors(visible: EditorData[], active: string | undefined): void;
@@ -455,6 +457,7 @@ export interface WindowServices {
   timelines: WindowTimelines;
   customEditors: WindowCustomEditors;
   notebooks: WindowNotebooks;
+  ai: WindowAi;
   editors: {
     /** Gives the editor's id, which the host knows by then. */
     show(uri: UriLike, options: { column?: number; preserveFocus?: boolean; preview?: boolean; selection?: RangeData }): Promise<string | undefined>;

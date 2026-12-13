@@ -33,6 +33,8 @@ import { workspaceFolders } from "../workspace";
 import { pickWorkspaceFolder } from "../workspacePicker";
 import { collectServers, describeServer, type ServerConfig } from "./toolServers";
 import { ago, fileOfLink, splitCommandLine, STATUS } from "./agentText";
+import { extensionServers, extensionTools } from "./extensionAi";
+import { agentOfParticipant, ownAgentOf, participantName, participants } from "./participants";
 
 export const AGENTS_VIEW_ID = "workbench.view.agents";
 export const SERVERS_SETTING = "twominal.agents.servers";
@@ -124,9 +126,9 @@ async function resolveServer(server: ToolServer, inputs: InputConfig[], folder: 
   }
 }
 
-const toolServers = (folder: string, place: string) => {
+const toolServers = async (folder: string, place: string) => {
   const own = join(folder, ".vscode", "mcp.json");
-  return collectServers(folder, own, {
+  const { servers, skipped } = await collectServers(folder, own, {
     userFile: join(product.paths.userDir, "mcp.json"),
     // A workspace that is not trusted has none (SRS EXT-10).
     read: async (path) => (path === own && !workspaceTrusted.peek() ? undefined : readTextFile(path).catch(() => undefined)),
@@ -137,6 +139,8 @@ const toolServers = (folder: string, place: string) => {
       set: (file, value) => workspaceMemento.set(APPROVALS, { ...workspaceMemento.get<Approvals>(APPROVALS), [file]: value }),
     },
   });
+  const more = await extensionServers(place, servers.map(({ name }) => name));
+  return { servers: [...servers, ...more.servers], skipped: [...skipped, ...more.skipped] };
 };
 
 /** Asks again about the workspace's tool servers with the next agent that starts. */
@@ -157,6 +161,9 @@ function createHost(): AgentHost {
     ...(product.paths.homeDir ? { home: product.paths.homeDir } : {}),
     roots: () => workspaceFolders.peek().map((folder) => folder.path),
     toolServers,
+    extensionTools,
+    ownAgent: ownAgentOf,
+    ownAgentName: participantName,
     bypassAllowed: () => workspaceTrusted.peek(),
     git: gitProgram,
     runInTerminal,
@@ -193,6 +200,9 @@ export function showThread(thread: AgentSession | undefined, focus = true): void
   if (thread) void thread.load().catch((error) => notifications.error(`Cannot read the thread: ${errorMessage(error)}`));
   openViewContainer(AGENTS_VIEW_ID, focus);
 }
+
+/** Shows the view as it is. */
+export const openThreads = (): void => openViewContainer(AGENTS_VIEW_ID, true);
 
 /** Lets the user go to another thread, or begin one. */
 export async function switchThread(): Promise<void> {
@@ -233,16 +243,20 @@ interface AgentItem extends QuickPickItem {
 /** An agent that can be started, as a choice. */
 export const agentItem = (entry: AgentEntry): AgentItem => ({ label: entry.name, description: entry.installed?.version ?? "Custom", icon: entry.profile ? "sparkle" : "hubot", id: entry.id });
 
+/** The chat participants of extensions, as choices beside the agents. */
+const participantItems = (): AgentItem[] =>
+  participants.peek().map(({ id, title, description, from }, index) => ({ label: title, description: from, detail: description || undefined, icon: "comment-discussion", id: agentOfParticipant(id), ...(index === 0 ? { separator: "From extensions" } : {}) }));
+
 /** Lets the user choose an agent that can be started. Undefined if they do not, or go to the page instead. */
-async function chooseAgent(placeholder: string, canSkip: boolean): Promise<string | undefined> {
+async function chooseAgent(placeholder: string, canSkip: boolean, others: readonly AgentItem[] = []): Promise<string | undefined> {
   const { catalog } = agentHost();
   const ready = catalog.ready.peek();
-  if (!ready.length) {
+  if (!ready.length && !others.length) {
     openAgentsPage();
     return undefined;
   }
-  if (canSkip && ready.length === 1) return ready[0].id;
-  const items: AgentItem[] = ready.map(agentItem);
+  if (canSkip && ready.length === 1 && !others.length) return ready[0].id;
+  const items: AgentItem[] = [...ready.map(agentItem), ...others];
   items.push({ label: "Manage Agents…", icon: "gear", separator: "" });
   const picked = await quickInput.pick(items, { placeholder, keepOrder: true });
   if (picked && picked.id === undefined) openAgentsPage();
@@ -252,7 +266,7 @@ async function chooseAgent(placeholder: string, canSkip: boolean): Promise<strin
 export async function newThread(agentId?: string): Promise<AgentSession | undefined> {
   const folder = await chooseFolder();
   if (!folder) return undefined;
-  const id = agentId ?? (await chooseAgent("Select an agent for the new thread", true));
+  const id = agentId ?? (await chooseAgent("Select an agent for the new thread", true, participantItems()));
   if (!id) return undefined;
   const thread = agentHost().create(id, folder);
   showThread(thread);

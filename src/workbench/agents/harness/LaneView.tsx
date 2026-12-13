@@ -12,6 +12,7 @@ import { contextText, ModeBadge, StatusIcon, usageText, useSeconds } from "../pa
 import { PermissionCard } from "../PermissionCard";
 import { QueueView } from "../QueueView";
 import { ChangesBar } from "../review/ThreadChanges";
+import { AnswerBar } from "../AnswerBar";
 import { Action, hasBegun, PlanView, ProblemView, threadMenu, useDrop, WaitView } from "../ThreadParts";
 import { TranscriptView } from "../TranscriptView";
 import { PlaceChoice, WorktreeBadge } from "../worktree";
@@ -72,6 +73,7 @@ export function LaneView({ lane: { name, thread }, active }: { lane: Lane; activ
       {problem && <ProblemView problem={problem} thread={thread} place="harness" />}
       {pending.length > 0 && <PermissionCard key={pending[0].id} request={pending[0]} thread={thread} waiting={pending.length} back={back} />}
       <WaitView thread={thread} back={back} />
+      <AnswerBar thread={thread} />
       <ChangesBar thread={thread} />
       <QueueView thread={thread} back={back} />
     </section>

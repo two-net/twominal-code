@@ -62,6 +62,28 @@ describe("quickInput.pick", () => {
   });
 });
 
+describe("quickInput.pickMany", () => {
+  it("resolves with what is checked, also what the filter hides now", async () => {
+    const items = [{ label: "alpha" }, { label: "beta" }, { label: "gamma" }];
+    const picked = quickInput.pickMany(items, { checked: [items[0]!] });
+    const session = currentQuickInput.value!;
+    session.onValueChange("gam");
+    expect(session.items.value.map(({ label }) => label)).toEqual(["gamma"]);
+    session.checked!.value = new Set([...session.checked!.value, session.items.value[0]!]);
+    session.onAccept(undefined, { sideways: false });
+    expect(await picked).toEqual([items[0], items[2]]);
+  });
+
+  it("resolves undefined when hidden, unlike nothing checked", async () => {
+    const closed = quickInput.pickMany([{ label: "alpha" }], { checked: [] });
+    hideQuickInput(false);
+    expect(await closed).toBeUndefined();
+    const none = quickInput.pickMany([{ label: "alpha" }], { checked: [] });
+    currentQuickInput.value!.onAccept(undefined, { sideways: false });
+    expect(await none).toEqual([]);
+  });
+});
+
 describe("quickInput.input", () => {
   it("refuses to accept while invalid", async () => {
     const value = quickInput.input({ validate: (v) => (v.length < 3 ? "Too short" : undefined) });

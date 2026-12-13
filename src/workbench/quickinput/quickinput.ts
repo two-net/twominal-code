@@ -232,6 +232,39 @@ export const quickInput = {
     });
   },
 
+  /** Shows items of which any number can be chosen. Undefined when cancelled. */
+  pickMany<T extends QuickPickItem>(items: readonly T[], options: Pick<PickOptions<T>, "title" | "placeholder" | "matchOnDescription"> & { checked: readonly T[] }): Promise<T[] | undefined> {
+    return new Promise((resolve) => {
+      const checked = signal<ReadonlySet<QuickPickItem>>(new Set(options.checked));
+      let chosen: T[] | undefined;
+      const session: QuickInputSession = {
+        kind: "pick",
+        title: options.title,
+        placeholder: options.placeholder,
+        value: signal(""),
+        items: signal([...items]),
+        active: signal(0),
+        busy: signal(false),
+        validation: signal(undefined),
+        checked,
+        onValueChange: (value) => {
+          session.value.value = value;
+          session.items.value = filterItems(items, value, { matchOnDescription: options.matchOnDescription });
+          session.active.value = 0;
+        },
+        onActiveChange: () => {},
+        onAccept: () => {
+          // In the list are copies while it is filtered.
+          const now = new Set([...checked.value].map(originalItem));
+          chosen = items.filter((item) => now.has(item));
+          hideQuickInput();
+        },
+        onHide: () => resolve(chosen),
+      };
+      openQuickInput(session);
+    });
+  },
+
   /** Asks for text. Resolves with it, or undefined when cancelled. */
   input(options: {
     title?: string;

@@ -26,6 +26,7 @@ import { registerLanguagePoints } from "./languagePoints";
 import { registerSettingPoints } from "./settingPoints";
 import { registerEditorPoints } from "./editorPoints";
 import { registerNotebookPoints } from "./notebookPoints";
+import { registerAiPoints } from "./aiPoints";
 import { registerDebugPoints } from "./debugPoints";
 import { registerTaskPoints } from "./taskPoints";
 import { registerTerminalPoints } from "./terminalPoints";
@@ -83,6 +84,7 @@ export async function loadExtensions(): Promise<void> {
   registerViewPoints();
   registerEditorPoints();
   registerNotebookPoints();
+  registerAiPoints();
   registerTaskPoints();
   registerDebugPoints();
   registerTerminalPoints();

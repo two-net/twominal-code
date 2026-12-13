@@ -29,8 +29,10 @@ import { AgentsPage } from "./AgentsPage";
 import { acceptAssist, discardAssist, startAssistViews } from "./assist/AssistBox";
 import { ASSIST_AGENT_SETTING, startInlineAssist } from "./assist/inlineAssist";
 import { addCustomAgent, agentHost, AGENTS_VIEW_ID, agentsLocation, confirm, currentThread, forgetToolServers, LOCATION_SETTING, newThread, openAgentsPage, renameThread, resumeFromAgent, SERVERS_SETTING, setAgentsPage, showThread, signInToAgent, stepThread, surface, switchThread, waitingCount } from "./agentsService";
+import { registerChatCommands } from "./chatCommands";
 import { focusComposer } from "./Composer";
 import { activeFileAttachment, attach, pathAttachments, selectionAttachment, terminalAttachment, type Attachment } from "./context";
+import { chooseTools, TOOLS_OFF_SETTING, TOOLS_SETTING } from "./extensionAi";
 import { startFollowing, toggleFollow } from "./follow";
 import { startHarnessPage } from "./harness/harnessContribution";
 import { openAsLane, reveal } from "./harness/harnessService";
@@ -70,6 +72,20 @@ registerSettings([
     type: "string",
     default: "",
     description: "The agent that does inline assist, by its id. The box in the editor sets it. Empty for the one you used last.",
+    category: "Agents",
+  },
+  {
+    key: TOOLS_SETTING,
+    type: "boolean",
+    default: true,
+    description: "Whether agents in threads are offered the tools and tool servers (MCP) of your extensions. An agent asks before it uses one, as for everything else. One that runs keeps the tool servers that it began with.",
+    category: "Agents",
+  },
+  {
+    key: TOOLS_OFF_SETTING,
+    type: "array",
+    default: [],
+    description: "The tools of extensions that agents are not offered, by name. The command “Choose the Tools of Extensions...” sets it.",
     category: "Agents",
   },
   {
@@ -141,6 +157,7 @@ function registerCommands(): void {
   command("resume", "Resume Session From Agent...", resumeFromAgent);
   command("signIn", "Sign In to an Agent...", () => signInToAgent());
   command("addCustom", "Add Custom Agent...", addCustomAgent);
+  command("chooseTools", "Choose the Tools of Extensions...", chooseTools);
   command("resetToolServers", "Ask Again About This Workspace's Tool Servers", forgetToolServers);
   command("toggleFollow", "Follow the Agent in the Editor", toggleFollow, "twominal.agents.threadShown");
   command("stop", "Stop the Turn or the Wait", () => currentThread.peek() && agentHost().halt(currentThread.peek()!), "twominal.agents.threadShown");
@@ -257,6 +274,7 @@ function registerAssistCommands(): void {
 
 export function startAgents(): void {
   registerCommands();
+  registerChatCommands();
   registerAssistCommands();
   registerReviewCommands();
   registerContextCommands();

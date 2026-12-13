@@ -10,6 +10,7 @@ import { workspaceFolders } from "../../workspace";
 import { agentHost, openAgentsPage, surface } from "../agentsService";
 import { Composer, useDrafts } from "../Composer";
 import { Action, hasBegun } from "../ThreadParts";
+import { isParticipant } from "../participants";
 import { useNewWorktree } from "../worktree";
 import { addLane, bringBack, dismissSharing, lastLanes, pickLane, sharingIsNews } from "./harnessService";
 import { LaneView, others } from "./LaneView";
@@ -53,7 +54,7 @@ function SharingBar() {
   const sharing = agentHost().harness.sharing.value;
   if (!sharing.length || !sharingIsNews.value) return null;
   // The one that came last and can still go elsewhere.
-  const free = sharing.findLast(({ thread }) => !hasBegun(thread) && repositoryFor(thread.home));
+  const free = sharing.findLast(({ thread }) => !hasBegun(thread) && !isParticipant(thread.agentId) && repositoryFor(thread.home));
   return (
     <div class="harness-note" role="status">
       <Codicon name="warning" />

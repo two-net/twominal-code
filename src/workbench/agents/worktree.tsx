@@ -21,6 +21,7 @@ import { createTerminal } from "../terminal/terminalService";
 import { Codicon } from "../ui/labels";
 import { tildify } from "../ui/paths";
 import { agentHost, closeThread, confirm, shownThread } from "./agentsService";
+import { isParticipant } from "./participants";
 
 const works = (thread: AgentSession) => ["starting", "busy", "permission"].includes(thread.status.peek());
 const plural = (count: number, one: string) => `${count} ${one}${count === 1 ? "" : "s"}`;
@@ -57,6 +58,7 @@ async function doing<T>(what: string, work: () => Promise<T>): Promise<T | undef
 export async function useNewWorktree(thread: AgentSession): Promise<void> {
   const repository = repositoryFor(thread.home);
   if (!repository || thread.worktree.peek()) return;
+  if (isParticipant(thread.agentId)) return void notifications.info(`${thread.agentName} belongs to an extension, which works in the folders of this window. It cannot have a worktree.`);
   const { git, root } = repository;
   const names = await doing("Looking for a free name…", () => worktreeNames(git, root));
   if (!names) return;
@@ -89,7 +91,7 @@ export function PlaceChoice({ thread }: { thread: AgentSession }) {
   void scm.repositories.value;
   const worktree = thread.worktree.value;
   const repository = repositoryFor(thread.home);
-  if (!repository && !worktree) return null;
+  if ((!repository && !worktree) || isParticipant(thread.agentId)) return null;
   const choice = (chosen: boolean, icon: string, label: string, description: string, choose: () => void) => (
     <button class={`agent-place${chosen ? " checked" : ""}`} role="radio" aria-checked={chosen} onClick={() => !chosen && choose()}>
       <Codicon name={chosen ? "pass-filled" : "circle-large-outline"} />

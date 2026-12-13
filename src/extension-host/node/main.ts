@@ -3,7 +3,6 @@
 // Node.js that it brings along.
 
 import { format } from "node:util";
-import { createModelAccess } from "./api/contextParts";
 import { ApiParts } from "./api/api";
 import { setErrorReporter } from "./api/events";
 import { Activator } from "./activator";
@@ -79,7 +78,7 @@ async function start(init: InitData): Promise<void> {
         extensionOf: (one) => parts.extensions.object(one),
         secrets: (extension) => parts.secrets.storage(extension),
         environment: (extension) => parts.terminals.environment(extension),
-        languageModels: createModelAccess,
+        languageModels: (extension) => parts.models.accessOf(extension),
       });
     },
     onStats: (stats) => rpc.remote.extensions.onStats({ ...stats }),

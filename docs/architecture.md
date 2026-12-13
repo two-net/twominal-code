@@ -212,7 +212,7 @@ The agent's file and terminal requests go through the same decision. If no reque
 **Lanes speak to each other** (HAR-8) in three parts:
 
 1. `platform/lane_tools.rs` moves lines. The agent starts the app's own binary with `--lane-tools`, as a stdio tool server, since every ACP agent must accept that kind. This relay connects to a listener on the loopback interface. Its first line is a random token that only this session's agent was given, so no lane can speak for another.
-2. `laneTools.ts` is the MCP server behind it, with `list_lanes` and `send_message`. Every session gets it, but it offers tools only while the session is a lane.
+2. `ownServer.ts` is an MCP server of this app's own behind that. `laneTools.ts` gives it `list_lanes` and `send_message`. Every session gets it, but it offers tools only while the session is a lane.
 3. `laneMessages.ts` has the rules: who waits for whom, whose answer goes where, and what is refused. **Sending never blocks the sender's turn.** The answer is what the other lane says at the end of its turn, so no agent has to remember to reply. Every way in which a turn can end has to end the wait, too: an error, a stop, a deleted thread, a message removed from the queue.
 
 A turn that another lane began has `limit`, a permission mode that it cannot go beyond. `session.rights` is the stricter one of that and the user's choice. **Ask `rights` what a session may do, not `mode`.**
@@ -273,7 +273,7 @@ extension-host/client/     <->  extension_host.rs  <->  the extensions
 ```
 
 - **`src/extension-host/node/`** is the program in the process. Vite builds it apart from the page (`vite.host.config.ts`), and TypeScript checks it with `tsconfig.host.json`, since it has Node.js and no page. `activator.ts` decides when an extension starts, `loader.ts` answers `require("vscode")` and `import "vscode"` with an API object for that extension, and `node/api/` is the API, one file for each namespace.
-- **`api.ts` has to satisfy `typeof import("vscode")`**, from `@types/vscode`. So a part of the API that is missing or has another shape does not compile. What is still to come is `unfinished("name")`, which tells an extension so when it is used.
+- **`api.ts` has to satisfy `typeof import("vscode")`**, from `@types/vscode`. So a part of the API that is missing or has another shape does not compile.
 - **`src/extension-host/protocol/`** is what both sides share. `services.ts` has the calls each offers the other, as types. `rpc.ts` makes them: a method whose name starts with `on` only tells something, every other gives a promise, and a cancellation token as the last argument is passed along. `codec.ts` is the format: JSON, with bytes beside it. Addresses, positions and ranges arrive as the class that each side has (`SharedTypes`); on the way they count from zero.
 - **`src/extension-host/client/hostClient.ts`** starts and restarts the process. Whatever a host puts into the window goes into the `store` of its `HostRun`, so nothing of it is left when it ends. Events are kept and given to the next host again.
 - **`src/workbench/extensions/host/`** is what the window offers extensions (`WindowServices`), one file for each subject. `hostService.ts` puts it together and tells the user about crashes and slow extensions.
@@ -340,6 +340,15 @@ Other extensions ask VS Code's Git extension about repositories, so it comes wit
 - A cell's breakpoints (`debug/cellBreakpoints.ts`) live as long as its notebook is open, since its address does.
 
 `.ipynb` files are read by VS Code's own extension for them (`ipynb`), and `notebook-renderers` draws the usual kinds of output. Not there: interactive windows, find in outputs, and preloads that an extension declares (`notebookPreload`), which is not part of the stable API.
+
+**AI.** Extensions and agents meet in four ways. `protocol/ai.ts` has what travels, and `host/ai.ts` is the window's side.
+
+- **Tools of extensions** (`node/api/agentTools.ts`) go to agents in threads through a server like the one for lanes (`agent-host/extensionTools.ts`), which the agent starts as `twominal-extensions`. Most agents ask before they use a tool. `asksFor()` recognises that request by the tool's name and its input, so that the user is not asked twice. If there was none, the session asks on the agent's behalf (`demand`). Which tools are offered is in `workbench/agents/extensionAi.ts`, as are the tool servers of extensions.
+- **Language models** are the user's agents (`agent-host/modelRequests.ts`). A request is a session of its own with an agent process that stays for a while. As in inline assist, only reading in the workspace is allowed (`readOnly.ts`), so an agent is offered only if it can be made to ask (`asksFirst`). An extension's own tools for a request are the server `twominal-request`. A call of one ends the answer, as it does with a model, and the agent waits. The next request brings the result, and the conversation that holds the call goes on. If that is gone, a new one is told everything so far (`modelText.ts`).
+- **Who may ask** is kept in `accounts.json`, beside the accounts that extensions may use.
+- **Chat participants** (`workbench/agents/participants.ts`) are an `AgentConnection` without a process. `AgentServices.ownAgent` gives it to a session in place of one, so the session knows no difference. The host keeps the turns that an extension gets to see (`node/api/chat.ts`). After a restart the window sends them again from the transcript. Buttons and follow-up questions belong to the last answer and are not kept.
+
+Not there: chat sessions, skills and instructions of extensions, which are not part of the stable API, and participants that are called in the middle of another thread.
 
 **Accounts.** An extension that can sign in to a service has the sessions, and the window has the say (`workbench/accounts/accounts.ts`). Another extension's request goes from the host to the window, which reads the sessions from the first one, looks in `accounts.json` whether this extension may use the account (`access.ts`), and asks the user otherwise. An extension that does not want to disturb leaves a wish in the Accounts menu. The tokens are kept by the extensions, in their secrets. GitHub's is VS Code's own, without the id of the app that Microsoft has registered for VS Code. An id for Twominal Code belongs into `GITHUB_CLIENT_ID` in `scripts/builtin-extensions.mjs`. Until there is one, only personal access tokens are offered.
 

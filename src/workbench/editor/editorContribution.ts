@@ -350,6 +350,7 @@ function startContextKeys(): void {
   const groupCount = createContextKey("groupEditorsCount", 0);
   const dirty = createContextKey("activeEditorIsDirty", false);
   const notPreview = createContextKey("activeEditorIsNotPreview", false);
+  const isReadonly = createContextKey("activeEditorIsReadonly", false);
   const activeEditor = createContextKey<string>("activeEditor", "");
   const resourceKeys = Object.entries(resourceContext(undefined)).map(([name, none]) => [name, createContextKey<unknown>(name, none)] as const);
   const compareActive = createContextKey("textCompareEditorActive", false);
@@ -370,6 +371,7 @@ function startContextKeys(): void {
     const file = entry ? inputFile(entry.input) : undefined;
     dirty.set(!!entry && isDirty(entry.input));
     notPreview.set(!!entry && !entry.preview);
+    isReadonly.set(!!file?.readonly.value);
     activeEditor.set(
       !entry
         ? ""

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // @vitest-environment-options { "settings": { "navigator": { "userAgent": "Mozilla/5.0 (X11; Linux x86_64) Chrome/140.0.0.0" } } }
-// VS Code's own extensions for JSON, CSS, HTML and Emmet, as they come with
-// the app. `npm run resources` builds them; without them there is nothing to
+// VS Code's own extensions for JSON, CSS, HTML, TypeScript, Markdown and Emmet,
+// as they come with the app. `npm run resources` builds them; without them there is nothing to
 // check here.
 
 import { existsSync } from "node:fs";
@@ -15,12 +15,14 @@ import { launchHost } from "../../../extension-host/node/testHost.node";
 import { languageFeatures } from "../../../editor-core/languageFeatures";
 import { monaco } from "../../../editor-core/monaco";
 import { textFiles } from "../../../editor-core/textFiles";
+import { editors, inputName } from "../../editor/editors";
+import { executeCommand } from "../../commands";
 import { monacoServices } from "../../../editor-core/monacoServices";
 import { setJsonSchema, startJsonSchemas } from "../../jsonSchemas";
 import { extensionCatalog } from "../extensionsService";
 
 const ROOT = join(process.cwd(), "src-tauri/resources/extensions");
-const NAMES = ["json-language-features", "css-language-features", "html-language-features", "typescript-language-features", "emmet"];
+const NAMES = ["json-language-features", "css-language-features", "html-language-features", "typescript-language-features", "markdown-language-features", "markdown-math", "emmet"];
 const settled = { timeout: 20_000, interval: 50 };
 let home: string;
 let folder: string;
@@ -119,6 +121,39 @@ describe.skipIf(!NAMES.every((name) => existsSync(join(ROOT, name))))("the langu
     expect(textOf(long)).toContain("sides: number");
     expect(textOf(short)).not.toContain("sides: number");
     expect(textOf(await ask({ verbosityRequest: { verbosityDelta: -1, previousHover: long } }))).toBe(textOf(short));
+  });
+
+  it("follow the links of Markdown files", async () => {
+    await writeFiles(folder, { "docs/other.md": "# Other\n\ntext\n\n## The second\n" });
+    await shows("docs/a.md", "[go](other.md#the-|second)", `return (await vscode.commands.executeCommand("vscode.executeDefinitionProvider", uri, at)).map((one) => [(one.targetUri ?? one.uri).fsPath, (one.targetRange ?? one.range).start.line])`, [[join(folder, "docs/other.md"), 4]]);
+    await shows("docs/b.md", "[go](other.md#|)", `return labels()`, ["#other", "#the-second"]);
+  });
+
+  it("show Markdown as a page, with its formulas", async () => {
+    const pageWith = (text: string) => [...world.pages.values()].find(({ html }) => html.includes(text));
+    const file = join(folder, "docs/page.md");
+    await inFile("docs/page.md", "# A *page*\n\nwith $x^2$\n", "return 1");
+    expect(await run<string>(`return vscode.commands.executeCommand("markdown.api.render", "a **b** $x$")`)).toMatch(/a <strong>b<\/strong> <span class="katex">/);
+    await executeCommand("markdown.showPreviewToSide");
+    await vi.waitFor(() => expect(pageWith("A <em>page</em>")?.html).toContain("class=&quot;katex&quot;"), settled);
+    const preview = editors.activeEntry.value!;
+    expect(inputName(preview.input)).toBe("Preview page.md");
+    expect(preview.input).toMatchObject({ kind: "custom", context: { activeWebviewPanelId: "markdown.preview" } });
+    // It stays in sight: files open beside it.
+    const [beside, at] = [editors.activeGroup.value, () => editors.groups.value.indexOf(editors.activeGroup.value)];
+    expect([at(), beside.locked.value]).toEqual([1, true]);
+    await run(`await vscode.window.showTextDocument(vscode.Uri.file(args))`, join(folder, "docs/other.md"));
+    expect(at()).toBe(0);
+    await executeCommand("markdown.showPreviewToSide", monaco.Uri.file(file));
+    expect(editors.activeGroup.value).toBe(beside);
+    await executeCommand("markdown.showSource");
+    expect(editors.activeEntry.value!.input).toMatchObject({ kind: "text", file: { path: file } });
+
+    // In the place of the text, as another editor for the file.
+    await executeCommand("markdown.togglePreview");
+    await vi.waitFor(() => expect(editors.activeEntry.value!.input).toMatchObject({ kind: "custom", context: { activeCustomEditorId: "vscode.markdown.preview.editor" } }), settled);
+    await executeCommand("markdown.togglePreview");
+    await vi.waitFor(() => expect(editors.activeEntry.value!.input).toMatchObject({ kind: "text", file: { path: file } }), settled);
   });
 
   it("alone have the parts of the API that are not stable", async () => {

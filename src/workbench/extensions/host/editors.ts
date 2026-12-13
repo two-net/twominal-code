@@ -23,7 +23,7 @@ const COMMAND = 3;
 const CURSORS = ["line", "block", "underline", "line-thin", "block-outline", "underline-thin"] as const;
 const LINE_NUMBERS = ["off", "on", "relative", "interval"] as const;
 /** The API's places for a new editor. */
-const ACTIVE = -1;
+export const ACTIVE = -1;
 const BESIDE = -2;
 /** How long an editor may take until it is on the screen. */
 const SHOW_LIMIT = 3000;
@@ -213,11 +213,11 @@ export class HostEditors {
   }
 }
 
-/** The group for the API's number of a column, made if there is none. */
-export function groupFor(column: number | undefined): EditorGroup {
+/** The group for the API's number of a column, made if there is none. The active one is passed over if it is locked, unless it has the editor. */
+export function groupFor(column: number | undefined, has: (group: EditorGroup) => boolean = () => false): EditorGroup {
   const groups = editors.groups.peek();
   const active = editors.activeGroup.peek();
-  if (column === undefined || column === ACTIVE || column === 0) return active;
+  if (column === undefined || column === ACTIVE || column === 0) return editors.groupToOpenIn(has);
   if (column === BESIDE) return editors.neighbourOf(active, "right") ?? editors.splitGroup(active, "right", false);
   return groups[column - 1] ?? editors.splitGroup(groups[groups.length - 1]!, "right", false);
 }
@@ -248,8 +248,8 @@ export function editorServices(hostEditors: HostEditors): WindowServices["editor
 
   return {
     show: async (given, { column, preserveFocus, preview, selection }) => {
-      const group = groupFor(column);
       const file = await textFiles.openResource(monacoUri(given));
+      const group = groupFor(column, (one) => !!one.find(file.resource.toString()));
       editors.openInput({ kind: "text", id: file.resource.toString(), file }, { group, preserveFocus, preview, selection: selection && monacoRange(selection) });
       await until(() => (group.view?.codeEditor()?.getModel() === file.model ? true : undefined), SHOW_LIMIT);
       hostEditors.sync();

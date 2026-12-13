@@ -247,6 +247,14 @@ export class EditorGroup {
   }
 }
 
+/** The kind of editor, as `workbench.editor.autoLockGroups` names it. */
+function lockName(input: EditorInput): string {
+  const panel = input.kind === "custom" ? input.context?.activeWebviewPanelId : undefined;
+  return panel ? `mainThreadWebview-${panel}` : typeOf(input);
+}
+/** Is a group that starts with it only for what is opened in it on purpose? */
+const locks = (input: EditorInput) => settingValue<Record<string, boolean>>("workbench.editor.autoLockGroups", {})[lockName(input)] === true;
+
 /** Takes or drops the input's hold on its text file. */
 function retain(input: EditorInput): void {
   const file = heldFile(input);
@@ -379,7 +387,7 @@ class Editors {
   }
 
   /** The active group, or another one if that is locked and does not have the editor already. */
-  private groupToOpenIn(has: (group: EditorGroup) => boolean): EditorGroup {
+  groupToOpenIn(has: (group: EditorGroup) => boolean): EditorGroup {
     const active = this.activeGroup.value;
     if (!active.locked.peek() || has(active)) return active;
     return this.groups.peek().find((group) => !group.locked.peek()) ?? this.splitGroup(active, "right", false);
@@ -395,7 +403,9 @@ class Editors {
     const enablePreview = settingValue<boolean>("workbench.editor.enablePreview", true);
     const preview = (options.preview ?? true) && enablePreview;
     let entry = group.find(input.id);
+    const first = !group.editors.peek().length && this.groups.peek().length > 1;
     batch(() => {
+      if (first && locks(input)) group.locked.value = true;
       if (entry) {
         if (!preview) entry.preview = false;
         if (entry.input !== input) releaseInputIfOther(entry, input);
@@ -665,6 +675,7 @@ class Editors {
         editors: kept.map((k) => k.editor),
         active: active >= 0 ? active : undefined,
         mru: group.mru.map((e) => entries.indexOf(e)).filter((i) => i >= 0),
+        ...(group.locked.peek() && { locked: true }),
       };
     };
     const toNode = (node: GridNode<EditorGroup>): SerializedNode =>
@@ -727,6 +738,7 @@ class Editors {
         byIndex.set(i, entry);
       });
       group.editors.value = entries;
+      group.locked.value = !!saved.locked;
       const mru = (saved.mru ?? []).map((i) => byIndex.get(i)).filter((e): e is EditorEntry => !!e);
       group.mru = [...mru, ...entries.filter((e) => !mru.includes(e))];
       group.active.value = (saved.active !== undefined ? byIndex.get(saved.active) : undefined) ?? group.mru[0];
@@ -809,6 +821,7 @@ export interface SerializedGroup {
   active?: number;
   /** Indexes into `editors`, most recently active first. */
   mru?: number[];
+  locked?: boolean;
 }
 
 export type SerializedNode =

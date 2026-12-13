@@ -207,6 +207,14 @@ const WORKBENCH_EDITOR: SettingSchema[] = [
     category: "Workbench › Editor Management",
   },
   {
+    key: "workbench.editor.autoLockGroups",
+    type: "object",
+    default: { "mainThreadWebview-markdown.preview": true, "mainThreadWebview-simpleBrowser.view": true },
+    json: { additionalProperties: { type: "boolean" } },
+    description: "Kinds of editors that lock a group when they are the first in it and it is not the only one. In a locked group, files open only when you open them there on purpose, so a preview beside its text stays in sight. The kinds are those of `workbench.editorAssociations`, and `mainThreadWebview-` with the kind of page for pages of extensions.",
+    category: "Workbench › Editor Management",
+  },
+  {
     key: "workbench.editor.focusRecentEditorAfterClose",
     type: "boolean",
     default: true,

@@ -154,7 +154,9 @@ export function registerEditorPoints(): void {
         extension.warn(`There is an editor ${type} already.`);
         continue;
       }
-      const priority = editor.priority === "option" ? "option" : editor.priority === "builtin" && extension.builtin ? "builtin" : "default";
+      // Newer manifests say it for each kind of place.
+      const asked = text(editor.priority) ?? text(objects(editor.priority)[0]?.textEditor);
+      const priority = asked === "option" || asked === "explicit" ? "option" : asked === "builtin" && extension.builtin ? "builtin" : "default";
       const entry: ContributedEditor = { type, name: text(editor.displayName) ?? type, extension: extension.id, patterns, priority };
       contributed.value = [...contributed.peek(), entry];
       store.add(toDisposable(() => (contributed.value = contributed.peek().filter((one) => one !== entry))));
@@ -175,6 +177,8 @@ export function startEditorPoints(): void {
     },
   ]);
   registerCommand({ id: "workbench.action.reopenWithEditor", title: "Reopen Editor With...", category: "View", run: (type?: unknown) => reopenWith(typeof type === "string" ? type : undefined) });
+  // The name that extensions use.
+  registerCommand({ id: "reopenActiveEditorWith", title: "Reopen Editor With", f1: false, run: (type: unknown) => reopenWith(typeof type === "string" ? type : undefined) });
   registerCommand({ id: "workbench.action.reopenTextEditor", title: "Reopen Editor with Text Editor", category: "View", run: () => reopenWith(OWN_EDITOR) });
   registerCommand({ id: "explorer.openWith", title: "Open With...", f1: false, run: (given: unknown) => openWith(given) });
   // Extensions offer their own buttons for switching with it.

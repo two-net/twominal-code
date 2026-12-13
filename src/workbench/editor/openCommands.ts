@@ -9,7 +9,7 @@ import { monaco } from "../../editor-core/monaco";
 import { textFiles } from "../../editor-core/textFiles";
 import { newWindow, openPaths, recentRemove } from "../../platform/ipc";
 import { registerCommand, executeCommand } from "../commands";
-import { groupFor } from "../extensions/host/editors";
+import { ACTIVE, groupFor } from "../extensions/host/editors";
 import { openTargetHere } from "../window/windowContribution";
 import { changesInput, type ChangeOfFile } from "./ChangesPage";
 import { editors, OWN_EDITOR, type DiffInput, type OpenOptions } from "./editors";
@@ -29,8 +29,8 @@ function addressOf(given: unknown): monaco.Uri {
 
 function optionsOf(where: Where): OpenOptions {
   const { viewColumn, preserveFocus, preview, selection } = typeof where === "object" && where !== null ? where : { viewColumn: where ?? undefined };
-  // Without a column, a locked group is passed over.
-  return { group: viewColumn === undefined ? undefined : groupFor(viewColumn), preserveFocus, preview, selection: monaco.Range.isIRange(selection) ? selection : undefined };
+  // Without a column, or with that of the active group, a locked one is passed over.
+  return { group: viewColumn === undefined || viewColumn === ACTIVE ? undefined : groupFor(viewColumn), preserveFocus, preview, selection: monaco.Range.isIRange(selection) ? selection : undefined };
 }
 
 async function open(given: unknown, where?: Where): Promise<void> {

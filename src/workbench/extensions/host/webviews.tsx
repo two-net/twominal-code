@@ -166,7 +166,7 @@ export abstract class PageInput implements CustomInput {
   reveal(column: number | undefined, preserveFocus: boolean): void {
     const place = placeOf(this);
     if (!place) return;
-    const group = column === undefined ? place.group : groupFor(column);
+    const group = column === undefined ? place.group : groupFor(column, (one) => one === place.group);
     if (group !== place.group) editors.moveEditor(place.group, place.entry, group, { preserveFocus });
     else editors.openInput(this, { group, preserveFocus, preview: false });
   }

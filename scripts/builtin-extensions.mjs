@@ -11,7 +11,7 @@
 
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "rolldown";
@@ -39,9 +39,33 @@ const languageServer = (language) => ({
   },
 });
 
+/** Markdown without the editor for formatted text: see stand-ins/markdownEditor.mjs. */
+function withoutFormattedEditor({ contributes, ...manifest }) {
+  const { linkPresentationProviders, commands, menus, keybindings, configuration, customEditors, ...rest } = contributes;
+  const ofEditor = "activeCustomEditorId == 'vscode.markdown.editor'";
+  const gone = new Set(commands.filter(({ enablement }) => enablement === ofEditor).map(({ command }) => command));
+  const stays = ({ command }) => !gone.has(command);
+  const settings = new Set(["markdown.experimental.richLinks.enabled", ...["highlightActiveBlock", "zoom", "initialMode", "renderWhitespace", "quickSuggestions"].map((name) => `markdown.editor.${name}`)]);
+  return {
+    ...manifest,
+    contributes: {
+      ...rest,
+      commands: commands.filter(stays),
+      menus: Object.fromEntries(Object.entries(menus).map(([menu, items]) => [menu, items.filter(stays)])),
+      keybindings: keybindings.filter(stays),
+      configuration: configuration.map((part) => ({ ...part, properties: Object.fromEntries(Object.entries(part.properties).filter(([key]) => !settings.has(key))) })),
+      customEditors: customEditors.filter(({ viewType }) => viewType !== "vscode.markdown.editor"),
+    },
+  };
+}
+
 /**
- * Those with a program: what is put together from which source. The first part
- * is the one that the app starts.
+ * Those with a program:
+ *   parts     what is put together from which source; the first is the one that the app starts
+ *   pages     the same for what runs in a page of the extension
+ *   files     what is taken from a package as it is: the package, and the path in it
+ *   standIns  modules of the extension itself that are replaced
+ *   change    what is different in the manifest
  */
 const PROGRAMS = [
   // The lists of references, of calls and of types. Other extensions fill it as well.
@@ -51,11 +75,25 @@ const PROGRAMS = [
   languageServer("html"),
   { name: "typescript-language-features", parts: { "dist/extension.js": "src/extension.ts" } },
   { name: "emmet", parts: { "dist/node/emmetNodeMain.js": "src/node/emmetNodeMain.ts" } },
+  {
+    name: "markdown-language-features",
+    parts: { "dist/extension.js": "src/extension.ts" },
+    pages: { "media/index.js": "preview-src/index.ts", "media/pre.js": "preview-src/pre.ts", "notebook-out/index.js": "notebook/index.ts" },
+    files: { "dist/serverWorkerMain.js": ["vscode-markdown-languageserver", "dist/node/workerMain.js"] },
+    standIns: Object.fromEntries(["markdownEditorProvider", "markdownEditorProtocol", "linkPresentation/linkPresentationService"].map((name) => [`src/preview/${name}.ts`, "markdownEditor.mjs"])),
+    change: withoutFormattedEditor,
+  },
+  {
+    name: "markdown-math",
+    parts: { "dist/extension.js": "src/extension.ts" },
+    pages: { "notebook-out/katex.js": "notebook/katex.ts" },
+    files: { "notebook-out/katex.min.css": ["@vscode/markdown-it-katex/katex", "dist/katex.min.css"], "notebook-out/fonts": ["@vscode/markdown-it-katex/katex", "dist/fonts"] },
+  },
 ];
 const ALL = [...DECLARATIVE, ...PROGRAMS.map(({ name }) => name)];
 
 /** What only building or testing them needs. */
-const LEFT_OUT = new Set(["build", "test", "src", "node_modules", "demo.png", "cgmanifest.json", "package-lock.json", ".npmrc", ".npmignore", ".gitignore"]);
+const LEFT_OUT = new Set(["build", "scripts", "types", "test", "test-workspace", "src", "preview-src", "markdown-editor-src", "notebook", "node_modules", "demo.png", "cgmanifest.json", "package-lock.json", ".npmrc", ".npmignore", ".gitignore"]);
 const wanted = (path) => {
   const name = basename(path);
   return !LEFT_OUT.has(name) && !name.startsWith(".vscode") && !/^(tsconfig|esbuild).*/.test(name) && !/\.md$/i.test(name);
@@ -65,19 +103,28 @@ const wantedOfTypeScript = (path) => !/^(bin|node_modules|_?tsc\.js|typescript\.
 
 const scripts = dirname(fileURLToPath(import.meta.url));
 const root = join(scripts, "..");
-const standIn = (name) => join(scripts, "stand-ins", `${name}.mjs`);
+const standIn = (file) => join(scripts, "stand-ins", file);
 /** Packages that are not taken along, and what stands in for them. */
-const STAND_INS = { "@vscode/extension-telemetry": standIn("telemetry"), "vscode-tas-client": standIn("experiments"), "@vscode/fs-copyfile": standIn("copyFiles") };
+const STAND_INS = { "@vscode/extension-telemetry": standIn("telemetry.mjs"), "vscode-tas-client": standIn("experiments.mjs"), "@vscode/fs-copyfile": standIn("copyFiles.mjs"), "lodash.throttle": standIn("throttle.cjs") };
 
 const target = join(root, "src-tauri", "resources", "extensions");
 const stamp = join(target, ".fetched");
-const version = [fileURLToPath(import.meta.url), ...Object.values(STAND_INS)].reduce((hash, file) => hash.update(readFileSync(file)), createHash("sha256")).digest("hex");
+const version = [fileURLToPath(import.meta.url), ...readdirSync(join(scripts, "stand-ins")).sort().map((file) => join(scripts, "stand-ins", file))].reduce((hash, file) => hash.update(readFileSync(file)), createHash("sha256")).digest("hex");
 
 if (existsSync(stamp) && readFileSync(stamp, "utf8") === version) process.exit(0);
 
 const cache = join(root, "node_modules", ".cache", "twominal", `vscode-${COMMIT}`);
 const source = join(cache, "extensions");
 const readJson = (path) => JSON.parse(readFileSync(path, "utf8"));
+/** The folder of a package that something in `from` uses, or one that that package uses: "a/b", or "@a/b/c". */
+function packageFolder(from, path) {
+  const [, name, inner] = /^((?:@[^/]+\/)?[^/]+)(?:\/(.+))?$/.exec(path);
+  for (let folder = from; folder.startsWith(cache); folder = dirname(folder)) {
+    const found = join(folder, "node_modules", name);
+    if (existsSync(found)) return inner ? packageFolder(realpathSync(found), inner) : realpathSync(found);
+  }
+  throw new Error(`${from} has no package ${name}.`);
+}
 
 function fetchSources() {
   const git = (...args) => execFileSync("git", ["-C", cache, ...args], { stdio: ["ignore", "ignore", "inherit"] });
@@ -120,9 +167,9 @@ function installPackages() {
 }
 
 /** The manifest as the app takes it. */
-function settle(manifest, main) {
+function settle(manifest, { parts, change = (same) => same }) {
   const { browser, aiKey, scripts: _scripts, dependencies, devDependencies, overrides, ...rest } = manifest;
-  return { ...rest, main: `./${main}` };
+  return change({ ...rest, main: `./${Object.keys(parts)[0]}` });
 }
 
 /** Packages that are in one of the programs, by name and version. */
@@ -133,9 +180,10 @@ function take(modules) {
     const [, name] = /.*\/node_modules\/((?:@[^/]+\/)?[^/]+)/.exec(id.slice(cache.length).replaceAll("\\", "/")) ?? [];
     if (!name) continue;
     const folder = id.slice(0, id.replaceAll("\\", "/").lastIndexOf(`/node_modules/${name}/`) + 14 + name.length);
-    taken.set(`${name}@${readJson(join(folder, "package.json")).version}`, folder);
+    takePackage(name, folder);
   }
 }
+const takePackage = (name, folder) => taken.set(`${name}@${readJson(join(folder, "package.json")).version}`, folder);
 /** Their licences, for the notices of the app. */
 function notices() {
   const of = ([name, folder]) => {
@@ -147,24 +195,46 @@ function notices() {
   return `The programs of the extensions that come with Twominal Code contain these packages.\n${line}${[...taken].sort(([a], [b]) => (a < b ? -1 : 1)).map(of).join(line)}`;
 }
 
-async function bundle(name, to, parts) {
+async function bundle(to, { name, parts, pages = {}, files = {}, standIns = {} }) {
   const from = join(source, name);
-  for (const [file, entry] of Object.entries(parts)) {
-    // Programs of their own can be modules of the newer kind.
-    const { type } = readJson(join(from, file.startsWith("server/") ? "server/package.json" : "package.json"));
-    const { output } = await build({
+  const replaced = new Map(Object.entries(standIns).map(([module, by]) => [join(from, module), standIn(by)]));
+  const replace = {
+    name: "stand-ins",
+    async resolveId(id, importer, options) {
+      if (!replaced.size || !id.startsWith(".")) return undefined;
+      const found = await this.resolve(id, importer, { ...options, skipSelf: true });
+      return found && replaced.get(found.id);
+    },
+  };
+  const make = async (file, entry, options, output) => {
+    const made = await build({
       input: join(from, entry),
       cwd: from,
-      platform: "node",
-      external: ["vscode", "typescript"],
-      resolve: { alias: STAND_INS, mainFields: ["module", "main"] },
+      plugins: [replace],
       // Theirs is made for their own way of building.
       tsconfig: false,
       transform: { decorator: { legacy: true } },
-      output: { file: join(to, file), format: type === "module" ? "esm" : "cjs", minify: true, codeSplitting: false },
       logLevel: "warn",
+      ...options,
+      output: { file: join(to, file), minify: true, codeSplitting: false, ...output },
     });
-    take(output.flatMap((chunk) => chunk.moduleIds ?? []));
+    take(made.output.flatMap((chunk) => chunk.moduleIds ?? []));
+  };
+  for (const [file, entry] of Object.entries(parts)) {
+    // Programs of their own can be modules of the newer kind.
+    const { type } = readJson(join(from, file.startsWith("server/") ? "server/package.json" : "package.json"));
+    const external = ["vscode", "typescript", "vscode-markdown-languageserver"];
+    await make(file, entry, { platform: "node", external, resolve: { alias: STAND_INS, mainFields: ["module", "main"] } }, { format: type === "module" ? "esm" : "cjs" });
+  }
+  for (const [file, entry] of Object.entries(pages)) {
+    // The fonts and styles are those of one KaTeX, so the program has to be as well.
+    const alias = { ...STAND_INS, ...(name === "markdown-math" && { katex: packageFolder(from, "@vscode/markdown-it-katex/katex") }) };
+    await make(file, entry, { platform: "browser", resolve: { alias, mainFields: ["browser", "module", "main"] } }, { format: "esm" });
+  }
+  for (const [file, [path, inside]] of Object.entries(files)) {
+    const folder = packageFolder(from, path);
+    cpSync(join(folder, inside), join(to, file), { recursive: true, dereference: true, filter: (one) => !/\.(ttf|woff)$/.test(one) });
+    takePackage(readJson(join(folder, "package.json")).name, folder);
   }
 }
 
@@ -182,11 +252,12 @@ for (const name of DECLARATIVE) {
   if (main || browser) throw new Error(`${name} has a program, so it has to be built.`);
   cpSync(join(source, name), join(next, name), { recursive: true, filter: wanted });
 }
-for (const { name, parts } of PROGRAMS) {
-  const to = join(next, name);
-  cpSync(join(source, name), to, { recursive: true, filter: wanted });
-  writeFileSync(join(to, "package.json"), JSON.stringify(settle(readJson(join(source, name, "package.json")), Object.keys(parts)[0]), null, 2));
-  await bundle(name, to, parts);
+for (const program of PROGRAMS) {
+  const from = join(source, program.name);
+  const to = join(next, program.name);
+  cpSync(from, to, { recursive: true, filter: wanted });
+  writeFileSync(join(to, "package.json"), JSON.stringify(settle(readJson(join(from, "package.json")), program), null, 2));
+  await bundle(to, program);
 }
 // Several of them use TypeScript, and look for it there.
 const typescript = join(source, "node_modules", "typescript");

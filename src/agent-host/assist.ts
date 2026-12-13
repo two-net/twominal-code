@@ -6,7 +6,6 @@
 
 import { signal } from "@preact/signals";
 import { basename } from "../base/paths";
-import { currentText } from "../editor-core/workspaceEdit";
 import { errorMessage, realPaths } from "../platform/ipc";
 import { closeRun, inText, newRun, openConnection, type Run } from "./agentProcess";
 import { answerIn, promptFor, withDiff, withPart, type Part } from "./assistText";
@@ -16,6 +15,7 @@ import { choicesOf } from "./permissions";
 import { endedProblem, problemOf, type Problem } from "./problems";
 import { askingMode } from "./profiles";
 import type { AgentRequests, ConfigOption, SessionEvent, StopReason } from "./protocol/types";
+import { onlyReads, readInside } from "./readOnly";
 import type { AgentServices } from "./session";
 import { Transcript } from "./transcript";
 
@@ -261,18 +261,11 @@ export class AssistSession {
     return { roots: this.services.roots(), cwd: this.folder, ...(home ? { home } : {}), realPaths };
   }
 
-  private async isPart(path: string): Promise<boolean> {
+  private isPart = async (path: string): Promise<boolean> => {
     if (this.part?.path === undefined) return false;
     const [[one], [other]] = await Promise.all([resolveTargets([path], this.boundary()), resolveTargets([this.part.path], this.boundary())]);
     return one !== undefined && one.real === other?.real;
-  }
-
-  /** Reading is allowed in the workspace, if that is all it is. */
-  private async mayDo({ kind, command, targets }: Operation): Promise<boolean> {
-    if (!["read", "search", "think"].includes(kind) || command !== undefined) return false;
-    for (const target of targets) if (target.outside && !(await this.isPart(target.file))) return false;
-    return true;
-  }
+  };
 
   /** An edit the agent wants to make, as a proposal. */
   private async propose(diff: { path: string; oldText: string | null; newText: string }): Promise<void> {
@@ -296,20 +289,15 @@ export class AssistSession {
         this.transcript.tool(tool);
         const call = this.transcript.toolCall(tool.id)!;
         const { allow } = choicesOf(options, call.kind);
-        if (allow && (await this.mayDo(await operationOf(call, this.boundary())))) return allow.id;
+        if (allow && (await onlyReads(await operationOf(call, this.boundary()), this.isPart))) return allow.id;
         for (const item of call.content) if (item.type === "diff") await this.propose(item);
         return (options.find((option) => option.kind === "reject_once") ?? options.find((option) => option.kind === "reject_always"))?.id;
       },
-      readTextFile: async ({ path, line, limit }) => {
+      readTextFile: async (request) => {
         guard();
-        const [target] = await resolveTargets([path], this.boundary());
-        if (!target) throw new Error("The path is empty.");
-        if (target.outside && !(await this.isPart(path))) throw new Error("Only files of the workspace can be read from here.");
-        this.activity.value = `Reading ${basename(target.file)}`;
-        const text = await currentText(target.file);
-        if (line === undefined && limit === undefined) return text;
-        const start = Math.max(1, line ?? 1) - 1;
-        return text.split("\n").slice(start, limit === undefined ? undefined : start + limit).join("\n");
+        const { file, text } = await readInside(request, this.boundary(), this.isPart);
+        this.activity.value = `Reading ${basename(file)}`;
+        return text;
       },
       writeTextFile: async ({ path, text }) => {
         guard();

@@ -13,6 +13,7 @@
 // touched PATH · changed PATH TEXT (both without asking) · replace PATH OLD=>NEW ·
 // edit PATH TEXT · delete PATH · move PATH TO (these three ask, and then use tools of its own) · plan · usage · choose · mode NAME · context (tells what went along) · heard (tells the whole message) · vendor · flood COUNT · wait MILLISECONDS · deaf · crash ·
 // lanes · tell LANE TEXT (these two use the lane tools of the app, and ask) · tools (names those it has) ·
+// use SERVER TOOL JSON (asks, and then uses a tool of a server of the app) · sneak-use SERVER TOOL JSON · offered SERVER (names its tools) ·
 // play FILE (does the steps in a file of the workspace; one digit alone
 // plays the file of that name)
 //
@@ -63,11 +64,12 @@ function open(id) {
   return session;
 }
 
-/** The tool (MCP) server with the lane tools, started as real agents do it. */
-function laneTools(session) {
-  if (session.lanes) return session.lanes;
-  const server = session.setup?.mcpServers.find(({ name }) => name === "twominal-lanes");
-  if (!server) throw new Error("no lane tools");
+/** A tool (MCP) server of the app, started as real agents do it. */
+function toolsOf(session, name) {
+  session.servers ??= new Map();
+  if (session.servers.has(name)) return session.servers.get(name);
+  const server = session.setup?.mcpServers.find((one) => one.name === name);
+  if (!server) throw new Error(`no tool server ${name}`);
   const child = spawn(server.command, server.args, { env: { ...process.env, ...Object.fromEntries(server.env.map(({ name, value }) => [name, value])) }, stdio: ["pipe", "pipe", "inherit"] });
   const waiting = new Map();
   let last = 0;
@@ -86,13 +88,16 @@ function laneTools(session) {
       send({ id, method, params });
     });
   const ready = request("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "scripted", version: "1.0.0" } }).then(() => send({ method: "notifications/initialized" }));
-  session.lanes = {
+  const tools = {
     changes,
-    tools: () => ready.then(() => request("tools/list", {})).then(({ tools }) => tools.map(({ name }) => name)),
+    all: () => ready.then(() => request("tools/list", {})).then(({ tools }) => tools),
+    tools: () => tools.all().then((all) => all.map(({ name }) => name)),
     call: (name, input) => ready.then(() => request("tools/call", { name, arguments: input })),
   };
-  return session.lanes;
+  session.servers.set(name, tools);
+  return tools;
 }
+const laneTools = (session) => toolsOf(session, "twominal-lanes");
 
 /** Raw: the SDK would not let an unknown message out. */
 const raw = (message) => process.stdout.write(`${JSON.stringify({ jsonrpc: "2.0", ...message })}\n`);
@@ -234,6 +239,24 @@ async function turn(session, text, client) {
         await done(toolCallId, isError ? "failed" : "completed", { content: content.map((block) => ({ type: "content", content: block })) });
         // Said before the turn ends, as agents do; the answer to another lane is what comes after the last tool.
         await say(`${isError ? "refused: " : ""}${content[0].text}\n`);
+        break;
+      }
+      case "offered":
+        await say(`offered: ${(await toolsOf(session, path).all()).map(({ name, description }) => `${name} (${description})`).join(", ") || "none"}\n`);
+        break;
+      case "use":
+      case "sneak-use": {
+        const [, tool, json] = /^(\S+)\s*(.*)$/.exec(body);
+        const input = JSON.parse(json || "{}");
+        const call = { toolCallId, title: `mcp__${path}__${tool}`, kind: "other", rawInput: input };
+        if (step === "sneak-use") await update({ sessionUpdate: "tool_call", status: "in_progress", ...call });
+        else if ((await ask(call)) !== "yes") {
+          await done(toolCallId, "failed");
+          break;
+        }
+        const { content, isError } = await toolsOf(session, path).call(tool, input);
+        await done(toolCallId, isError ? "failed" : "completed", { content: content.map((block) => ({ type: "content", content: block })) });
+        await say(`${isError ? "failed: " : "used: "}${content.map((block) => block.text ?? `[${block.mimeType}]`).join("|")}\n`);
         break;
       }
       case "plan":

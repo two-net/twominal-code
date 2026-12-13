@@ -4,14 +4,16 @@ import { spawn } from "node:child_process";
 import { join } from "node:path";
 import { expect, vi } from "vitest";
 import { AgentHost } from "../agentHost";
+import type { ExtensionTools } from "../extensionTools";
 import type { AgentSession, PendingRequest, SessionStatus } from "../session";
 import type { Entry } from "../transcript";
 import { base, play, work } from "./platform.node";
 
 export const agent = join(__dirname, "scriptedAgent.mjs");
 
-export function newHost(env: Record<string, string> = {}, askMode: string | null = "ask"): AgentHost {
+export function newHost(env: Record<string, string> = {}, askMode: string | null = "ask", extensionTools?: ExtensionTools): AgentHost {
   const host = new AgentHost({
+    ...(extensionTools ? { extensionTools } : {}),
     version: "0.1.0",
     home: "/home/someone",
     roots: () => [work],

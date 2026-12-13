@@ -11,7 +11,8 @@ import { realPaths, transcriptAppend, transcriptRead, transcriptWriteMeta, error
 import { closeRun, inText, newRun, openConnection, placeOf, type Run } from "./agentProcess";
 import { changesFiles, operationOf, resolveTargets, type Boundary, type Operation, type Target } from "./operations";
 import { framed } from "./laneText";
-import type { LaneServer } from "./laneTools";
+import { asksFor, serveExtensionTools, type ExtensionTool, type ExtensionTools } from "./extensionTools";
+import type { OwnServer, ToolAnswer } from "./ownServer";
 import { allowedBy, choicesOf, PERMISSION_MODES, stricter, turnLabel, turnScope, type Choices } from "./permissions";
 import type { FileStep } from "./changes";
 import { endedProblem, ProblemError, problemOf, type Problem } from "./problems";
@@ -61,8 +62,17 @@ export interface AgentServices {
   signInTerminal(title: string, program: { command: string; args: string[]; env: Record<string, string>; cwd: string }): Promise<number | null>;
   log(agent: string, line: string): void;
   /** The tools for other lanes, for the agent that a thread starts now (SRS HAR-8). */
-  laneServer(thread: AgentSession): Promise<LaneServer>;
+  laneServer(thread: AgentSession): Promise<OwnServer>;
+  /** The tools that extensions have for agents (SRS EXT-15). */
+  extensionTools?: ExtensionTools;
+  /** What answers in a thread whose agent is no program of its own: a chat participant of an extension (SRS EXT-15). */
+  ownAgent?(thread: AgentSession): OwnAgent | undefined;
+  /** What such a one is called. */
+  ownAgentName?(agentId: string): string | undefined;
 }
+
+/** Opens the conversation with it. */
+export type OwnAgent = (requests: AgentRequests, onEvent: (sessionId: string, event: SessionEvent) => void) => Promise<{ connection: AgentConnection; close(): void }>;
 
 /** "waiting": its turn is over, and it goes on when another lane answers (SRS HAR-4). */
 export type SessionStatus = "starting" | "idle" | "busy" | "permission" | "waiting" | "error" | "stopped";
@@ -211,6 +221,10 @@ export class AgentSession {
   private readonly written = new Set<string>();
   /** What was allowed for a tool call, until it ends: its files and command. */
   private readonly approved = new Map<string, { files: Set<string>; command?: string }>();
+  /** Uses of extensions' tools that were allowed when the agent asked, until they happen. */
+  private allowedTools: { title: string; input: unknown }[] = [];
+  /** Extensions' tools that run. */
+  private readonly toolRuns = new Set<AbortController>();
   /** Tool calls that asked and were not allowed. */
   private readonly refused = new Set<string>();
   private nextRequest = 1;
@@ -357,13 +371,8 @@ export class AgentSession {
       if (worktree && !(await exists(worktree.path))) {
         throw new ProblemError({ kind: "failed", message: `The worktree “${worktree.branch}” is not in ${worktree.path} any more.`, advice: "Discard it in the menu of this thread to go on in the working copy." });
       }
-      const plan = await this.services.launchPlan(this.agentId);
-      this.plan = plan;
-      if (this.run !== run) return;
-      const connection = await openConnection(run, plan, this.folder, this.services, this.agentName, this.requests(run), (sessionId, event) => this.onEvent(run, sessionId, event), (code, signal) =>
-        this.onExit(run, code, signal),
-      );
-      if (this.run !== run) return;
+      const connection = await this.connect(run);
+      if (!connection || this.run !== run) return;
       run.connection = connection;
       this.steers.value = connection.capabilities.steer;
       await this.openSession(run, connection);
@@ -379,6 +388,22 @@ export class AgentSession {
     }
   }
 
+  /** Undefined if it was ended meanwhile. */
+  private async connect(run: Run): Promise<AgentConnection | undefined> {
+    const onEvent = (sessionId: string, event: SessionEvent) => this.onEvent(run, sessionId, event);
+    const own = this.services.ownAgent?.(this);
+    if (own) {
+      const { connection, close } = await own(this.requests(run), onEvent);
+      run.tools = { close };
+      if (run.stopping) close();
+      return connection;
+    }
+    const plan = await this.services.launchPlan(this.agentId);
+    this.plan = plan;
+    if (this.run !== run) return undefined;
+    return openConnection(run, plan, this.folder, this.services, this.agentName, this.requests(run), onEvent, (code, signal) => this.onExit(run, code, signal));
+  }
+
   private fail(run: Run, error: unknown): void {
     const update = this.services.updateOf(this.agentId);
     this.problem.value = problemOf(error, { name: this.agentName, ...(update ? { update } : {}) }, run.connection?.authMethods);
@@ -387,24 +412,37 @@ export class AgentSession {
     this.phase.value = "error";
   }
 
-  private async openSession(run: Run, connection: AgentConnection): Promise<void> {
+  /** The tool servers for its agent: the user's, and this app's own. */
+  private async serversFor(run: Run, can: AgentConnection["capabilities"]): Promise<{ toolServers: ToolServer[]; notices: string[] }> {
     const { servers, skipped } = await this.services.toolServers(this.home, this.folder);
-    const can = connection.capabilities;
     const usable = servers.filter((server) => server.type === "stdio" || (server.type === "http" ? can.httpServers : can.sseServers));
     const refused = servers.filter((server) => !usable.includes(server));
     const own = await this.services.laneServer(this).catch((error: unknown) => {
       this.services.log(this.agentName, `Cannot give it the tools for lanes: ${errorMessage(error)}`);
       return undefined;
     });
+    const tools = await this.extensionServer(run).catch((error: unknown) => {
+      this.services.log(this.agentName, `Cannot give it the tools of extensions: ${errorMessage(error)}`);
+      return undefined;
+    });
+    const served = [own, tools].filter((one) => one !== undefined);
     // A sign-in comes here a second time.
     run.tools?.close();
-    if (own) run.tools = own;
+    run.tools = { close: () => served.forEach((one) => one.close()) };
     // Ended meanwhile.
-    if (run.stopping) own?.close();
+    if (run.stopping) run.tools.close();
+    if (refused.length) skipped.push(`${this.agentName} does not take tool servers of this kind, so it was not given ${refused.map((server) => server.name).join(", ")}.`);
+    return { toolServers: [...usable, ...served.map(({ server }) => server)], notices: skipped };
+  }
+
+  private async openSession(run: Run, connection: AgentConnection): Promise<void> {
+    const can = connection.capabilities;
+    // A participant has the tools of its extension, and starts no others.
+    const { toolServers, notices } = this.services.ownAgent?.(this) ? { toolServers: [], notices: [] } : await this.serversFor(run, can);
     const setup: SessionSetup = {
       cwd: this.folder,
       additionalDirectories: this.roots().filter((root) => root !== this.folder),
-      toolServers: [...usable, ...(own ? [own.server] : [])],
+      toolServers,
     };
     // An agent does not keep a session in which nothing was said.
     const begun = this.meta.imported || this.transcript.items.some((item) => item.entry.peek().type === "user");
@@ -437,10 +475,7 @@ export class AgentSession {
     run.opened = true;
     this.options.value = opened.options;
     this.meta = { ...this.meta, sessionId: opened.sessionId };
-    for (const reason of skipped) this.transcript.notice("warning", reason);
-    if (refused.length) {
-      this.transcript.notice("warning", `${this.agentName} does not take tool servers of this kind, so it was not given ${refused.map((server) => server.name).join(", ")}.`);
-    }
+    for (const reason of notices) this.transcript.notice("warning", reason);
   }
 
   /** Ends the agent, and the turn with it. The thread stays. */
@@ -810,6 +845,8 @@ export class AgentSession {
     for (const call of this.transcript.openCalls()) this.transcript.tool({ id: call.id, status: "cancelled" });
     this.turnGrants.clear();
     this.approved.clear();
+    this.allowedTools = [];
+    for (const running of this.toolRuns) running.abort();
     this.refused.clear();
     this.written.clear();
   }
@@ -1111,7 +1148,10 @@ export class AgentSession {
         const operation = await working;
         if (turn !== this.turn || signal.aborted) return undefined;
         const { decision, option } = await this.decide(operation, call.content, choicesOf(options, call.kind), tool.id, signal);
-        if (decision === "allowed") this.approve(tool.id, operation);
+        if (decision === "allowed") {
+          this.approve(tool.id, operation);
+          this.allowedTools.push({ title: call.title, input: call.rawInput });
+        }
         else this.refused.add(tool.id);
         return option?.id;
       },
@@ -1185,6 +1225,43 @@ export class AgentSession {
         (plain(line) === plain(approval.command) || /^\S*sh(\.exe)? -\w*c /.test(plain(line)) && plain(line).endsWith(` ${plain(approval.command)}`)) &&
         operation.targets.every((target) => !target.outside || approval.files.has(target.real)),
     );
+  }
+
+  /** The tools of extensions. An agent that starts when there are none does without. */
+  private async extensionServer(run: Run): Promise<OwnServer | undefined> {
+    const { extensionTools, version } = this.services;
+    if (!extensionTools?.tools.peek().length) return undefined;
+    return serveExtensionTools(extensionTools, version, (tool, input, signal) => {
+      if (this.run !== run) throw new Error("The session has ended.");
+      return this.useTool(extensionTools, tool, input, signal);
+    });
+  }
+
+  private async useTool(tools: ExtensionTools, { name, title, from }: ExtensionTool, input: object, signal: AbortSignal): Promise<ToolAnswer> {
+    const running = new AbortController();
+    const stop = () => running.abort();
+    if (signal.aborted) stop();
+    signal.addEventListener("abort", stop, { once: true });
+    this.toolRuns.add(running);
+    try {
+      const asked = this.allowedTools.findIndex((one) => asksFor(one, name, input));
+      if (asked >= 0) {
+        this.allowedTools.splice(asked, 1);
+      } else {
+        const { confirm, message } = await tools.preview(name, input, running.signal);
+        const words = confirm ? [confirm.title, confirm.message] : [message];
+        const { targets } = await operationOf({ id: "", title, kind: "other", status: "pending", content: [], locations: [], rawInput: input }, this.boundary());
+        const text = words.filter(Boolean).join("\n\n");
+        await this.demand({ kind: "other", title: `${title} (${from})`, targets, input }, text ? [{ type: "content", part: { type: "text", text } }] : [], running.signal);
+      }
+      this.acted = true;
+      // It may change files.
+      await this.recorder.ready();
+      return await tools.use(name, input, running.signal);
+    } finally {
+      this.toolRuns.delete(running);
+      signal.removeEventListener("abort", stop);
+    }
   }
 
   /** Asks on the agent's behalf, when it did something without asking first. */

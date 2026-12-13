@@ -59,10 +59,12 @@ export class RpcPeer {
   constructor(private readonly transport: RpcTransport) {
     transport.onMessage((text) => this.receive(text));
     transport.onClose(() => this.close());
-    this.onNotification("$/cancel_request", (params) => {
-      const id = (params as { requestId?: Id } | null)?.requestId;
-      if (id !== undefined) this.answering.get(id)?.abort();
-    });
+    this.onNotification("$/cancel_request", (params) => this.takeBack((params as { requestId?: Id } | null)?.requestId));
+  }
+
+  /** The other side does not want an answer any more. */
+  takeBack(id: Id | undefined): void {
+    if (id !== undefined) this.answering.get(id)?.abort();
   }
 
   onRequest(method: string, handler: RequestHandler): void {

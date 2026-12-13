@@ -12,6 +12,7 @@ import { Harness } from "./harness";
 import { LaneMessages } from "./laneMessages";
 import { openChanges, reviewRequest, type OpenChanges } from "./laneReview";
 import { LaneTools } from "./laneTools";
+import { ModelRequests } from "./modelRequests";
 import { problemOf } from "./problems";
 import { KnownTexts } from "./recorder";
 import type { AgentConnection, AgentStoredSession, AuthMethod } from "./protocol/types";
@@ -33,6 +34,8 @@ export class AgentHost {
   /** What one agent wrote for another to go on from. */
   readonly handoffs = new Handoffs(this.harness, () => this.services.git());
   readonly services: AgentServices;
+  /** What extensions ask agents as language models. */
+  readonly models: ModelRequests;
   private readonly known = new KnownTexts();
   private readonly assists = new Set<AssistSession>();
 
@@ -44,6 +47,7 @@ export class AgentHost {
       launchPlan: (id) => this.catalog.launchPlan(id),
       updateOf: (id) => this.catalog.entry(id)?.update,
     };
+    this.models = new ModelRequests(this.services);
   }
 
   /** Reads which agents are installed and which threads there are. */
@@ -69,7 +73,7 @@ export class AgentHost {
     const meta: ThreadMeta = {
       version: 1,
       agent: agentId,
-      agentName: this.catalog.entry(agentId)?.name ?? agentId,
+      agentName: this.name(agentId),
       title: earlier?.title ?? "",
       folder: earlier?.cwd ?? folder,
       created: now,
@@ -139,7 +143,7 @@ export class AgentHost {
   }
 
   private name(agentId: string): string {
-    return this.catalog.entry(agentId)?.name ?? agentId;
+    return this.catalog.entry(agentId)?.name ?? this.services.ownAgentName?.(agentId) ?? agentId;
   }
 
   private async talk<T>(agentId: string, folder: string, work: Parameters<typeof withAgent<T>>[3]): Promise<T> {
@@ -178,6 +182,7 @@ export class AgentHost {
   /** Ends every agent: the window closes. The threads stay. */
   async stop(): Promise<void> {
     for (const session of this.assists) session.close();
+    this.models.stop();
     for (const thread of this.all.peek()) thread.stop();
     await this.flush();
   }

@@ -32,6 +32,12 @@ export interface AgentEntry {
   ready: boolean;
 }
 
+/** Whether an agent can be made to ask before it does something, so that it can be refused. */
+export function asksFirst({ id, setting }: AgentEntry): boolean {
+  if (setting?.command || setting?.askMode) return setting.askMode !== undefined;
+  return ASKING[id] !== undefined && ASKING[id].setting === undefined;
+}
+
 /** How to start an agent, and how it is made to ask. */
 export interface LaunchPlan {
   command: string;

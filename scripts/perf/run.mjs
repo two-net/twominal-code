@@ -264,7 +264,7 @@ try {
 // What was measured before stays for the scenarios that were left out.
 const known = existsSync(resultsFile) ? JSON.parse(readFileSync(resultsFile, "utf8")) : {};
 if (!Object.keys(ownSettings).length) known.scenarios = { ...known.scenarios, ...results };
-const all = { machine, date: new Date().toISOString().slice(0, 10), scenarios: known.scenarios };
+const all = { machine, date: new Date().toLocaleDateString("sv"), scenarios: known.scenarios };
 writeFileSync(resultsFile, `${JSON.stringify(all, null, 2)}\n`);
 const { table, missed } = report({ ...all, scenarios: results });
 console.log(`\n${table}\n\nAll numbers are in ${resultsFile}.`);

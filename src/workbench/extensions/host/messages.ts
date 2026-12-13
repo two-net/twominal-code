@@ -5,7 +5,7 @@ import { message, open, save, type DialogFilter } from "@tauri-apps/plugin-dialo
 import { isMac } from "../../../base/os";
 import { monaco } from "../../../editor-core/monaco";
 import type { HostRun } from "../../../extension-host/client/hostClient";
-import type { MarkdownData, WindowServices } from "../../../extension-host/protocol/services";
+import type { WindowServices } from "../../../extension-host/protocol/services";
 import { pickOpenPaths } from "../../../platform/ipc";
 import { layout } from "../../layout/layout";
 import { notifications } from "../../notifications/notifications";
@@ -13,30 +13,14 @@ import { activeOutputChannel, getOutputChannel } from "../../output/output";
 import { product } from "../../product";
 import { quickInput } from "../../quickinput/quickinput";
 import { removeStatusbarItem, setStatusbarItem } from "../../statusbar/statusbar";
-import { openPanel } from "../../views/views";
+import { paneBusy, paneOf } from "../../views/paneRegistry";
+import { isViewContainer, openPanel } from "../../views/views";
 import { extensionCatalog } from "../extensionsService";
+import { containerId } from "../viewPoints";
+import { markdownOf } from "./decorations";
 
 const nameOf = (id: string) => extensionCatalog.entry(id)?.name ?? id;
 const OUTPUT_VIEW = "workbench.panel.output";
-
-/** Markdown where only text can be shown, as in a title. */
-export function plainText(markdown: string): string {
-  return markdown
-    .replace(/<!--[\s\S]*?-->/g, "")
-    .replace(/\$\([a-z0-9~-]+\)\s?/gi, "")
-    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
-    .replace(/<\/?[a-z][^>]*>/gi, "")
-    .replace(/^[ \t]*```.*\n?/gm, "")
-    .replace(/^#{1,6}\s+/gm, "")
-    .replace(/^\s*(?:-{3,}|\*{3,})\s*$/gm, "")
-    .replace(/(\*\*|__|`)(.+?)\1/g, "$2")
-    .replace(/(^|\W)[*_](\S(?:.*?\S)?)[*_](?=\W|$)/gm, "$1$2")
-    .replace(/&nbsp;/g, " ")
-    .replace(/\\([\\`*_{}[\]()#+\-.!<>|~$])/g, "$1")
-    .replace(/\n{3,}/g, "\n\n")
-    .trim();
-}
-const textOf = (value: string | MarkdownData | undefined) => (typeof value === "object" ? plainText(value.value) : value);
 
 /** A dialog of the system has three buttons at most, and the last one stands for closing it. */
 const MAX_BUTTONS = 3;
@@ -136,10 +120,18 @@ export function progressServices({ host, store }: HostRun): WindowServices["prog
     return { show, end: () => removeStatusbarItem(item) };
   };
 
+  /** A view of an extension, or a container, as extensions name the app's own: "explorer", "scm". */
+  const viewNamed = (name: string) => (paneOf(name) || isViewContainer(name) ? name : isViewContainer(containerId(name)) ? containerId(name) : undefined);
+  const inView = (view: string): Running => {
+    const busy = paneBusy(view);
+    return { show: () => undefined, end: () => busy.dispose() };
+  };
+
   return {
     onStart: (id, { place, title, cancellable, extension }) => {
       const source = nameOf(extension);
-      running.set(id, place === "notification" ? inNotification(id, title, cancellable, source) : inStatusBar(id, title, source));
+      const view = typeof place === "object" ? viewNamed(place.view) : place === "scm" ? viewNamed("scm") : undefined;
+      running.set(id, place === "notification" ? inNotification(id, title, cancellable, source) : view ? inView(view) : inStatusBar(id, title, source));
     },
     onReport: (id, { message: text, increment }) => {
       const one = running.get(id);
@@ -161,7 +153,7 @@ export function statusBarServices({ store }: HostRun): WindowServices["statusBar
   return {
     onItem: (id, { text, tooltip, color, background, command, name, label, alignment, priority }) => {
       shown.add(id);
-      setStatusbarItem({ id, text, tooltip: textOf(tooltip) ?? name, name, label, color, kind: background, command: command?.id, args: command?.args, alignment, priority: priority ?? 0 });
+      setStatusbarItem({ id, text, tooltip: (typeof tooltip === "object" ? markdownOf(tooltip) : tooltip) ?? name, name, label, color, kind: background, command: command?.id, args: command?.args, alignment, priority: priority ?? 0 });
     },
     onRemove: (id) => {
       shown.delete(id);

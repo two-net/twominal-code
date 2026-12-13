@@ -3,6 +3,7 @@ import { IconLabel } from "../ui/labels";
 import { notificationList, statusMessage } from "../notifications/notifications";
 import { statusbarItems, type StatusbarItem } from "../statusbar/statusbar";
 import { themeColor } from "../themes/themeService";
+import { hover } from "../ui/hover";
 import { Codicon } from "../ui/labels";
 import { notificationCenterVisible } from "../notifications/NotificationToasts";
 
@@ -11,15 +12,18 @@ function Item({ item }: { item: StatusbarItem }) {
   const cls = `statusbar-item${item.kind && item.kind !== "standard" ? ` ${item.kind}` : ""}`;
   const color = typeof item.color === "object" ? themeColor(item.color.id) : item.color;
   const style = color ? { color } : undefined;
+  // A short text needs no box of its own.
+  const { tooltip } = item;
+  const told = typeof tooltip === "object" ? hover(() => item.tooltip) : { title: tooltip };
   if (!item.command) {
     return (
-      <span class={cls} title={item.tooltip} aria-label={item.label} style={style}>
+      <span class={cls} {...told} aria-label={item.label} style={style}>
         {content}
       </span>
     );
   }
   return (
-    <button class={cls} title={item.tooltip} aria-label={item.label} style={style} onClick={() => void executeCommand(item.command!, ...(item.args ?? []))}>
+    <button class={cls} {...told} aria-label={item.label} style={style} onClick={() => void executeCommand(item.command!, ...(item.args ?? []))}>
       {content}
     </button>
   );

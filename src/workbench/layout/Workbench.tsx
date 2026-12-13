@@ -9,6 +9,7 @@ import { Panel } from "./Panel";
 import { Sash } from "./Sash";
 import { AuxiliaryBar, SideBar } from "./SideBar";
 import { StatusBar } from "./StatusBar";
+import { HoverLayer } from "../ui/hover";
 import { QuickInput } from "../quickinput/QuickInputWidget";
 import { Notifications } from "../notifications/NotificationToasts";
 import { containersIn, panelViews } from "../views/views";
@@ -127,6 +128,7 @@ export function Workbench() {
       </div>
       {statusBarVisible.value !== false && <StatusBar />}
       <QuickInput />
+      <HoverLayer />
       <Notifications />
     </div>
   );

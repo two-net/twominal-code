@@ -2,7 +2,7 @@
 // container shows several under one another, also beside what the app itself
 // has in the Explorer, Source Control and Run and Debug.
 
-import { computed, signal, type ReadonlySignal, type Signal } from "@preact/signals";
+import { computed, signal, type ReadonlySignal } from "@preact/signals";
 import type { ComponentChildren } from "preact";
 import { DisposableStore, Emitter, toDisposable, type Disposable } from "../../base/event";
 import { registerCommand } from "../commands";
@@ -13,6 +13,8 @@ import { focusPart, openViewContainer, viewContainers } from "./views";
 /** What a view shows. It comes from the extension's program. */
 export interface PaneContent {
   render: () => ComponentChildren;
+  /** Buttons of its own, after those of the menu "view/title". */
+  actions?: () => ComponentChildren;
   /** Instead of the name in the manifest. */
   title?: ReadonlySignal<string | undefined>;
   /** Beside the title. */
@@ -22,6 +24,8 @@ export interface PaneContent {
   badge?: ReadonlySignal<{ value: number; tooltip: string } | undefined>;
   /** It has nothing to show, so the view shows its welcome text. */
   isEmpty?: ReadonlySignal<boolean>;
+  /** It is being filled. */
+  busy?: ReadonlySignal<boolean>;
   focus?: () => void;
 }
 
@@ -34,7 +38,6 @@ export interface Pane {
   visibility?: "visible" | "collapsed" | "hidden";
   /** Its part of the height, next to the others. */
   size?: number;
-  content: Signal<PaneContent | undefined>;
 }
 
 /** What the user did with a view. */
@@ -56,7 +59,38 @@ export function setPaneState(id: string, change: PaneState): void {
 const opened = new Emitter<string>();
 /** A view came on the screen: its extension starts with that. */
 export const onDidShowPane = opened.event;
-export const paneShown = (id: string): void => opened.fire(id);
+/** The views that are on the screen. */
+export const shownPanes = signal<ReadonlySet<string>>(new Set());
+/** For a view that is drawn. Gives what to do when it is not any more. */
+export function paneShown(id: string): () => void {
+  shownPanes.value = new Set(shownPanes.peek()).add(id);
+  opened.fire(id);
+  return () => (shownPanes.value = new Set([...shownPanes.peek()].filter((other) => other !== id)));
+}
+
+const contents = signal<ReadonlyMap<string, PaneContent>>(new Map());
+export const contentOf = (id: string): PaneContent | undefined => contents.value.get(id);
+/** Fills a view, also one that is not there yet. */
+export function setPaneContent(id: string, content: PaneContent): Disposable {
+  contents.value = new Map(contents.peek()).set(id, content);
+  return toDisposable(() => {
+    if (contents.peek().get(id) === content) contents.value = new Map([...contents.peek()].filter(([other]) => other !== id));
+  });
+}
+
+/** How many things are going on, by the view that shows it. */
+const work = signal<ReadonlyMap<string, number>>(new Map());
+export const isBusy = (id: string): boolean => !!work.value.get(id) || !!contentOf(id)?.busy?.value;
+/** Shows in a view, or in a container, that something is going on. */
+export function paneBusy(id: string): Disposable {
+  const add = (change: number) => (work.value = new Map(work.peek()).set(id, (work.peek().get(id) ?? 0) + change));
+  add(1);
+  let done = false;
+  return toDisposable(() => {
+    if (!done) add(-1);
+    done = true;
+  });
+}
 
 export const paneOf = (id: string): Pane | undefined => panes.value.find((pane) => pane.id === id);
 /** Those a container can show now. The user may have hidden some. */
@@ -68,11 +102,11 @@ export const isHidden = (pane: Pane): boolean => paneStates.value[pane.id]?.hidd
 export const isCollapsed = (pane: Pane): boolean => paneStates.value[pane.id]?.collapsed ?? pane.visibility === "collapsed";
 export const panesIn = (container: string): Pane[] => possiblePanes(container).filter((pane) => !isHidden(pane));
 
-export const paneTitle = (pane: Pane): string => pane.content.value?.title?.value ?? pane.name;
+export const paneTitle = (pane: Pane): string => contentOf(pane.id)?.title?.value ?? pane.name;
 
 /** The sum of what the views of a container count. */
 export function paneBadge(container: string): { value: number; tooltip: string } | undefined {
-  const badges = panesIn(container).flatMap((pane) => pane.content.value?.badge?.value ?? []);
+  const badges = panesIn(container).flatMap((pane) => contentOf(pane.id)?.badge?.value ?? []);
   return badges.length ? { value: badges.reduce((sum, badge) => sum + badge.value, 0), tooltip: badges.map((badge) => badge.tooltip).filter(Boolean).join("\n") } : undefined;
 }
 
@@ -84,7 +118,7 @@ export function revealPane(id: string, focus = true): void {
   openViewContainer(pane.container, false);
   if (!focus) return;
   requestAnimationFrame(() => {
-    const take = pane.content.peek()?.focus;
+    const take = contents.peek().get(id)?.focus;
     if (take) return take();
     const element = document.querySelector<HTMLElement>(`[data-pane="${CSS.escape(id)}"]`);
     const target = element?.querySelector<HTMLElement>("[data-autofocus], .pane-body button, .pane-body [tabindex]") ?? element?.querySelector<HTMLElement>(".pane-header");

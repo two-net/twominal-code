@@ -85,7 +85,7 @@ export function registerViewPoints(): void {
         }
         const visibility = view.visibility === "collapsed" || view.visibility === "hidden" ? view.visibility : "visible";
         const size = typeof view.initialSize === "number" && view.initialSize > 0 ? view.initialSize : undefined;
-        store.add(registerPane({ id, container: containerId(container), name: text(view.name) ?? id, when: text(view.when), visibility, size, content: signal(undefined) }));
+        store.add(registerPane({ id, container: containerId(container), name: text(view.name) ?? id, when: text(view.when), visibility, size }));
       }
     }
     return store;

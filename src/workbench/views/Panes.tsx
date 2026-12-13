@@ -4,14 +4,14 @@
 import type { Signal } from "@preact/signals";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import type { ComponentChildren } from "preact";
-import { useEffect, useRef } from "preact/hooks";
+import { useLayoutEffect, useRef } from "preact/hooks";
 import { executeCommand } from "../commands";
 import { Sash } from "../layout/Sash";
 import { holds, menusVersion } from "../menus";
 import { showContextMenu } from "../ui/contextMenu";
 import { Codicon, IconLabel } from "../ui/labels";
 import { MenuActions } from "../ui/MenuActions";
-import { commandOfLink, isCollapsed, isHidden, panesIn, paneShown, paneStates, paneTitle, parseWelcome, possiblePanes, setPaneState, welcomesFor, type Pane, type Welcome } from "./paneRegistry";
+import { commandOfLink, contentOf, isBusy, isCollapsed, isHidden, panesIn, paneShown, paneStates, paneTitle, parseWelcome, possiblePanes, setPaneState, welcomesFor, type Pane, type Welcome } from "./paneRegistry";
 
 /** A part of a container that is the app's own. */
 export interface OwnPane {
@@ -69,13 +69,20 @@ export function Welcomes({ view }: { view: string }) {
   );
 }
 
+/** A line at the top that moves while something is going on. */
+export function PaneProgress({ id }: { id: string }) {
+  return isBusy(id) ? <div class="pane-progress" role="progressbar" aria-label="Loading" /> : null;
+}
+
 function PaneBody({ pane }: { pane: Pane }) {
-  useEffect(() => paneShown(pane.id), [pane.id]);
-  const content = pane.content.value;
+  // At once: extensions ask whether their view can be seen before they go to something in it.
+  useLayoutEffect(() => paneShown(pane.id), [pane.id]);
+  const content = contentOf(pane.id);
   const message = content?.message?.value;
   const empty = !content || content.isEmpty?.value;
   return (
     <>
+      <PaneProgress id={pane.id} />
       {message && <div class="pane-message">{message}</div>}
       {empty && !message && (
         <div class="view-empty">
@@ -90,7 +97,11 @@ function PaneBody({ pane }: { pane: Pane }) {
 const viewContext = (pane: Pane) => ({ view: pane.id });
 
 export function PaneActions({ pane }: { pane: Pane }) {
-  return <MenuActions menu="view/title" context={viewContext(pane)} />;
+  return (
+    <MenuActions menu="view/title" context={viewContext(pane)}>
+      {contentOf(pane.id)?.actions?.()}
+    </MenuActions>
+  );
 }
 
 /** The menu that says which views a container shows. */
@@ -136,7 +147,7 @@ export function Panes({ container, own = [] }: { container: string; own?: readon
     ...others.map((pane) => ({
       id: pane.id,
       title: paneTitle(pane),
-      description: pane.content.value?.description?.value,
+      description: contentOf(pane.id)?.description?.value,
       expanded: !isCollapsed(pane),
       size: sizeOf(pane.id, pane.size),
       toggle: () => setPaneState(pane.id, { collapsed: !isCollapsed(pane) }),

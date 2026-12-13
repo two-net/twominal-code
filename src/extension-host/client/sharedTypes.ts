@@ -11,12 +11,21 @@ export class Snippet {
   constructor(readonly snippet: string) {}
 }
 
+/** Something that the host has, which gets the object for it (node/references.ts). */
+export class Reference {
+  constructor(
+    readonly kind: string,
+    readonly data: unknown,
+  ) {}
+}
+
 export const windowTypes: SharedTypes = {
   encode(value) {
     if (value instanceof monaco.Uri) return ["uri", [value.scheme, value.authority, value.path, value.query, value.fragment]];
     if (value instanceof monaco.Position) return ["position", [value.lineNumber - 1, value.column - 1]];
     if (value instanceof monaco.Selection) return ["selection", [value.selectionStartLineNumber - 1, value.selectionStartColumn - 1, value.positionLineNumber - 1, value.positionColumn - 1]];
     if (value instanceof monaco.Range) return ["range", [value.startLineNumber - 1, value.startColumn - 1, value.endLineNumber - 1, value.endColumn - 1]];
+    if (value instanceof Reference) return ["reference", [value.kind, value.data]];
     if (value instanceof Snippet) return ["snippet", value.snippet];
     return undefined;
   },

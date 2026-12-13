@@ -248,13 +248,17 @@ A layer's forbidden settings are removed from the values after a file is read (`
 
 A menu that extensions add to has a name of VS Code's, such as "explorer/context". The place that shows it calls `contextMenu(name, its own items, { context, args })`, or draws `<MenuActions menu=name />` in a toolbar (`src/workbench/menus.ts`). `context` has the keys that hold only for what the menu is about; `holds()` tests `when` clauses with them. The app's settings are there as `config.*`.
 
-A container in a side bar or the panel can hold several views. `<Panes container=id own={…} />` (`src/workbench/views/Panes.tsx`) draws the app's own, then those that extensions register (`paneRegistry.ts`). Such a view has no content until the extension's program sets `pane.content`; until then it shows its welcome text. What the user hides, folds or resizes is kept with the workspace.
+A container in a side bar or the panel can hold several views. `<Panes container=id own={…} />` (`src/workbench/views/Panes.tsx`) draws the app's own, then those that extensions register (`paneRegistry.ts`). Such a view has no content until the extension's program fills it, with `setPaneContent`; until then it shows its welcome text. What the user hides, folds or resizes is kept with the workspace.
+
+A tree that is read as it is opened is a `TreeModel` (`src/workbench/ui/treeModel.ts`), which knows what is open, selected and focused, and `<Tree model=… row=… />`, which draws it. `host/trees.tsx` uses them for `createTreeView`. The host keeps the extension's own objects and gives each a handle (`node/api/trees.ts`), so a command of an item's menu gets the very object. A value that stands for one, in either direction, is a `Reference` (`client/sharedTypes.ts`, `node/references.ts`).
+
+Text that may be Markdown, or has to be asked for first, is told with `hover()` (`src/workbench/ui/hover.tsx`). Plain text is a `title`. A link in such a text runs a command only if whoever wrote the text may have it run.
 
 Commands, menus, keys and views of an extension are left out until `setCommandRunner` has been called, because only the extension's program can run or fill them. `prepareExtensionHost()` does that before manifests are read. In safe mode nothing does.
 
 JSON schemas of extensions are files that `src/workbench/jsonSchemas.ts` gives to Monaco's JSON language, once a JSON file is open. Schemas at web addresses are not loaded.
 
-Extensions that come with the app are ordinary ones, with `source.kind` "builtin". `scripts/builtin-extensions.mjs` names them and the commit of VS Code they are from. They are not in this repository.
+Extensions that come with the app are ordinary ones, with `source.kind` "builtin". `scripts/builtin-extensions.mjs` names them and the commit of VS Code they are from, and puts those with a program together from their source. They are not in this repository. The References view, with the hierarchies of calls and types, is one of them (`references-view`), so that other extensions can fill it as they do in VS Code.
 
 `installed.json` is the truth about what is installed. An update unpacks beside the old version and then changes that file, so a window that runs the old version keeps its files. Folders that the file does not name go when no window uses them (`sweep`).
 

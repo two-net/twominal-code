@@ -366,9 +366,11 @@ declare module "monaco-editor/base/common/dataTransfer" {
     asFile(): IDataTransferFile | undefined;
   }
   export function createStringDataTransferItem(text: string): IDataTransferItem;
+  export function createFileDataTransferItem(name: string, uri: Uri | undefined, data: () => Promise<Uint8Array>): IDataTransferItem;
   export class VSDataTransfer {
     append(type: string, item: IDataTransferItem): void;
     replace(type: string, item: IDataTransferItem): void;
+    has(type: string): boolean;
     [Symbol.iterator](): IterableIterator<[type: string, item: IDataTransferItem]>;
   }
 }

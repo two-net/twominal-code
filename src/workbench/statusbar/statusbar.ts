@@ -2,11 +2,12 @@
 
 import { signal } from "@preact/signals";
 import { toDisposable, type Disposable } from "../../base/event";
+import type { monaco } from "../../editor-core/monaco";
 
 export interface StatusbarItem {
   id: string;
   text: string;
-  tooltip?: string;
+  tooltip?: string | monaco.IMarkdownString;
   /** What it is called in lists, if not by its text. */
   name?: string;
   /** For screen readers, in place of the text. */

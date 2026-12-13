@@ -12,6 +12,7 @@ import { createHash } from "node:crypto";
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { build } from "rolldown";
 
 const REPOSITORY = "https://github.com/microsoft/vscode";
 /** Tag 1.150.0: the version whose API the app has (API_VERSION in src/extension-host/manifest/engine.ts). */
@@ -27,8 +28,15 @@ const DECLARATIVE = [
   "theme-red", "theme-seti", "theme-solarized-dark", "theme-solarized-light", "theme-tomorrow-night-blue",
 ];
 
+/** Those with a program. It is put together from its source, as it is in VS Code. */
+const PROGRAMS = [
+  // The lists of references, of calls and of types. Other extensions fill it as well.
+  { name: "references-view", entry: "src/extension.ts" },
+];
+const ALL = [...DECLARATIVE, ...PROGRAMS.map(({ name }) => name)];
+
 /** What only building or testing them needs. */
-const LEFT_OUT = new Set(["build", "test", "src", "node_modules", "cgmanifest.json", "package-lock.json", ".npmrc", ".gitignore"]);
+const LEFT_OUT = new Set(["build", "test", "src", "node_modules", "demo.png", "cgmanifest.json", "package-lock.json", ".npmrc", ".gitignore"]);
 const wanted = (path) => {
   const name = basename(path);
   return !LEFT_OUT.has(name) && !name.startsWith(".vscode") && !/^(tsconfig|esbuild).*/.test(name) && !/\.md$/i.test(name);
@@ -49,7 +57,7 @@ if (!existsSync(join(cache, ".git"))) {
   git("init", "--quiet");
   git("remote", "add", "origin", REPOSITORY);
 }
-git("sparse-checkout", "set", "--no-cone", "/LICENSE.txt", "/ThirdPartyNotices.txt", ...DECLARATIVE.map((name) => `/extensions/${name}/`));
+git("sparse-checkout", "set", "--no-cone", "/LICENSE.txt", "/ThirdPartyNotices.txt", ...ALL.map((name) => `/extensions/${name}/`));
 git("fetch", "--quiet", "--depth", "1", "--filter=blob:none", "origin", COMMIT);
 git("-c", "advice.detachedHead=false", "checkout", "--quiet", "--force", COMMIT);
 
@@ -64,9 +72,24 @@ for (const name of DECLARATIVE) {
   if (main || browser) throw new Error(`${name} has a program, so it has to be built.`);
   cpSync(from, join(next, name), { recursive: true, filter: wanted });
 }
+for (const { name, entry } of PROGRAMS) {
+  const from = join(cache, "extensions", name);
+  const { main } = JSON.parse(readFileSync(join(from, "package.json"), "utf8"));
+  cpSync(from, join(next, name), { recursive: true, filter: wanted });
+  await build({
+    input: join(from, entry),
+    cwd: from,
+    platform: "node",
+    external: ["vscode"],
+    // Theirs is made for their own way of building.
+    tsconfig: false,
+    output: { file: join(next, name, `${main.replace(/\.js$/, "")}.js`), format: "cjs", minify: true },
+    logLevel: "warn",
+  });
+}
 writeFileSync(join(next, ".fetched"), version);
 rmSync(target, { recursive: true, force: true });
 renameSync(next, target);
 
 const size = (path) => (statSync(path).isDirectory() ? readdirSync(path).reduce((sum, name) => sum + size(join(path, name)), 0) : statSync(path).size);
-console.log(`${DECLARATIVE.length} extensions, ${(size(target) / 1e6).toFixed(1)} MB.`);
+console.log(`${ALL.length} extensions, ${(size(target) / 1e6).toFixed(1)} MB.`);

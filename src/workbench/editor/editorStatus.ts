@@ -13,6 +13,7 @@ import { notifications } from "../notifications/notifications";
 import { quickInput, type QuickPickItem } from "../quickinput/quickinput";
 import { removeStatusbarItem, setStatusbarItem } from "../statusbar/statusbar";
 import { editors, inputFile } from "./editors";
+import { startHierarchyKeys } from "./hierarchyKeys";
 import { startLanguageStatus } from "./languageStatus";
 import { errorMessage } from "../../platform/ipc";
 
@@ -217,4 +218,5 @@ export function startEditorStatus(): void {
   trackActiveEditor();
   startItems();
   startLanguageStatus();
+  startHierarchyKeys();
 }

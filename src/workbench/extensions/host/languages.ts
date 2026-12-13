@@ -26,6 +26,7 @@ import { monacoRange, monacoUri, rangeData, type HostDocuments } from "./documen
 import * as data from "./languageData";
 import type { Kept } from "./languageData";
 import { languageQueries } from "./languageQueries";
+import { transfersOf } from "./transfers";
 
 type Model = monaco.editor.ITextModel;
 type Token = monaco.CancellationToken;
@@ -43,36 +44,12 @@ function identifierOf(extension: string): ExtensionIdentifier {
   return identifiers.get(key)!;
 }
 
-/** What is being pasted or dropped, as long as an extension may ask for its files. */
-class Transfers {
-  private readonly open = new Map<number, (() => Promise<Uint8Array>)[]>();
-  private last = 0;
-
-  async add(transfer: VSDataTransfer): Promise<TransferData> {
-    const id = ++this.last;
-    const files: (() => Promise<Uint8Array>)[] = [];
-    const items: TransferData["items"] = [];
-    for (const [type, item] of transfer) {
-      const file = item.asFile();
-      files.push(() => (file ? file.data() : Promise.reject(new Error("This is not a file."))));
-      items.push(file ? { type, file: { name: file.name, uri: file.uri } } : { type, text: await item.asString() });
-    }
-    this.open.set(id, files);
-    return { id, items };
-  }
-  read(id: number, index: number): Promise<Uint8Array> {
-    return this.open.get(id)?.[index]?.() ?? Promise.reject(new Error("What was pasted or dropped is gone."));
-  }
-  release(id: number): void {
-    this.open.delete(id);
-  }
-}
-
-export function languageServices({ host, store }: HostRun, documents: HostDocuments): WindowLanguages {
+export function languageServices(run: HostRun, documents: HostDocuments): WindowLanguages {
+  const { host, store } = run;
   const remote = host.languages;
   const providers = new Map<number, { changes: Emitter<void>; registration: Disposable }>();
   const configurations = new Map<number, Disposable>();
-  const transfers = new Transfers();
+  const transfers = transfersOf(run);
   const service = languageFeatures();
   store.add({
     dispose: () => {

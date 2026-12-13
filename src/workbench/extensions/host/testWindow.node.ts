@@ -6,7 +6,7 @@
 import { existsSync, readdirSync } from "node:fs";
 import { mkdir, readdir, readFile, rename, rm, stat as statFile, writeFile } from "node:fs/promises";
 import { dirname, join, relative } from "node:path";
-import { h, render } from "preact";
+import { h, render, type FunctionComponent } from "preact";
 import { matchGlob } from "../../../base/glob";
 import type { ExtensionSource, InstalledExtension } from "../../../platform/ipc";
 import type { Launched } from "../../../extension-host/node/launch.node";
@@ -160,9 +160,16 @@ export async function startTestWindow({ home, folder, extensions, settings = {},
   (await import("../../themes/themeService")).startThemeService();
   (await import("../../editor/editorContribution")).startEditors();
   (await import("../../editor/editorStatus")).startEditorStatus();
-  const root = document.createElement("div");
-  document.body.append(root);
-  render(h((await import("../../editor/EditorArea")).EditorArea, {}), root);
+  (await import("../../menus")).startMenus();
+  const draw = (component: FunctionComponent) => {
+    const root = document.createElement("div");
+    document.body.append(root);
+    render(h(component, {}), root);
+    return root;
+  };
+  draw((await import("../../editor/EditorArea")).EditorArea);
+  const sideBar = draw((await import("../../layout/SideBar")).SideBar);
+  draw((await import("../../ui/hover")).HoverLayer);
   const { prepareExtensionHost, startExtensionHost, extensionHost } = await import("./hostService");
   prepareExtensionHost();
   await (await import("../extensionsService")).loadExtensions();
@@ -170,6 +177,8 @@ export async function startTestWindow({ home, folder, extensions, settings = {},
 
   return {
     output,
+    /** Where the views of the side bar are drawn. */
+    sideBar,
     extensionHost,
     /** The process. It is another one after a restart. */
     host: () => host,

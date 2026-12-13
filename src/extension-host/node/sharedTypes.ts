@@ -2,6 +2,7 @@
 
 import type { SharedTypes } from "../protocol/codec";
 import { isUri, Location, MarkdownString, Position, Range, Selection, SnippetString, ThemeColor, ThemeIcon, Uri } from "./api/basics";
+import { findReference } from "./references";
 
 type Numbers = [number, number, number, number];
 const numbers = (range: { start: { line: number; character: number }; end: { line: number; character: number } }): Numbers => [range.start.line, range.start.character, range.end.line, range.end.character];
@@ -45,6 +46,8 @@ export const sharedTypes: SharedTypes = {
         const { id, color } = data as { id: string; color?: string };
         return new ThemeIcon(id, color === undefined ? undefined : new ThemeColor(color));
       }
+      case "reference":
+        return findReference(data as [string, unknown]);
       default:
         return data;
     }

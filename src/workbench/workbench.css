@@ -1599,6 +1599,7 @@ kbd {
 }
 
 .pane-body {
+  position: relative;
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
@@ -1609,6 +1610,209 @@ kbd {
 .pane-message {
   flex: none;
   padding: 6px 20px;
+}
+
+/* Something goes on. Most of it is done before anybody would look. */
+.pane-progress {
+  position: absolute;
+  z-index: 2;
+  width: 100%;
+  height: 2px;
+  overflow: hidden;
+  opacity: 0;
+  animation: pane-progress-shown 0s 600ms forwards;
+}
+
+.pane-progress::after {
+  content: "";
+  position: absolute;
+  width: 20%;
+  height: 100%;
+  background: var(--wb-accent);
+  animation: pane-progress 1.6s ease-in-out infinite;
+}
+
+@keyframes pane-progress-shown {
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes pane-progress {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(500%);
+  }
+}
+
+:root:not([data-motion="full"]) .pane-progress::after {
+  width: 100%;
+  opacity: 0.6;
+  animation: none;
+}
+
+/* ---- Trees (ui/Tree.tsx) ---- */
+
+.tree {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  outline: none;
+}
+
+.tree-rows {
+  position: relative;
+  min-height: 100%;
+}
+
+.tree-row {
+  position: absolute;
+  right: 0;
+  left: 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  box-sizing: border-box;
+  height: 22px;
+  padding-right: 8px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.tree-row:hover {
+  background: var(--wb-list-hover);
+}
+
+.tree-row.selected {
+  background: var(--wb-list-inactive);
+}
+
+.tree:focus .tree-row.selected {
+  background: var(--wb-list-active);
+}
+
+.tree:focus .tree-row.focused {
+  outline: 1px solid var(--wb-focus);
+  outline-offset: -1px;
+}
+
+.tree.drop-target,
+.tree-row.drop-target {
+  background: color-mix(in srgb, var(--wb-accent) 12%, transparent);
+}
+
+.tree-icon {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  font-size: 16px !important;
+}
+
+.tree-checkbox {
+  flex: none;
+  margin: 0;
+}
+
+.tree-label {
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tree-description {
+  margin-left: 6px;
+  font-size: 0.9em;
+  opacity: 0.7;
+}
+
+.tree-end {
+  display: flex;
+  flex: none;
+  align-items: center;
+}
+
+/* The buttons of a row are there when it is. */
+.tree-end .action-button {
+  display: none;
+  width: 20px;
+  height: 20px;
+}
+
+.tree-row:hover .tree-end .action-button,
+.tree:focus .tree-row.focused .tree-end .action-button {
+  display: inline-flex;
+}
+
+/* ---- What is told about something (ui/hover.tsx) ---- */
+
+.hover-box {
+  position: fixed;
+  z-index: 70;
+  box-sizing: border-box;
+  max-width: min(500px, 80vw);
+  max-height: min(400px, 60vh);
+  overflow: auto;
+  padding: 4px 8px;
+  border: 1px solid var(--wb-border);
+  border-radius: 4px;
+  background: var(--wb-widget-bg);
+  color: var(--wb-fg);
+  box-shadow: 0 2px 8px var(--wb-widget-shadow);
+  font-size: 12px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.hover-text {
+  white-space: pre-wrap;
+}
+
+.hover-markdown {
+  white-space: normal;
+}
+
+.hover-markdown > div > :first-child {
+  margin-top: 0;
+}
+
+.hover-markdown > div > :last-child {
+  margin-bottom: 0;
+}
+
+.hover-markdown p,
+.hover-markdown ul,
+.hover-markdown ol {
+  margin: 6px 0;
+}
+
+.hover-markdown ul,
+.hover-markdown ol {
+  padding-left: 20px;
+}
+
+.hover-markdown a {
+  color: var(--wb-link, var(--wb-accent));
+}
+
+.hover-markdown img {
+  max-width: 100%;
+}
+
+.hover-markdown hr {
+  height: 1px;
+  margin: 6px -8px;
+  border: 0;
+  background: var(--wb-border);
+}
+
+.hover-markdown pre {
+  margin: 6px 0;
+  font-family: var(--monaco-monospace-font, monospace);
+  white-space: pre-wrap;
 }
 
 .pane-description {

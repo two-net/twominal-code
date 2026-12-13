@@ -17,20 +17,12 @@ import type { QuickInputData } from "../../../extension-host/protocol/services";
 import { currentQuickInput, hideQuickInput } from "../../quickinput/quickinput";
 import { decorationCss } from "./decorations";
 import { HostDecorations, searchExcludes } from "./files";
-import { plainText } from "./messages";
 import { quickInputServices } from "./quickInputs";
 import { changedLayers, settingsTarget } from "./settings";
 import { externalAddress } from "../../../base/address";
 
 const settled = () => new Promise((done) => setTimeout(done));
 const uri = (path: string) => ({ scheme: "file", authority: "", path, query: "", fragment: "", fsPath: path, toString: () => `file://${path}` });
-
-describe("markdown where only text can be", () => {
-  it("loses its marks and keeps its words", () => {
-    expect(plainText("$(sync~spin) **Bold** and _thin_ `code` [link](command:x)\n\n---\n\n* one\\!")).toBe("Bold and thin code link\n\n* one!");
-    expect(plainText("## Title\n```ts\nsnake_case_name * 2\n```\n<b>x</b> <!-- no -->")).toBe("Title\nsnake_case_name * 2\nx");
-  });
-});
 
 describe("decorations", () => {
   const theme = { type: "dark", colors: { "my.color": "#123456" } } as const;

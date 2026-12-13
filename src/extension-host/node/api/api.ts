@@ -20,6 +20,7 @@ import { Languages } from "./languages";
 import * as language from "./languageTypes";
 import * as objects from "./objects";
 import { QuickInputs } from "./quickInput";
+import { Trees } from "./trees";
 import { unfinished } from "./unfinished";
 import { WindowPart } from "./window";
 import { Workspace } from "./workspace";
@@ -66,6 +67,7 @@ export class ApiParts {
   readonly languages: Languages;
   readonly workspace: Workspace;
   readonly secrets: Secrets;
+  readonly trees: Trees;
   private readonly inputs: QuickInputs;
   private readonly window: WindowPart;
   private readonly env: typeof vscode.env;
@@ -80,7 +82,8 @@ export class ApiParts {
     this.workspace = new Workspace(host, this.documents);
     this.secrets = new Secrets(host);
     this.inputs = new QuickInputs(host);
-    this.window = new WindowPart(host, this.editors, this.inputs, this.workspace);
+    this.trees = new Trees(host, this.commands);
+    this.window = new WindowPart(host, this.editors, this.inputs, this.workspace, this.trees);
     this.env = createEnv(host);
     // A document in some language starts the extensions for that language.
     this.documents.onOpen = (document) => void host.activator.activateByEvent(`onLanguage:${document.language}`).then(() => host.activator.activateByEvent("onLanguage"));
@@ -94,6 +97,7 @@ export class ApiParts {
       documents: this.documents.service,
       editors: this.editors.service,
       languages: this.languages.service,
+      trees: this.trees.service,
       configuration: this.workspace.configuration.service,
       workspace: this.workspace.service,
       files: this.workspace.files.service,

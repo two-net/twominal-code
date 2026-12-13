@@ -240,7 +240,7 @@ describe("what the user sees and answers", () => {
 
     await ext(`kept.item = vscode.window.createStatusBarItem("id", vscode.StatusBarAlignment.Right, 5); Object.assign(kept.item, { text: "$(sync) Hi", tooltip: new vscode.MarkdownString("**Bold** [link](x)"), command: "run", color: new vscode.ThemeColor("errorForeground") }); kept.item.show(); kept.message = vscode.window.setStatusBarMessage("For now");`);
     await settled();
-    expect(statusbarItems.peek().find(({ id }) => id.endsWith(".id"))).toMatchObject({ text: "$(sync) Hi", tooltip: "Bold link", command: "run", alignment: "right", priority: 5, color: { id: "errorForeground" } });
+    expect(statusbarItems.peek().find(({ id }) => id.endsWith(".id"))).toMatchObject({ text: "$(sync) Hi", tooltip: { value: "**Bold** [link](x)" }, command: "run", alignment: "right", priority: 5, color: { id: "errorForeground" } });
     expect(statusMessage.peek()).toBe("For now");
     await ext("kept.item.dispose(); kept.message.dispose()");
     await settled();

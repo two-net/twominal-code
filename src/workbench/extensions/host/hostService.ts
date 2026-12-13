@@ -30,6 +30,7 @@ import { messageServices, outputServices, progressServices, statusBarServices } 
 import { quickInputServices } from "./quickInputs";
 import { followSettings, settingsServices } from "./settings";
 import { envServices, followSurroundings, loadMachineId, secretServices, workspaceServices } from "./surroundings";
+import { treeServices } from "./trees";
 
 const SOURCE = "Extensions";
 
@@ -109,6 +110,7 @@ export const extensionHost = new ExtensionHostClient({
     workspace: workspaceServices,
     files: fileServices(run),
     languages: languageServices(run, openIn(run).documents),
+    trees: treeServices(run),
     messages: messageServices(run),
     progress: progressServices(run),
     quickInput: quickInputServices(run),

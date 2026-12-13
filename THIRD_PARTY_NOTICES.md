@@ -32,7 +32,7 @@ Some parts of the workbench are taken or adapted from [Visual Studio Code](https
 
 ### Extensions that come with the app
 
-The languages, grammars, snippets and themes in `resources/extensions` are the built-in extensions of [Visual Studio Code](https://github.com/microsoft/vscode) 1.150.0, unmodified, under the MIT licence, Copyright (c) 2015 - present Microsoft Corporation. Many of the grammars come from other projects. Their notices are in `resources/extensions/ThirdPartyNotices.txt`, which is part of the app.
+The languages, grammars, snippets and themes in `resources/extensions`, and the References view, are the built-in extensions of [Visual Studio Code](https://github.com/microsoft/vscode) 1.150.0, unmodified, under the MIT licence, Copyright (c) 2015 - present Microsoft Corporation. Many of the grammars come from other projects. Their notices are in `resources/extensions/ThirdPartyNotices.txt`, which is part of the app.
 
 ### Node.js
 

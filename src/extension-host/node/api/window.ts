@@ -13,6 +13,7 @@ import { ColorThemeKind, LogLevel, ProgressLocation, StatusBarAlignment } from "
 import { CancellationTokenSource, Disposable, EventEmitter } from "./events";
 import { extend, observed, soon } from "./observed";
 import type { QuickInputs } from "./quickInput";
+import type { Trees } from "./trees";
 import { unfinished } from "./unfinished";
 import type { Workspace } from "./workspace";
 
@@ -45,6 +46,7 @@ export class WindowPart {
     private readonly editors: Editors,
     private readonly inputs: QuickInputs,
     private readonly workspace: Workspace,
+    private readonly trees: Trees,
   ) {}
 
   readonly service: HostServices["window"] = {
@@ -250,6 +252,8 @@ export class WindowPart {
       createStatusBarItem: ((...args: unknown[]) => this.statusItem(extension, ...args)) as Window["createStatusBarItem"],
       withProgress: <R>(options: vscode.ProgressOptions, task: Parameters<typeof vscode.window.withProgress<R>>[1]) => this.withProgress(extension, options, task),
       withScmProgress: <R>(task: (progress: vscode.Progress<number>) => Thenable<R>) => this.withProgress(extension, { location: ProgressLocation.SourceControl }, () => task({ report: () => undefined })),
+      createTreeView: <T>(view: string, options: vscode.TreeViewOptions<T>) => this.trees.create(extension, view, options),
+      registerTreeDataProvider: <T>(view: string, provider: vscode.TreeDataProvider<T>) => this.trees.register(extension, view, provider),
       registerFileDecorationProvider: (provider: vscode.FileDecorationProvider) => this.workspace.files.registerDecorations(extension, provider),
     } satisfies Partial<Window>;
     return unfinished<Window>("window", done);

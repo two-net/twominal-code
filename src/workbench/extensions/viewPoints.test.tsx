@@ -24,7 +24,7 @@ const { executeCommand } = await import("../commands");
 const { startMenus } = await import("../menus");
 const { layout } = await import("../layout/layout");
 const { containersIn, isViewContainer, panelViews, registerViewContainer } = await import("../views/views");
-const { commandOfLink, isHidden, onDidShowPane, paneOf, panesIn, paneStates, parseWelcome } = await import("../views/paneRegistry");
+const { commandOfLink, isHidden, onDidShowPane, paneBusy, paneOf, panesIn, paneStates, parseWelcome, setPaneContent } = await import("../views/paneRegistry");
 const { Panes } = await import("../views/Panes");
 const { registerCommandPoints, setCommandRunner } = await import("./commandPoints");
 const { registerViewPoints } = await import("./viewPoints");
@@ -129,7 +129,8 @@ describe("views of extensions (EXT-5)", () => {
     draw(<Panes container={BOX} />);
     const headers = () => [...root.querySelectorAll(".pane-header h3")].map((h) => h.textContent);
     expect(headers()).toEqual(["Tree", "List"]);
-    act(() => void (paneOf("ext.tree")!.content.value = { render: () => <i>rows</i>, title, isEmpty, message, description: signal("(2)") }));
+    let filled = { dispose: () => undefined as void };
+    act(() => void (filled = setPaneContent("ext.tree", { render: () => <i>rows</i>, title, isEmpty, message, description: signal("(2)") })));
     expect(headers()).toEqual(["Tree (2)", "List"]);
     expect(root.querySelector(".pane-body")!.textContent).toBe("Carefulrows");
     act(() => void ((title.value = "Other"), (message.value = undefined), (isEmpty.value = true)));
@@ -141,7 +142,14 @@ describe("views of extensions (EXT-5)", () => {
     act(() => panes[1]!.querySelector<HTMLElement>(".pane-header")!.click());
     expect(root.querySelectorAll(".pane.expanded")).toHaveLength(2);
     expect(root.querySelectorAll(".sash")).toHaveLength(1);
-    act(() => void (paneOf("ext.tree")!.content.value = undefined));
+    // Something goes on in it, for two reasons.
+    const work = [paneBusy("ext.tree"), paneBusy("ext.tree")];
+    act(() => work[0]!.dispose());
+    expect(root.querySelectorAll(".pane-progress")).toHaveLength(1);
+    act(() => work[1]!.dispose());
+    expect(root.querySelectorAll(".pane-progress")).toHaveLength(0);
+    act(() => filled.dispose());
+    expect(headers()[0]).toBe("Tree");
   });
 
   it("can be hidden and brought back, but not all of them", async () => {

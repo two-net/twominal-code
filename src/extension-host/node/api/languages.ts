@@ -5,7 +5,7 @@
 import type * as vscode from "vscode";
 import { matchGlob } from "../../../base/glob";
 import { relative } from "../../../base/paths";
-import type { Feature, HierarchyDirection, HostLanguages, KeptData, LanguageStatusData, ProviderOptions, TransferData } from "../../protocol/languages";
+import type { Feature, HierarchyDirection, HostLanguages, KeptData, LanguageStatusData, ProviderOptions } from "../../protocol/languages";
 import { isCancelled, type Token } from "../../protocol/rpc";
 import type { UriLike } from "../../protocol/services";
 import { fromRange, fromTextEdit, fromWorkspaceEdit, tokenFor, toRange, toSelection } from "../convert";
@@ -13,6 +13,7 @@ import * as convert from "../convertLanguages";
 import type { Extension } from "../extension";
 import type { Host } from "../host";
 import { KeptLists, type KeptList } from "../kept";
+import { toTransfer } from "../transfers";
 import { isUri, Range, TextEdit } from "./basics";
 import type { Commands } from "./commands";
 import { Diagnostics } from "./diagnostics";
@@ -20,7 +21,6 @@ import type { Documents } from "./documents";
 import { LanguageStatusSeverity } from "./enums";
 import { Disposable, reportError } from "./events";
 import { Color, DocumentDropOrPasteEditKind, CodeActionKind } from "./languageTypes";
-import { DataTransfer, DataTransferItem } from "./objects";
 import { observed, soon } from "./observed";
 
 type Api = typeof vscode.languages;
@@ -287,7 +287,7 @@ export class Languages {
     },
 
     drop: async (id, uri, at, data, token) => {
-      const found = await this.askOf<vscode.DocumentDropEdit | vscode.DocumentDropEdit[]>(id, uri, (provider: vscode.DocumentDropEditProvider, document) => provider.provideDocumentDropEdits(document, toPosition(at), this.transfer(data), tokenFor(token)), token);
+      const found = await this.askOf<vscode.DocumentDropEdit | vscode.DocumentDropEdit[]>(id, uri, (provider: vscode.DocumentDropEditProvider, document) => provider.provideDocumentDropEdits(document, toPosition(at), toTransfer(this.host, data), tokenFor(token)), token);
       return found && this.keep(id, Array.isArray(found) ? found : [found], convert.fromInsertion);
     },
     resolveInsertion: (id, item, token) =>
@@ -299,7 +299,7 @@ export class Languages {
         token,
       ),
     preparePaste: async (id, uri, ranges, data, token) => {
-      const transfer = this.transfer(data);
+      const transfer = toTransfer(this.host, data);
       const before = new Map(transfer);
       await this.askOf(id, uri, (provider: vscode.DocumentPasteEditProvider, document) => provider.prepareDocumentPaste?.(document, ranges.map(toRange), transfer, tokenFor(token)) as Result<undefined>, token);
       const added: { type: string; text: string }[] = [];
@@ -308,19 +308,9 @@ export class Languages {
     },
     paste: async (id, uri, ranges, data, { trigger, only }, token) => {
       const context: vscode.DocumentPasteEditContext = { triggerKind: trigger, only: only === undefined ? undefined : new DocumentDropOrPasteEditKind(only) };
-      return this.keep(id, await this.askOf<vscode.DocumentPasteEdit[]>(id, uri, (provider: vscode.DocumentPasteEditProvider, document) => provider.provideDocumentPasteEdits?.(document, ranges.map(toRange), this.transfer(data), context, tokenFor(token)), token), convert.fromInsertion);
+      return this.keep(id, await this.askOf<vscode.DocumentPasteEdit[]>(id, uri, (provider: vscode.DocumentPasteEditProvider, document) => provider.provideDocumentPasteEdits?.(document, ranges.map(toRange), toTransfer(this.host, data), context, tokenFor(token)), token), convert.fromInsertion);
     },
   };
-
-  /** What is pasted or dropped. A file's content comes when it is asked for. */
-  private transfer({ id, items }: TransferData): DataTransfer {
-    return new DataTransfer(
-      items.map(({ type, text, file }, index) => {
-        const content = file && { name: file.name, uri: file.uri as vscode.Uri | undefined, data: () => this.host.window.languages.transferred(id, index) };
-        return [type, new DataTransferItem(text ?? "", content)] as const;
-      }),
-    );
-  }
 
   // ---- Hierarchies ----
 

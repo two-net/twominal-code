@@ -3,9 +3,11 @@
 //
 //   npm run resources
 //
-// The commit below names the content: git checks every file against it. The
+// The commit below names the content: git checks every file against it. What
+// their programs need from npm is what VS Code's lock file names at that
+// commit, with its checksums; none of it runs while it is installed. The
 // result goes to src-tauri/resources/extensions/, which is part of the app.
-// Running it again does nothing unless this file has changed.
+// Running this again does nothing unless one of these files has changed.
 
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -28,38 +30,147 @@ const DECLARATIVE = [
   "theme-red", "theme-seti", "theme-solarized-dark", "theme-solarized-light", "theme-tomorrow-night-blue",
 ];
 
-/** Those with a program. It is put together from its source, as it is in VS Code. */
+/** The program in the extension, and the one that it starts to learn about the language. */
+const languageServer = (language) => ({
+  name: `${language}-language-features`,
+  parts: {
+    [`client/dist/node/${language}ClientMain.js`]: `client/src/node/${language}ClientMain.ts`,
+    [`server/dist/node/${language}ServerMain.js`]: `server/src/node/${language}ServerNodeMain.ts`,
+  },
+});
+
+/**
+ * Those with a program: what is put together from which source. The first part
+ * is the one that the app starts.
+ */
 const PROGRAMS = [
   // The lists of references, of calls and of types. Other extensions fill it as well.
-  { name: "references-view", entry: "src/extension.ts" },
+  { name: "references-view", parts: { "dist/extension.js": "src/extension.ts" } },
+  languageServer("json"),
+  languageServer("css"),
+  languageServer("html"),
+  { name: "typescript-language-features", parts: { "dist/extension.js": "src/extension.ts" } },
+  { name: "emmet", parts: { "dist/node/emmetNodeMain.js": "src/node/emmetNodeMain.ts" } },
 ];
 const ALL = [...DECLARATIVE, ...PROGRAMS.map(({ name }) => name)];
 
 /** What only building or testing them needs. */
-const LEFT_OUT = new Set(["build", "test", "src", "node_modules", "demo.png", "cgmanifest.json", "package-lock.json", ".npmrc", ".gitignore"]);
+const LEFT_OUT = new Set(["build", "test", "src", "node_modules", "demo.png", "cgmanifest.json", "package-lock.json", ".npmrc", ".npmignore", ".gitignore"]);
 const wanted = (path) => {
   const name = basename(path);
   return !LEFT_OUT.has(name) && !name.startsWith(".vscode") && !/^(tsconfig|esbuild).*/.test(name) && !/\.md$/i.test(name);
 };
+/** TypeScript without its own command, its typings and its translations. */
+const wantedOfTypeScript = (path) => !/^(bin|node_modules|_?tsc\.js|typescript\.d\.ts|tsserverlibrary.*|[a-z]{2}(-[a-z]+)?|README\.md|SECURITY\.md)$/.test(basename(path));
 
-const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+const scripts = dirname(fileURLToPath(import.meta.url));
+const root = join(scripts, "..");
+const standIn = (name) => join(scripts, "stand-ins", `${name}.mjs`);
+/** Packages that are not taken along, and what stands in for them. */
+const STAND_INS = { "@vscode/extension-telemetry": standIn("telemetry"), "vscode-tas-client": standIn("experiments"), "@vscode/fs-copyfile": standIn("copyFiles") };
+
 const target = join(root, "src-tauri", "resources", "extensions");
 const stamp = join(target, ".fetched");
-const version = createHash("sha256").update(readFileSync(fileURLToPath(import.meta.url))).digest("hex");
+const version = [fileURLToPath(import.meta.url), ...Object.values(STAND_INS)].reduce((hash, file) => hash.update(readFileSync(file)), createHash("sha256")).digest("hex");
 
 if (existsSync(stamp) && readFileSync(stamp, "utf8") === version) process.exit(0);
 
 const cache = join(root, "node_modules", ".cache", "twominal", `vscode-${COMMIT}`);
-const git = (...args) => execFileSync("git", ["-C", cache, ...args], { stdio: ["ignore", "ignore", "inherit"] });
-console.log(`Fetching the built-in extensions from ${REPOSITORY} (${COMMIT.slice(0, 10)})...`);
-mkdirSync(cache, { recursive: true });
-if (!existsSync(join(cache, ".git"))) {
-  git("init", "--quiet");
-  git("remote", "add", "origin", REPOSITORY);
+const source = join(cache, "extensions");
+const readJson = (path) => JSON.parse(readFileSync(path, "utf8"));
+
+function fetchSources() {
+  const git = (...args) => execFileSync("git", ["-C", cache, ...args], { stdio: ["ignore", "ignore", "inherit"] });
+  mkdirSync(cache, { recursive: true });
+  if (!existsSync(join(cache, ".git"))) {
+    git("init", "--quiet");
+    git("remote", "add", "origin", REPOSITORY);
+  }
+  const files = ["LICENSE.txt", "ThirdPartyNotices.txt", "package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", "build/npm/patches/", "extensions/package.json"];
+  git("sparse-checkout", "set", "--no-cone", ...files.map((file) => `/${file}`), ...ALL.map((name) => `/extensions/${name}/`));
+  git("fetch", "--quiet", "--depth", "1", "--filter=blob:none", "origin", COMMIT);
+  git("-c", "advice.detachedHead=false", "checkout", "--quiet", "--force", COMMIT);
 }
-git("sparse-checkout", "set", "--no-cone", "/LICENSE.txt", "/ThirdPartyNotices.txt", ...ALL.map((name) => `/extensions/${name}/`));
-git("fetch", "--quiet", "--depth", "1", "--filter=blob:none", "origin", COMMIT);
-git("-c", "advice.detachedHead=false", "checkout", "--quiet", "--force", COMMIT);
+
+/** What the programs are built from, as VS Code has it: its lock file is pnpm's. */
+function installPackages() {
+  // VS Code itself is a package there too, and needs very much.
+  const lock = join(cache, "pnpm-lock.yaml");
+  const text = readFileSync(lock, "utf8");
+  const from = text.indexOf("\n  .:\n", text.lastIndexOf("\nimporters:\n"));
+  const to = text.indexOf("\n  extensions:\n", from);
+  if (from < 0 || to < 0) throw new Error("VS Code's lock file is not as it was.");
+  writeFileSync(lock, text.slice(0, from) + text.slice(to));
+  writeFileSync(join(cache, "package.json"), '{ "private": true }\n');
+  // All that pnpm keeps is kept here, not in the home folder.
+  const own = join(cache, ".pnpm");
+  const places = Object.fromEntries(["CACHE", "CONFIG", "DATA", "STATE"].map((name) => [`XDG_${name}_HOME`, own]));
+  const projects = PROGRAMS.flatMap(({ name }) => [name, `${name}/server`]).filter((path) => existsSync(join(source, path, "package.json")));
+  execFileSync(
+    process.execPath,
+    [
+      join(root, "node_modules", "pnpm", "bin", "pnpm.mjs"),
+      ...["install", "--frozen-lockfile", "--prod", "--ignore-scripts", "--ignore-pnpmfile", "--reporter", "silent", "--store-dir", join(own, "store")],
+      // The lock file says which versions, and asking for news about them takes long.
+      ...["--config.minimum-release-age=0", "--config.update-notifier=false"],
+      ...["./extensions", ...projects.map((path) => `./extensions/${path}`)].flatMap((path) => ["--filter", path]),
+    ],
+    { cwd: cache, stdio: ["ignore", "inherit", "inherit"], env: { ...process.env, ...places } },
+  );
+}
+
+/** The manifest as the app takes it. */
+function settle(manifest, main) {
+  const { browser, aiKey, scripts: _scripts, dependencies, devDependencies, overrides, ...rest } = manifest;
+  return { ...rest, main: `./${main}` };
+}
+
+/** Packages that are in one of the programs, by name and version. */
+const taken = new Map();
+function take(modules) {
+  for (const id of modules) {
+    if (!id.startsWith(cache)) continue;
+    const [, name] = /.*\/node_modules\/((?:@[^/]+\/)?[^/]+)/.exec(id.slice(cache.length).replaceAll("\\", "/")) ?? [];
+    if (!name) continue;
+    const folder = id.slice(0, id.replaceAll("\\", "/").lastIndexOf(`/node_modules/${name}/`) + 14 + name.length);
+    taken.set(`${name}@${readJson(join(folder, "package.json")).version}`, folder);
+  }
+}
+/** Their licences, for the notices of the app. */
+function notices() {
+  const of = ([name, folder]) => {
+    const { license } = readJson(join(folder, "package.json"));
+    const file = readdirSync(folder).find((entry) => /^(licen[cs]e|copying)/i.test(entry) && statSync(join(folder, entry)).isFile());
+    return `${name} (${typeof license === "string" ? license : "see below"})\n\n${file ? readFileSync(join(folder, file), "utf8").trim() : "The package has no text of its licence."}\n`;
+  };
+  const line = `\n${"-".repeat(80)}\n\n`;
+  return `The programs of the extensions that come with Twominal Code contain these packages.\n${line}${[...taken].sort(([a], [b]) => (a < b ? -1 : 1)).map(of).join(line)}`;
+}
+
+async function bundle(name, to, parts) {
+  const from = join(source, name);
+  for (const [file, entry] of Object.entries(parts)) {
+    // Programs of their own can be modules of the newer kind.
+    const { type } = readJson(join(from, file.startsWith("server/") ? "server/package.json" : "package.json"));
+    const { output } = await build({
+      input: join(from, entry),
+      cwd: from,
+      platform: "node",
+      external: ["vscode", "typescript"],
+      resolve: { alias: STAND_INS, mainFields: ["module", "main"] },
+      // Theirs is made for their own way of building.
+      tsconfig: false,
+      transform: { decorator: { legacy: true } },
+      output: { file: join(to, file), format: type === "module" ? "esm" : "cjs", minify: true, codeSplitting: false },
+      logLevel: "warn",
+    });
+    take(output.flatMap((chunk) => chunk.moduleIds ?? []));
+  }
+}
+
+console.log(`Fetching the built-in extensions from ${REPOSITORY} (${COMMIT.slice(0, 10)})...`);
+fetchSources();
+installPackages();
 
 // Put together beside the old ones, so that a failure leaves those alone.
 const next = `${target}.next`;
@@ -67,26 +178,20 @@ rmSync(next, { recursive: true, force: true });
 mkdirSync(next, { recursive: true });
 for (const file of ["LICENSE.txt", "ThirdPartyNotices.txt"]) cpSync(join(cache, file), join(next, file));
 for (const name of DECLARATIVE) {
-  const from = join(cache, "extensions", name);
-  const { main, browser } = JSON.parse(readFileSync(join(from, "package.json"), "utf8"));
+  const { main, browser } = readJson(join(source, name, "package.json"));
   if (main || browser) throw new Error(`${name} has a program, so it has to be built.`);
-  cpSync(from, join(next, name), { recursive: true, filter: wanted });
+  cpSync(join(source, name), join(next, name), { recursive: true, filter: wanted });
 }
-for (const { name, entry } of PROGRAMS) {
-  const from = join(cache, "extensions", name);
-  const { main } = JSON.parse(readFileSync(join(from, "package.json"), "utf8"));
-  cpSync(from, join(next, name), { recursive: true, filter: wanted });
-  await build({
-    input: join(from, entry),
-    cwd: from,
-    platform: "node",
-    external: ["vscode"],
-    // Theirs is made for their own way of building.
-    tsconfig: false,
-    output: { file: join(next, name, `${main.replace(/\.js$/, "")}.js`), format: "cjs", minify: true },
-    logLevel: "warn",
-  });
+for (const { name, parts } of PROGRAMS) {
+  const to = join(next, name);
+  cpSync(join(source, name), to, { recursive: true, filter: wanted });
+  writeFileSync(join(to, "package.json"), JSON.stringify(settle(readJson(join(source, name, "package.json")), Object.keys(parts)[0]), null, 2));
+  await bundle(name, to, parts);
 }
+// Several of them use TypeScript, and look for it there.
+const typescript = join(source, "node_modules", "typescript");
+cpSync(typescript, join(next, "node_modules", "typescript"), { recursive: true, dereference: true, filter: wantedOfTypeScript });
+writeFileSync(join(next, "ThirdPartyNotices-programs.txt"), notices());
 writeFileSync(join(next, ".fetched"), version);
 rmSync(target, { recursive: true, force: true });
 renameSync(next, target);

@@ -12,6 +12,7 @@ import { deletePath, errorMessage, findFiles, watch, type ExcludeSpec, type File
 import { settingValue } from "../../config/settingValue";
 import { decorationsChanged, registerDecorationProvider, type FileDecoration } from "../../decorations/decorations";
 import { registerFileOperationParticipant } from "../../files/fileOperations";
+import { onDidChangeSchemas } from "../../jsonSchemas";
 import { notifications } from "../../notifications/notifications";
 import { excludeSpecs, type GlobExpression } from "../../quickinput/queries";
 import { themeColor } from "../../themes/themeService";
@@ -166,6 +167,11 @@ export function fileServices({ host, store }: HostRun): WindowServices["files"] 
       watches.delete(id);
     },
     trash: (uri) => deletePath(uri.fsPath, true),
+    readOwn: async (uri) => {
+      if (uri.scheme !== "vscode") throw new Error(`${uri.scheme}: has no files of the app.`);
+      const { bytes } = await (await resources.store(monacoUri(uri))).read();
+      return bytes;
+    },
     onProvider: (scheme, { readonly }) => {
       providers.get(scheme)?.dispose();
       providers.set(scheme, resources.register(scheme, (uri) => storeOf(host.files, uri, readonly)));
@@ -190,6 +196,7 @@ export function fileServices({ host, store }: HostRun): WindowServices["files"] 
 /** Tells the host of changes, and lets extensions take part in what the user does with files. */
 export function followFiles({ host, store }: HostRun): void {
   store.add(onDidFilesChange((changes) => host.files.onChanged(changesData(changes))));
+  store.add(onDidChangeSchemas((uris) => host.files.onChanged(uris.map((uri) => ({ type: KINDS.changed, uri })))));
   store.add(
     registerFileOperationParticipant({
       before: async (operation, files) => {

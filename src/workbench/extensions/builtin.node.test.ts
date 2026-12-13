@@ -33,7 +33,7 @@ const { registerThemePoints } = await import("./themePoints");
 
 const entries = existsSync(ROOT)
   ? readdirSync(ROOT, { withFileTypes: true })
-      .filter((d) => d.isDirectory())
+      .filter((d) => d.isDirectory() && existsSync(join(ROOT, d.name, "package.json")))
       .map(({ name }) => {
         const path = join(ROOT, name);
         const json = (file: string) => (existsSync(join(path, file)) ? (JSON.parse(readFileSync(join(path, file), "utf8")) as unknown) : undefined);

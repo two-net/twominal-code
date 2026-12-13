@@ -120,7 +120,7 @@ Colours by meaning (semantic tokens) come from extensions as types and modifiers
 
 **Formatting and saving.** `workbench/editor/formatting.ts` decides which extension formats a language. `saveFlow.ts` in the editor core calls what is to happen before a save, and `workbench/editor/saveActions.ts` is that: fixes, then formatting, each with a limit.
 
-`monacoServices.ts` joins VS Code's languages to Monaco's own help with JSON and TypeScript, until the extensions with that job can run.
+For JSON, CSS, HTML and TypeScript, VS Code's extensions that come with the app know more than Monaco. `monacoServices.ts` has Monaco's own services for the time without them: safe mode, an extension that the user has disabled, or a host that does not start any more. `hostService.ts` decides which are on, so that never both answer.
 
 ## Motion
 
@@ -256,9 +256,9 @@ Text that may be Markdown, or has to be asked for first, is told with `hover()` 
 
 Commands, menus, keys and views of an extension are left out until `setCommandRunner` has been called, because only the extension's program can run or fill them. `prepareExtensionHost()` does that before manifests are read. In safe mode nothing does.
 
-JSON schemas of extensions are files that `src/workbench/jsonSchemas.ts` gives to Monaco's JSON language, once a JSON file is open. Schemas at web addresses are not loaded.
+The JSON extension finds the schemas of other extensions by itself. The app's own, such as that of `settings.json`, are files under `vscode://schemas/` for it and for everyone else. `setJsonSchema` in `src/workbench/jsonSchemas.ts` adds one. The same module gives all schemas to Monaco's JSON language when that one is used.
 
-Extensions that come with the app are ordinary ones, with `source.kind` "builtin". `scripts/builtin-extensions.mjs` names them and the commit of VS Code they are from, and puts those with a program together from their source. They are not in this repository. The References view, with the hierarchies of calls and types, is one of them (`references-view`), so that other extensions can fill it as they do in VS Code.
+Extensions that come with the app are ordinary ones, with `source.kind` "builtin". `scripts/builtin-extensions.mjs` names them and the commit of VS Code they are from, and puts those with a program together from their source, with the npm packages that VS Code's own lock file names. `scripts/stand-ins` has what replaces a package that is not taken along, such as telemetry. They are not in this repository. The References view, with the hierarchies of calls and types, is one of them (`references-view`), so that other extensions can fill it as they do in VS Code. Their programs use some API that is not stable yet. `node/api/proposed.ts` has that, for them only.
 
 `installed.json` is the truth about what is installed. An update unpacks beside the old version and then changes that file, so a window that runs the old version keeps its files. Folders that the file does not name go when no window uses them (`sweep`).
 

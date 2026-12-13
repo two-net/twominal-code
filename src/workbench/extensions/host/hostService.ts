@@ -3,6 +3,7 @@
 
 import { effect, signal, untracked } from "@preact/signals";
 import { monaco } from "../../../editor-core/monaco";
+import { MONACO_SERVICES, setMonacoServices, type MonacoService } from "../../../editor-core/monacoServices";
 import { join } from "../../../base/paths";
 import type { ExtensionEntry } from "../../../extension-host/client/catalog";
 import { ExtensionHostClient, type HostProcess, type HostRun } from "../../../extension-host/client/hostClient";
@@ -188,6 +189,22 @@ export const extensionHost = new ExtensionHostClient({
   },
 });
 
+/** The extensions that come with the app and know more than Monaco about its languages. */
+const LANGUAGE_EXTENSIONS: Record<MonacoService, string> = {
+  json: "vscode.json-language-features",
+  css: "vscode.css-language-features",
+  html: "vscode.html-language-features",
+  typescript: "vscode.typescript-language-features",
+};
+/** Monaco's own services are for languages whose extension is not there, or cannot run (SRS EXT-14). */
+function followMonacoServices(): void {
+  effect(() => {
+    const enabled = new Set(extensionCatalog.enabled.value.map(({ key }) => key));
+    const off = product.safeMode || extensionHost.state.value === "failed";
+    setMonacoServices(new Set(MONACO_SERVICES.filter((service) => off || !enabled.has(LANGUAGE_EXTENSIONS[service]))));
+  });
+}
+
 /** For what starts extensions: "onView:x", "onLanguage:python" and so on. */
 export const activateByEvent = (event: string) => extensionHost.activateByEvent(event);
 
@@ -205,6 +222,7 @@ async function runCommand(extension: string, id: string, args: unknown[]): Promi
 
 /** Before contributions are read: what manifests declare can then be run. */
 export function prepareExtensionHost(): void {
+  followMonacoServices();
   setCommandRunner(runCommand);
   onDidShowPane((id) => void activateByEvent(`onView:${id}`));
   startEnvironment();

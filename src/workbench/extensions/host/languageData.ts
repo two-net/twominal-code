@@ -86,7 +86,11 @@ export const locationData = ({ uri, range, originSelectionRange, targetSelection
   selection: targetSelectionRange && rangeData(targetSelectionRange),
 });
 
-export const monacoHover = ({ contents, range }: HoverData): monaco.languages.Hover => ({ contents: contents.map(markdownOf), ...(range && { range: monacoRange(range) }) });
+export const monacoHover = ({ contents, range, levels }: HoverData): monaco.languages.Hover => ({
+  contents: contents.map(markdownOf),
+  ...(range && { range: monacoRange(range) }),
+  ...(levels && { canIncreaseVerbosity: levels.more, canDecreaseVerbosity: levels.less }),
+});
 export const hoverData = ({ contents, range }: monaco.languages.Hover): HoverData => ({ contents: contents.map((text) => textData(text) as MarkdownData), range: range && rangeData(range) });
 
 // ---- Completions ----

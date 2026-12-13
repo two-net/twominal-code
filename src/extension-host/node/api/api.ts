@@ -24,6 +24,7 @@ import { Languages } from "./languages";
 import * as language from "./languageTypes";
 import * as objects from "./objects";
 import { Links } from "./links";
+import { withProposed } from "./proposed";
 import { QuickInputs } from "./quickInput";
 import { Scm } from "./scm";
 import { Trees } from "./trees";
@@ -173,6 +174,6 @@ export class ApiParts {
       chat: unfinished<typeof vscode.chat>("chat"),
       lm: unfinished<typeof vscode.lm>("lm"),
     } satisfies Checked;
-    return Object.freeze(api) as unknown as Api;
+    return withProposed(Object.freeze(api) as unknown as Api, this, extension);
   }
 }

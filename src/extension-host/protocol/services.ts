@@ -469,6 +469,8 @@ export interface WindowServices {
   };
   workspace: {
     updateFolders(start: number, remove: number, add: { uri: UriLike; name?: string }[]): Promise<void>;
+    /** Asks the user to trust the workspace, if they do not yet. */
+    requestTrust(extension: string, reason: string | undefined): Promise<boolean>;
   };
   files: {
     find(include: PatternData, exclude: PatternData | null | undefined, limit: number | undefined, token?: Token): Promise<UriLike[]>;
@@ -476,6 +478,8 @@ export interface WindowServices {
     onWatch(id: number, path: string, recursive: boolean): void;
     onUnwatch(id: number): void;
     trash(uri: UriLike): Promise<void>;
+    /** A file of the app itself, such as a JSON schema, under "vscode:". */
+    readOwn(uri: UriLike): Promise<Uint8Array>;
     onProvider(scheme: string, options: { readonly: boolean }): void;
     onProviderGone(scheme: string): void;
     onProviderChanges(changes: FileChangeData[]): void;

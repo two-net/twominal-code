@@ -117,7 +117,8 @@ const disk = {
 };
 
 interface Provided {
-  extension: Extension;
+  /** None: the app itself. */
+  extension?: Extension;
   provider: vscode.FileSystemProvider;
   readonly: boolean;
 }
@@ -143,6 +144,26 @@ export class Files {
     private readonly folders: () => readonly vscode.WorkspaceFolder[],
   ) {
     this.fs = this.createFileSystem();
+    this.providers.set("vscode", { provider: this.createOwnFiles(), readonly: true });
+  }
+
+  /** What the app has for extensions to read. The window says when it is something else. */
+  private createOwnFiles(): vscode.FileSystemProvider {
+    const refuse = (uri: vscode.Uri) => {
+      throw FileSystemError.NoPermissions(uri);
+    };
+    const readFile = (uri: vscode.Uri) => this.host.window.files.readOwn(uri);
+    return {
+      onDidChangeFile: new EventEmitter<vscode.FileChangeEvent[]>().event,
+      watch: () => new Disposable(() => undefined),
+      stat: async (uri) => ({ type: FileType.File, ctime: 0, mtime: 0, size: (await readFile(uri)).length }),
+      readFile,
+      readDirectory: refuse,
+      createDirectory: refuse,
+      writeFile: refuse,
+      delete: refuse,
+      rename: refuse,
+    };
   }
 
   // ---- Reading and writing ----
@@ -157,7 +178,7 @@ export class Files {
   private async provided<T>(uri: vscode.Uri, call: (provider: vscode.FileSystemProvider) => T, writes = false): Promise<Awaited<T>> {
     const { extension, provider, readonly } = await this.provider(uri);
     if (writes && readonly) throw FileSystemError.NoPermissions(uri);
-    return await extension.run(() => call(provider));
+    return await (extension ? extension.run(() => call(provider)) : call(provider));
   }
 
   private createFileSystem(): vscode.FileSystem {
@@ -258,7 +279,8 @@ export class Files {
       if (outside) this.host.window.files.onWatch(id, base.fsPath, recursive);
     } else if (base) {
       const provided = this.providers.get(base.scheme);
-      provider = provided?.extension.run(() => provided.provider.watch(base as vscode.Uri, { recursive, excludes: [] }));
+      const watch = () => provided?.provider.watch(base as vscode.Uri, { recursive, excludes: [] });
+      provider = provided?.extension ? provided.extension.run(watch) : watch();
     }
     return Object.freeze<vscode.FileSystemWatcher>({
       ignoreCreateEvents,

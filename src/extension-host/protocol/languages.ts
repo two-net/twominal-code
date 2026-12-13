@@ -84,6 +84,13 @@ export interface LocationData {
 export interface HoverData {
   contents: MarkdownData[];
   range?: RangeData;
+  /** One that can say more or less about the same. It is asked for with the number. */
+  levels?: { id: number; more: boolean; less: boolean };
+}
+/** The same again, with more (1) or less (-1) than the hover with this number said. */
+export interface HoverStep {
+  from: number;
+  delta: number;
 }
 
 export interface CompletionData {
@@ -275,7 +282,7 @@ export interface HostLanguages {
   resolveCodeLens(id: number, item: KeptData, token?: Token): Promise<CodeLensData | undefined>;
   /** For the five features that answer with places. */
   locations(id: number, uri: UriLike, at: PositionData, context?: { declaration: boolean }, token?: Token): Promise<LocationData[] | undefined>;
-  hover(id: number, uri: UriLike, at: PositionData, token?: Token): Promise<HoverData | undefined>;
+  hover(id: number, uri: UriLike, at: PositionData, step: HoverStep | undefined, token?: Token): Promise<HoverData | undefined>;
   evaluatableExpression(id: number, uri: UriLike, at: PositionData, token?: Token): Promise<{ range: RangeData; expression?: string } | undefined>;
   inlineValues(id: number, uri: UriLike, range: RangeData, context: { frameId: number; stopped: RangeData }, token?: Token): Promise<InlineValueData[] | undefined>;
   highlights(id: number, uri: UriLike, at: PositionData, token?: Token): Promise<{ range: RangeData; kind?: number }[] | undefined>;

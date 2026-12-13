@@ -634,6 +634,7 @@ declare module "monaco-editor/languages/features/typescript/tsMode" {
   export class WorkerManager {
     constructor(mode: string, defaults: typescript.LanguageServiceDefaults);
     getLanguageServiceWorker(...uris: Uri[]): Promise<unknown>;
+    dispose(): void;
   }
   export class LibFiles {
     constructor(worker: Worker);

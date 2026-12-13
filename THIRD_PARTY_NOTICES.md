@@ -32,7 +32,9 @@ Some parts of the workbench are taken or adapted from [Visual Studio Code](https
 
 ### Extensions that come with the app
 
-The languages, grammars, snippets and themes in `resources/extensions`, and the References view, are the built-in extensions of [Visual Studio Code](https://github.com/microsoft/vscode) 1.150.0, unmodified, under the MIT licence, Copyright (c) 2015 - present Microsoft Corporation. Many of the grammars come from other projects. Their notices are in `resources/extensions/ThirdPartyNotices.txt`, which is part of the app.
+The languages, grammars, snippets and themes in `resources/extensions`, the References view, Emmet, and the help with TypeScript, JSON, CSS and HTML are the built-in extensions of [Visual Studio Code](https://github.com/microsoft/vscode) 1.150.0, under the MIT licence, Copyright (c) 2015 - present Microsoft Corporation. Their programs are built from the unmodified source. Three of the packages that they use are not taken along: `@vscode/extension-telemetry`, `vscode-tas-client` and `@vscode/fs-copyfile`. `scripts/stand-ins` has what is there instead, and nothing is reported to Microsoft. Many of the grammars come from other projects. Their notices are in `resources/extensions/ThirdPartyNotices.txt`, and those of the packages in the programs in `ThirdPartyNotices-programs.txt` beside it. Both are part of the app.
+
+`resources/extensions/node_modules/typescript` has [TypeScript](https://github.com/microsoft/TypeScript), under the Apache License 2.0, Copyright Microsoft Corporation, without its command and its translations. Its licence and notices are beside it.
 
 ### Node.js
 

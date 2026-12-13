@@ -22,6 +22,7 @@ import { LanguageStatusSeverity } from "./enums";
 import { Disposable, reportError } from "./events";
 import { Color, DocumentDropOrPasteEditKind, CodeActionKind } from "./languageTypes";
 import { observed, soon } from "./observed";
+import { VerboseHover } from "./verboseHover";
 
 type Api = typeof vscode.languages;
 type Result<T> = vscode.ProviderResult<T>;
@@ -62,6 +63,8 @@ export function matchSelector(selector: vscode.DocumentSelector, { uri, language
 }
 
 export class Languages {
+  /** The last that can say more. */
+  private lastHover: { id: number; hover: vscode.Hover } | undefined;
   readonly diagnostics: Diagnostics;
   readonly kept = new KeptLists();
   private readonly providers = new Map<number, Provider>();
@@ -174,7 +177,18 @@ export class Languages {
       const more = context ? [{ includeDeclaration: context.declaration }] : [];
       return convert.fromLocations(await this.askOf(id, uri, (provider, document) => provider[method](document, toPosition(at), ...more, tokenFor(token)) as Result<vscode.Definition>, token));
     },
-    hover: async (id, uri, at, token) => convert.fromHover(await this.askOf(id, uri, (provider: vscode.HoverProvider, document) => provider.provideHover(document, toPosition(at), tokenFor(token)), token)),
+    hover: async (id, uri, at, step, token) => {
+      type Ask = (document: vscode.TextDocument, at: vscode.Position, token: vscode.CancellationToken, context?: object) => Result<vscode.Hover>;
+      // Only the last one is asked for again.
+      const previousHover = step && this.lastHover?.id === step.from ? this.lastHover.hover : undefined;
+      if (step && !previousHover) return undefined;
+      const context = step && { verbosityDelta: step.delta, previousHover };
+      const found = await this.askOf<vscode.Hover>(id, uri, (provider: vscode.HoverProvider, document) => (provider.provideHover as Ask)(document, toPosition(at), tokenFor(token), context), token);
+      const data = convert.fromHover(found);
+      if (!data || !(found instanceof VerboseHover)) return data;
+      this.lastHover = { id: (this.lastHover?.id ?? 0) + 1, hover: found };
+      return { ...data, levels: { id: this.lastHover.id, more: !!found.canIncreaseVerbosity, less: !!found.canDecreaseVerbosity } };
+    },
     evaluatableExpression: async (id, uri, at, token) => {
       const found = await this.askOf(id, uri, (provider: vscode.EvaluatableExpressionProvider, document) => provider.provideEvaluatableExpression(document, toPosition(at), tokenFor(token)), token);
       return found && { range: fromRange(found.range), expression: found.expression };

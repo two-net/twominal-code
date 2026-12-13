@@ -68,8 +68,8 @@ It changes one of these files only when you change a setting or a key binding th
 
 Known limits, until later work:
 
-- The programs of VS Code extensions run, but they do not have all of the extension API yet ([#11](https://github.com/two-net/twominal-code/issues/11)). They can use commands, documents and editors, files, settings, storage and secrets, and can show messages, lists, progress, status bar items, output, tree views and pages of their own (webviews). They can add completions and the other language features, editors for files (custom editors), terminals, tasks, debuggers, source control, tests, comments and sign-ins. They cannot yet add notebooks or AI features. The log says which missing part an extension asked for. Until the rest is there:
-  - Syntax colouring and typing rules are VS Code's, for all of its languages. Completions and checks are what the Monaco editor has built in: for TypeScript, JavaScript, JSON, CSS and HTML. TypeScript and JavaScript type checks are off, because without a project's own language server they would report false errors.
+- The programs of VS Code extensions run, but they do not have all of the extension API yet ([#11](https://github.com/two-net/twominal-code/issues/11)). They can use commands, documents and editors, files, settings, storage and secrets, and can show messages, lists, progress, status bar items, output, tree views and pages of their own (webviews). They can add completions and the other language features, editors for files (custom editors), terminals, tasks, debuggers, source control, tests, comments and sign-ins. They cannot yet add notebooks or AI features. The log says which missing part an extension asked for.
+- In [safe mode](#starting), TypeScript, JavaScript, JSON, CSS and HTML only have what the Monaco editor knows about them, without type checks.
 - Files dragged in from Finder are not opened yet; drag and drop works within the app (tabs, the explorer, editor groups).
 - It has been built and tested on macOS only so far ([#18](https://github.com/two-net/twominal-code/issues/18)).
 - On macOS, the first time a debugger starts a program, the system asks for permission to use the developer tools. Until that is allowed, a C, C++, Rust or Swift debug session waits at the start.
@@ -102,7 +102,7 @@ The search box knows VS Code's filters, such as `@installed`, `@disabled`, `@upd
 
 **Which ones fit.** Twominal Code has the extension API of VS Code 1.150. If the newest version of an extension needs a later one, the newest that fits is installed. If none fits, it says why. Some extensions cannot work here. Microsoft's license keeps a few to its own products (C/C++, Pylance, C# Dev Kit, Live Share), and extensions for working on another computer or in a container need parts that this app does not have. The view names what you could use instead.
 
-**What comes with the app.** VS Code's own languages, with their grammars, snippets and typing rules, and its themes. Type `@builtin` in the search box to see them. They can be disabled, but not removed.
+**What comes with the app.** VS Code's own languages, with their grammars, snippets and typing rules, and its themes. For TypeScript, JavaScript, JSON, CSS and HTML there is also what VS Code knows about them: completions, type checks of the whole project, definitions, renaming and the rest. Emmet's abbreviations work too. Type `@builtin` in the search box to see all of them. They can be disabled, but not removed. They are built from VS Code's source without its telemetry: none of them reports anything to Microsoft or to us. Two of them fetch what they need from the web: the JSON extension gets schemas from a few known places (`json.schemaDownload.enable`), and TypeScript gets the types of packages that a JavaScript project uses from npm (`js/ts.tsserver.automaticTypeAcquisition.enabled`).
 
 **When they run.** An extension starts when something needs it: a command of its own, a file in its language, or a file in the folder that it looks for. All of a window's extensions run in one process beside the window, so a slow one does not hold up your typing. If one keeps the others waiting for three seconds, Twominal Code names it and offers to restart them all. If the process crashes, it is started again. After three crashes within five minutes it stays off until you choose **Restart Extensions**. **Developer: Show Running Extensions** in the Command Palette lists what has started, why, and how long each took. What extensions print is in **Output › Extension Host**. They run on a Node.js 24 that comes with the app, so you need none of your own.
 
@@ -480,7 +480,7 @@ npm install
 npm run tauri dev       # the app, reloading as the code changes
 ```
 
-Both this and the build first run `npm run resources`, which puts together what comes with the app: VS Code's built-in extensions, from GitHub with Git, and Node.js, from nodejs.org. Each is fetched once, and again when its script in `scripts/` changes. It also builds the program that runs extensions. After changing that (`src/extension-host/node/`), run `npm run build:host` and restart the app.
+Both this and the build first run `npm run resources`, which puts together what comes with the app: VS Code's built-in extensions, from GitHub with Git, what their programs need, from npm, and Node.js, from nodejs.org. Each is fetched once, and again when its script in `scripts/` changes. It also builds the program that runs extensions. After changing that (`src/extension-host/node/`), run `npm run build:host` and restart the app.
 
 Checks, as for every commit:
 

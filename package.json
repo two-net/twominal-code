@@ -40,6 +40,7 @@
     "@types/node": "^22.20.8",
     "@types/vscode": "1.150.0",
     "happy-dom": "^21.0.4",
+    "pnpm": "12.16.0",
     "rolldown": "^1.4.0",
     "typescript": "^7.0.2",
     "vite": "^8.4.2",

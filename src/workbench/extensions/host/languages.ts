@@ -28,6 +28,9 @@ import type { Kept } from "./languageData";
 import { languageQueries } from "./languageQueries";
 import { transfersOf } from "./transfers";
 
+/** Hovers that can say more or less, by the host's number of them. */
+const hoverNumbers = new WeakMap<monaco.languages.Hover, number>();
+
 type Model = monaco.editor.ITextModel;
 type Token = monaco.CancellationToken;
 type Add<F extends Feature> = (selector: monaco.languages.LanguageSelector, options: ProviderOptions[F], changes: Emitter<void>) => Disposable;
@@ -208,13 +211,18 @@ export function languageServices(run: HostRun, documents: HostDocuments): Window
       references: (selector) => service.referenceProvider.register(selector, { provideReferences: locations(id, true) }),
       hover: (selector) =>
         service.hoverProvider.register(selector, {
-          provideHover: async (model, position, token) => {
-            const found = await about(model, token, (inner) => remote.hover(id, uris(model), at(position), inner));
+          provideHover: async (model, position, token, context?: monaco.languages.HoverContext) => {
+            const { verbosityDelta, previousHover } = context?.verbosityRequest ?? {};
+            const from = previousHover && hoverNumbers.get(previousHover);
+            const step = from === undefined ? undefined : { from, delta: verbosityDelta! };
+            const found = await about(model, token, (inner) => remote.hover(id, uris(model), at(position), step, inner));
             if (!found) return undefined;
             // Without a place, it is about the word there. Monaco shows none that has no place.
             const word = model.getWordAtPosition(position);
             const [start, end] = word ? [word.startColumn, word.endColumn] : [position.column, position.column];
-            return { range: new monaco.Range(position.lineNumber, start, position.lineNumber, end), ...data.monacoHover(found) };
+            const hover = { range: new monaco.Range(position.lineNumber, start, position.lineNumber, end), ...data.monacoHover(found) };
+            if (found.levels) hoverNumbers.set(hover, found.levels.id);
+            return hover;
           },
         }),
       evaluatableExpression: (selector) =>

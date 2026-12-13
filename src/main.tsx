@@ -61,6 +61,7 @@ import { startAccounts } from "./workbench/accounts/accountsContribution";
 import { startLinks } from "./workbench/links/links";
 import { startComments } from "./workbench/comments/commentsContribution";
 import { startTesting } from "./workbench/testing/testingContribution";
+import { startJsonSchemas } from "./workbench/jsonSchemas";
 import { startScm } from "./workbench/scm/scmContribution";
 import { startTimeline } from "./workbench/timeline/timelineContribution";
 import { startDebug } from "./workbench/debug/debugContribution";
@@ -103,6 +104,7 @@ export async function start(): Promise<void> {
   await startWorkspace();
   startMonaco(() => editors.activeCodeEditor() ?? null);
   startMonacoBridge();
+  startJsonSchemas();
   startMotion();
   startThemes();
   splash.stage("Restoring the session");

@@ -26,7 +26,7 @@ import { quickInput, type QuickPickItem } from "../quickinput/quickinput";
 import { workspaceMemento } from "../session/session";
 import type { InputConfig, Os, TaskFolder } from "../tasks/taskConfig";
 import { configureTasks, launchVariableContext, runTaskForDebug } from "../tasks/taskService";
-import { setMadeJsonSchema } from "../jsonSchemas";
+import { setJsonSchema } from "../jsonSchemas";
 import { resolveVariables, VariableCancelled, VariableError } from "../tasks/variables";
 import type { TerminalInstance, TerminalLaunch } from "../terminal/terminalInstance";
 import { automationShell, createTerminal, setActiveTerminal, TERMINAL_VIEW_ID } from "../terminal/terminalService";
@@ -960,7 +960,7 @@ export function startDebugService(): void {
   // What debuggers say about their configurations completes and checks launch.json.
   effect(() => {
     void debuggers.value;
-    setMadeJsonSchema("twominal://schemas/launch", [".vscode/launch.json"], () => launchSchema(debuggers.peek()));
+    setJsonSchema("vscode://schemas/launch", [".vscode/launch.json"], () => launchSchema(debuggers.peek()));
   });
 
   breakpoints.onChange = (change) => {

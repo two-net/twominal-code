@@ -87,6 +87,10 @@ export class Workspace {
     return true;
   }
 
+  requestTrust(extension: Extension, reason?: string): Promise<boolean> {
+    return this.trusted ? Promise.resolve(true) : this.host.window.workspace.requestTrust(extension.id, reason);
+  }
+
   api(extension: Extension): Api {
     const part = this;
     const { documents, files, configuration, host } = this;

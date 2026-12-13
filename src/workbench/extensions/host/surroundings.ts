@@ -13,10 +13,11 @@ import { errorMessage, isPlatformError, onSecretsChanged, readTextFile, secretGe
 import { mainLog } from "../../output/output";
 import { product } from "../../product";
 import { activeTheme } from "../../themes/themeService";
-import { workspaceTrusted } from "../../trust/trust";
+import { requestTrust, workspaceTrusted } from "../../trust/trust";
 import { addFoldersToWorkspace } from "../../window/workspaceCommands";
 import { isUntitledWorkspace, updateWorkspaceFile, workbenchState, workspaceFolders } from "../../workspace";
 import { addFolders, removeFolders } from "../../workspaceFile";
+import { extensionCatalog } from "../extensionsService";
 
 /** The API's numbers. */
 const THEME_KINDS = { light: 1, dark: 2, hcDark: 3, hcLight: 4 } as const;
@@ -65,6 +66,7 @@ export const secretServices: WindowServices["secrets"] = {
 };
 
 export const workspaceServices: WindowServices["workspace"] = {
+  requestTrust: (extension, reason) => requestTrust(reason ?? `The extension ${extensionCatalog.entry(extension)?.name ?? extension} needs to run something of this workspace.`),
   updateFolders: async (start, remove, add) => {
     const added = add.map(({ uri, name }) => {
       if (uri.scheme !== "file") throw new Error(`A workspace can only have folders of the disk, and ${uri.toString()} is elsewhere.`);

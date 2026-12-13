@@ -13,7 +13,7 @@ const busy = (name, get) => [{ target: "PERF-5", what: `${name}, frames in the w
 const as = (target, rows) => rows.map((row) => ({ ...row, target }));
 
 const ROWS = {
-  start: [{ target: "PERF-1", what: "Start, median of 10", limit: "≤ 2 s", value: (r) => r.median, met: (n) => n <= 2000, show: ms, worst: Math.max }],
+  start: [{ target: "PERF-1", what: "Start, median of 10", limit: "≤ 2 s", value: (r) => r.median, met: (n) => n <= 2000, show: ms, worst: Math.max }, { target: "PERF-1", what: "Longest frame in the 4 seconds after it, median", limit: "", value: (r) => r.after, met: () => true, show: ms, worst: Math.max }],
   "start-extensions": [{ target: "PERF-1", what: "Start with 20 more extensions, median of 10", limit: "≤ 4 s", value: (r) => r.median, met: (n) => n <= 4000, show: ms, worst: Math.max }],
   typing: [...typed("Typing in a file of 10,000 lines", (r) => r["src/big.ts"]), ...typed("The same with every third line changed since the last commit", (r) => r["src/changed.ts"]), ...typed("The same in Vim mode", (r) => r.vim)],
   scrolling: [...smooth("Scrolling the editor", (r) => r.editor), ...smooth("Scrolling the Explorer", (r) => r.explorer), ...smooth("Scrolling the terminal", (r) => r.terminal), ...smooth("Scrolling a transcript", (r) => r.transcript), { target: "PERF-3", what: "Longest frame while a terminal gets 400,000 lines", limit: "", value: (r) => r.terminalOutput.longest, met: () => true, show: ms, worst: Math.max }],

@@ -16,7 +16,7 @@
 // While it runs, the window has to stay in front: the system draws a covered
 // one less often. Leave the computer alone, and plugged in.
 
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { cpus, homedir, release, totalmem } from "node:os";
 import { dirname, join } from "node:path";
@@ -93,7 +93,7 @@ async function end() {
 async function launch(scenario, stays, limit = 480_000) {
   if (ours().length) await end();
   const result = join(cache, "result.json");
-  rmSync(result, { force: true });
+  for (const file of [result, `${result}.rest`]) rmSync(file, { force: true });
   writeFileSync(join(project, "perf.json"), JSON.stringify({ scenario, result, thread: THREAD }));
   const before = new Set(processes().filter(isWebKit).map(({ pid }) => pid));
   const launchedAt = Date.now();
@@ -202,7 +202,8 @@ async function idle() {
     const last = belongs();
     const passed = (Date.now() - from) / 1000;
     const each = [...last.values()].map(({ pid, time, program }) => ({ program: program.split("/").at(-1), percent: ((time - (first.get(pid)?.time ?? 0)) / passed) * 100 }));
-    return { result: { percent: each.reduce((sum, { percent }) => sum + percent, 0), each: each.sort((a, b) => b.percent - a.percent) } };
+    const rest = existsSync(join(cache, "result.json.rest")) ? readFileSync(join(cache, "result.json.rest"), "utf8").split("\n") : [];
+    return { result: { rest, percent: each.reduce((sum, { percent }) => sum + percent, 0), each: each.sort((a, b) => b.percent - a.percent) } };
   });
 }
 
@@ -237,6 +238,9 @@ const machine = {
   commit: execFileSync("git", ["-C", root, "describe", "--always", "--dirty"], { encoding: "utf8" }).trim(),
 };
 
+// Nobody touches the computer meanwhile, and a window on a display that is off draws nothing.
+const awake = spawn("caffeinate", ["-disu", "-w", String(process.pid)], { stdio: "ignore" });
+
 const results = {};
 let failed = false;
 try {
@@ -253,6 +257,7 @@ try {
     }
   }
 } finally {
+  awake.kill();
   await end();
   for (const folder of ["Application Support", "Caches", "WebKit"]) rmSync(library(folder), { recursive: true, force: true });
 }

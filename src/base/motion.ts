@@ -5,7 +5,7 @@
 // the layout and the focus are final before it starts, and nothing waits for
 // it to end. The rules are in docs/architecture.md, under "Motion".
 
-import { computed, signal } from "@preact/signals";
+import { computed, signal, type ReadonlySignal } from "@preact/signals";
 
 /** "reduced": fades, but nothing moves. */
 export type MotionLevel = "full" | "reduced" | "off";
@@ -111,6 +111,8 @@ export function beyond(side: Side): Keyframe {
 export const REST_AFTER_MS = 10_000;
 
 const resting = signal(false);
+/** Nobody has used the window for that long. */
+export const isResting: ReadonlySignal<boolean> = resting;
 
 /** Whether carets that are set to blink do: not with motion off, and not while nobody uses the window. */
 export const caretBlinks = computed(() => motionLevel.value !== "off" && !resting.value);
@@ -133,6 +135,7 @@ export function watchInput(target: EventTarget = window): void {
     wait(REST_AFTER_MS);
     resting.value = false;
   };
-  for (const type of ["keydown", "pointerdown", "pointermove", "wheel", "focus"]) target.addEventListener(type, onInput, { capture: true, passive: true });
+  // Text can also come without a key: from an input method, the emoji picker, dictation or a menu.
+  for (const type of ["keydown", "compositionstart", "beforeinput", "textInput", "copy", "cut", "paste", "pointerdown", "pointermove", "wheel", "focus"]) target.addEventListener(type, onInput, { capture: true, passive: true });
   wait(REST_AFTER_MS);
 }

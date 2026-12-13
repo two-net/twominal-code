@@ -28,7 +28,7 @@ use serde::Serialize;
 use tauri::ipc::{Channel, InvokeBody, InvokeResponseBody, Request};
 use tauri::{AppHandle, Manager, Runtime, State, WebviewWindow};
 
-use super::child::{self, Signal};
+use super::child::{self, Ending, Signal};
 use super::env;
 use super::error::{Error, Result};
 use super::paths::AppPaths;
@@ -41,7 +41,8 @@ const CONNECT_LIMIT: Duration = Duration::from_secs(30);
 const HELLO_LIMIT: Duration = Duration::from_secs(5);
 /// How long it may stay without its window: its extensions have 5 s.
 const ALONE_LIMIT: Duration = Duration::from_secs(8);
-const POLL: Duration = Duration::from_millis(50);
+/// How often to look whether the window has left it. Its end is heard of at once.
+const LOOK: Duration = Duration::from_secs(1);
 /// The token, and a word.
 const MAX_HELLO: usize = 160;
 
@@ -239,22 +240,16 @@ fn serve(
 
 /// Waits for the process to end. One that its window has left is made to.
 fn wait(child: &Arc<Mutex<Child>>, link: &Link) -> HostEvent {
+    let ending = Ending::of(child);
     let mut left: Option<Instant> = None;
     let status = loop {
-        let status = child
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .try_wait()
-            .ok()
-            .flatten();
-        if status.is_some() {
-            break status;
+        if ending.within(LOOK) {
+            break child.lock().unwrap_or_else(|e| e.into_inner()).wait().ok();
         }
         if link.is_closed() && left.get_or_insert_with(Instant::now).elapsed() > ALONE_LIMIT {
             child::signal_group(child, Signal::Kill);
             break child.lock().unwrap_or_else(|e| e.into_inner()).wait().ok();
         }
-        std::thread::sleep(POLL);
     };
     // What extensions started and forgot, such as language servers.
     child::signal_group(child, Signal::End);

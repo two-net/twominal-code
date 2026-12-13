@@ -3,6 +3,8 @@
 // `perf.json` says which scenario it is and where the result goes, and judges
 // that. Here is only how to get the numbers.
 
+import { effect } from "@preact/signals";
+import { isResting } from "../base/motion";
 import { monaco } from "../editor-core/monaco";
 import { appQuit, readTextFile, stat, writeFile } from "../platform/ipc";
 import { addLane, openAsLane } from "../workbench/agents/harness/harnessService";
@@ -220,10 +222,24 @@ async function idle(): Promise<void> {
   await open("src/big.ts", 100);
 }
 
+/** For somebody who looks for the reason: what happened to the box that takes the keys while nobody used the window. */
+function watchRest(result: string): void {
+  const from = Date.now();
+  const seen: string[] = [];
+  const note = (what: string) => {
+    const box = document.activeElement as HTMLTextAreaElement;
+    seen.push(`${((Date.now() - from) / 1000).toFixed(1)} s ${what}: ${box?.className.split(" ")[0]} ${box?.value?.length} characters, ${box?.selectionStart}-${box?.selectionEnd}`);
+  };
+  document.addEventListener("selectionchange", () => note("selection"));
+  effect(() => note(isResting.value ? "rests" : "is used"));
+  setTimeout(() => void writeFile(`${result}.rest`, new TextEncoder().encode(seen.join("\n"))), 60_000);
+}
+
 const SCENARIOS: Record<string, (task: Task) => Promise<unknown>> = {
   start: async () => {
-    const { blocks: after } = await blocks(() => sleep(4000));
-    return { after };
+    // Frames also show when the app itself holds the window up, which the page's own timers do not notice.
+    const { blocks: after, result } = await blocks(() => during(4000, () => undefined));
+    return { after: [...after, result.longest] };
   },
   prepare: async () => {
     await open("many/file-1.ts");
@@ -248,12 +264,15 @@ export async function measure(started: Started): Promise<void> {
   const say = (result: object) => writeFile(task.result, new TextEncoder().encode(JSON.stringify({ started, ...result })));
   try {
     // A window that is covered, or a computer that saves power, draws less often.
-    const still = task.scenario === "start" ? undefined : await during(1000, () => undefined);
+    let still = task.scenario === "start" ? undefined : await during(1000, () => undefined);
+    // What begins with the window may still be at work.
+    for (let i = 0; still && still.fps < 57 && i < 10; i++) still = await during(1000, () => undefined);
     if (still && still.fps < 57) throw new Error(`The window draws only ${still.fps} frames a second at rest. Is it covered, or does the computer save power?`);
     const result = await SCENARIOS[task.scenario](task);
     await say({ still, result });
   } catch (error) {
     await say({ error: error instanceof Error ? `${error.message}\n${error.stack}` : String(error) });
   }
-  if (task.scenario !== "idle") await appQuit().catch(() => undefined);
+  if (task.scenario === "idle") return watchRest(task.result);
+  await appQuit().catch(() => undefined);
 }

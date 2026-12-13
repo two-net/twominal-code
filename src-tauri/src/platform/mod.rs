@@ -2,6 +2,7 @@
 //! workbench and the editor core build on. Every command here is a thin,
 //! testable function behind a `#[tauri::command]` wrapper.
 
+pub mod accessibility;
 pub mod agent_process;
 pub mod agents;
 pub mod archive;

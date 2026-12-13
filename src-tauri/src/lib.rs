@@ -234,6 +234,7 @@ pub fn run() {
             platform::transcripts::transcript_list,
             platform::links::links_take,
             platform::fonts::fonts_list,
+            platform::accessibility::screen_reader_on,
             platform::pasteboard::clipboard_files,
             platform::pasteboard::clipboard_set_files,
             platform::pasteboard::dropped_files,

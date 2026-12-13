@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Read};
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -120,6 +121,58 @@ pub fn forward_lines(
     })
 }
 
+/// Hears when a program ends. Nobody has to wake up again and again to look,
+/// which would cost processor time as long as it runs (SRS PERF-4).
+pub struct Ending(Receiver<()>);
+
+impl Ending {
+    pub fn of(child: &Arc<Mutex<Child>>) -> Self {
+        let (running, ended) = mpsc::channel::<()>();
+        let child = child.clone();
+        std::thread::spawn(move || {
+            wait_until_ended(&child);
+            drop(running);
+        });
+        Self(ended)
+    }
+
+    /// Waits that long at most, and says whether it has ended. Its status is
+    /// still to be had from `Child::wait`, which then does not block.
+    pub fn within(&self, time: Duration) -> bool {
+        !matches!(self.0.recv_timeout(time), Err(RecvTimeoutError::Timeout))
+    }
+}
+
+/// Blocks, but leaves the lock to others, who may have to end the program.
+#[cfg(unix)]
+fn wait_until_ended(child: &Mutex<Child>) {
+    let id = child.lock().unwrap_or_else(|e| e.into_inner()).id();
+    loop {
+        // SAFETY: `waitid` only writes to `info`. With WNOWAIT the program
+        // stays a zombie, so its id cannot become that of another one before
+        // `Child` has its status.
+        let result = unsafe {
+            let mut info: libc::siginfo_t = std::mem::zeroed();
+            libc::waitid(libc::P_PID, id, &mut info, libc::WEXITED | libc::WNOWAIT)
+        };
+        // Any other error says that there is no such child: somebody has its status already.
+        if result == 0 || std::io::Error::last_os_error().kind() != std::io::ErrorKind::Interrupted
+        {
+            return;
+        }
+    }
+}
+
+#[cfg(not(unix))]
+fn wait_until_ended(child: &Mutex<Child>) {
+    while matches!(
+        child.lock().unwrap_or_else(|e| e.into_inner()).try_wait(),
+        Ok(None)
+    ) {
+        std::thread::sleep(Duration::from_millis(200));
+    }
+}
+
 /// Waits for a program to end after its output closed, killing it if it lingers.
 pub fn exit_code(child: &Arc<Mutex<Child>>) -> Option<i32> {
     let deadline = Instant::now() + Duration::from_secs(2);
@@ -141,6 +194,36 @@ pub fn exit_code(child: &Arc<Mutex<Child>>) -> Option<i32> {
 #[cfg(all(test, unix))]
 mod tests {
     use super::*;
+
+    fn started(script: &str) -> Arc<Mutex<Child>> {
+        let mut command = Command::new("/bin/sh");
+        command.args(["-c", script]);
+        Arc::new(Mutex::new(spawn(command).unwrap()))
+    }
+
+    #[test]
+    fn an_end_is_heard_at_once_and_the_status_is_kept() {
+        let child = started("sleep 0.3; exit 7");
+        let ending = Ending::of(&child);
+        assert!(!ending.within(Duration::from_millis(50)));
+        let from = Instant::now();
+        assert!(ending.within(Duration::from_secs(10)));
+        assert!(from.elapsed() < Duration::from_secs(5));
+        assert_eq!(child.lock().unwrap().wait().unwrap().code(), Some(7));
+        // Also for who asks later, or after somebody has the status.
+        assert!(ending.within(Duration::ZERO));
+        assert!(Ending::of(&child).within(Duration::from_secs(10)));
+    }
+
+    #[test]
+    fn a_program_can_be_ended_while_somebody_waits_for_it() {
+        let child = started("exec sleep 60");
+        let ending = Ending::of(&child);
+        assert!(!ending.within(Duration::from_millis(50)));
+        child.lock().unwrap().kill().unwrap();
+        assert!(ending.within(Duration::from_secs(10)));
+        assert!(!child.lock().unwrap().wait().unwrap().success());
+    }
 
     #[test]
     fn lines_come_without_their_ends_and_with_bad_bytes_replaced() {

@@ -17,7 +17,7 @@ use serde::{Deserialize, Serialize};
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Manager, Runtime, State, WebviewWindow};
 
-use super::child::{self, signal_group, Signal};
+use super::child::{self, signal_group, Ending, Signal};
 use super::env;
 use super::error::{Error, Result};
 use super::lane_tools::LaneTools;
@@ -25,7 +25,10 @@ use super::lane_tools::LaneTools;
 /// How long an agent has to finish by itself once its input closed, and then
 /// once it was asked to end.
 const GRACE: Duration = Duration::from_millis(1500);
+/// How often to look whether one that is asked to end has.
 const POLL: Duration = Duration::from_millis(50);
+/// How often to look whether a running one has closed its output. Its end is heard of at once.
+const LOOK: Duration = Duration::from_secs(1);
 
 /// The program to run, as resolved by the agent host.
 #[derive(Debug, Deserialize)]
@@ -167,16 +170,11 @@ fn launch(
     std::thread::spawn(move || {
         // Its output closing ends the conversation, so an agent that stays
         // after that is ended too.
+        let ending = Ending::of(&waited);
         let mut closed: Option<Instant> = None;
         let status = loop {
-            let status = waited
-                .lock()
-                .unwrap_or_else(|e| e.into_inner())
-                .try_wait()
-                .ok()
-                .flatten();
-            if status.is_some() {
-                break status;
+            if ending.within(LOOK) {
+                break waited.lock().unwrap_or_else(|e| e.into_inner()).wait().ok();
             }
             if stdout.is_finished() {
                 let since = *closed.get_or_insert_with(Instant::now);
@@ -185,7 +183,6 @@ fn launch(
                     break waited.lock().unwrap_or_else(|e| e.into_inner()).wait().ok();
                 }
             }
-            std::thread::sleep(POLL);
         };
         // What it wrote last still counts. Something it left running may hold
         // the pipes open, so this does not wait for long.

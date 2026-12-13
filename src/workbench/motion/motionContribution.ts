@@ -8,6 +8,7 @@ import { configuration } from "../config/configuration";
 import { registerSettings } from "../config/schema";
 import { quickInput, type QuickPickItem } from "../quickinput/quickinput";
 import { reduceMonacoMotion } from "../services";
+import { startHiddenCaret } from "./hiddenCaret";
 
 export const MOTION_SETTING = "twominal.motion.level";
 /** VS Code's own, which an imported settings.json may have: "on", "off" or "auto". */
@@ -64,6 +65,7 @@ export function startMotion(): void {
     reduceMonacoMotion(level.value !== "full");
   });
   watchInput();
+  startHiddenCaret();
 
   registerCommand({ id: "twominal.motion.select", title: "Motion", category: "Preferences", run: selectMotion });
 }

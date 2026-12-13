@@ -402,6 +402,7 @@ The targets are in SRS 5.1, and `npm run perf` measures them (see [Tests](#tests
 - **Of a transcript, only a range is drawn** (`agents/TranscriptView.tsx`): its end, or what is around the place the user scrolled to. Scrolling adds a few entries per frame on one side and drops others on the far one, and the entry in view stays where it is. So an entry can be drawn anew at any time: what the user opened in it belongs in `useChoice`, not in `useState`.
 - **A command that reads folders or files is `async` and uses `spawn_blocking`.** Tauri runs other commands on the app's main thread, and while that is busy no window draws a frame. The page does not notice, as its own timers go on. `watch_start` is an example: it first reads the whole folder.
 - **Terminal output is gathered for 8 ms** (`forward` in `terminal.rs`), because each message costs the page the same, whatever its size. The first piece after a pause goes at once. If the page cannot keep up, the program has to wait.
+- **At rest, nothing looks whether something happened.** The end of a process is waited for (`Ending` in `platform/child.rs`), not polled. And WebKit animates the caret of the text box with the focus, also of the unseen ones that Monaco and xterm take keys in. So after 10 seconds without input, `motion/hiddenCaret.ts` selects an invisible character there instead, and puts everything back before the next input arrives. It does nothing while a screen reader is on.
 
 ## Files on disk
 

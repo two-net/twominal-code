@@ -3,7 +3,7 @@ import { useSignalEffect } from "@preact/signals";
 import { AnyIcon } from "../ui/FileIcon";
 import { Highlighted, IconLabel } from "../ui/labels";
 import { usePresence } from "../ui/motion";
-import { currentQuickInput, hideQuickInput, originalItem, type QuickInputButton, type QuickInputSession, type QuickPickItem } from "./quickinput";
+import { acceptQuickInput, checkItems, currentQuickInput, hideQuickInput, originalItem, toggleItem, type QuickInputButton, type QuickInputSession } from "./quickinput";
 import { createContextKey } from "../context";
 import { isMac } from "../../base/os";
 
@@ -66,11 +66,10 @@ function QuickInputBox({ session }: { session: QuickInputSession }) {
     else el.setSelectionRange(el.value.length, el.value.length);
   }, [session]);
 
-  // Keep the active row in view and tell the session.
+  // Keep the active row in view.
   useSignalEffect(() => {
     const index = session.active.value;
-    const items = session.items.value;
-    session.onActiveChange(items[index]);
+    void session.items.value;
     list.current?.querySelector(`[data-index="${index}"]`)?.scrollIntoView({ block: "nearest" });
   });
 
@@ -79,18 +78,13 @@ function QuickInputBox({ session }: { session: QuickInputSession }) {
   const look = { title: session.title, placeholder: session.placeholder, prompt: session.prompt, password: session.password, enabled: true, ignoreFocusOut: false, buttons: [], severity: "error", ...session.look?.value };
   const at = (location: QuickInputButton["location"]) => look.buttons.filter((button: QuickInputButton) => (button.location ?? "title") === location);
   const { checked } = session;
-  const check = (list: readonly QuickPickItem[], on: boolean) => {
-    const next = new Set(checked!.peek());
-    for (const item of list) next[on ? "add" : "delete"](originalItem(item));
-    checked!.value = next;
-  };
-  const toggle = (item: QuickPickItem | undefined) => item && check([item], !checked!.peek().has(originalItem(item)));
   const allChecked = !!checked && items.length > 0 && items.every((item) => checked.value.has(originalItem(item)));
   /** The arrow keys were used last: then a space is for the row, not for the text. */
   const inList = useRef(false);
   const move = (delta: number, wrap: boolean) => {
     if (items.length === 0) return;
-    let next = active + delta;
+    // From nowhere, up goes to the last one.
+    let next = (active < 0 && delta < 0 ? 0 : active) + delta;
     if (wrap) next = (next + items.length) % items.length;
     else next = Math.max(0, Math.min(items.length - 1, next));
     session.active.value = next;
@@ -113,9 +107,7 @@ function QuickInputBox({ session }: { session: QuickInputSession }) {
         move(-PAGE, false);
         break;
       case "Enter": {
-        if (!look.enabled) break;
-        const sideways = isMac() ? e.metaKey : e.ctrlKey || e.altKey;
-        session.onAccept(session.kind === "input" ? undefined : items[active], { sideways });
+        acceptQuickInput({ sideways: isMac() ? e.metaKey : e.ctrlKey || e.altKey });
         break;
       }
       case "Escape":
@@ -123,7 +115,7 @@ function QuickInputBox({ session }: { session: QuickInputSession }) {
         break;
       case " ":
         if (!checked || !inList.current) return;
-        toggle(items[active]);
+        toggleItem(session);
         break;
       default:
         // Ctrl+N / Ctrl+P move through the list on macOS, as in VS Code.
@@ -169,7 +161,7 @@ function QuickInputBox({ session }: { session: QuickInputSession }) {
       )}
       <div class={`quick-input-box${validation ? ` invalid ${look.severity}` : ""}${checked ? " many" : ""}`}>
         {checked && (
-          <input type="checkbox" class="quick-input-check-all" aria-label="Toggle all" checked={allChecked} disabled={!look.enabled} onMouseDown={(e) => e.preventDefault()} onClick={() => check(items, !allChecked)} />
+          <input type="checkbox" class="quick-input-check-all" aria-label="Toggle all" checked={allChecked} disabled={!look.enabled} onMouseDown={(e) => e.preventDefault()} onClick={() => checkItems(session, items, !allChecked)} />
         )}
         {session.kind === "pick" ? (
           <input
@@ -198,7 +190,7 @@ function QuickInputBox({ session }: { session: QuickInputSession }) {
         )}
         <Buttons buttons={at("input")} class="quick-input-box-actions" />
         {checked && (
-          <button class="button primary" disabled={!look.enabled} onMouseDown={(e) => e.preventDefault()} onClick={() => session.onAccept(items[active], { sideways: false })}>
+          <button class="button primary" disabled={!look.enabled} onMouseDown={(e) => e.preventDefault()} onClick={() => acceptQuickInput()}>
             OK
           </button>
         )}
@@ -225,7 +217,7 @@ function QuickInputBox({ session }: { session: QuickInputSession }) {
               onClick={(e) => {
                 session.active.value = index;
                 if (!look.enabled) return;
-                if (checked) toggle(item);
+                if (checked) toggleItem(session, item);
                 else session.onAccept(item, { sideways: isMac() ? e.metaKey : e.ctrlKey });
               }}
             >

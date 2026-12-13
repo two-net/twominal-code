@@ -578,6 +578,15 @@ class Editors {
     else this.focusGroup(to);
   }
 
+  /** Puts a group on the other side of its neighbour there, if it has one. */
+  moveGroup(group: EditorGroup, direction: Direction): void {
+    const next = this.neighbourOf(group, direction);
+    if (!next) return;
+    group.view?.saveViewState();
+    this.root.value = split(remove(this.root.value, group), next, group, direction);
+    this.focusGroup(group);
+  }
+
   resizeBranch(branch: Branch<EditorGroup>, sizes: number[]): void {
     this.root.value = resize(this.root.value, branch, sizes);
   }

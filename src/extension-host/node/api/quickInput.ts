@@ -26,6 +26,7 @@ const itemData = (extension: Extension, item: vscode.QuickPickItem): QuickItemDa
   label: String(item.label ?? ""),
   separator: item.kind === QuickPickItemKind.Separator || undefined,
   description: item.description,
+  resource: item.resourceUri,
   detail: item.detail,
   icon: fromIcon(extension, item.iconPath),
   alwaysShow: item.alwaysShow,
@@ -78,17 +79,23 @@ export class QuickInputs {
     const events = { value: new EventEmitter<string>(), accept: new EventEmitter<void>(), hide: new EventEmitter<void>(), button: new EventEmitter<vscode.QuickInputButton>() };
     let visible = false;
     let disposed = false;
+    let hideEvents = 0;
     let changes = false;
     let valueSet = false;
     const update = soon(() => {
       if (visible && changes) quickInput.onUpdate(id, { ...data(false), ...(!valueSet && { value: undefined }) });
       changes = valueSet = false;
     });
+    const fireHide = () => {
+      if (hideEvents === 0) return;
+      hideEvents--;
+      events.hide.fire();
+    };
     const hidden = () => {
       if (!visible) return;
       visible = false;
       this.all.delete(id);
-      events.hide.fire();
+      hideEvents++;
     };
     const answers: Answers = {
       ...more,
@@ -98,7 +105,10 @@ export class QuickInputs {
         events.value.fire(value);
       },
       onAccept: () => events.accept.fire(),
-      onHidden: hidden,
+      onHidden: () => {
+        hidden();
+        fireHide();
+      },
       onButton: (index, checked) => {
         const button = fields.buttons[index];
         if (!button) return;
@@ -113,8 +123,11 @@ export class QuickInputs {
       update();
     });
     const hide = () => {
-      if (visible) quickInput.onHide(id);
+      if (!visible) return;
+      quickInput.onHide(id);
       hidden();
+      // As in VS Code, whoever listens only after the call hears of it too.
+      queueMicrotask(fireHide);
     };
     return extend(object, {
       onDidChangeValue: extension.event(events.value.event),
@@ -134,6 +147,7 @@ export class QuickInputs {
         if (disposed) return;
         hide();
         disposed = true;
+        fireHide();
         for (const emitter of Object.values(events)) emitter.dispose();
       },
     });

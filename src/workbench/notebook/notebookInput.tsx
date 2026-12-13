@@ -102,6 +102,11 @@ export class NotebookInput implements CustomInput {
     const view = this.view.value;
     return view?.mode.value === "edit" ? view.editorOf(view.focused.value) : undefined;
   }
+  /** That of the cell with the focus, also while nobody types there. For extensions it is the active one. */
+  focusedEditor(): monaco.editor.ICodeEditor | undefined {
+    const view = this.view.value;
+    return view?.editorOf(view.focused.value);
+  }
   codeEditors(): monaco.editor.ICodeEditor[] {
     return [...(this.view.value?.editors.value.values() ?? [])];
   }

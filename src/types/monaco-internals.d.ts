@@ -588,7 +588,7 @@ declare module "monaco-editor/editor/contrib/snippet/browser/snippetController2"
   export class SnippetController2 {
     static get(editor: editor.ICodeEditor): SnippetController2 | null;
     /** In place of what is selected, or of each range given. */
-    insert(template: string | readonly { range: IRange; template: string; keepWhitespace?: boolean }[], options?: { overwriteBefore?: number; overwriteAfter?: number; undoStopBefore?: boolean; undoStopAfter?: boolean; adjustWhitespace?: boolean }): void;
+    insert(template: string | readonly { range: IRange; template: string; keepWhitespace?: boolean }[], options?: { overwriteBefore?: number; overwriteAfter?: number; undoStopBefore?: boolean; undoStopAfter?: boolean; adjustWhitespace?: boolean; clipboardText?: string }): void;
   }
 }
 

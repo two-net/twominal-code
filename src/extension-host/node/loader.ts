@@ -38,7 +38,7 @@ export function installVscodeModule(extensions: Extensions, createApi: CreateApi
       if (kind !== "esm") return { format: "commonjs", shortCircuit: true, source: `module.exports = ${api};` };
       // An ES module names what it exports.
       const names = Object.keys(apiOf(extensions.byIndex(Number(index))!));
-      return { format: "module", shortCircuit: true, source: `const api = ${api};\nexport default api;\n${names.map((name) => `export const ${name} = api.${name};`).join("\n")}\n` };
+      return { format: "module", shortCircuit: true, source: `const api = ${api};\n${names.map((name) => `export const ${name} = api.${name};`).join("\n")}\n` };
     },
   });
 }

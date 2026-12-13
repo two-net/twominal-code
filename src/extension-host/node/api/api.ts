@@ -112,8 +112,10 @@ export class ApiParts {
     for (const [id, run] of languageCommands(host, this.documents, this.languages)) this.commands.builtIn.set(id, run);
     this.timelines = new Timelines(host, this.commands);
     this.notebooks = new Notebooks(host, this.documents, this.languages.kept);
+    for (const [id, run] of this.notebooks.commands()) this.commands.builtIn.set(id, run);
     this.languages.notebookOf = (uri) => this.notebooks.cellAt(uri)?.notebook;
     this.workspace = new Workspace(host, this.documents, this.notebooks, this.timelines);
+    this.documents.ignoresCase = (uri) => this.workspace.files.ignoresCase(uri);
     this.secrets = new Secrets(host);
     this.inputs = new QuickInputs(host);
     this.trees = new Trees(host, this.commands);

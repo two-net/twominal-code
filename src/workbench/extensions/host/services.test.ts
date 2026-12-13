@@ -131,7 +131,8 @@ describe("quick inputs", () => {
     expect([session().value.peek(), session().items.peek().map(({ label }) => label), session().busy.peek()]).toEqual(["typed", ["typed it"], true]);
     services.onUpdate(1, data({ value: "", items: undefined }));
     expect([session().value.peek(), session().items.peek().length]).toEqual(["", 2]);
-    expect(told).toEqual([["onValue", 1, "typed"]]);
+    // Nothing in the first list is like it, and the first row of the next one is.
+    expect(told).toEqual([["onActive", 1, [0]], ["onValue", 1, "typed"], ["onActive", 1, []], ["onActive", 1, [0]]]);
     hideQuickInput();
     expect(told.at(-1)).toEqual(["onHidden", 1]);
   });
@@ -165,10 +166,10 @@ describe("quick inputs", () => {
     const { told, store, services } = start();
     services.onShow(1, data());
     services.onShow(2, data({ kind: "input", title: "Name", step: 1, totalSteps: 2, items: undefined, validation: { message: "Hm", severity: 2 } }));
-    expect(told).toEqual([["onHidden", 1]]);
+    expect(told).toEqual([["onActive", 1, [0]], ["onHidden", 1]]);
     expect([session().look!.peek().title, session().look!.peek().severity, session().validation.peek(), session().selectValue]).toEqual(["Name (1/2)", "warning", "Hm", true]);
     store.dispose();
     expect(currentQuickInput.peek()).toBeUndefined();
-    expect(told).toHaveLength(1);
+    expect(told).toHaveLength(2);
   });
 });

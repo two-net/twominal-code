@@ -187,15 +187,24 @@ export class LanguageModels {
     const source = new CancellationTokenSource();
     const listener = token?.onCancellationRequested(() => source.cancel());
     if (token?.isCancellationRequested) source.cancel();
+    const follow = (work: Promise<unknown>) =>
+      void work
+        .then(
+          () => answer.end(),
+          (error: unknown) => answer.fail(asModelError(error)),
+        )
+        .finally(() => listener?.dispose());
+    if (own && found) {
+      const asked = messages.map(({ role, content, name: author }) => new LanguageModelChatMessage(role, content, author));
+      // The request is made once the other extension has taken it. What goes wrong from then on is in the answer.
+      const taken = own.extension.run(() =>
+        own.provider.provideLanguageModelChatResponse(found.info, asked, { modelOptions: options.modelOptions, tools: options.tools ?? [], toolMode: options.toolMode ?? LanguageModelChatToolMode.Auto }, { report: (part) => answer.add(part) }, source.token),
+      );
+      follow(Promise.resolve(taken));
+      return answer.response;
+    }
     const mustUseTool = options.toolMode === LanguageModelChatToolMode.Required;
     const work = async () => {
-      if (own && found) {
-        const asked = messages.map(({ role, content, name: author }) => new LanguageModelChatMessage(role, content, author));
-        await own.extension.run(() =>
-          own.provider.provideLanguageModelChatResponse(found.info, asked, { modelOptions: options.modelOptions, tools: options.tools ?? [], toolMode: options.toolMode ?? LanguageModelChatToolMode.Auto }, { report: (part) => answer.add(part) }, source.token),
-        );
-        return;
-      }
       const request: ModelRequest = { messages: messages.map(fromMessage), mustUseTool, tools: options.tools?.map(({ name: tool, description, inputSchema }) => ({ name: tool, description, schema: inputSchema })) };
       const number = ++this.lastRequest;
       this.requests.set(number, (part) => answer.add(toPart(part)));
@@ -205,12 +214,7 @@ export class LanguageModels {
         this.requests.delete(number);
       }
     };
-    void work()
-      .then(
-        () => answer.end(),
-        (error: unknown) => answer.fail(asModelError(error)),
-      )
-      .finally(() => listener?.dispose());
+    follow(work());
     await answer.begun();
     return answer.response;
   }

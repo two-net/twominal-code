@@ -15,6 +15,7 @@ import { editors, inputName, isDirty, type EditorEntry, type EditorGroup, type E
 import { comparesCells } from "../../notebook/NotebookDiffPage";
 import { NotebookInput } from "../../notebook/notebookInput";
 import { notebooks } from "../../notebook/notebooks";
+import { clipboardFor } from "../../snippets/snippets";
 import { Decorations } from "./decorations";
 import { monacoRange, monacoUri, rangeData, type HostDocuments } from "./documents";
 
@@ -160,7 +161,8 @@ export class HostEditors {
       options: optionsData(editor, model),
       column: groups.indexOf(group) + 1,
     }));
-    const active = editors.activeCodeEditor();
+    const input = editors.activeGroup.value.active.value?.input;
+    const active = editors.activeCodeEditor() ?? (input instanceof NotebookInput ? input.focusedEditor() : undefined);
     const model = active?.getModel();
     const activeId = active && model ? idOf(active, model) : undefined;
     this.run.host.editors.onEditors(data, activeId !== undefined && next.has(activeId) ? activeId : undefined);
@@ -280,11 +282,12 @@ export function editorServices(hostEditors: HostEditors): WindowServices["editor
       return true;
     },
     insertSnippet: async (id, version, snippet, ranges, { undoStopBefore, undoStopAfter, keepWhitespace }) => {
+      const clipboardText = await clipboardFor(snippet);
       const found = at(id, version);
       const controller = found && SnippetController2.get(found.editor);
       if (!found || !controller || !canEdit(found)) return false;
       found.editor.setSelections(ranges.map((range) => monaco.Selection.fromRange(monacoRange(range), monaco.SelectionDirection.LTR)));
-      controller.insert(snippet, { overwriteBefore: 0, overwriteAfter: 0, undoStopBefore, undoStopAfter, adjustWhitespace: !keepWhitespace });
+      controller.insert(snippet, { overwriteBefore: 0, overwriteAfter: 0, undoStopBefore, undoStopAfter, adjustWhitespace: !keepWhitespace, clipboardText });
       found.editor.focus();
       return true;
     },

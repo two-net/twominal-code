@@ -10,14 +10,15 @@ import { SnippetController2 } from "monaco-editor/editor/contrib/snippet/browser
 import { IUndoRedoService } from "monaco-editor/platform/undoRedo/common/undoRedo";
 import { SnippetParser } from "monaco-editor/editor/contrib/snippet/browser/snippetParser";
 import { monaco } from "../../../editor-core/monaco";
+import { resources } from "../../../editor-core/resources";
 import { textFiles } from "../../../editor-core/textFiles";
 import type { TextFile } from "../../../editor-core/textFile";
 import type { EditData } from "../../../extension-host/protocol/services";
-import { errorMessage, stat } from "../../../platform/ipc";
+import { errorMessage } from "../../../platform/ipc";
 import { settingValue } from "../../config/settingValue";
 import { unsaved, type Unsaved } from "../../editor/documents";
 import { editors, inputDocument } from "../../editor/editors";
-import { createFile, deleteFiles, moveFile } from "../../files/fileOperations";
+import { createFiles, deleteResources, moveFiles, type Move, type NewFile } from "../../files/fileOperations";
 import type { Notebook } from "../../notebook/notebookFile";
 import { notebooks } from "../../notebook/notebooks";
 import { mainLog } from "../../output/output";
@@ -30,41 +31,60 @@ type FileData = Extract<EditData, { kind: "file" }>;
 
 const UNDO_CODE = "undoredo.workspaceEdit";
 
-const exists = (path: string): Promise<boolean> =>
-  stat(path).then(
-    () => true,
-    () => false,
-  );
+type Operation = "create" | "rename" | "delete";
+const operationOf = ({ from, to }: FileData): Operation => (from && to ? "rename" : to ? "create" : "delete");
 
-function pathOf(uri: { scheme: string; fsPath: string; toString(): string }): string {
-  if (uri.scheme !== "file") throw new Error(`Files can only be made, moved and deleted on the disk, and ${uri.toString()} is elsewhere.`);
-  return uri.fsPath;
-}
+/**
+ * Files that are made, moved or deleted, all in the same way: who takes part
+ * hears of them once. Gives the open texts that took the place of others.
+ */
+async function changeFiles(operation: Operation, edits: readonly FileData[]): Promise<Map<TextFile, TextFile>> {
+  // What one of them makes or takes away counts for the next ones.
+  const there = new Map<string, boolean>();
+  const isThere = async (uri: monaco.Uri) => there.get(uri.toString()) ?? (await resources.tree(uri)).exists(uri);
+  /** Whether something in the way may be overwritten, or is a reason to leave this one out. */
+  const mayBe = async (uri: monaco.Uri, { overwrite, ignoreIfExists }: FileData["options"]) => {
+    if (overwrite || !(await isThere(uri))) return true;
+    // Who says that it must not be overwritten wants to hear of it.
+    if (ignoreIfExists && overwrite === undefined) return false;
+    throw new Error(`${uri.toString(true)} exists already.`);
+  };
 
-async function changeFile({ from, to, options }: FileData): Promise<void> {
-  if (from && to) {
-    const [source, target] = [pathOf(from), pathOf(to)];
-    if (!options.overwrite && source.toLowerCase() !== target.toLowerCase() && (await exists(target))) {
-      if (options.ignoreIfExists) return;
-      throw new Error(`${target} exists already.`);
+  if (operation === "create") {
+    const files: NewFile[] = [];
+    for (const { to, options } of edits) {
+      const uri = monacoUri(to!);
+      // That needs no file yet.
+      if (uri.scheme === "untitled") await textFiles.openResource(uri);
+      else if (await mayBe(uri, options)) files.push({ uri, contents: options.contents && new Uint8Array(options.contents), overwrite: options.overwrite });
+      there.set(uri.toString(), true);
     }
-    await moveFile(source, target, options.overwrite);
-  } else if (to) {
-    const target = pathOf(to);
-    if (!options.overwrite && (await exists(target))) {
-      if (options.ignoreIfExists) return;
-      throw new Error(`${target} exists already.`);
+    if (files.length) await createFiles(files);
+  } else if (operation === "rename") {
+    const moves: Move[] = [];
+    for (const { from, to, options } of edits) {
+      const [source, target] = [monacoUri(from!), monacoUri(to!)];
+      if (!(await isThere(source))) throw new Error(`${source.toString(true)} does not exist.`);
+      if (source.toString() === target.toString()) continue;
+      // On most disks, a name that differs only in case is the same file.
+      const isOther = source.scheme !== "file" || source.fsPath.toLowerCase() !== target.fsPath.toLowerCase();
+      if (isOther && !(await mayBe(target, options))) continue;
+      moves.push({ from: source, to: target, overwrite: options.overwrite });
+      there.set(source.toString(), false).set(target.toString(), true);
     }
-    await createFile(target, options.contents && new Uint8Array(options.contents), { overwrite: options.overwrite });
-  } else if (from) {
-    const path = pathOf(from);
-    if (!(await exists(path))) {
-      if (options.ignoreIfNotExists) return;
-      throw new Error(`${path} does not exist.`);
+    if (moves.length) return moveFiles(moves);
+  } else {
+    const uris: monaco.Uri[] = [];
+    for (const { from, options } of edits) {
+      const uri = monacoUri(from!);
+      if (await isThere(uri)) uris.push(uri);
+      else if (!options.ignoreIfNotExists) throw new Error(`${uri.toString(true)} does not exist.`);
+      there.set(uri.toString(), false);
     }
-    const [failure] = await deleteFiles([path], settingValue("files.enableTrash", true));
+    const [failure] = uris.length ? await deleteResources(uris, settingValue("files.enableTrash", true)) : [];
     if (failure) throw failure.error;
   }
+  return new Map();
 }
 
 /** A snippet as plain text: only an editor can have its places to fill in. */
@@ -180,9 +200,14 @@ export async function applyEditData(edits: readonly EditData[], options: EditOpt
     for (let i = 0; i < edits.length; ) {
       const edit = edits[i]!;
       if (edit.kind === "file") {
-        await changeFile(edit);
-        files++;
-        i++;
+        const operation = operationOf(edit);
+        const alike: FileData[] = [];
+        for (let next = edits[i]; next?.kind === "file" && operationOf(next) === operation; next = edits[++i]) alike.push(next);
+        for (const [old, moved] of await changeFiles(operation, alike)) {
+          if (changed.files.delete(old)) changed.files.add(moved);
+          if (wasDirty.has(old)) wasDirty.add(moved);
+        }
+        files += alike.length;
         continue;
       }
       const together: (TextData | NotebookData)[] = [];

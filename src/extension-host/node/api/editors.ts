@@ -94,6 +94,8 @@ class Editor {
     const setSelections = (selections: readonly vscode.Selection[]) => {
       if (!Array.isArray(selections) || !selections.every((one) => Selection.is(one))) throw new Error("Illegal argument: selections must be an array of Selection");
       editor.selections = selections.map((one) => (one instanceof Selection ? one : new Selection(one.anchor, one.active)));
+      // There is always a cursor.
+      if (!editor.selections.length) editor.selections = [new Selection(0, 0, 0, 0)];
       if (!editor.closed) window.editors.onSetSelections(editor.id, editor.selections.map(fromSelection));
     };
     const setOptions = (options: vscode.TextEditorOptions) => {

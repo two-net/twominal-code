@@ -3,7 +3,7 @@
 // the marks that they put beside names.
 
 import { monaco } from "../../../editor-core/monaco";
-import { resources, type Store, type Version } from "../../../editor-core/resources";
+import { resources, type FileTree, type Store, type Version } from "../../../editor-core/resources";
 import { matchGlob } from "../../../base/glob";
 import { relative } from "../../../base/paths";
 import type { HostRun } from "../../../extension-host/client/hostClient";
@@ -77,6 +77,34 @@ const storeOf = (files: HostRun["host"]["files"], uri: monaco.Uri, readonly: boo
       await files.write(uri, bytes, { create: true, overwrite: true });
       return (await stat()).version;
     },
+  };
+};
+
+/** The files and folders of an extension, as the window makes, moves and deletes them. */
+export const treeOf = (files: HostRun["host"]["files"]): FileTree => {
+  const exists = (uri: monaco.Uri) =>
+    files.stat(uri).then(
+      () => true,
+      () => false,
+    );
+  const makeFolder = async (uri: monaco.Uri): Promise<void> => {
+    const around = uri.with({ path: uri.path.replace(/\/[^/]*$/, "") || "/" });
+    if (around.path === uri.path || (await exists(around))) return;
+    await makeFolder(around);
+    await files.createDirectory(around);
+  };
+  return {
+    exists,
+    create: async (uri, contents, overwrite) => {
+      if (!overwrite && (await exists(uri))) throw new Error(`${uri.toString(true)} exists already.`);
+      await makeFolder(uri);
+      await files.write(uri, contents, { create: true, overwrite });
+    },
+    move: async (from, to, overwrite) => {
+      await makeFolder(to);
+      await files.move(from, to, { overwrite });
+    },
+    remove: (uri) => files.remove(uri, { recursive: true }),
   };
 };
 
@@ -174,7 +202,7 @@ export function fileServices({ host, store }: HostRun): WindowServices["files"] 
     },
     onProvider: (scheme, { readonly }) => {
       providers.get(scheme)?.dispose();
-      providers.set(scheme, resources.register(scheme, (uri) => storeOf(host.files, uri, readonly)));
+      providers.set(scheme, resources.register(scheme, (uri) => storeOf(host.files, uri, readonly), treeOf(host.files)));
     },
     onProviderGone: (scheme) => {
       providers.get(scheme)?.dispose();
@@ -208,7 +236,7 @@ export function followFiles({ host, store }: HostRun): void {
         }, NOTICE_TIME);
         try {
           const edits = await host.files.willRun(operation, files, source.token);
-          if (edits.length) await tryEditData(edits, { isRefactoring: true });
+          if (edits.length) await tryEditData(edits);
         } catch (error) {
           if (!source.token.isCancellationRequested) throw error;
         } finally {

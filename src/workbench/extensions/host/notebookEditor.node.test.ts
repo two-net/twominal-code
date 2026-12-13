@@ -496,6 +496,28 @@ describe("find", () => {
   });
 });
 
+it("shows what a cell writes for another one, also one that an extension has just put in", async () => {
+  const view = await open("one.dnb");
+  const outputs = await ext(`
+    const { notebook } = vscode.window.activeNotebookEditor;
+    const edit = new vscode.WorkspaceEdit();
+    edit.set(notebook.uri, [new vscode.NotebookEdit(new vscode.NotebookRange(1, 1), [new vscode.NotebookCellData(2, "new", "tlang")])]);
+    await vscode.workspace.applyEdit(edit);
+    const next = notebook.cellAt(1);
+    const other = vscode.notebooks.createNotebookController("other", "draw-nb", "Other", async ([cell], _, controller) => {
+      const run = controller.createNotebookCellExecution(cell);
+      run.start();
+      for (const text of ["1", "2"]) await run.appendOutput([new vscode.NotebookCellOutput([vscode.NotebookCellOutputItem.text(text)])], next);
+      run.end(true);
+    });
+    await vscode.commands.executeCommand("notebook.selectKernel", { extension: "test.draw", id: "other" });
+    await vscode.commands.executeCommand("notebook.cell.execute");
+    other.dispose();
+    return notebook.getCells().map((cell) => cell.outputs.map(({ items }) => Buffer.from(items[0].data).toString()));`);
+  expect(view.selectedCells.map((cell) => cell.model.getValue())).toEqual(["a"]);
+  expect(outputs).toEqual([[], ["1", "2"], [], ["old"]]);
+});
+
 it("runs no cell of a folder that is not trusted without asking", async () => {
   const view = await open("two.dnb");
   const order = () => view.notebook.cells.peek()[0]!.summary.peek()?.executionOrder;

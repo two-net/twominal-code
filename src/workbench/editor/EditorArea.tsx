@@ -81,7 +81,14 @@ export function EditorArea() {
   useSplitMotion(grid, shapeOf(root), "data-group", "var(--wb-editor-bg)");
   return (
     <div class="editor-grid" ref={grid}>
-      <NodeView node={root} />
+      <BranchView branch={root.type === "leaf" ? alone(root) : root} />
     </div>
   );
 }
+
+/**
+ * One group is drawn like a branch that has only it. So it stays where it is
+ * when a second one comes or goes, and its editor is not made anew: whoever
+ * holds that, such as an extension, can go on using it.
+ */
+const alone = (node: GridNode<EditorGroup>): Branch<EditorGroup> => ({ type: "branch", orientation: "row", children: [{ node, size: 1 }] });

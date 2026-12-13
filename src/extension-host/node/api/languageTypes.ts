@@ -334,11 +334,15 @@ export class InlayHint {
 }
 
 export class FoldingRange {
+  declare kind?: FoldingRangeKind;
   constructor(
     public start: number,
     public end: number,
-    public kind?: FoldingRangeKind,
-  ) {}
+    kind?: FoldingRangeKind,
+  ) {
+    // Extensions compare ranges, so one without a kind has no such field.
+    if (kind !== undefined) this.kind = kind;
+  }
 }
 export class SelectionRange {
   constructor(

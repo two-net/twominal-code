@@ -12,7 +12,7 @@ import { settings } from "./settings";
 export type SaveReason = "explicit" | "delay" | "focus";
 
 /** Says what else is to be changed before a model is saved (SRS EXT-6). */
-export type SaveParticipant = (model: monaco.editor.ITextModel, reason: SaveReason) => Promise<TextEdit[]>;
+export type SaveParticipant = (model: monaco.editor.ITextModel, reason: SaveReason) => Promise<{ edits: TextEdit[]; eol?: "\n" | "\r\n" }>;
 const participants = new Set<SaveParticipant>();
 export function registerSaveParticipant(participant: SaveParticipant): Disposable {
   participants.add(participant);
@@ -45,10 +45,13 @@ export async function runSaveParticipants(
   model.pushStackElement();
   for (const participant of participants) {
     const version = model.getVersionId();
-    const edits = await participant(model, reason).catch((error: unknown) => (console.error("A save participant failed", error), []));
+    const { edits, eol } = await participant(model, reason).catch((error: unknown) => (console.error("A save participant failed", error), { edits: [], eol: undefined }));
     if (model.isDisposed()) return;
     // Typing meanwhile makes the edits stale.
-    if (model.getVersionId() === version) apply(model, edits);
+    if (model.getVersionId() !== version) continue;
+    apply(model, edits);
+    // 0 is "\n" and 1 is "\r\n" in Monaco.
+    if (eol && eol !== model.getEOL()) model.pushEOL(eol === "\n" ? 0 : 1);
   }
   if (get<boolean>("files.trimTrailingWhitespace")) {
     apply(model, trimTrailingWhitespace(model.getLinesContent(), keep));

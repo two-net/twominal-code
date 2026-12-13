@@ -101,7 +101,7 @@ export function debugServices(run: HostRun): WindowDebug {
   );
   return {
     start: async (folder, what, { parent, ...options }) => {
-      const given = typeof what === "string" ? { name: what } : { config: what as LaunchConfig };
+      const given = typeof what === "string" ? { name: what, mustExist: true } : { config: what as LaunchConfig };
       return startDebugging({ ...given, ...options, folder, parent: parent === undefined ? undefined : sessionOf(parent) });
     },
     stop: async (id) => {

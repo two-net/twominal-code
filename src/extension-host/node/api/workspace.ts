@@ -10,7 +10,7 @@ import { isUri } from "./basics";
 import { ConfigurationPart } from "./configuration";
 import type { Documents } from "./documents";
 import { EventEmitter } from "./events";
-import { Files, patternData } from "./fileSystem";
+import { asBuffer, Files, patternData } from "./fileSystem";
 import type { Notebooks } from "./notebooks";
 import { extend } from "./observed";
 import type { Timelines } from "./timelines";
@@ -122,8 +122,11 @@ export class Workspace {
       updateWorkspaceFolders: (start: number, remove: number | undefined | null, ...add: { readonly uri: vscode.Uri; readonly name?: string }[]) => this.updateFolders(start, remove, add),
       createFileSystemWatcher: (pattern: vscode.GlobPattern, ignoreCreate?: boolean, ignoreChange?: boolean, ignoreDelete?: boolean) => files.createWatcher(extension, pattern, ignoreCreate, ignoreChange, ignoreDelete),
       // Null for `exclude` means that nothing is left out, undefined that the settings say what is.
-      findFiles: async (include: vscode.GlobPattern, exclude?: vscode.GlobPattern | null, limit?: number, token?: vscode.CancellationToken) =>
-        (await host.window.files.find(patternData(include), exclude ? patternData(exclude) : exclude === null ? null : undefined, limit, token as never)) as vscode.Uri[],
+      findFiles: async (include: vscode.GlobPattern, exclude?: vscode.GlobPattern | null, limit?: number, token?: vscode.CancellationToken) => {
+        const search = host.window.files.find(patternData(include), exclude ? patternData(exclude) : exclude === null ? null : undefined, limit, token as never) as Promise<vscode.Uri[]>;
+        // Whoever gives up on it gets no error.
+        return search.catch((error: unknown) => (token?.isCancellationRequested ? [] : Promise.reject(error)));
+      },
       save: async (uri: vscode.Uri) => ((await window.save(asUri(uri))) ? uri : undefined),
       saveAs: async (uri: vscode.Uri) => (await window.saveAs(asUri(uri))) as vscode.Uri | undefined,
       saveAll: (untitledToo = false) => window.saveAll(untitledToo),
@@ -141,13 +144,13 @@ export class Workspace {
       ...files.events(extension),
       getConfiguration: (section?: string, scope?: vscode.ConfigurationScope | null) => configuration.get(section, scope),
       onDidChangeConfiguration: configuration.onDidChange(extension),
-      registerFileSystemProvider: (scheme: string, provider: vscode.FileSystemProvider, options?: { readonly isReadonly?: boolean | vscode.MarkdownString }) => files.registerProvider(extension, scheme, provider, options),
+      registerFileSystemProvider: (scheme: string, provider: vscode.FileSystemProvider, options?: { readonly isReadonly?: boolean | vscode.MarkdownString; readonly isCaseSensitive?: boolean }) => files.registerProvider(extension, scheme, provider, options),
       get isTrusted() {
         return part.trusted;
       },
       onDidGrantWorkspaceTrust: extension.event(this.trustGranted.event),
       decode: (content: Uint8Array, options: { readonly encoding?: string; readonly uri?: vscode.Uri } = {}) => window.decode(content, { encoding: options.encoding, uri: options.uri }),
-      encode: (content: string, options: { readonly encoding?: string; readonly uri?: vscode.Uri } = {}) => window.encode(content, { encoding: options.encoding, uri: options.uri }),
+      encode: (content: string, options: { readonly encoding?: string; readonly uri?: vscode.Uri } = {}) => window.encode(content, { encoding: options.encoding, uri: options.uri }).then(asBuffer),
     } satisfies Partial<Api>);
   }
 }

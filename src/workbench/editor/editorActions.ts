@@ -55,7 +55,7 @@ export async function saveFile(file: Unsaved, options: { skipParticipants?: bool
     return (await (isFree ? saveTo(file, planned) : saveAs(file))) !== undefined;
   }
   try {
-    await file.save({ skipParticipants: options.skipParticipants });
+    await file.save({ skipParticipants: options.skipParticipants, always: true });
     return true;
   } catch (err) {
     showSaveError(file, err);
@@ -158,6 +158,8 @@ export async function saveTo(file: TextFile, target: string): Promise<TextFile |
     if (file.dirty.value) await file.revert().catch(() => undefined);
     editors.replaceFile(file, saved);
     await editors.follow((input) => (input.document === file ? saved.resource : undefined), true);
+    // Its text is in the other one now, also for whoever still holds it.
+    if (file.isUntitled) textFiles.drop(file);
     return saved;
   } catch (err) {
     notifications.error(`Failed to save '${basename(target)}': ${errorMessage(err)}`);

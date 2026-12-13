@@ -288,8 +288,8 @@ describe("extensions that debug", () => {
       const a = await debug.startDebugging(work, "plain");
       const parentSession = debug.activeDebugSession;
       const b = await debug.startDebugging(undefined, { type: "toy", request: "launch", name: "child", program: "/b.toy" }, { parentSession, lifecycleManagedByParent: true, compact: true, suppressDebugToolbar: true });
-      const c = await debug.startDebugging(work, "not there");
-      return [a, b, c];`)).toEqual([true, true, false]);
+      const c = await debug.startDebugging(work, "not there").then(undefined, ({ message }) => message);
+      return [a, b, c];`)).toEqual([true, true, expect.stringContaining("not there")]);
     expect(sessions.value.map(({ name, parent, options }) => [name, parent?.name, options.compact, options.hideToolbar])).toEqual([["plain", undefined, undefined, undefined], ["child", "plain", true, true]]);
     // The parent manages it, so both end.
     await executeCommand("workbench.action.debug.stop");

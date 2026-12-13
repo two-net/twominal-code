@@ -247,7 +247,7 @@ export interface StartOptions extends Omit<SessionOptions, "id" | "folder"> {
  * with none, offers to debug the active file with a debugger that can, or to
  * create launch.json. Done when the program is on its way.
  */
-export async function startDebugging({ name, source, config, folder, keepUnsaved, ...options }: StartOptions & { name?: string; source?: string; config?: LaunchConfig; folder?: string; /** What is not saved stays so. */ keepUnsaved?: boolean } = {}): Promise<boolean> {
+export async function startDebugging({ name, source, config, folder, keepUnsaved, mustExist, ...options }: StartOptions & { name?: string; source?: string; config?: LaunchConfig; folder?: string; /** What is not saved stays so. */ keepUnsaved?: boolean; /** Fails without a configuration of this name, instead of telling the user. */ mustExist?: boolean } = {}): Promise<boolean> {
   if (!(await requestTrust("Debugging runs programs of this workspace."))) return false;
   // First, as launch.json may be one of them.
   if (!keepUnsaved) await saveBeforeStart();
@@ -263,7 +263,9 @@ export async function startDebugging({ name, source, config, folder, keepUnsaved
   if (made?.config && wanted.source === made.source && wanted.name === made.name) return start({ kind: "config", entry: { config: made.config, folder: activeFolder(), inWorkspaceFile: false }, inputs: [] }, options);
   const target = findTarget(set, wanted.name, wanted.source) ?? (folder === undefined ? undefined : findTarget(set, wanted.name, "workspace"));
   if (!target) {
-    notifications.error(`Could not find launch configuration '${wanted.name}' in the workspace.`, { source: "Debug" });
+    const problem = `Could not find launch configuration '${wanted.name}' in the workspace.`;
+    if (mustExist) throw new Error(problem);
+    notifications.error(problem, { source: "Debug" });
     return false;
   }
   return start(target, options);
@@ -925,7 +927,7 @@ export async function addConfiguration(one?: Debugger, folder?: string): Promise
     return;
   }
   editor.setPosition(model.getPositionAt(place.offset));
-  insertIn(editor, place.before + snippetText(picked.snippet.body, "\t") + place.after);
+  await insertIn(editor, place.before + snippetText(picked.snippet.body, "\t") + place.after);
 }
 
 function reportIssues(issues: readonly string[]): void {

@@ -53,8 +53,17 @@ export const ENCODINGS: readonly EncodingInfo[] = [
   { id: "windows874", label: "Thai (Windows 874)", whatwg: "windows-874" },
 ];
 
+/** Other names that settings and extensions have for them. */
+const byOtherName = (id: string): EncodingInfo | undefined => {
+  const codePage = /^(?:cp|win)(125[0-8]|874)$/.exec(id)?.[1];
+  return ENCODINGS.find((e) => e.id === (codePage ? `windows${codePage}` : id === "latin1" ? "iso88591" : undefined));
+};
+const find = (id: string): EncodingInfo | undefined => ENCODINGS.find((e) => e.id === id) ?? byOtherName(id);
+
+export const isEncoding = (id: string): boolean => find(id) !== undefined;
+
 export function encodingInfo(id: string): EncodingInfo {
-  return ENCODINGS.find((e) => e.id === id) ?? ENCODINGS[0];
+  return find(id) ?? ENCODINGS[0];
 }
 
 const UTF8_BOM = [0xef, 0xbb, 0xbf];
@@ -98,7 +107,7 @@ export function sniff(bytes: Uint8Array): { binary: boolean; utf16?: "utf16le" |
 
 export interface Decoded {
   text: string;
-  /** The encoding the file is in, by VS Code id. */
+  /** The encoding the file is in, by VS Code id or the name it was asked for with. */
   encoding: string;
 }
 
@@ -115,7 +124,7 @@ export function decode(bytes: Uint8Array, preferred = "utf8"): Decoded {
   const info = encodingInfo(encoding);
   const skip = bom === "utf8bom" ? 3 : bom ? 2 : 0;
   const decoder = new TextDecoder(info.whatwg, { ignoreBOM: true });
-  return { text: decoder.decode(bytes.subarray(skip)), encoding: info.id };
+  return { text: decoder.decode(bytes.subarray(skip)), encoding: isEncoding(encoding) ? encoding : info.id };
 }
 
 function utf16(text: string, littleEndian: boolean, bom: boolean): Uint8Array {

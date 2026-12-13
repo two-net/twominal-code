@@ -37,11 +37,12 @@ describe("the extension host", () => {
           "out/main.js": `
             import * as vscode from "vscode";
             import { commands, extensions } from "vscode";
-            import def from "vscode";
             import { createRequire } from "node:module";
             const other = createRequire(import.meta.url)("vscode");
+            // Both have the same parts, and no "default".
+            const same = Object.keys(vscode).length === Object.keys(other).length && Object.keys(other).every((name) => vscode[name] === other[name]);
             export function activate() {
-              commands.registerCommand("module.go", () => [extensions.getExtension("TEST.Script").exports.hello("you"), def === other, vscode.Uri.file("/a b").toString(), vscode.commands === commands]);
+              commands.registerCommand("module.go", () => [extensions.getExtension("TEST.Script").exports.hello("you"), same, vscode.Uri.file("/a b").toString(), vscode.commands === commands]);
             }`,
         },
       },

@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("../platform/ipc", () => ({ encodeText: vi.fn() }));
 
-import { decode, encode, sniff } from "./encoding";
+import { decode, encode, encodingInfo, isEncoding, sniff } from "./encoding";
 
 const bytes = (...values: number[]) => new Uint8Array(values);
 
@@ -23,6 +23,12 @@ describe("decode", () => {
 
   it("uses the preferred legacy encoding", () => {
     expect(decode(bytes(0x63, 0x61, 0x66, 0xe9), "windows1252")).toEqual({ text: "café", encoding: "windows1252" });
+  });
+
+  it("knows the other names of encodings, and gives back the one that was asked for", () => {
+    expect(["cp1252", "win1251", "latin1", "win874", "cp1200", "none"].map((name) => [isEncoding(name), encodingInfo(name).id])).toEqual([[true, "windows1252"], [true, "windows1251"], [true, "iso88591"], [true, "windows874"], [false, "utf8"], [false, "utf8"]]);
+    expect(decode(bytes(0xe9), "cp1252")).toEqual({ text: "é", encoding: "cp1252" });
+    expect(decode(bytes(0x61), "none")).toEqual({ text: "a", encoding: "utf8" });
   });
 
   it("keeps a preferred UTF-8 with BOM", () => {

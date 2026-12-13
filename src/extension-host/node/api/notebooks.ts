@@ -14,9 +14,10 @@ import type { Host } from "../host";
 import type { KeptLists } from "../kept";
 import { registerReference } from "../references";
 import { isUri, NotebookRange, WorkspaceEdit } from "./basics";
+import type { BuiltInCommand } from "./commands";
 import { askListeners, callWaiting, type Document, type Documents } from "./documents";
 import { NotebookCellStatusBarAlignment, NotebookControllerAffinity, NotebookEditorRevealType } from "./enums";
-import { CancellationTokenSource, Disposable, EventEmitter } from "./events";
+import { CancellationTokenSource, Disposable, EventEmitter, NO_CANCELLATION } from "./events";
 import { NotebookCellData, NotebookCellOutput, NotebookData } from "./objects";
 
 /** How long all extensions together may hold up a save. Writing a notebook takes longer than a text, so this does too. */
@@ -243,7 +244,8 @@ class Kernel {
     };
     for (const [name, key] of [["label", "label"], ["description", "description"], ["detail", "detail"], ["supportedLanguages", "languages"], ["supportsExecutionOrder", "order"]] as const) Object.defineProperty(api, name, field(key));
     this.api = api as unknown as vscode.NotebookController;
-    this.send();
+    // At once: the extension may name it in a command that it runs next.
+    window.notebooks.onKernel(handle, { ...data });
   }
 
   /** Extensions set one thing after the other, which goes out together. */
@@ -677,6 +679,31 @@ export class Notebooks {
     const kernel = new Kernel(handle, extension, { id: name, extension: extension.id, type, label: label || extension.id, order: false, interrupts: false }, id, handler, this);
     this.kernels.set(handle, kernel);
     return kernel.api;
+  }
+
+  /** The commands with which extensions read and write notebooks of any type. */
+  commands(): [string, BuiltInCommand][] {
+    const typeOf = (value: unknown) => {
+      if (typeof value !== "string" || !value) throw new Error("Illegal argument: the type of the notebook must be a text.");
+      return value;
+    };
+    return Object.entries<BuiltInCommand>({
+      "vscode.executeDataToNotebook": async (_extension, [type, bytes]) => {
+        if (!(bytes instanceof Uint8Array)) throw new Error("Illegal argument: the data must be a Uint8Array.");
+        const { extension, serializer } = await this.serializerOf(typeOf(type));
+        return extension.run(() => serializer.deserializeNotebook(bytes, NO_CANCELLATION));
+      },
+      "vscode.executeNotebookToData": async (_extension, [type, data]) => {
+        if (!(data instanceof NotebookData)) throw new Error("Illegal argument: the notebook must be a NotebookData.");
+        const { extension, serializer } = await this.serializerOf(typeOf(type));
+        return extension.run(() => serializer.serializeNotebook(data, NO_CANCELLATION));
+      },
+      "vscode.resolveNotebookContentProviders": () =>
+        this.host.extensions.all.flatMap(({ manifest }) => {
+          const list = manifest.contributes.notebooks;
+          return (Array.isArray(list) ? (list as { type?: unknown; displayName?: unknown; selector?: { filenamePattern?: string }[] }[]) : []).map(({ type, displayName, selector = [] }) => ({ viewType: type, displayName, options: {}, filenamePattern: selector.flatMap(({ filenamePattern }) => filenamePattern ?? []) }));
+        }),
+    });
   }
 
   workspaceApi(extension: Extension) {

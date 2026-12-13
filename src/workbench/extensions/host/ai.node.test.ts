@@ -125,7 +125,7 @@ beforeAll(async () => {
       files: {
         "extension.js": `const vscode = require("vscode"); exports.activate = () => { vscode.lm.registerLanguageModelChatProvider("toys", {
           provideLanguageModelChatInformation: async () => [{ id: "echo", name: "Echo", family: "echo", version: "1", maxInputTokens: 100, maxOutputTokens: 100, capabilities: {} }],
-          provideLanguageModelChatResponse: async (model, messages, options, progress) => { for (const part of messages.at(-1).content) progress.report(new vscode.LanguageModelTextPart(part.value.toUpperCase())); if (options.tools.length) progress.report(new vscode.LanguageModelToolCallPart("1", options.tools[0].name, { a: 1 })); },
+          provideLanguageModelChatResponse: async (model, messages, options, progress, token) => { if (messages.at(-1).content[0].value === "never") return new Promise((_, fail) => token.onCancellationRequested(() => fail(vscode.LanguageModelError.Blocked("no more")))); for (const part of messages.at(-1).content) progress.report(new vscode.LanguageModelTextPart(part.value.toUpperCase())); if (options.tools.length) progress.report(new vscode.LanguageModelToolCallPart("1", options.tools[0].name, { a: 1 })); },
           provideTokenCount: async (model, text) => (typeof text === "string" ? text : text.content[0].value).split(" ").length,
         }); };`,
       },
@@ -220,6 +220,15 @@ describe("language models", () => {
 
   it("can be another extension's", async () => {
     expect(await ext(`const [model] = await vscode.lm.selectChatModels({ vendor: "toys" }); const response = await model.sendRequest([vscode.LanguageModelChatMessage.User("hi you")], { tools: [{ name: "t", description: "" }] }); const parts = []; for await (const part of response.stream) parts.push(part.value ?? part.input); return [parts, await model.countTokens("one two three")]`)).toEqual([["HI YOU", { a: 1 }], 3]);
+  });
+
+  it("have taken a request before anything is said, and say in the answer what goes wrong then", async () => {
+    expect(await ext(`
+      const [model] = await vscode.lm.selectChatModels({ vendor: "toys" });
+      const source = new vscode.CancellationTokenSource();
+      const response = await model.sendRequest([vscode.LanguageModelChatMessage.User("never")], {}, source.token);
+      source.cancel();
+      try { for await (const part of response.text) return part; } catch (error) { return [error instanceof vscode.LanguageModelError, error.code]; }`)).toEqual([true, "Blocked"]);
   });
 });
 

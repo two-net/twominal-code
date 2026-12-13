@@ -28,15 +28,16 @@ function addressOf(given: unknown): monaco.Uri {
 }
 
 function optionsOf(where: Where): OpenOptions {
+  if (where !== undefined && where !== null && typeof where !== "number" && typeof where !== "object") throw new Error("Where to open it is a column or a set of options.");
   const { viewColumn, preserveFocus, preview, selection } = typeof where === "object" && where !== null ? where : { viewColumn: where ?? undefined };
   // Without a column, or with that of the active group, a locked one is passed over.
   return { group: viewColumn === undefined || viewColumn === ACTIVE ? undefined : groupFor(viewColumn), preserveFocus, preview, selection: monaco.Range.isIRange(selection) ? selection : undefined };
 }
 
 async function open(given: unknown, where?: Where): Promise<void> {
+  const options = optionsOf(where);
   if (await openOutside(typeof given === "string" ? given : addressOf(given))) return;
   const { uri, selection } = extractSelection(addressOf(given));
-  const options = optionsOf(where);
   const range = selection && { startLineNumber: selection.startLineNumber, startColumn: selection.startColumn, endLineNumber: selection.endLineNumber ?? selection.startLineNumber, endColumn: selection.endColumn ?? selection.startColumn };
   await editors.openPlace(uri, { ...options, selection: options.selection ?? range });
 }

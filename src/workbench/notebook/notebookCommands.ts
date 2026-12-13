@@ -40,8 +40,12 @@ interface Target {
 type Address = { toString(): string };
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null;
 
-/** Extensions name a notebook, or cells by `{ ranges, document }`; the app's menus name one cell. */
-function targetOf(given?: unknown): Target | undefined {
+/**
+ * What a command is about, or else what is selected. Extensions name a
+ * notebook, cells by `{ ranges, document }`, or a range and its notebook
+ * (`of`); the app's menus name one cell.
+ */
+function targetOf(given?: unknown, of?: unknown): Target | undefined {
   const active = untracked(activeNotebookView);
   const about = (notebook: Notebook | undefined, cells?: (notebook: Notebook) => Cell[]): Target | undefined => {
     if (!notebook) return undefined;
@@ -57,8 +61,9 @@ function targetOf(given?: unknown): Target | undefined {
   }
   if (given instanceof monaco.Uri) return about(notebooks.get(given));
   if (isObject(given)) {
-    const { document, ranges, notebookEditor } = given;
-    const uri = document ?? (isObject(notebookEditor) ? notebookEditor.notebookUri : undefined);
+    const { document, notebookEditor } = given;
+    const uri = document ?? of ?? (isObject(notebookEditor) ? notebookEditor.notebookUri : undefined);
+    const ranges = given.ranges ?? (typeof given.start === "number" && typeof given.end === "number" ? [given] : undefined);
     const notebook = uri ? notebooks.get(uri as Address) : active?.notebook;
     if (Array.isArray(ranges)) return about(notebook, ({ cells }) => (ranges as { start: number; end: number }[]).flatMap(({ start, end }) => cells.peek().slice(start, end)));
     if (uri) return about(notebook);
@@ -227,8 +232,8 @@ const cmd = (key: string) => ({ mac: `cmd+${key}`, win: `ctrl+${key}`, linux: `c
 
 export function startNotebookCommands(): void {
   const add = (id: string, title: string, run: (...args: unknown[]) => unknown, more: Partial<CommandDescriptor> = {}) => registerCommand({ id, title, category: "Notebook", precondition: "activeNotebookType", run, ...more });
-  const on = (run: (target: Target) => unknown) => (given?: unknown) => {
-    const target = targetOf(given);
+  const on = (run: (target: Target) => unknown) => (given?: unknown, of?: unknown) => {
+    const target = targetOf(given, of);
     return target && run(target);
   };
 

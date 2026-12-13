@@ -40,6 +40,9 @@ async function known<T>(uri: vscode.Uri, what: Promise<T>): Promise<T> {
   }
 }
 
+/** Extensions count on `toString()` giving the text, as only Node's kind of bytes does. */
+export const asBuffer = (bytes: Uint8Array): Buffer => (Buffer.isBuffer(bytes) ? bytes : Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength));
+
 const typeOf = (entry: { isFile(): boolean; isDirectory(): boolean }): number => (entry.isFile() ? FileType.File : entry.isDirectory() ? FileType.Directory : FileType.Unknown);
 const exists = async (uri: vscode.Uri): Promise<boolean> =>
   lstat(uri.fsPath).then(
@@ -77,7 +80,7 @@ const disk = {
     await known(uri, mkdir(uri.fsPath, { recursive: true }));
   },
   async readFile(uri: vscode.Uri): Promise<Uint8Array> {
-    return new Uint8Array(await known(uri, readFile(uri.fsPath)));
+    return known(uri, readFile(uri.fsPath));
   },
   async writeFile(uri: vscode.Uri, content: Uint8Array): Promise<void> {
     await known(uri, mkdir(dirname(uri.fsPath), { recursive: true }));
@@ -121,6 +124,8 @@ interface Provided {
   extension?: Extension;
   provider: vscode.FileSystemProvider;
   readonly: boolean;
+  /** Names that differ in upper and lower case are those of the same file. */
+  ignoresCase?: boolean;
 }
 
 interface Watcher {
@@ -205,7 +210,7 @@ export class Files {
       stat: async (uri) => (isDisk(uri) ? disk.stat(uri) : this.provided(uri, (provider) => provider.stat(uri))),
       readDirectory: async (uri) => (isDisk(uri) ? disk.readDirectory(uri) : this.provided(uri, (provider) => provider.readDirectory(uri))),
       createDirectory: async (uri) => (isDisk(uri) ? disk.createDirectory(uri) : this.provided(uri, (provider) => provider.createDirectory(uri), true)),
-      readFile: async (uri) => (isDisk(uri) ? disk.readFile(uri) : this.provided(uri, (provider) => provider.readFile(uri))),
+      readFile: async (uri) => (isDisk(uri) ? disk.readFile(uri) : asBuffer(await this.provided(uri, (provider) => provider.readFile(uri)))),
       writeFile: async (uri, content) => (isDisk(uri) ? disk.writeFile(uri, content) : this.provided(uri, (provider) => provider.writeFile(uri, content, { create: true, overwrite: true }), true)),
       delete: async (uri, options) => {
         if (!isDisk(uri)) return this.provided(uri, (provider) => provider.delete(uri, { recursive: !!options?.recursive }), true);
@@ -219,9 +224,13 @@ export class Files {
     });
   }
 
-  registerProvider(extension: Extension, scheme: string, provider: vscode.FileSystemProvider, options: { readonly isReadonly?: boolean | vscode.MarkdownString } = {}): Disposable {
+  ignoresCase({ scheme }: vscode.Uri): boolean {
+    return scheme === "file" ? process.platform !== "linux" : !!this.providers.get(scheme)?.ignoresCase;
+  }
+
+  registerProvider(extension: Extension, scheme: string, provider: vscode.FileSystemProvider, options: { readonly isReadonly?: boolean | vscode.MarkdownString; readonly isCaseSensitive?: boolean } = {}): Disposable {
     if (["file", "untitled", "http", "https"].includes(scheme) || this.providers.has(scheme)) throw new Error(`a provider for the scheme '${scheme}' is already registered`);
-    const provided = { extension, provider, readonly: !!options.isReadonly };
+    const provided = { extension, provider, readonly: !!options.isReadonly, ignoresCase: options.isCaseSensitive === false };
     const { files } = this.host.window;
     this.providers.set(scheme, provided);
     files.onProvider(scheme, { readonly: provided.readonly });
@@ -278,9 +287,17 @@ export class Files {
       outside = !this.folders().some((folder) => relative(folder.uri.fsPath, base.fsPath) !== undefined);
       if (outside) this.host.window.files.onWatch(id, base.fsPath, recursive);
     } else if (base) {
-      const provided = this.providers.get(base.scheme);
-      const watch = () => provided?.provider.watch(base as vscode.Uri, { recursive, excludes: [] });
-      provider = provided?.extension ? provided.extension.run(watch) : watch();
+      // Not at once: who has the provider may make the watcher itself.
+      setImmediate(() => {
+        const provided = this.providers.get(base.scheme);
+        if (!provided || !this.watchers.has(watcher)) return;
+        const watch = () => provided.provider.watch(base as vscode.Uri, { recursive, excludes: [] });
+        try {
+          provider = provided.extension ? provided.extension.run(watch) : watch();
+        } catch (error) {
+          this.host.log("warn", `Cannot watch ${base.toString()}: ${error instanceof Error ? error.message : String(error)}`, extension.id);
+        }
+      });
     }
     return Object.freeze<vscode.FileSystemWatcher>({
       ignoreCreateEvents,
@@ -358,7 +375,7 @@ export class Files {
       return { type, ctime, mtime, size, readonly: permissions === FilePermission.Readonly || this.fs.isWritableFileSystem(uri.scheme) === false };
     },
     read: async (uri) => this.fs.readFile(uri as vscode.Uri),
-    write: async (uri, content, options) => this.provided(uri as vscode.Uri, (provider) => provider.writeFile(uri as vscode.Uri, content, options), true),
+    write: async (uri, content, options) => this.provided(uri as vscode.Uri, (provider) => provider.writeFile(uri as vscode.Uri, asBuffer(content), options), true),
     list: async (uri) => this.fs.readDirectory(uri as vscode.Uri),
     createDirectory: async (uri) => this.fs.createDirectory(uri as vscode.Uri),
     remove: async (uri, options) => this.fs.delete(uri as vscode.Uri, options),

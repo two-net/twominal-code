@@ -170,12 +170,14 @@ export class TextFile {
   /**
    * Saves to disk. `overwrite` skips the check for a newer version on disk;
    * a `reason` other than "explicit" keeps whitespace on cursor lines.
+   * `always`: also without changes. Then it is formatted and the like, and
+   * who waits for saves hears of it, but it is written only if that changed it.
    */
-  async save(options: { reason?: SaveReason; overwrite?: boolean; skipParticipants?: boolean; cursorLines?: number[] } = {}): Promise<void> {
+  async save(options: { reason?: SaveReason; overwrite?: boolean; skipParticipants?: boolean; cursorLines?: number[]; always?: boolean } = {}): Promise<void> {
     if (!this.store) throw new Error("An untitled file must be saved under a name.");
     // One save at a time; a second waits and then saves what is new.
     while (this.saving) await this.saving.catch(() => undefined);
-    if (!this.dirty.value && !this.orphaned.value && !this.isNew && !options.overwrite) return;
+    if (!this.isBehind && !options.overwrite && (!options.always || this.readonly.value)) return;
     const reason = options.reason ?? "explicit";
     this.saving = this.doSave(this.store, reason, options);
     try {
@@ -185,12 +187,18 @@ export class TextFile {
     }
   }
 
+  /** The disk does not have what is here. */
+  private get isBehind(): boolean {
+    return this.dirty.value || this.orphaned.value || this.isNew;
+  }
+
   private async doSave(
     store: Store,
     reason: SaveReason,
     options: { overwrite?: boolean; skipParticipants?: boolean; cursorLines?: number[] },
   ): Promise<void> {
     if (!options.skipParticipants) await runSaveParticipants(this.model, this.path, reason, options.cursorLines ?? []);
+    if (!this.isBehind && !options.overwrite) return this.saveEmitter.fire(reason);
     const versionId = this.model.getAlternativeVersionId();
     const bytes = await encode(this.model.getValue(), this.encoding.value, this.bom);
     try {

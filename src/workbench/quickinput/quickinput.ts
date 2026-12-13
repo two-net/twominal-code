@@ -6,7 +6,7 @@
 // - `show(value)` opens quick access, where the text's prefix picks a
 //   provider: ">" commands, ":" line, "@" symbol, "?" help, "" files.
 
-import { signal, type Signal } from "@preact/signals";
+import { batch, effect, signal, untracked, type Signal } from "@preact/signals";
 import { fuzzyMatch, type Range } from "../../base/filters";
 import type { ItemIcon } from "../ui/FileIcon";
 
@@ -60,6 +60,7 @@ export interface QuickInputSession {
   password?: boolean;
   value: Signal<string>;
   items: Signal<QuickPickItem[]>;
+  /** The row that the arrow keys are at, or -1: none yet. */
   active: Signal<number>;
   busy: Signal<boolean>;
   validation: Signal<string | undefined>;
@@ -70,6 +71,7 @@ export interface QuickInputSession {
   /** Several can be chosen: those that are. */
   checked?: Signal<ReadonlySet<QuickPickItem>>;
   onValueChange(value: string): void;
+  /** Called with the first one, too, once there is one. */
   onActiveChange(item: QuickPickItem | undefined): void;
   onAccept(item: QuickPickItem | undefined, options: { sideways: boolean }): void;
   onHide(): void;
@@ -115,6 +117,7 @@ function providerFor(value: string): QuickAccessProvider | undefined {
 }
 
 let restoreFocus: HTMLElement | null = null;
+let stopFollowing: (() => void) | undefined;
 
 /** Shows a session in place of the one that is open. */
 export function openQuickInput(session: QuickInputSession): void {
@@ -122,13 +125,40 @@ export function openQuickInput(session: QuickInputSession): void {
   if (!currentQuickInput.value) {
     restoreFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   }
+  stopFollowing?.();
   currentQuickInput.value = session;
+  stopFollowing = effect(() => {
+    const item = session.items.value[session.active.value];
+    untracked(() => session.onActiveChange(item));
+  });
+}
+
+/** Says yes to what is there, as Enter does. */
+export function acceptQuickInput(options: { sideways: boolean } = { sideways: false }): void {
+  const session = currentQuickInput.peek();
+  if (!session || session.look?.peek().enabled === false) return;
+  session.onAccept(session.kind === "input" ? undefined : session.items.peek()[session.active.peek()], options);
+}
+
+/** Checks or unchecks rows of a list of which several can be chosen. */
+export function checkItems(session: QuickInputSession, items: readonly QuickPickItem[], on: boolean): void {
+  if (!session.checked) return;
+  const next = new Set(session.checked.peek());
+  for (const item of items) next[on ? "add" : "delete"](originalItem(item));
+  session.checked.value = next;
+}
+
+/** The row to check or uncheck is the active one, if no other is given. */
+export function toggleItem(session = currentQuickInput.peek(), item = session?.items.peek()[session.active.peek()]): void {
+  if (session?.checked && item) checkItems(session, [item], !session.checked.peek().has(originalItem(item)));
 }
 
 /** Closes the quick input. `refocus`: return focus where it was. */
 export function hideQuickInput(refocus = true): void {
   const session = currentQuickInput.value;
   if (!session) return;
+  stopFollowing?.();
+  stopFollowing = undefined;
   currentQuickInput.value = undefined;
   session.onHide();
   if (refocus && restoreFocus?.isConnected) restoreFocus.focus();
@@ -197,13 +227,15 @@ export const quickInput = {
         busy: signal(true),
         validation: signal(undefined),
         onValueChange: (value) => {
-          session.value.value = value;
-          session.items.value = filterItems(all, value, {
-            matchOnDescription: options.matchOnDescription,
-            matchOnDetail: options.matchOnDetail,
-            sort: !options.keepOrder,
+          batch(() => {
+            session.value.value = value;
+            session.items.value = filterItems(all, value, {
+              matchOnDescription: options.matchOnDescription,
+              matchOnDetail: options.matchOnDetail,
+              sort: !options.keepOrder,
+            });
+            session.active.value = 0;
           });
-          session.active.value = 0;
         },
         onActiveChange: (item) => options.onActive?.(item as T | undefined),
         onAccept: (item) => {
@@ -352,15 +384,16 @@ export const quickInput = {
         const apply = (items: QuickPickItem[]) => {
           if (run !== generation) return;
           session.busy.value = false;
-          session.items.value = items;
           let active = 0;
           if (firstItems && options.activeIndex !== undefined && items.length > 0) {
             active = (options.activeIndex + items.length) % items.length;
             if (options.activeIndex >= items.length) active = items.length - 1;
           }
           firstItems = false;
-          session.active.value = active;
-          provider?.onActive?.(items[active]);
+          batch(() => {
+            session.items.value = items;
+            session.active.value = active;
+          });
         };
         if (result instanceof Promise) {
           session.busy.value = true;
@@ -407,6 +440,8 @@ export const quickInput = {
     const session = currentQuickInput.value;
     const count = session?.items.value.length ?? 0;
     if (!session || count === 0) return;
-    session.active.value = (((session.active.value + step) % count) + count) % count;
+    // From nowhere, up goes to the last one.
+    const from = session.active.value < 0 && step < 0 ? 0 : session.active.value;
+    session.active.value = (((from + step) % count) + count) % count;
   },
 };

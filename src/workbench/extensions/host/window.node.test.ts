@@ -180,7 +180,8 @@ describe("files", () => {
     );
     await moveFile(path("from.ts"), path("to/there.ts"));
     expect(existsSync(path("to/there.ts"))).toBe(true);
-    expect(await readFile(path("a.ts"), "utf8")).toMatch(/^\/\/ to\/there\.ts\n/);
+    // As in VS Code, it is the user who saves that.
+    expect(await ext(`const d = await vscode.workspace.openTextDocument(args.a); return [d.lineAt(0).text, d.isDirty, await d.save()]`, { a: path("a.ts") })).toEqual(["// to/there.ts", true, true]);
     expect(await ext("return seen.splice(0)")).toEqual([["from.ts"]]);
   });
 

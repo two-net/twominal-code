@@ -4,7 +4,7 @@
 import type * as vscode from "vscode";
 import { cancelled } from "../../protocol/rpc";
 import type { ContentChange, DocumentData, HostServices, TextEditData } from "../../protocol/services";
-import { fromTextEdit, tokenFor, toRange } from "../convert";
+import { eolText, fromTextEdit, tokenFor, toRange } from "../convert";
 import type { Extension } from "../extension";
 import type { Host } from "../host";
 import { isUri, Position, Range, TextEdit, Uri } from "./basics";
@@ -237,6 +237,8 @@ export class Documents {
   private readonly willSave = new Set<{ extension: Extension; listener: (event: vscode.TextDocumentWillSaveEvent) => unknown; late: number }>();
   /** Called after a document is there, before extensions hear of it. */
   onOpen: (document: Document) => void = () => undefined;
+  /** Whether names that differ in upper and lower case are those of the same file there. */
+  ignoresCase: (uri: vscode.Uri) => boolean = () => false;
 
   constructor(private readonly host: Host) {}
 
@@ -267,6 +269,8 @@ export class Documents {
       if (!document) return;
       this.all.delete(uri.toString());
       document.closed = true;
+      // Saved or not, there is nothing left to save.
+      document.dirty = false;
       this.closed.fire(document.api);
     },
     onChanged: (uri, { version, eol, changes, dirty, reason }) => {
@@ -292,7 +296,7 @@ export class Documents {
     onState: (uri, { dirty, encoding }) => {
       const document = this.get(uri);
       if (!document) return;
-      const changed = document.dirty !== dirty;
+      const changed = document.dirty !== dirty || document.encoding !== encoding;
       document.dirty = dirty;
       document.encoding = encoding;
       // As VS Code does: an event without changes tells of it.
@@ -325,7 +329,7 @@ export class Documents {
         }
         // Edits for another version would land in the wrong place.
         if (document.version !== version) return [];
-        return results.flatMap((result) => (Array.isArray(result) && result.every((edit) => TextEdit.is(edit)) ? (result as vscode.TextEdit[]).map(fromTextEdit) : []));
+        return results.flatMap((result) => (Array.isArray(result) && result.every((edit) => TextEdit.is(edit)) ? (result as TextEdit[]).map((edit) => ({ ...fromTextEdit(edit), eol: eolText(edit.newEol) })) : []));
       });
     return (await askListeners(asked, SAVE_LIMIT)).flat();
   }
@@ -344,11 +348,18 @@ export class Documents {
     const { documents } = this.host.window;
     if (typeof what === "string" || isUri(what)) {
       const uri = typeof what === "string" ? Uri.file(what) : what;
-      const known = this.get(uri);
+      const known = this.get(uri) ?? this.inOtherCase(uri);
       if (known && (!options?.encoding || options.encoding === known.encoding)) return known.api;
-      return this.find(await documents.open(uri, options?.encoding));
+      return this.find(await documents.open(known?.uri ?? uri, options?.encoding));
     }
     return this.find(await documents.create({ language: what?.language, content: what?.content, encoding: what?.encoding }));
+  }
+
+  /** An open file keeps the address that it was opened with first. */
+  private inOtherCase(uri: vscode.Uri): Document | undefined {
+    if (!this.ignoresCase(uri)) return undefined;
+    const address = uri.toString().toLowerCase();
+    return [...this.all.values()].find((document) => document.uri.toString().toLowerCase() === address);
   }
 
   private find(uri: { toString(): string }): vscode.TextDocument {

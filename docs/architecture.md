@@ -281,7 +281,7 @@ extension-host/client/     <->  extension_host.rs  <->  the extensions
 
 What an extension reads, the host has already: every open document, the visible editors, the tabs and all layers of the settings. The window sends what changes as it changes, and never waits for an answer, so typing does not depend on extensions. Extensions start only when the host knows all that is open (`onStarted`, then `lifecycle.run`). Documents are sent before the editors that show them.
 
-What an extension changes happens in the window. An edit of an editor names the version of the document that it was made for, and nothing happens if the user has typed since. Three things wait for extensions, each with a limit: saving a document, and renaming, creating or deleting files (`workbench/files/fileOperations.ts`, the one way for the user to do that).
+What an extension changes happens in the window. An edit of an editor names the version of the document that it was made for, and nothing happens if the user has typed since. Three things wait for extensions, each with a limit: saving a document, and renaming, creating or deleting files (`workbench/files/fileOperations.ts`, the one way to do that, also for the edits of extensions). It does so on the disk and in the file systems of extensions: `resources.tree(uri)` gives whatever can make, move and delete there. Who takes part hears of all files of one step together. What an extension adds to a move stays unsaved, as in VS Code, so that the user sees it.
 
 Call an extension's code only through `Extension.run`, `wrap` or `event`. They keep the account for Running Extensions, and errors and the log can then name the extension.
 
@@ -357,6 +357,8 @@ Not there: chat sessions, skills and instructions of extensions, which are not p
 Secrets are in `secrets.json`, encrypted with a key from the system's keychain (`secrets.rs`). There is one keychain entry however many secrets there are, and the name of the extension is part of what is encrypted, so one extension's secret cannot be passed off as another's.
 
 Tests start the real host with small extensions (`testHost.node.ts`). `testWindow.node.ts` is a window without its Rust side: the real services, editors and settings on the real disk, in happy-dom. The tests `host/*.node.test.ts` connect it to the real host.
+
+Microsoft's tests of the API (`vscode-api-tests`) have been run against the host as a check from outside. They are not part of this repository. Two things that they test in the stable API are different here: several reveals in a tree share one question to the extension, and `files.autoGuessEncoding` does nothing yet.
 
 `npm run compat` (`scripts/compat/`) uses the same window to try real extensions. `run.mjs` downloads those that `extensions.json` names, in the versions given there, so that two runs can be compared. It starts one container for each, without a network. Inside, `trial.node.test.ts` starts the window with a small project, waits until the extension is active, opens files of its languages and shows its views. An error in the log is one too many, unless `notes.json` explains it: somebody has then looked into it, and found for example that the container has no network. Results are in `node_modules/.cache/twominal/compat/`, and a full run writes them into [compatibility.md](compatibility.md).
 

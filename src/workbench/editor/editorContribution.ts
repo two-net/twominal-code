@@ -208,6 +208,11 @@ function registerEditorCommands(): void {
     }
     for (const group of [...editors.groups.value]) editors.removeGroup(group);
   });
+  cmd("workbench.action.closeEditorsInOtherGroups", "Close Editors in Other Groups", "View", async () => {
+    for (const group of editors.groups.value.filter((g) => g !== activeGroup())) {
+      if (!(await closeEntries(group, [...group.editors.value]))) return;
+    }
+  });
   cmd("workbench.action.closeOtherEditors", "Close Other Editors in Group", "View", () => {
     const group = activeGroup();
     return closeEntries(group, group.editors.value.filter((e) => e !== group.active.value));
@@ -261,6 +266,9 @@ function registerEditorCommands(): void {
   cmd("workbench.action.splitEditorDown", "Split Editor Down", "View", () => editors.splitGroup(activeGroup(), "down"));
   for (const [side, direction] of [["Left", "left"], ["Right", "right"], ["Above", "up"], ["Below", "down"]] as const) {
     cmd(`workbench.action.newGroup${side}`, `New Editor Group ${side === "Left" || side === "Right" ? `to the ${side}` : side}`, "View", () => editors.focusGroup(editors.splitGroup(activeGroup(), direction, false)));
+  }
+  for (const [side, direction] of [["Left", "left"], ["Right", "right"], ["Up", "up"], ["Down", "down"]] as const) {
+    cmd(`workbench.action.moveActiveEditorGroup${side}`, `Move Editor Group ${side}`, "View", () => editors.moveGroup(activeGroup(), direction));
   }
   const ordinals = ["First", "Second", "Third", "Fourth", "Fifth", "Sixth", "Seventh", "Eighth"];
   ordinals.forEach((ordinal, index) =>

@@ -1,16 +1,16 @@
 // Tells the extension host of every open text, and does for extensions what
 // they ask of one (SRS EXT-6).
 
-import { effect, type ReadonlySignal } from "@preact/signals";
+import { batch, effect, type ReadonlySignal } from "@preact/signals";
 import { StandaloneServices } from "monaco-editor/editor/standalone/browser/standaloneServices";
 import { ILanguageConfigurationService } from "monaco-editor/editor/common/languages/languageConfigurationRegistry";
 import { DisposableStore, type Disposable } from "../../../base/event";
-import { decode, encode } from "../../../editor-core/encoding";
+import { decode, encode, encodingFromBOM, isEncoding, sniff } from "../../../editor-core/encoding";
 import { monaco } from "../../../editor-core/monaco";
 import { resources } from "../../../editor-core/resources";
 import { registerSaveParticipant } from "../../../editor-core/saveFlow";
 import { textFiles } from "../../../editor-core/textFiles";
-import type { TextFile } from "../../../editor-core/textFile";
+import { TextFile } from "../../../editor-core/textFile";
 import type { HostRun } from "../../../extension-host/client/hostClient";
 import type { DocumentData, RangeData, UriLike, WindowServices } from "../../../extension-host/protocol/services";
 import { settingValue } from "../../config/settingValue";
@@ -43,7 +43,11 @@ interface State {
   /** If the text itself may not know it. */
   language?: ReadonlySignal<string>;
 }
-const stateOf = (state: State | undefined) => ({ dirty: state?.dirty.peek() ?? false, encoding: state?.encoding?.peek() ?? "utf8" });
+/** Untitled files that an extension made. */
+const made = new WeakSet<object>();
+/** For extensions, these have unsaved changes from the start, also without a text, as does what is meant to become a certain file. */
+const isNew = (state: object) => made.has(state) || (state instanceof TextFile && state.plannedPath !== undefined);
+const stateOf = (state: State | undefined) => ({ dirty: !!state && (state.dirty.peek() || isNew(state)), encoding: state?.encoding?.peek() ?? "utf8" });
 const dataOf = (model: monaco.editor.ITextModel, state: ReturnType<typeof stateOf>, language = model.getLanguageId()): DocumentData => ({ uri: model.uri, language, version: model.getVersionId(), eol: model.getEOL(), lines: model.getLinesContent(), ...state });
 
 /** The open texts as the host knows them. */
@@ -74,9 +78,13 @@ export class HostDocuments {
     );
     store.add(
       registerSaveParticipant(async (model, reason) => {
-        if (!this.followed.has(model.uri.toString())) return [];
+        if (!this.followed.has(model.uri.toString())) return { edits: [] };
         const edits = await host.documents.willSave(model.uri, { explicit: 1, delay: 2, focus: 3 }[reason]);
-        return edits.map(({ range, text }) => ({ range: monacoRange(range), text }));
+        const eol = edits.findLast((edit) => edit.eol)?.eol;
+        return {
+          edits: edits.filter((edit) => !edit.eol || edit.text).map(({ range, text }) => ({ range: monacoRange(range), text })),
+          eol: eol === "\n" || eol === "\r\n" ? eol : undefined,
+        };
       }),
     );
     store.add(
@@ -198,11 +206,22 @@ export class HostDocuments {
 export function keepForAWhile(file: TextFile): void {
   textFiles.acquire(file);
   const release = () => {
-    if (file.dirty.peek()) setTimeout(release, KEEP_TIME);
+    if (file.dirty.peek() && !file.model.isDisposed()) setTimeout(release, KEEP_TIME);
     else textFiles.release(file);
   };
   setTimeout(release, KEEP_TIME);
 }
+
+/** Extensions hear of it only when it is known that one of them made it. */
+const makeUntitled = (make: () => TextFile): TextFile =>
+  batch(() => {
+    const file = make();
+    made.add(file);
+    return file;
+  });
+
+/** The mark at the start of the file says it, whatever else is asked for. */
+const hasBOM = (encoding: string) => ["utf8bom", "utf16le", "utf16be"].includes(encoding);
 
 const utf8 = new TextEncoder();
 
@@ -221,25 +240,27 @@ export function documentServices({ host, store }: HostRun): WindowServices["docu
   };
   /** The encoding for a text: the one that is asked for, or the one of a file. */
   const encodingOf = ({ encoding, uri }: { encoding?: string; uri?: UriLike }): string =>
-    encoding ?? (uri && textFiles.byUri(monacoUri(uri).toString())?.encoding.peek()) ?? settingValue<string>("files.encoding", "utf8", uri?.scheme === "file" ? { resource: uri.fsPath } : undefined);
+    (encoding !== undefined && isEncoding(encoding) ? encoding : undefined) ?? (uri && textFiles.byUri(monacoUri(uri).toString())?.encoding.peek()) ?? settingValue<string>("files.encoding", "utf8", uri?.scheme === "file" ? { resource: uri.fsPath } : undefined);
 
   return {
     open: async (given, encoding) => {
       const uri = monacoUri(given);
       if (notebooks.withCell(monaco.editor.getModel(uri))) return uri;
       const known = textFiles.byUri(uri.toString());
-      const file = known ?? (await textFiles.openResource(uri, { encoding }));
-      if (known && encoding && known.encoding.peek() !== encoding) {
-        if (known.dirty.peek()) throw new Error(`${known.name.peek()} has unsaved changes, so it cannot be read again as ${encoding}.`);
-        await known.reopenWithEncoding(encoding);
+      const file = known ?? (uri.scheme === "untitled" ? makeUntitled(() => textFiles.restoreUntitled(uri.path, "")) : await textFiles.openResource(uri, { encoding }));
+      // Somebody may have opened it with another one, also just now.
+      if (encoding && isEncoding(encoding) && file.encoding.peek() !== encoding) {
+        if (file.isUntitled) file.setEncodingForSave(encoding);
+        else if (file.dirty.peek()) throw new Error(`${file.name.peek()} has unsaved changes, so it cannot be read again as ${encoding}.`);
+        else if (!(known === undefined && hasBOM(file.encoding.peek()))) await file.reopenWithEncoding(encoding);
       }
       if (file.model.getValueLength() > MAX_LENGTH) throw new Error("Files above 50MB cannot be synchronized with extensions.");
       keepForAWhile(file);
       return file.resource;
     },
     create: async ({ language, content, encoding }) => {
-      const file = textFiles.newUntitled(content, language);
-      if (encoding) file.setEncodingForSave(encoding);
+      const file = makeUntitled(() => textFiles.newUntitled(content, language));
+      if (encoding && isEncoding(encoding)) file.setEncodingForSave(encoding);
       keepForAWhile(file);
       return file.resource;
     },
@@ -296,7 +317,11 @@ export function documentServices({ host, store }: HostRun): WindowServices["docu
       resources.changed([uri]);
     },
     applyEdit: (edits, options) => tryEditData(edits, { ...options, editor: editors.activeCodeEditor() }),
-    encode: async (text, options) => encode(text, encodingOf(options)),
-    decode: async (content, options) => decode(content, encodingOf(options)).text,
+    // UTF-16 has a mark in front, as without it nobody could tell.
+    encode: async (text, options) => encode(text, encodingOf(options), true),
+    decode: async (content, options) => {
+      if (!encodingFromBOM(content) && sniff(content).binary) throw new Error("The content is binary and cannot be decoded as text.");
+      return decode(content, encodingOf(options)).text;
+    },
   };
 }

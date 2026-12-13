@@ -2,11 +2,13 @@
 // EXT-6). What they hold is kept by the host; what the user does with them
 // goes there.
 
-import { effect, signal, type Signal } from "@preact/signals";
+import { batch, effect, signal, type Signal } from "@preact/signals";
+import { basename, dirname } from "../../../base/paths";
 import type { HostRun } from "../../../extension-host/client/hostClient";
 import type { IconData, QuickButtonData, QuickInputData, QuickItemData, WindowServices } from "../../../extension-host/protocol/services";
 import { currentQuickInput, filterItems, hideQuickInput, openQuickInput, originalItem, type QuickInputButton, type QuickInputLook, type QuickInputSession, type QuickPickItem } from "../../quickinput/quickinput";
 import type { ItemIcon } from "../../ui/FileIcon";
+import { relativeLabel } from "../../workspace";
 
 const SEVERITIES = { 1: "info", 2: "warning", 3: "error" } as const;
 const PLACES = { 1: "title", 2: "inline", 3: "input" } as const;
@@ -14,21 +16,33 @@ const PLACES = { 1: "title", 2: "inline", 3: "input" } as const;
 const pathOf = (uri: { scheme: string; fsPath: string; toString(skipEncoding?: boolean): string }) => (uri.scheme === "file" ? uri.fsPath : uri.toString(true));
 export const iconOf = (icon: IconData): ItemIcon => ("id" in icon ? { codicon: icon.id, color: icon.color } : { light: pathOf(icon.light), dark: pathOf(icon.dark) });
 
+/** Name, place and icon of a file, where the extension has none of its own. */
+function aboutFile({ label, description, icon, resource }: QuickItemData): Pick<QuickPickItem, "label" | "description" | "icon"> {
+  const own = { label, description, icon: icon && iconOf(icon) };
+  if (!resource) return own;
+  const path = relativeLabel(pathOf(resource));
+  const isFolder = !!icon && "id" in icon && icon.id === "folder";
+  return {
+    label: label || basename(path),
+    description: description || (label ? path : dirname(path)),
+    icon: isFolder || (icon && "id" in icon && icon.id === "file") ? { path: pathOf(resource), kind: isFolder ? "folder" : "file" } : own.icon,
+  };
+}
+
 /** The items as the window shows them. A separator is not one: it is above the next item. */
 export function quickItems(items: readonly QuickItemData[], onButton: (item: number, button: number) => void): { shown: QuickPickItem[]; indices: Map<QuickPickItem, number> } {
   const shown: QuickPickItem[] = [];
   const indices = new Map<QuickPickItem, number>();
   let separator: string | undefined;
-  items.forEach(({ label, separator: isSeparator, description, detail, icon, alwaysShow, buttons }, index) => {
-    if (isSeparator) {
-      separator = label;
+  items.forEach((data, index) => {
+    const { detail, alwaysShow, buttons } = data;
+    if (data.separator) {
+      separator = data.label;
       return;
     }
     const item: QuickPickItem = {
-      label,
-      description,
+      ...aboutFile(data),
       detail,
-      icon: icon && iconOf(icon),
       alwaysShow,
       separator,
       buttons: buttons?.map((button, at): QuickInputButton => ({ icon: iconOf(button.icon), tooltip: button.tooltip, run: () => onButton(index, at) })),
@@ -98,7 +112,7 @@ export function quickInputServices({ host, store }: HostRun): WindowServices["qu
       kind: first.kind,
       value: signal(first.value ?? ""),
       items: signal([]),
-      active: signal(0),
+      active: signal(-1),
       busy: signal(first.busy),
       validation: signal(first.validation?.message),
       selectValue: isList ? false : (first.valueSelection ?? true),
@@ -108,7 +122,7 @@ export function quickInputServices({ host, store }: HostRun): WindowServices["qu
         session.value.value = value;
         // Before what it does to the list: whoever asks for items as the user types wants to know the text first.
         quickInput.onValue(id, value);
-        if (isList) filter(0);
+        if (isList) filter(start);
       },
       onActiveChange: (item) => isList && tellActive(item),
       onAccept: (item) => {
@@ -124,10 +138,13 @@ export function quickInputServices({ host, store }: HostRun): WindowServices["qu
         if (!silent) quickInput.onHidden(id);
       },
     };
-    const filter = (at: number) => {
-      session.items.value = filterItems(items, session.value.peek(), match);
-      session.active.value = Math.max(0, at);
-    };
+    // Where several can be chosen, no row is the active one until the user goes there.
+    const start = checked ? -1 : 0;
+    const filter = (at: number) =>
+      batch(() => {
+        session.items.value = filterItems(items, session.value.peek(), match);
+        session.active.value = at;
+      });
     const stop = checked
       ? effect(() => {
           const next = [...checked.value].map(indexOf).filter((index) => index >= 0);
@@ -135,7 +152,7 @@ export function quickInputServices({ host, store }: HostRun): WindowServices["qu
         })
       : () => undefined;
 
-    const apply = (data: QuickInputData) => {
+    const apply = (data: QuickInputData, isFirst = false) => batch(() => {
       look.value = lookOf(id, data);
       session.busy.value = data.busy;
       session.validation.value = data.validation?.message;
@@ -147,21 +164,27 @@ export function quickInputServices({ host, store }: HostRun): WindowServices["qu
         ({ shown: items, indices } = quickItems(data.items, (item, button) => quickInput.onItemButton(id, item, button)));
         // The numbers mean other items now.
         active = [];
-        if (checked && !data.selected) checked.value = new Set();
+        if (!checked) selected = [];
+        else if (!data.selected) checked.value = new Set();
       }
       if (data.selected && checked) {
         selected = [...data.selected].sort((a, b) => a - b);
         checked.value = new Set([...indices].filter(([, index]) => data.selected!.includes(index)).map(([item]) => item));
       }
-      if (data.items || data.value !== undefined || other) filter(data.items ? 0 : session.active.peek());
+      if (data.items || data.value !== undefined || other) filter(data.items ? start : session.active.peek());
       const wanted = data.active?.[0];
-      if (wanted !== undefined) session.active.value = Math.max(0, session.items.peek().findIndex((item) => indexOf(item) === wanted));
-    };
-    apply(first);
+      if (wanted !== undefined) session.active.value = Math.max(start, session.items.peek().findIndex((item) => indexOf(item) === wanted));
+      // Where only one can be chosen, choosing it is the answer.
+      if (!checked && !isFirst && data.selected?.length && !same(data.selected, selected)) {
+        tellSelected(data.selected);
+        quickInput.onAccept(id);
+      }
+    });
+    apply(first, true);
     openQuickInput(session);
     return {
       session,
-      update: apply,
+      update: (data) => apply(data),
       end: () => {
         silent = true;
         if (currentQuickInput.peek() === session) hideQuickInput();

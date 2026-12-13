@@ -4,6 +4,7 @@
 // Snippets, as in VS Code.
 
 import { effect } from "@preact/signals";
+import { readText } from "@tauri-apps/plugin-clipboard-manager";
 import { toDisposable, type Disposable } from "../../base/event";
 import { join } from "../../base/paths";
 import { knownLanguages, languageName } from "../../editor-core/languages";
@@ -130,12 +131,19 @@ function provider(): monaco.languages.CompletionItemProvider {
 }
 
 interface SnippetController {
-  insert(template: string): void;
+  insert(template: string, options?: { clipboardText?: string }): void;
 }
 
+/** What `$CLIPBOARD` in a snippet stands for. The clipboard is read only for snippets that ask for it. */
+export const clipboardFor = (body: string): Promise<string | undefined> => (/\$\{?CLIPBOARD\b/.test(body) ? readText().catch(() => undefined) : Promise.resolve(undefined));
+
 /** Puts a snippet in at the cursor, which goes to its first tab stop. */
-export function insertIn(editor: monaco.editor.ICodeEditor, body: string): void {
-  editor.getContribution<SnippetController & monaco.editor.IEditorContribution>("snippetController2")?.insert(body);
+export async function insertIn(editor: monaco.editor.ICodeEditor, body: string): Promise<void> {
+  const model = editor.getModel();
+  const clipboardText = await clipboardFor(body);
+  // Another file can be in the editor by now.
+  if (!model || editor.getModel() !== model) return;
+  editor.getContribution<SnippetController & monaco.editor.IEditorContribution>("snippetController2")?.insert(body, { clipboardText });
   editor.focus();
 }
 
@@ -145,14 +153,13 @@ async function insertSnippet(args?: { snippet?: string; name?: string; langId?: 
   const model = editor?.getModel();
   if (!editor || !model) return;
   if (typeof args?.snippet === "string") {
-    insertIn(editor, args.snippet);
-    return;
+    return insertIn(editor, args.snippet);
   }
   const language = args?.langId ?? model.getLanguageId();
   const snippets = await languageSnippets(language);
   if (typeof args?.name === "string") {
     const found = snippets.find((s) => s.name === args.name);
-    if (found) insertIn(editor, found.body);
+    if (found) await insertIn(editor, found.body);
     else notifications.warn(`There is no snippet named '${args.name}' for ${languageName(language)}.`);
     return;
   }
@@ -175,7 +182,7 @@ async function insertSnippet(args?: { snippet?: string; name?: string; langId?: 
     matchOnDescription: true,
     keepOrder: true,
   });
-  if (picked) insertIn(editor, picked.snippet.body);
+  if (picked) await insertIn(editor, picked.snippet.body);
 }
 
 const COMMENT = `	// Each snippet has a name, a "prefix" that brings it up as you type, the

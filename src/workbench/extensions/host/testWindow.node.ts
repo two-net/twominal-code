@@ -117,6 +117,8 @@ Object.assign(world.handlers, {
     return filesIn(root).filter((path) => matchGlob(include, relative(root, path)) && !options.excludes.some(({ pattern }) => matches(pattern, relative(root, path)))).slice(0, limit ?? undefined);
   },
   recent_list: () => [],
+  // Good enough for Western texts.
+  text_encode: ({ args }: { args: { text: string } }) => buffer(Buffer.from(args.text, "latin1")),
   fs_copy: ({ args }: { args: { from: string; to: string } }) => cp(args.from, args.to),
   backup_write: ({ args }: { args: { key: string; meta: object; content: string } }) => void world.backups.set(args.key, args),
   backup_delete: ({ args }: { args: { key: string } }) => void world.backups.delete(args.key),

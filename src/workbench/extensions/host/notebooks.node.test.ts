@@ -238,6 +238,16 @@ describe("what extensions do with notebooks", () => {
     expect(editors.groups.peek()[0]!.editors.peek().length).toBe(tabs);
   });
 
+  it("reads and writes notebooks of any type that an extension knows", async () => {
+    expect(await ext(`
+      const run = (name, ...args) => vscode.commands.executeCommand("vscode." + name, ...args);
+      const data = await run("executeDataToNotebook", "test-nb", Buffer.from(JSON.stringify({ cells: [{ kind: 2, text: "x", language: "tlang" }] })));
+      const bytes = await run("executeNotebookToData", "test-nb", data);
+      const wrong = await run("executeDataToNotebook", "test-nb", "text").then(undefined, ({ message }) => message);
+      const types = await run("resolveNotebookContentProviders");
+      return [data instanceof vscode.NotebookData, data.cells[0].value, JSON.parse(Buffer.from(bytes).toString()).cells[0].text, wrong, types.find(({ viewType }) => viewType === "test-nb")];`)).toEqual([true, "x", "x", expect.stringContaining("Uint8Array"), { viewType: "test-nb", displayName: "Test Notebook", options: {}, filenamePattern: ["*.tnb"] }]);
+  });
+
   it("changes a notebook before it is saved", async () => {
     const notebook = await open("one.tnb");
     await ext(`

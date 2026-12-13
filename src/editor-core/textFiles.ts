@@ -133,7 +133,15 @@ class TextFiles {
     this.dispose(file);
   }
 
+  /** Lets go of a file that is not there any more, whoever holds it. Nobody should be showing it. */
+  drop(file: TextFile): void {
+    this.refs.delete(file);
+    this.dispose(file);
+  }
+
   private dispose(file: TextFile): void {
+    // Who held one that was dropped releases it later.
+    if (!this.files.peek().includes(file)) return;
     clearTimeout(this.autoSaveTimers.get(file));
     this.autoSaveTimers.delete(file);
     for (const listener of this.listeners.get(file) ?? []) listener.dispose();
@@ -209,25 +217,40 @@ class TextFiles {
 
   /**
    * `from` was renamed or moved to `to` (a file or a folder). Opens the
-   * files at their new paths, carrying unsaved text over, and returns which
-   * file replaces which so editors can follow.
+   * files at their new addresses, carrying unsaved text over, and returns
+   * which file replaces which so editors can follow.
    */
-  async moved(from: string, to: string): Promise<Map<TextFile, TextFile>> {
+  async moved(from: monaco.Uri, to: monaco.Uri): Promise<Map<TextFile, TextFile>> {
     const moves = new Map<TextFile, TextFile>();
     for (const file of this.files.value) {
-      if (!file.path || !isEqualOrParent(file.path, from)) continue;
-      const rest = relative(from, file.path);
-      const target = rest ? join(to, rest) : to;
+      const target = movedUri(file.resource, from, to);
+      if (!target) continue;
       try {
-        const moved = await this.open(target);
+        // One that was there, and open, had another text.
+        const replaced = this.byUri(target.toString());
+        if (replaced) await replaced.revert();
+        const moved = replaced ?? (await this.openResource(target));
         if (file.dirty.value) moved.model.setValue(file.model.getValue());
         moves.set(file, moved);
       } catch (err) {
-        console.error(`Cannot follow ${file.path} to ${target}`, err);
+        console.error(`Cannot follow ${file.resource.toString(true)} to ${target.toString(true)}`, err);
       }
     }
     return moves;
   }
+}
+
+/** Where `uri` is after `from` has become `to`, if it is that or inside of it. */
+export function movedUri(uri: monaco.Uri, from: monaco.Uri, to: monaco.Uri): monaco.Uri | undefined {
+  if (uri.scheme !== from.scheme || uri.authority !== from.authority) return undefined;
+  if (uri.scheme === "file") {
+    if (!isEqualOrParent(uri.fsPath, from.fsPath)) return undefined;
+    const rest = relative(from.fsPath, uri.fsPath);
+    return rest ? monaco.Uri.file(join(to.fsPath, rest)) : to;
+  }
+  const folder = from.path.replace(/\/$/, "");
+  if (uri.path === folder) return to;
+  return uri.path.startsWith(`${folder}/`) ? to.with({ path: to.path.replace(/\/$/, "") + uri.path.slice(folder.length) }) : undefined;
 }
 
 /** The first of "Untitled-1", "Untitled-2" and so on that is not taken, with an ending if there is one. */

@@ -5,10 +5,12 @@ import { keybindingLabel } from "../keybindings/defaults";
 import { fuzzyMatch } from "../../base/filters";
 import { paletteCommands } from "../menus";
 import {
+  acceptQuickInput,
   hideQuickInput,
   quickAccessProviders,
   quickInput,
   registerQuickAccessProvider,
+  toggleItem,
   type QuickPickItem,
 } from "./quickinput";
 
@@ -144,4 +146,9 @@ export function startCommandsQuickAccess(): void {
   });
   registerCommand({ id: "workbench.action.clearCommandHistory", title: "Clear Command History", run: clearRecentCommands });
   registerCommand({ id: "workbench.action.closeQuickOpen", title: "Close Quick Open", f1: false, run: () => hideQuickInput() });
+  // For key bindings, and for extensions that steer their own lists.
+  registerCommand({ id: "workbench.action.acceptSelectedQuickOpenItem", title: "Accept Selected Quick Open Item", f1: false, run: () => acceptQuickInput() });
+  registerCommand({ id: "workbench.action.quickOpenSelectNext", title: "Select Next in Quick Open", f1: false, run: () => quickInput.navigate(1) });
+  registerCommand({ id: "workbench.action.quickOpenSelectPrevious", title: "Select Previous in Quick Open", f1: false, run: () => quickInput.navigate(-1) });
+  registerCommand({ id: "workbench.action.quickPickManyToggle", title: "Toggle Selection in Quick Pick", f1: false, run: () => toggleItem() });
 }

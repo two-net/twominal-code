@@ -127,6 +127,8 @@ export interface ContentChange {
 export interface TextEditData {
   range: RangeData;
   text: string;
+  /** What lines are to end with, if that is to be changed. */
+  eol?: string;
 }
 
 /** What an extension wants done to files, in its order. */
@@ -258,6 +260,8 @@ export interface QuickItemData {
   description?: string;
   detail?: string;
   icon?: IconData;
+  /** The file it is about: its name, place and icon stand in for what is missing. */
+  resource?: UriLike;
   alwaysShow?: boolean;
   buttons?: QuickButtonData[];
 }

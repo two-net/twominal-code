@@ -1,4 +1,4 @@
-// Commands and context keys for notifications (SRS WB-12): the list, the
+// Commands and context keys for notifications (SRS ACC-1): the list, the
 // toasts in the corner, and the one that has the focus.
 
 import { effect } from "@preact/signals";

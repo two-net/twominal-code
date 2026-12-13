@@ -125,4 +125,25 @@ describe("configuration layers", () => {
     expect(changes).toEqual([true, true, true]);
     listener.dispose();
   });
+
+  it("shows a value without saving it, in its section too", async () => {
+    const USER = "/user/settings.json";
+    const text = '{ "demo.font": "A", "demo.size": 1, "demo.find.loop": true }';
+    files.set(USER, text);
+    await configuration.loadUser(USER);
+    const read = () => [configuration.get("demo.font"), configuration.get("demo"), configuration.get("demo.find")];
+    const before = read();
+    const changed = vi.fn();
+    const listener = configuration.onDidChange((e) => changed(e.affects("demo"), e.affects("demo.font"), e.affects("demo.size")));
+    configuration.preview("demo.font", "B");
+    configuration.preview("demo.font", "B");
+    expect(read()).toEqual(["B", { font: "B", size: 1, find: { loop: true } }, { loop: true }]);
+    expect(changed.mock.calls).toEqual([[true, true, false]]);
+    configuration.preview("demo.find.loop", false);
+    expect(read()).toEqual(["A", { font: "A", size: 1, find: { loop: false } }, { loop: false }]);
+    configuration.preview("demo.find.loop", undefined);
+    expect(read()).toEqual(before);
+    expect(files.get(USER)).toBe(text);
+    listener.dispose();
+  });
 });

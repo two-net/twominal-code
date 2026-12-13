@@ -1,4 +1,4 @@
-// Commands for moving in lists (SRS WB-12), so that they can have any key.
+// Commands for moving in lists (SRS ACC-1), so that they can have any key.
 // Every list handles the usual keys itself, so a command presses that key in
 // the one that has the focus, in the way of Vim's letters (vim/listKeys.ts).
 

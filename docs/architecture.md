@@ -71,13 +71,15 @@ The workbench may use the editor core. The editor core never imports from the wo
 
 ## Keys and the focus
 
-Whatever the mouse can do, the keyboard can (WB-12). These parts see to it:
+Whatever the mouse can do, the keyboard can (ACC-1). These parts see to it:
 
 - **Lists handle the usual keys themselves**, and carry `data-vim-keys`. The `list.*` commands press those keys in the list that has the focus (`ui/listCommands.ts`, `sendKey`), and so does Vim mode with its letters. The dispatcher does not look at keys that a command sends, or a key would run its own command for ever.
 - **A list that draws only some of its rows** keeps the focus itself and names its row with `aria-activedescendant`. `drawnRows` always draws that one: `focusedRow()` finds it, and menus and hovers open at it.
 - **Context menus** come from the event `contextmenu`. The command for it sends that event to the focused row, so a view needs nothing else for it. `showContextMenu` opens at the row if a key was pressed last, and at the pointer after a click.
 - **Every action is a command.** An item of a context menu names its command, so it shows its key, and the palette has it as well. `choice` is only for items that stand for data, such as one branch of many, and then a command asks for the same. `commandReach.test.tsx` starts the workbench and fails if the palette lacks a command without a reason.
 - **Commands take what they are about** as an argument if a menu gives it, and otherwise look at the focus. `rowKind` says what the rows of a view are, gives a context key for them and finds the focused one. `focusedPaths()` has the files of the focused row in any view, and `editorOf(args)` the editor that a tab's menu means.
+- **Going to a view** is `focusIn` (`views/views.ts`). It takes what has `data-autofocus`, else the first thing in the content that can have the focus. Give that attribute to the box or list that people go to the view for.
+- **Monaco has commands too**, and of two with one name the last one counts. Its hover service adds `workbench.action.showHover` when it is first used, so `startHovers` uses it before it adds ours.
 - **Dividers** are always a `Sash`. The commands for sizes move the one that is nearest to the focus.
 - **The palette takes the focus**, so it remembers the context keys about the focus from before, and asks with them which commands to list. It gives the focus back before it runs one.
 

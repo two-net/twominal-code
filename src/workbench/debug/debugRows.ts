@@ -1,4 +1,4 @@
-// What can be done with the rows of the Run and Debug view (SRS WB-12): a
+// What can be done with the rows of the Run and Debug view (SRS ACC-1): a
 // command acts on the row it is given, by the row's menu, or on the one that
 // has the focus.
 

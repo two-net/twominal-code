@@ -57,6 +57,8 @@ interface TextBoxProps {
   /** Up and Down go through past values. */
   history?: string[];
   inputRef?: Ref<HTMLTextAreaElement>;
+  /** Where the focus goes when the view opens. */
+  first?: boolean;
   invalid?: string;
   children?: preact.ComponentChildren;
   class?: string;
@@ -103,6 +105,7 @@ function TextBox(props: TextBoxProps) {
       <textarea
         ref={props.inputRef}
         class="search-box-input"
+        data-autofocus={props.first}
         rows={lines}
         value={props.value}
         placeholder={props.placeholder}
@@ -160,6 +163,7 @@ function Inputs() {
             value={model.pattern.value}
             placeholder="Search"
             ariaLabel="Search"
+            first
             inputRef={searchRef}
             history={history}
             invalid={model.error.value}

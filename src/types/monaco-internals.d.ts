@@ -334,6 +334,14 @@ declare module "monaco-editor/editor/browser/services/codeEditorService" {
   export const ICodeEditorService: ServiceIdentifier<ICodeEditorService>;
 }
 
+declare module "monaco-editor/platform/hover/browser/hover" {
+  import type { ServiceIdentifier } from "monaco-editor/platform/instantiation/common/instantiation";
+  export interface IHoverService {
+    hideHover(force?: boolean): void;
+  }
+  export const IHoverService: ServiceIdentifier<IHoverService>;
+}
+
 declare module "monaco-editor/editor/common/languageFeatureRegistry" {
   import type { editor, languages, Uri } from "monaco-editor";
   export class LanguageFeatureRegistry<T> {

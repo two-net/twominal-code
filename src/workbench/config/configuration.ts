@@ -6,7 +6,7 @@ import { applyEdits, findNodeAtLocation, modify, parseTree, type FormattingOptio
 import { signal } from "@preact/signals";
 import { Emitter } from "../../base/event";
 import { readTextFile, writeTextFile } from "../../platform/ipc";
-import { parseSettings, Settings, type ConfigScope, type ConfigurationChangeEvent, type SettingsContents, type SettingsLayers } from "../../base/settingsModel";
+import { isObject, parseSettings, Settings, type ConfigScope, type ConfigurationChangeEvent, type SettingsContents, type SettingsLayers, type ValueTree } from "../../base/settingsModel";
 import { allSettings, defaultSettings, isForFolders, isUserOnly, onDidRegisterSettings } from "./schema";
 
 /** "folder": one folder's `.vscode/settings.json` in a multi-root workspace. */
@@ -30,6 +30,12 @@ function settingsText(text: string, section: string | undefined): string {
   const tree = parseTree(text, [], { allowTrailingComma: true });
   const node = tree ? findNodeAtLocation(tree, [section]) : undefined;
   return node?.type === "object" ? text.slice(node.offset, node.offset + node.length) : "";
+}
+
+/** A copy of a section with another value at `path`. */
+function previewedIn(section: ValueTree, [name, ...rest]: string[], value: unknown): ValueTree {
+  const inner = section[name!];
+  return { ...section, [name!]: rest.length ? previewedIn(isObject(inner) ? inner : {}, rest, value) : value };
 }
 
 class Configuration {
@@ -87,7 +93,11 @@ class Configuration {
   }
 
   get<T>(key: string, scope: ConfigScope = {}): T {
-    return (this.previewed?.key === key ? this.previewed.value : this.settings.get(key, scope)) as T;
+    const value = this.settings.get(key, scope);
+    const { previewed } = this;
+    if (previewed?.key === key) return previewed.value as T;
+    // Editors ask for all of "editor" at once.
+    return (previewed?.key.startsWith(`${key}.`) ? previewedIn((value ?? {}) as ValueTree, previewed.key.slice(key.length + 1).split("."), previewed.value) : value) as T;
   }
 
   private previewed: { key: string; value: unknown } | undefined;

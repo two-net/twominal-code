@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// What reaches everything without a mouse (SRS WB-12): lists, menus, hovers,
+// What reaches everything without a mouse (SRS ACC-1): lists, menus, hovers,
 // sizes and notifications by key, with the real key table and dispatcher.
 import { render } from "preact";
 import { act } from "preact/test-utils";
@@ -23,12 +23,16 @@ const { startMenus, paletteCommands } = await import("../menus");
 const { startFocusKeys } = await import("../views/focus");
 const { registerDefaultKeybindings } = await import("../keybindings/defaults");
 const { default: table } = await import("../keybindings/defaultKeybindings.json");
+const { StandaloneServices } = await import("monaco-editor/editor/standalone/browser/standaloneServices");
+const { IHoverService } = await import("monaco-editor/platform/hover/browser/hover");
 const { startKeyboardDispatcher } = await import("../keybindings/dispatcher");
 const { startCommandsQuickAccess } = await import("../quickinput/commandsQuickAccess");
 const { contextBeforeQuickInput, hideQuickInput, quickInput } = await import("../quickinput/quickinput");
 const { startNotifications } = await import("../notifications/notificationsContribution");
 const { notificationCenterVisible, Notifications } = await import("../notifications/NotificationToasts");
 const { Sash } = await import("../layout/Sash");
+const { focusIn } = await import("../views/views");
+const { registerPane, revealPane, setPaneContent } = await import("../views/paneRegistry");
 const { startLayout } = await import("../layout/layoutContribution");
 const { showContextMenu, startContextMenus } = await import("./contextMenu");
 const { hover, HoverLayer, startHovers } = await import("./hover");
@@ -221,6 +225,20 @@ describe("a context menu", () => {
 });
 
 describe("what is told about something", () => {
+  it("is shown by our command, not by the one of the same name that Monaco makes with its first hover", async () => {
+    StandaloneServices.get(IHoverService).hideHover();
+    draw(
+      <>
+        <button id="thing" title="About it" />
+        <HoverLayer />
+      </>,
+    );
+    document.getElementById("thing")!.focus();
+    await act(() => executeCommand("workbench.action.showHover"));
+    expect(root.querySelector(".hover-box")?.textContent).toBe("About it");
+    press("Escape");
+  });
+
   it("is shown by a command, has the focus, and gives it back", async () => {
     draw(
       <>
@@ -242,6 +260,58 @@ describe("what is told about something", () => {
       expect(root.querySelector(".hover-box")).toBeNull();
       expect(document.activeElement?.id).toBe(id);
     }
+  });
+});
+
+describe("going to a part", () => {
+  it("finds what takes the focus, the content before the title", () => {
+    draw(
+      <div id="part">
+        <button id="nothing-to-do" disabled />
+        <button id="title" />
+        <div class="panel-content">
+          <div id="log" tabIndex={0} />
+          <textarea id="input" data-autofocus disabled />
+        </div>
+      </div>,
+    );
+    const [part, input, log] = ["part", "input", "log"].map((id) => document.getElementById(id)!) as [HTMLElement, HTMLTextAreaElement, HTMLElement];
+    const goes = () => [focusIn(part), document.activeElement?.id];
+    expect(goes()).toEqual([true, "log"]);
+    input.disabled = false;
+    expect(goes()).toEqual([true, "input"]);
+    input.disabled = true;
+    log.remove();
+    expect(goes()).toEqual([true, "title"]);
+    document.getElementById("title")!.remove();
+    expect(goes()[0]).toBe(false);
+  });
+});
+
+describe("going to a view", () => {
+  it("also works when the view was drawn anew and does not know it yet", async () => {
+    registerPane({ id: "test.pane", container: "test", name: "Test" });
+    const content = vi.fn();
+    const filled = setPaneContent("test.pane", { render: () => null, focus: content });
+    draw(
+      <section data-pane="test.pane">
+        <div class="pane-header" tabIndex={0} />
+        <div class="pane-body">
+          <button id="rows" />
+          <button id="other" />
+        </div>
+      </section>,
+    );
+    revealPane("test.pane");
+    await frame();
+    expect(content).toHaveBeenCalled();
+    expect(document.activeElement?.id).toBe("rows");
+    // What the view says comes first.
+    content.mockImplementation(() => document.getElementById("other")!.focus());
+    revealPane("test.pane");
+    await frame();
+    expect(document.activeElement?.id).toBe("other");
+    filled.dispose();
   });
 });
 

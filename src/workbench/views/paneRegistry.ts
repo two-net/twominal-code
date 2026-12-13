@@ -8,7 +8,7 @@ import { DisposableStore, Emitter, toDisposable, type Disposable } from "../../b
 import { registerCommand } from "../commands";
 import { createContextKey } from "../context";
 import { holds, menusVersion, watchContextKeys } from "../menus";
-import { focusPart, openViewContainer, viewContainers, viewContainerVisible } from "./views";
+import { focusIn, focusPart, openViewContainer, viewContainers, viewContainerVisible } from "./views";
 
 /** What a view shows. It comes from the extension's program. */
 export interface PaneContent {
@@ -135,17 +135,16 @@ export function revealPane(id: string, focus = true): void {
   });
   if (!focus) return;
   requestAnimationFrame(() => {
-    const take = contents.peek().get(id)?.focus;
-    if (take) take();
-    else focusPane(id);
+    const inside = () => document.querySelector(`[data-pane="${CSS.escape(id)}"]`)?.contains(document.activeElement);
+    contents.peek().get(id)?.focus?.();
+    // What a view says may still be about how it was drawn before.
+    if (!inside()) focusPane(id);
   });
 }
 
 function focusPane(id: string): void {
   const element = document.querySelector<HTMLElement>(`[data-pane="${CSS.escape(id)}"]`);
-  const target = element?.querySelector<HTMLElement>("[data-autofocus], .pane-body button, .pane-body [tabindex]") ?? element?.querySelector<HTMLElement>(".pane-header");
-  if (target) target.focus();
-  else focusPart("sidebar");
+  if (!element || !focusIn(element)) focusPart("sidebar");
 }
 
 /** One of the app's own among the views of a container. */

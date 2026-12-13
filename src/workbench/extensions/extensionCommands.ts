@@ -1,4 +1,4 @@
-// What can be done with an extension (SRS EXT-2, WB-12): the one whose id a
+// What can be done with an extension (SRS EXT-2, ACC-1): the one whose id a
 // menu or a button gives, that of the focused row, or one that the user
 // chooses.
 

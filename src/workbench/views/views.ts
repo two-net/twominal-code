@@ -161,18 +161,28 @@ export function togglePanelView(id: string): void {
 const PARTS = ["editor", "panel", "auxiliarybar", "statusbar", "activitybar", "sidebar"] as const;
 export type Part = (typeof PARTS)[number];
 
+const FOCUSABLE = "input, textarea, button, [tabindex]:not([tabindex='-1'])";
+
+/**
+ * Puts the focus in `root`: where its view says, else in the content, else on
+ * the first thing that takes it. What is disabled or hidden does not, such as
+ * a button in the title that has nothing to do yet.
+ */
+export function focusIn(root: ParentNode): boolean {
+  const take = (element: HTMLElement) => {
+    if (element.matches(":disabled")) return false;
+    element.focus();
+    return document.activeElement === element;
+  };
+  return ["[data-autofocus]", `:is(.sidebar-content, .panel-content, .pane-body) :is(${FOCUSABLE})`, FOCUSABLE].some((which) => [...root.querySelectorAll<HTMLElement>(which)].some(take));
+}
+
 /** Moves focus into a part once it has rendered. */
 export function focusPart(part: Part): void {
   requestAnimationFrame(() => {
     const root = document.querySelector<HTMLElement>(`[data-part="${part}"]`);
     if (!root) return;
-    const preferred = root.querySelector<HTMLElement>("[data-autofocus]");
-    const focusable =
-      preferred ??
-      root.querySelector<HTMLElement>(
-        "input, textarea, button, [tabindex]:not([tabindex='-1']), .monaco-editor textarea",
-      );
-    (focusable ?? root).focus();
+    if (!focusIn(root)) root.focus();
   });
 }
 

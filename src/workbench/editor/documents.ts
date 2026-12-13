@@ -12,7 +12,7 @@ import type { SaveReason } from "../../editor-core/saveFlow";
 import { settings } from "../../editor-core/settings";
 import { TextFile } from "../../editor-core/textFile";
 import { textFiles } from "../../editor-core/textFiles";
-import { backupDelete, backupWrite, errorMessage } from "../../platform/ipc";
+import { backupDelete, backupHead, backupWrite, errorMessage } from "../../platform/ipc";
 import { notifications } from "../notifications/notifications";
 import { mainLog } from "../output/output";
 
@@ -144,7 +144,7 @@ class OtherDocuments {
       try {
         const { content = "", ...meta } = await document.backup();
         if (!wanted()) return;
-        await backupWrite(document.key, { document: meta }, content);
+        await backupWrite(new TextEncoder().encode(backupHead(document.key, { document: meta }) + content));
         this.kept.add(document.key);
         document.hasBackup();
         // It was saved in the meantime.

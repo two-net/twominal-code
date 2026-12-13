@@ -196,7 +196,10 @@ export interface Backup<M = Record<string, unknown>> {
   content: string;
 }
 
-export const backupWrite = (key: string, meta: unknown, content: string) => invoke<void>("backup_write", { key, meta, content });
+/** What comes before the text in a backup: one line that says whose it is. */
+export const backupHead = (key: string, meta: unknown): string => `${JSON.stringify({ key, meta })}\n`;
+/** Keeps a backup: its head and the text, as UTF-8. */
+export const backupWrite = (backup: Uint8Array) => invoke<void>("backup_write", backup);
 export const backupDelete = (key: string) => invoke<void>("backup_delete", { key });
 export const backupList = <M = Record<string, unknown>>() => invoke<Backup<M>[]>("backup_list");
 

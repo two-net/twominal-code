@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { branchLabel, decorations, dirtyChanges, isIgnored, withIgnored, resourceGroups, statusLetter } from "./gitModel";
+import { branchLabel, decorations, dirtyChanges, isIgnored, linesOf, withIgnored, resourceGroups, statusLetter } from "./gitModel";
 
 const files = [
   { path: "src/a.ts", xy: ".M" },
@@ -68,11 +68,11 @@ describe("decorations", () => {
 
 describe("the change bars", () => {
   it("makes gutter changes", () => {
-    expect(dirtyChanges("a\nb\nc\n", "a\nb2\nc\nd\n")).toEqual([
+    expect(dirtyChanges(linesOf("a\nb\nc\n"), linesOf("a\nb2\nc\nd\n"))).toEqual([
       { kind: "modified", startLine: 2, endLine: 2 },
       { kind: "added", startLine: 4, endLine: 4 },
     ]);
-    expect(dirtyChanges("a\nb\nc", "b\nc")).toEqual([{ kind: "deleted", startLine: 0, endLine: 0 }]);
-    expect(dirtyChanges("a\nb\nc", "a\nc")).toEqual([{ kind: "deleted", startLine: 1, endLine: 1 }]);
+    expect(dirtyChanges(linesOf("a\nb\nc"), linesOf("b\nc"))).toEqual([{ kind: "deleted", startLine: 0, endLine: 0 }]);
+    expect(dirtyChanges(linesOf("a\nb\nc"), linesOf("a\nc"))).toEqual([{ kind: "deleted", startLine: 1, endLine: 1 }]);
   });
 });

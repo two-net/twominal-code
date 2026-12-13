@@ -393,6 +393,13 @@ Microsoft's tests of the API (`vscode-api-tests`) have been run against the host
 
 `npm run compat` (`scripts/compat/`) uses the same window to try real extensions. `run.mjs` downloads those that `extensions.json` names, in the versions given there, so that two runs can be compared. It starts one container for each, without a network. Inside, `trial.node.test.ts` starts the window with a small project, waits until the extension is active, opens files of its languages and shows its views. An error in the log is one too many, unless `notes.json` explains it: somebody has then looked into it, and found for example that the container has no network. Results are in `node_modules/.cache/twominal/compat/`, and a full run writes them into [compatibility.md](compatibility.md).
 
+## Speed
+
+The targets are in SRS 5.1, and `npm run perf` measures them (see [Tests](#tests)). The last results are in [performance.md](performance.md). What keeps the window quick:
+
+- **Nothing that grows with a file happens on the page's thread.** Change bars are compared in a worker (`scm/comparing.worker.ts`, with the client in `scm/comparison.ts`). It keeps Git's lines, so only the text goes there. A result for a text that has changed since is thrown away.
+- **A text is read in pieces.** `textBytes` (`editor-core/textBytes.ts`) turns a model into UTF-8 from a snapshot and lets keys in between. Backups use it: one line of JSON says whose the backup is, and the text follows as it is, so neither side has to parse 50 MB. Backups of one editor are written one after the other.
+
 ## Files on disk
 
 All local and human-readable (ARC-6). The README lists them, under "Where Twominal Code keeps its files". Writes are atomic. JSONC files are changed with `jsonc-parser` edits, so their comments survive.

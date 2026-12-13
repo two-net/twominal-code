@@ -17,7 +17,8 @@ use std::sync::{Condvar, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::Value;
+use tauri::ipc::{InvokeBody, Request};
 use tauri::{AppHandle, Emitter, Manager, Runtime, State, WebviewWindow};
 
 use super::fs::atomic_write;
@@ -91,14 +92,15 @@ pub struct Backup {
     pub content: String,
 }
 
-pub fn write_backup(dir: &Path, backup: &Backup) -> std::io::Result<()> {
-    // One line: serde_json escapes the newlines inside strings.
-    let header = json!({ "key": backup.key, "meta": backup.meta }).to_string();
-    let mut bytes = Vec::with_capacity(header.len() + 1 + backup.content.len());
-    bytes.extend_from_slice(header.as_bytes());
-    bytes.push(b'\n');
-    bytes.extend_from_slice(backup.content.as_bytes());
-    atomic_write(&backup_file(dir, &backup.key), &bytes).map_err(std::io::Error::other)
+/// Keeps a backup as it comes: one line of JSON with its key and what else is
+/// known of it, and then the text.
+pub fn write_backup(dir: &Path, backup: &[u8]) -> std::io::Result<()> {
+    let head = backup.split(|byte| *byte == b'\n').next().unwrap_or(backup);
+    let head: Value = serde_json::from_slice(head)?;
+    let key = head["key"]
+        .as_str()
+        .ok_or_else(|| std::io::Error::other("the backup does not say of what it is"))?;
+    atomic_write(&backup_file(dir, key), backup).map_err(std::io::Error::other)
 }
 
 fn read_backup(path: &Path) -> Option<Backup> {
@@ -222,13 +224,14 @@ pub async fn backup_write<R: Runtime>(
     window: WebviewWindow<R>,
     registry: State<'_, WindowRegistry>,
     paths: State<'_, AppPaths>,
-    key: String,
-    meta: Value,
-    content: String,
+    request: Request<'_>,
 ) -> Result<(), String> {
+    let InvokeBody::Raw(backup) = request.body() else {
+        return Err("a backup is bytes".into());
+    };
     let (id, data) = window_paths(&window, &registry, &paths)?;
     let dir = backup_dir(&data, &id).ok_or("bad storage id")?;
-    write_backup(&dir, &Backup { key, meta, content }).map_err(|e| e.to_string())
+    write_backup(&dir, backup).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -482,6 +485,8 @@ pub fn quit_reply<R: Runtime>(window: WebviewWindow<R>, quit: State<'_, Quit>, p
 
 #[cfg(test)]
 mod tests {
+    use serde_json::json;
+
     use super::*;
 
     #[test]
@@ -535,6 +540,12 @@ mod tests {
         assert!(safe_id("").is_none());
     }
 
+    /// As the webview sends it.
+    fn bytes(backup: &Backup) -> Vec<u8> {
+        let head = json!({ "key": backup.key, "meta": backup.meta });
+        format!("{head}\n{}", backup.content).into_bytes()
+    }
+
     #[test]
     fn backups_round_trip() {
         let dir = tempfile::tempdir().unwrap();
@@ -542,22 +553,28 @@ mod tests {
         let one = Backup {
             key: "file:///a.txt".into(),
             meta: json!({ "path": "/a.txt", "eol": "\n" }),
-            content: "line one\nline two\n\u{1F600}".into(),
+            content: "line one\r\nline two\n\n\u{1F600}".into(),
         };
         let two = Backup {
             key: "untitled:Untitled-1".into(),
             meta: json!({ "untitled": "Untitled-1" }),
             content: String::new(),
         };
-        write_backup(&backups, &one).unwrap();
-        write_backup(&backups, &two).unwrap();
+        write_backup(&backups, &bytes(&one)).unwrap();
+        write_backup(&backups, &bytes(&two)).unwrap();
+        assert_eq!(read_backups(&backups)[0], one);
         // A newer backup of the same editor replaces the older.
         let one = Backup {
             content: "changed".into(),
             ..one
         };
-        write_backup(&backups, &one).unwrap();
+        write_backup(&backups, &bytes(&one)).unwrap();
         assert_eq!(read_backups(&backups), vec![one, two]);
+        // What is no backup is not kept.
+        for other in [&b""[..], b"text", b"{}\ntext", b"{\"key\":1}\ntext"] {
+            assert!(write_backup(&backups, other).is_err());
+        }
+        assert_eq!(read_backups(&backups).len(), 2);
         assert!(has_backups(dir.path(), "abc"));
 
         delete_backup(&backups, "file:///a.txt").unwrap();

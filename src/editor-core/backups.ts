@@ -5,7 +5,8 @@
 // editors.
 
 import { effect } from "@preact/signals";
-import { backupDelete, backupList, backupWrite, errorMessage } from "../platform/ipc";
+import { backupDelete, backupHead, backupList, backupWrite, errorMessage } from "../platform/ipc";
+import { textBytes } from "./textBytes";
 import type { TextFile } from "./textFile";
 import { textFiles } from "./textFiles";
 
@@ -28,7 +29,8 @@ class Backups {
   private readonly timers = new Map<TextFile, ReturnType<typeof setTimeout>>();
   /** Keys with a backup on disk. */
   private readonly onDisk = new Set<string>();
-  private readonly writes = new Set<Promise<void>>();
+  /** The last one of each key, as they are made one after the other. */
+  private readonly writes = new Map<string, Promise<void>>();
   private log: (message: string) => void = console.error;
   /** What `restore` found of documents that are no text, by their keys. Their editors take them from here. */
   readonly others = new Map<string, { document: unknown; content: string }>();
@@ -86,18 +88,27 @@ class Backups {
   }
 
   private write(file: TextFile): Promise<void> {
-    if (!file.dirty.peek() || !this.tracked.has(file)) return Promise.resolve();
+    const wanted = () => file.dirty.peek() && this.tracked.has(file);
+    if (!wanted()) return Promise.resolve();
     const key = keyOf(file);
     const meta: BackupMeta = {
       path: file.path,
       untitled: file.isUntitled ? file.resource.path : undefined,
       language: file.model.getLanguageId(),
     };
-    const write = backupWrite(key, meta, file.model.getValue())
-      .then(() => void this.onDisk.add(key))
+    // The text as it is now, also if the last one is still being written.
+    const backup = textBytes(file.model, backupHead(key, meta));
+    const write = Promise.all([backup, this.writes.get(key)])
+      .then(async ([bytes]) => {
+        if (!wanted()) return;
+        await backupWrite(bytes);
+        this.onDisk.add(key);
+        // It was saved or closed in the meantime.
+        if (!wanted()) this.delete(key);
+      })
       .catch((err) => this.log(`Cannot back up ${key}: ${errorMessage(err)}`))
-      .finally(() => this.writes.delete(write));
-    this.writes.add(write);
+      .finally(() => this.writes.get(key) === write && this.writes.delete(key));
+    this.writes.set(key, write);
     return write;
   }
 
@@ -110,7 +121,8 @@ class Backups {
   async flush(): Promise<void> {
     const pending = [...this.timers.keys()];
     for (const file of pending) this.cancel(file);
-    await Promise.all([...pending.map((file) => this.write(file)), ...this.writes]);
+    for (const file of pending) void this.write(file);
+    await Promise.all(this.writes.values());
   }
 
   /** Drops the backups of files whose changes the user chose not to save. */
@@ -118,6 +130,8 @@ class Backups {
     for (const file of files) {
       this.cancel(file);
       const key = keyOf(file);
+      // One that is being written would come back.
+      await this.writes.get(key);
       this.onDisk.add(key);
       this.delete(key);
     }

@@ -65,6 +65,26 @@ describe("messages (EXT-8)", () => {
       expect(read).toEqual(["one", { two: new Uint8Array([1]) }, 3]);
     }
   });
+
+  it("are put together once, however many pieces a long one comes in (PERF-6)", () => {
+    const long = new Uint8Array(8 * 1024 * 1024).fill(7);
+    const bytes = join([encode("one"), encode(long), encode(3)]);
+    const read: unknown[] = [];
+    const reader = new MessageReader((message) => read.push(decode(message)));
+    const before = Uint8Array.prototype.set;
+    let copied = 0;
+    Uint8Array.prototype.set = function (from, at) {
+      copied += from.length;
+      before.call(this, from, at);
+    };
+    try {
+      for (let at = 0; at < bytes.length; at += 1000) reader.read(bytes.subarray(at, at + 1000));
+    } finally {
+      Uint8Array.prototype.set = before;
+    }
+    expect(read.map((one) => (one instanceof Uint8Array ? one.length : one))).toEqual(["one", long.length, 3]);
+    expect(copied).toBeLessThan(bytes.length * 2);
+  });
 });
 
 /** Two sides that talk to each other. */

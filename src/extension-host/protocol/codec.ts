@@ -162,26 +162,33 @@ export function decode(bytes: Uint8Array, types: SharedTypes = NO_TYPES): unknow
 
 /** Cuts a stream of bytes into messages. */
 export class MessageReader {
-  private rest = new Uint8Array(0);
+  /** What has come of a message that is not whole yet, and how much of it there has to be. */
+  private chunks: Uint8Array[] = [];
+  private length = 0;
+  private needed = 4;
 
   constructor(private readonly onMessage: (bytes: Uint8Array) => void) {}
 
   read(chunk: Uint8Array): void {
-    let bytes = chunk;
-    if (this.rest.length) {
-      bytes = new Uint8Array(this.rest.length + chunk.length);
-      bytes.set(this.rest);
-      bytes.set(chunk, this.rest.length);
-    }
+    this.chunks.push(chunk);
+    this.length += chunk.length;
+    // A long message comes in many chunks: they are put together once, at its end.
+    if (this.length < this.needed) return;
+    const bytes = join(this.chunks);
     const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
     let at = 0;
+    this.needed = 4;
     while (bytes.length - at >= 4) {
-      const end = at + 4 + view.getUint32(at, true);
-      if (end > bytes.length) break;
-      this.onMessage(bytes.subarray(at + 4, end));
-      at = end;
+      const size = 4 + view.getUint32(at, true);
+      if (at + size > bytes.length) {
+        this.needed = size;
+        break;
+      }
+      this.onMessage(bytes.subarray(at + 4, at + size));
+      at += size;
     }
-    this.rest = bytes.slice(at);
+    this.chunks = at < bytes.length ? [bytes.subarray(at)] : [];
+    this.length = bytes.length - at;
   }
 }
 

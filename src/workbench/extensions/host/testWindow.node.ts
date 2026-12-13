@@ -10,6 +10,7 @@ import { dirname, join, relative } from "node:path";
 import { h, render, type FunctionComponent } from "preact";
 import { matchGlob } from "../../../base/glob";
 import type { ExtensionSource, InstalledExtension, WebviewPage } from "../../../platform/ipc";
+import { comparer, type Question } from "../../scm/comparing";
 import type { Launched } from "../../../extension-host/node/launch.node";
 
 // Longer than anything in a test waits for, so that a failure says what was missing.
@@ -49,9 +50,18 @@ const canvas = new Proxy({ measureText: (text: string) => ({ width: text.length 
 HTMLCanvasElement.prototype.getContext = (() => canvas) as never;
 window.matchMedia = () => Object.assign(new EventTarget(), { matches: false, addListener: () => undefined, removeListener: () => undefined }) as unknown as MediaQueryList;
 Object.assign(globalThis, {
-  // Monaco's own language services have nobody to ask, and wait.
+  // Monaco's own language services have nobody to ask, and wait. Files are compared as ever.
   Worker: class extends EventTarget {
-    postMessage(): void {}
+    onmessage?: (event: { data: unknown }) => void;
+    private readonly answer = comparer();
+    constructor(private readonly address: string | URL) {
+      super();
+    }
+    postMessage(question: Question): void {
+      if (!String(this.address).includes("comparing.worker")) return;
+      const data = this.answer(question);
+      if (data) queueMicrotask(() => this.onmessage?.({ data }));
+    }
     terminate(): void {}
   },
   // Everything is in view.
@@ -120,7 +130,12 @@ Object.assign(world.handlers, {
   // Good enough for Western texts.
   text_encode: ({ args }: { args: { text: string } }) => buffer(Buffer.from(args.text, "latin1")),
   fs_copy: ({ args }: { args: { from: string; to: string } }) => cp(args.from, args.to),
-  backup_write: ({ args }: { args: { key: string; meta: object; content: string } }) => void world.backups.set(args.key, args),
+  backup_write: ({ args }: { args: Uint8Array }) => {
+    const text = new TextDecoder().decode(args);
+    const end = text.indexOf("\n");
+    const head = JSON.parse(text.slice(0, end)) as { key: string; meta: object };
+    world.backups.set(head.key, { ...head, content: text.slice(end + 1) });
+  },
   backup_delete: ({ args }: { args: { key: string } }) => void world.backups.delete(args.key),
   backup_list: () => [...world.backups.values()],
   "plugin:menu|new": ({ args }: { args: { options: { items: MenuItem[] } } }) => {

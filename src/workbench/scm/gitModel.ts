@@ -284,10 +284,12 @@ export interface DirtyChange {
   endLine: number;
 }
 
-/** The editor gutter's change bars for `modified` against `original`. */
-export function dirtyChanges(original: string, modified: string): DirtyChange[] {
-  const split = (text: string) => text.split(/\r\n|\r|\n/);
-  return diffLines(split(original), split(modified)).map((c) => {
+/** The lines of a text, whatever ends them. */
+export const linesOf = (text: string): string[] => text.split(/\r\n|\r|\n/);
+
+/** The editor gutter's change bars for the lines `modified` against `original`. */
+export function dirtyChanges(original: readonly string[], modified: readonly string[]): DirtyChange[] {
+  return diffLines(original, modified).map((c) => {
     if (c.originalLength === 0) return { kind: "added", startLine: c.modifiedStart + 1, endLine: c.modifiedStart + c.modifiedLength };
     if (c.modifiedLength === 0) return { kind: "deleted", startLine: c.modifiedStart, endLine: c.modifiedStart };
     return { kind: "modified", startLine: c.modifiedStart + 1, endLine: c.modifiedStart + c.modifiedLength };

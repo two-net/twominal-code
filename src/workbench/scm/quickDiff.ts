@@ -5,13 +5,15 @@
 import { effect, untracked } from "@preact/signals";
 import { isEqualOrParent } from "../../base/paths";
 import { monaco } from "../../editor-core/monaco";
+import { textBytes } from "../../editor-core/textBytes";
 import { textFiles } from "../../editor-core/textFiles";
 import type { TextFile } from "../../editor-core/textFile";
 import { errorMessage } from "../../platform/ipc";
 import { configuration } from "../config/configuration";
 import { settingValue } from "../config/settingValue";
 import { mainLog } from "../output/output";
-import { dirtyChanges, isIgnored, type DirtyChange } from "./gitModel";
+import { Comparison } from "./comparison";
+import { isIgnored, type DirtyChange } from "./gitModel";
 import type { Repository } from "./repository";
 import { repositoryFor, scm } from "./scmService";
 import { sources, type ScmSource } from "./sources";
@@ -81,7 +83,11 @@ function inSource(source: ScmSource, uri: monaco.Uri, changed: () => void): Base
 }
 
 class TrackedFile {
-  private original: string | undefined;
+  private hasOriginal = false;
+  private readonly comparison = new Comparison();
+  /** Counts the comparisons: only the last one is drawn. */
+  private comparing = 0;
+  private changes: readonly DirtyChange[] = [];
   private originalKey: unknown;
   private decorations: string[] = [];
   private timer: ReturnType<typeof setTimeout> | undefined;
@@ -117,26 +123,45 @@ class TrackedFile {
       return undefined;
     });
     if (request !== this.loading) return;
-    this.original = original;
+    this.hasOriginal = original !== undefined;
+    this.comparison.setOriginal(original);
     this.schedule(0);
   }
 
   schedule(delay = 200): void {
     clearTimeout(this.timer);
-    this.timer = setTimeout(() => this.update(), delay);
+    this.timer = setTimeout(() => void this.compare(), delay);
   }
 
-  update(): void {
+  private async compare(): Promise<void> {
+    const { model } = this.file;
+    if (model.isDisposed()) return;
+    const request = ++this.comparing;
+    const version = model.getVersionId();
+    try {
+      const changes = this.hasOriginal ? await this.comparison.changes(await textBytes(model)) : [];
+      // After a change of the text, the next comparison is due already.
+      if (request !== this.comparing || model.isDisposed() || model.getVersionId() !== version) return;
+      this.changes = changes;
+      this.draw();
+    } catch (error) {
+      mainLog.warn(`Cannot compare ${this.file.resource.toString(true)} with what it was: ${errorMessage(error)}`);
+    }
+  }
+
+  draw(): void {
     if (this.file.model.isDisposed()) return;
+    const { changes } = this;
     const mode = settingValue<string>("scm.diffDecorations", "all");
-    // Found even when they are not drawn: there are keys that go to them.
-    const changes = this.original === undefined ? [] : dirtyChanges(this.original, this.file.model.getValue());
+    // Known even when they are not drawn: there are keys that go to them.
     changesOf.set(this.file.model, changes);
     this.decorations = this.file.model.deltaDecorations(this.decorations, mode === "none" ? [] : changes.map((c) => decoration(c, mode)));
   }
 
   dispose(): void {
     this.loading++;
+    this.comparing++;
+    this.comparison.setOriginal(undefined);
     clearTimeout(this.timer);
     this.listener.dispose();
     this.before.dispose?.();
@@ -225,7 +250,7 @@ export function startQuickDiff(): void {
     untracked(() => sources.peek().forEach(syncFrom));
   });
   configuration.onDidChange((e) => {
-    if (e.affects("scm.diffDecorations")) for (const t of tracked.values()) t.update();
+    if (e.affects("scm.diffDecorations")) for (const t of tracked.values()) t.schedule(0);
     if (e.affects("scm.diffDecorationsGutterWidth") || e.affects("scm.diffDecorationsGutterVisibility")) applyGutterStyle();
   });
   applyGutterStyle();

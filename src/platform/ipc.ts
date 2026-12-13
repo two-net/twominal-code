@@ -202,6 +202,13 @@ export const backupList = <M = Record<string, unknown>>() => invoke<Backup<M>[]>
 
 /** Quits the app; every window saves first. */
 export const appQuit = () => invoke<void>("app_quit");
+export interface FontFamily {
+  name: string;
+  monospaced: boolean;
+}
+/** The fonts that are installed, by name. */
+export const fontsList = () => invoke<FontFamily[]>("fonts_list");
+
 /** The files on the system's clipboard, in the order in which they were chosen. */
 export const clipboardFiles = () => invoke<string[]>("clipboard_files");
 export const clipboardSetFiles = (paths: readonly string[]) => invoke<void>("clipboard_set_files", { paths });

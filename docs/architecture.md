@@ -118,6 +118,7 @@ Settings work as in VS Code:
 
 - **Layers:** default < user < workspace < folder, plus `[language]` sections.
 - **Change events:** a change event names the keys whose values changed, and `e.affects(key)` checks one. `onDidChangeLayers` also tells of a change that another layer hides.
+- **Trying a value:** `configuration.preview(key, value)` has the window show what a value would do while the user chooses one, such as a font. It is saved nowhere, and is over without a value.
 
 ## Appearance and themes
 

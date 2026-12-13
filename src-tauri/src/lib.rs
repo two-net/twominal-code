@@ -233,6 +233,7 @@ pub fn run() {
             platform::extensions::extensions_disable,
             platform::transcripts::transcript_list,
             platform::links::links_take,
+            platform::fonts::fonts_list,
             platform::pasteboard::clipboard_files,
             platform::pasteboard::clipboard_set_files,
             platform::pasteboard::dropped_files,

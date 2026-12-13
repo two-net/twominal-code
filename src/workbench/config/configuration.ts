@@ -87,7 +87,17 @@ class Configuration {
   }
 
   get<T>(key: string, scope: ConfigScope = {}): T {
-    return this.settings.get(key, scope) as T;
+    return (this.previewed?.key === key ? this.previewed.value : this.settings.get(key, scope)) as T;
+  }
+
+  private previewed: { key: string; value: unknown } | undefined;
+
+  /** Shows in this window what a value would do, while the user chooses one. Nothing is saved. Without a value it is over. */
+  preview(key: string, value: unknown): void {
+    if (this.previewed?.key === key ? this.previewed.value === value : value === undefined) return;
+    this.previewed = value === undefined ? undefined : { key, value };
+    this.version.value++;
+    this.changeEmitter.fire({ keys: [key], affects: (section) => section === key || key.startsWith(`${section}.`) });
   }
 
   /**

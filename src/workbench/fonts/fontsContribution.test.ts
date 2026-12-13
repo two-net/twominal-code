@@ -5,13 +5,40 @@ vi.mock("../../platform/ipc", () => ({
   readTextFile: async (path: string) => files.get(path) ?? null,
   writeTextFile: async (path: string, text: string) => void files.set(path, text),
   errorMessage: String,
+  fontsList: async () => [
+    { name: "Arial", monospaced: false },
+    { name: "Cascadia Code", monospaced: true },
+    { name: "Fira Code", monospaced: true },
+    { name: "Menlo", monospaced: true },
+    { name: "Not for pages", monospaced: true },
+  ],
+}));
+vi.mock("../../editor-core/fontProbe", () => ({ isFontAvailable: (name: string) => name !== "Not for pages", fontFeatures: () => [] }));
+interface Item {
+  label: string;
+  separator?: string;
+}
+interface Pick {
+  items: Item[];
+  active: Item | undefined;
+  go(label: string | undefined): void;
+}
+const shown = vi.hoisted(() => ({ choose: (_pick: unknown): unknown => undefined }));
+vi.mock("../quickinput/quickinput", () => ({
+  quickInput: {
+    pick: async (items: Item[], { activeItem, onActive }: { activeItem?: Item; onActive(item: Item | undefined): void }) => {
+      const find = (label: unknown) => items.find((item) => item.label === label);
+      return find(shown.choose({ items, active: activeItem, go: (label: string | undefined) => onActive(find(label)) } satisfies Pick));
+    },
+  },
 }));
 vi.mock("../commands", () => ({ registerCommand: vi.fn() }));
 vi.mock("../notifications/notifications", () => ({ notifications: { info: vi.fn(), error: vi.fn() } }));
 
 const { configuration } = await import("../config/configuration");
-const { settingSchema } = await import("../config/schema");
-const { featureItems, featureName, setFontFeature } = await import("./fontsContribution");
+const { registerSettings, settingSchema } = await import("../config/schema");
+const { setEditorSettings } = await import("../../editor-core/settings");
+const { featureItems, featureName, selectFont, setFontFeature } = await import("./fontsContribution");
 
 const USER = "/user/settings.json";
 const KEY = "twominal.font.features";
@@ -63,5 +90,60 @@ describe("choosing a font's features (FNT-6)", () => {
     expect(saved()[KEY]).toEqual({ "Fira Code": { ss01: true } });
     await setFontFeature("Fira Code", "ss01", false);
     expect(saved()).toEqual({ "editor.fontSize": 14 });
+  });
+});
+
+describe("choosing a font (SRS §4.4)", () => {
+  const EDITOR = "editor.fontFamily";
+  const TERMINAL = "terminal.integrated.fontFamily";
+  const choose = (run: (pick: Pick) => string | undefined) => (shown.choose = (pick) => run(pick as Pick));
+  registerSettings([
+    { key: EDITOR, type: "string", default: "'Cascadia Code', Menlo, monospace", description: "", category: "" },
+    { key: TERMINAL, type: "string", default: "", description: "", category: "" },
+  ]);
+  setEditorSettings(configuration);
+  beforeEach(() => userSettings({}));
+
+  it("shows those for code first, and each one in use while it is chosen", async () => {
+    const seen: unknown[] = [];
+    configuration.onDidChange((e) => e.affects("editor") && seen.push(configuration.get(EDITOR)));
+    choose(({ items, active, go }) => {
+      expect(items.map(({ label, separator }) => [label, separator])).toEqual([
+        ["Cascadia Code", undefined],
+        ["Fira Code", "monospaced fonts"],
+        ["Menlo", undefined],
+        ["Arial", "other fonts"],
+      ]);
+      expect(active?.label).toBe("Cascadia Code");
+      go("Menlo");
+      go("Fira Code");
+      // Nothing is written on the way.
+      expect(saved()).toEqual({});
+      return "Fira Code";
+    });
+    await selectFont("editor");
+    expect(saved()).toEqual({ [EDITOR]: "'Fira Code', 'Cascadia Code', monospace" });
+    expect(configuration.get(EDITOR)).toBe("'Fira Code', 'Cascadia Code', monospace");
+    expect(seen[0]).toBe("'Menlo', 'Cascadia Code', monospace");
+  });
+
+  it("goes back if nothing is chosen, and to the default with the app's own font", async () => {
+    await userSettings({ [EDITOR]: "Menlo" });
+    choose(({ active, go }) => (expect(active?.label).toBe("Menlo"), go("Arial"), undefined));
+    await selectFont("editor");
+    expect(configuration.get(EDITOR)).toBe("Menlo");
+    choose(() => "Cascadia Code");
+    await selectFont("editor");
+    expect(saved()).toEqual({});
+  });
+
+  it("lets the terminal have the editor's font or its own", async () => {
+    await userSettings({ [EDITOR]: "Menlo" });
+    choose(({ active }) => (expect(active?.label).toBe("The Editor's Font"), "Cascadia Code"));
+    await selectFont("terminal");
+    expect(saved()).toEqual({ [EDITOR]: "Menlo", [TERMINAL]: "'Cascadia Code'" });
+    choose(({ go }) => (go("The Editor's Font"), expect(configuration.get(TERMINAL)).toBe("Menlo"), "The Editor's Font"));
+    await selectFont("terminal");
+    expect(saved()).toEqual({ [EDITOR]: "Menlo" });
   });
 });

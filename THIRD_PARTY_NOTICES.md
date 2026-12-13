@@ -53,6 +53,7 @@ The Rust program is built from the crates listed in `src-tauri/Cargo.lock`. Near
 | [portable-pty](https://github.com/wezterm/wezterm/tree/main/pty) | MIT | Wez Furlong |
 | [encoding_rs](https://github.com/hsivonen/encoding_rs) | (Apache-2.0 or MIT) and BSD-3-Clause | The encoding_rs developers; the WHATWG data: Apple, Google, Mozilla, Microsoft |
 | [nucleo-matcher](https://github.com/helix-editor/nucleo) | MPL-2.0 | The nucleo developers |
+| [fontdb](https://github.com/RazrFalcon/fontdb), for the list of installed fonts | MIT | Yevhenii Reizner |
 | [keyring](https://github.com/hwchen/keyring-rs), for what extensions keep secret | MIT or Apache-2.0; used under MIT | The keyring developers |
 
 For installing agents, the app downloads and unpacks files with these:

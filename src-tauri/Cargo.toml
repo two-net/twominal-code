@@ -56,6 +56,8 @@ base64 = "0.23"
 # Serving the pages of extensions. Both are there for ureq and Tauri.
 httparse = "1"
 percent-encoding = "2"
+# Which fonts there are, for choosing one.
+fontdb = "0.24"
 
 # The terminal's foreground process name.
 [target.'cfg(unix)'.dependencies]

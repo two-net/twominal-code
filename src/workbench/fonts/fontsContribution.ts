@@ -2,10 +2,10 @@
 // features chosen for each font (SRS FNT-2, FNT-6).
 
 import { effect } from "@preact/signals";
-import { CODE_FONT, featuresOf } from "../../editor-core/fontFeatures";
-import { fontFeatures } from "../../editor-core/fontProbe";
+import { CODE_FONT, cssFamily, featuresOf } from "../../editor-core/fontFeatures";
+import { fontFeatures, isFontAvailable } from "../../editor-core/fontProbe";
 import { codeFont, fontInUse, FONT_FEATURES_SETTING } from "../../editor-core/fonts";
-import { errorMessage } from "../../platform/ipc";
+import { errorMessage, fontsList, type FontFamily } from "../../platform/ipc";
 import { registerCommand } from "../commands";
 import { configuration } from "../config/configuration";
 import { registerSettings } from "../config/schema";
@@ -69,6 +69,52 @@ export async function setFontFeature(family: string, tag: string, on: boolean): 
   return configuration.update(others ? [FONT_FEATURES_SETTING, key, tag] : otherFonts ? [FONT_FEATURES_SETTING, key] : FONT_FEATURES_SETTING, undefined);
 }
 
+type FontItem = QuickPickItem & { value: string | undefined };
+
+/** As settings have it: double quotes would need a backslash there. */
+const quoted = (family: string) => (family.includes("'") ? cssFamily(family) : `'${family}'`);
+/** The value of a setting for a font. Where the font is missing, the app's own is there. */
+export const fontList = (family: string): string | undefined => (family === CODE_FONT ? undefined : [quoted(family), quoted(CODE_FONT), "monospace"].join(", "));
+
+/** The fonts to choose from, those for code first. */
+export function fontItems(fonts: readonly FontFamily[]): FontItem[] {
+  const item = ({ name }: { name: string }): FontItem => ({ label: name, value: fontList(name) });
+  const others = fonts.filter(({ name }) => name !== CODE_FONT);
+  const group = (title: string, monospaced: boolean) =>
+    others.filter((font) => font.monospaced === monospaced).map((font, i) => ({ ...item(font), separator: i === 0 ? title : undefined }));
+  return [{ ...item({ name: CODE_FONT }), description: "comes with Twominal Code" }, ...group("monospaced fonts", true), ...group("other fonts", false)];
+}
+
+/** Chooses the font of the editor or the terminal, showing each one on the way. */
+export async function selectFont(where: "editor" | "terminal"): Promise<void> {
+  const key = where === "editor" ? "editor.fontFamily" : "terminal.integrated.fontFamily";
+  const before = configuration.get<string | undefined>(key);
+  const editorFont = codeFont().family;
+  try {
+    const items = fontItems((await fontsList()).filter(({ name }) => isFontAvailable(name)));
+    if (where === "terminal") {
+      // Without a value it has the editor's, so its own default needs one.
+      items[0]!.value = quoted(CODE_FONT);
+      items.unshift({ label: "The Editor's Font", description: fontInUse(editorFont), value: undefined });
+    }
+    const current = before || where === "editor" ? fontInUse(before || editorFont) : undefined;
+    const usual = configuration.inspect(key).default;
+    const chosen = await quickInput.pick(items, {
+      placeholder: `Select the Font of the ${where === "editor" ? "Editor" : "Terminal"} (Up/Down Keys to Preview)`,
+      keepOrder: true,
+      activeItem: items.find((item) => item.label === current) ?? items[0],
+      onActive: (item) => configuration.preview(key, item && (item.value ?? (where === "editor" ? usual : editorFont))),
+    });
+    if (!chosen) return;
+    const { workspace } = configuration.inspect(key);
+    await configuration.update(key, workspace === undefined ? chosen.value : (chosen.value ?? usual), workspace === undefined ? "user" : "workspace");
+  } catch (err) {
+    notifications.error(`Cannot choose a font: ${errorMessage(err)}`);
+  } finally {
+    configuration.preview(key, undefined);
+  }
+}
+
 /** The fonts the editor and the terminal show, which are usually one. */
 function fontsInUse(): string[] {
   const editor = codeFont().family;
@@ -116,4 +162,6 @@ export function startFonts(): void {
     style.setProperty("--tc-code-features", features);
   });
   registerCommand({ id: "twominal.font.selectFeatures", title: "Font Features", category: "Preferences", run: selectFontFeatures });
+  registerCommand({ id: "twominal.font.selectEditorFont", title: "Editor Font", category: "Preferences", run: () => selectFont("editor") });
+  registerCommand({ id: "twominal.font.selectTerminalFont", title: "Terminal Font", category: "Preferences", run: () => selectFont("terminal") });
 }

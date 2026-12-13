@@ -454,6 +454,8 @@ Code is shown in Cascadia Code, which comes with the app. Any installed font wor
 | `terminal.integrated.fontLigatures.enabled` | Ligatures in the terminal | `true` |
 | `twominal.font.features` | Features of each font, such as stylistic sets | none |
 
+**Preferences: Editor Font** and **Preferences: Terminal Font** in the Command Palette list the installed fonts, those for code first. Each one is shown in your own files while you go through the list.
+
 **Preferences: Font Features** in the Command Palette lists the features the font you use has, and turns them on and off. It saves them by font, so each font keeps its own:
 
 ```json

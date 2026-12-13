@@ -16,6 +16,7 @@ pub mod extension_host;
 pub mod extensions;
 pub mod file_index;
 pub mod find_files;
+pub mod fonts;
 pub mod fs;
 pub mod git;
 pub mod git_snapshot;

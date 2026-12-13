@@ -57,7 +57,7 @@ pub async fn env_login() -> HashMap<String, String> {
         .unwrap_or_default()
 }
 
-/// The user's shell: `$SHELL`, or the platform's usual one.
+/// The user's shell: `$SHELL`, else the account's, or the platform's usual one.
 pub fn user_shell() -> String {
     #[cfg(windows)]
     {
@@ -68,6 +68,7 @@ pub fn user_shell() -> String {
         std::env::var("SHELL")
             .ok()
             .filter(|s| !s.is_empty())
+            .or_else(account_shell)
             .unwrap_or_else(|| {
                 if cfg!(target_os = "macos") {
                     "/bin/zsh".to_owned()
@@ -76,6 +77,35 @@ pub fn user_shell() -> String {
                 }
             })
     }
+}
+
+/// The shell that the system has for this user. What starts the app may not say
+/// it: `$SHELL` is missing in some sessions of Linux and under launchers.
+#[cfg(unix)]
+fn account_shell() -> Option<String> {
+    let mut buffer = vec![0; 16 * 1024];
+    let mut entry = std::mem::MaybeUninit::<libc::passwd>::uninit();
+    let mut found = std::ptr::null_mut();
+    // SAFETY: the entry and the buffer are as large as they say, and live
+    // until the shell's name is copied out of them.
+    let shell = unsafe {
+        let status = libc::getpwuid_r(
+            libc::getuid(),
+            entry.as_mut_ptr(),
+            buffer.as_mut_ptr(),
+            buffer.len(),
+            &mut found,
+        );
+        if status != 0 || found.is_null() || (*found).pw_shell.is_null() {
+            return None;
+        }
+        std::ffi::CStr::from_ptr((*found).pw_shell)
+    };
+    let shell = shell.to_str().ok()?;
+    // Accounts that nobody logs in to have such as `/usr/bin/false`.
+    let usable =
+        Path::new(shell).is_file() && !shell.ends_with("/false") && !shell.ends_with("/nologin");
+    usable.then(|| shell.to_owned())
 }
 
 /// Finds `program` on the login shell's PATH (or checks it, if it is a path).
@@ -199,6 +229,13 @@ mod tests {
         assert_eq!(env["EMPTY"], "");
         assert!(!env.contains_key("_") && !env.contains_key("SHLVL"));
         assert!(parse(b"no marker").is_err());
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn finds_the_shell_of_the_account() {
+        let shell = account_shell().unwrap();
+        assert!(Path::new(&shell).is_file(), "{shell}");
     }
 
     #[test]

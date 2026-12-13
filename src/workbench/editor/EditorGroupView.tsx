@@ -100,6 +100,7 @@ export function EditorGroupView({ group }: { group: EditorGroup }) {
         const entry = group.active.value;
         if (entry?.input.kind === "text") editor.focus();
         else if (entry?.input.kind === "diff") diffRef.current?.getModifiedEditor().focus();
+        else if (entry?.input.kind === "custom" && entry.input.focus) entry.input.focus();
         else if (entry?.input.kind === "custom") {
           // A custom editor focuses its own first control, once it has rendered.
           const focusOwn = () => {
@@ -281,7 +282,9 @@ export function EditorGroupView({ group }: { group: EditorGroup }) {
         <div ref={diffHost} class="editor-host" style={{ display: kind === "diff" ? undefined : "none" }} />
         {kind === "image" && <ImageView path={(entry!.input as { path: string }).path} />}
         {kind === "binary" && <BinaryView group={group} entry={entry!} />}
-        {entry?.input.kind === "custom" && <div class="custom-editor">{entry.input.render()}</div>}
+        {entry?.input.kind === "custom" && <div key={entry.input.id} class="custom-editor">
+            {entry.input.render()}
+          </div>}
         {!entry && (onlyGroup ? <Welcome /> : <div class="editor-group-empty" />)}
         {zone && <div class={`editor-drop-overlay drop-${zone}`} />}
       </div>

@@ -92,7 +92,8 @@ function editorContext(entry: EditorEntry | undefined): { resource: monaco.Uri |
   const path = entry && inputPath(entry.input);
   const resource = file?.resource ?? (path ? monaco.Uri.file(path) : undefined);
   const isDiff = entry?.input.kind === "diff";
-  return { resource, context: { ...resourceContext(resource, file?.language.value), isInDiffEditor: isDiff, textCompareEditorActive: isDiff, textCompareEditorVisible: isDiff } };
+  const own = entry?.input.kind === "custom" ? entry.input.context : undefined;
+  return { resource, context: { ...resourceContext(resource, file?.language.value), ...own, isInDiffEditor: isDiff, textCompareEditorActive: isDiff, textCompareEditorVisible: isDiff } };
 }
 
 function splitWith(group: EditorGroup, entry: EditorEntry, direction: "up" | "down" | "left" | "right") {

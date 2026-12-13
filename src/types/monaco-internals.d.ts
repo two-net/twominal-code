@@ -225,7 +225,7 @@ declare module "monaco-editor/editor/standalone/common/standaloneTheme" {
   import type { IDisposable } from "monaco-editor/base/common/lifecycle";
   export interface IStandaloneThemeService {
     registerEditorContainer(domNode: HTMLElement): IDisposable;
-    getColorTheme(): object;
+    getColorTheme(): { getColor(id: string): { toString(): string } | undefined };
   }
   export const IStandaloneThemeService: ServiceIdentifier<IStandaloneThemeService>;
 }
@@ -478,6 +478,21 @@ declare module "monaco-editor/editor/browser/editorExtensions" {
     /** Every editor action (Format Document, Fold All, ...), with its label. */
     function getEditorActions(): readonly { id: string; label: string; alias: string }[];
   }
+  /** A command that does something else by where the focus is: the first that says it did something wins. */
+  export interface MultiCommand {
+    addImplementation(priority: number, name: string, implementation: () => boolean): { dispose(): void };
+  }
+  export const UndoCommand: MultiCommand;
+  export const RedoCommand: MultiCommand;
+  export const SelectAllCommand: MultiCommand;
+}
+
+declare module "monaco-editor/editor/contrib/clipboard/browser/clipboard" {
+  import type { MultiCommand } from "monaco-editor/editor/browser/editorExtensions";
+  // Not where the browser has no such command.
+  export const CutAction: MultiCommand | undefined;
+  export const CopyAction: MultiCommand | undefined;
+  export const PasteAction: MultiCommand | undefined;
 }
 
 declare module "monaco-editor/platform/markers/common/markers" {
@@ -634,4 +649,15 @@ declare module "monaco-editor/languages/features/typescript/tsMode" {
   export const FormatAdapter: new (worker: Worker) => languages.DocumentRangeFormattingEditProvider;
   export const FormatOnTypeAdapter: new (worker: Worker) => languages.OnTypeFormattingEditProvider;
   export const DiagnosticsAdapter: new (libraries: LibFiles, defaults: typescript.LanguageServiceDefaults, selector: string, worker: Worker) => { dispose(): void };
+}
+
+declare module "monaco-editor/platform/registry/common/platform" {
+  export const Registry: { as<T>(id: string): T };
+}
+
+declare module "monaco-editor/platform/theme/common/colorUtils" {
+  export const Extensions: { readonly ColorContribution: string };
+  export interface IColorRegistry {
+    getColors(): { id: string; description: string }[];
+  }
 }

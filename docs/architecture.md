@@ -289,6 +289,17 @@ A thread beside the host's (`watchdog.ts`) sees whether the host still answers. 
 
 `workbench/editor/monacoBridge.ts` has Monaco do through the workbench what it would otherwise do by itself: open another file for a definition, apply an edit to several files (through `workspaceEdit.ts`, as one step to undo), ask a question, follow a link.
 
+**Pages of extensions (webviews).** A page runs in a frame that has another origin than the app: `http://127.0.0.1:<port>`, with a port for each extension that stays the same. A browser engine may still forget what a page puts into `localStorage` (WebKit does when the last page goes); what counts is `setState`, which the window keeps. `webview_server.rs` serves it. A custom scheme would not do, as Tauri takes every scheme that the app registers for the app's own page, and lets it call commands. Every page has a token, and the first part of its addresses is that token; behind it are the page and the files in the folders that the extension allows, nothing else.
+
+`workbench/webviews/` has what is not about the host:
+
+- `prelude.js` is put before every page and runs first. It opens a channel to the window, gives the page `acquireVsCodeApi`, and tells of keys, links, the focus and the menu. If the page may not run scripts, a policy lets only this one run.
+- `webview.ts` is a page as the window has it. It loads the page again after it was hidden, with its state, unless the extension wants it kept. What happens in the page is sent on as an event at the place where the page is shown, so that keys, focus and menus see it there.
+- `layer.ts`: a frame loads again when it is moved in the document, so frames stay in one layer over the window and follow their places.
+- `themes/pageTheme.ts` gives pages every colour as `--vscode-…`. VS Code has colours for parts that this app has not; `OTHERWISE` says what is close to them.
+
+`host/webviews.tsx` puts pages into editors and views. An editor can say what it needs to come back (`CustomInput.save`, `registerEditorType`). A page that an extension can fill again (`registerWebviewPanelSerializer`) is filled when it is seen, after a start and after the host was started again.
+
 Secrets are in `secrets.json`, encrypted with a key from the system's keychain (`secrets.rs`). There is one keychain entry however many secrets there are, and the name of the extension is part of what is encrypted, so one extension's secret cannot be passed off as another's.
 
 Tests start the real host with small extensions (`testHost.node.ts`). `testWindow.node.ts` is a window without its Rust side: the real services, editors and settings on the real disk, in happy-dom. The tests `host/*.node.test.ts` connect it to the real host.

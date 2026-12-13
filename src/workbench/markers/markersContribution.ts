@@ -3,7 +3,6 @@
 import { effect } from "@preact/signals";
 import { h } from "preact";
 import { registerCommand } from "../commands";
-import { createContextKey } from "../context";
 import { setStatusbarItem } from "../statusbar/statusbar";
 import { openPanel, registerPanelView, togglePanelView } from "../views/views";
 import { goToProblem } from "./markerNavigation";
@@ -41,14 +40,6 @@ export function startProblems(): void {
   // F8 and ⇧F8: through every file's problems, as VS Code's "in Files" commands.
   registerCommand({ id: "editor.action.marker.nextInFiles", title: "Go to Next Problem in Files (Error, Warning, Info)", category: "Go", run: () => goToProblem(true) });
   registerCommand({ id: "editor.action.marker.prevInFiles", title: "Go to Previous Problem in Files (Error, Warning, Info)", category: "Go", run: () => goToProblem(false) });
-
-  // VS Code's ⌘F in the panel tests which view has focus.
-  const focusedView = createContextKey<string>("focusedView", "");
-  document.addEventListener("focusin", (e) => {
-    const inProblems = (e.target as HTMLElement | null)?.closest?.(".problems-view, .problems-filter");
-    if (inProblems) focusedView.set(PROBLEMS_VIEW_ID);
-    else if (focusedView.get() === PROBLEMS_VIEW_ID) focusedView.set("");
-  });
 
   effect(() => {
     const { errors, warnings, infos } = markerCounts.value;

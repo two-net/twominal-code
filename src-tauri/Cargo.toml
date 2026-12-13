@@ -52,12 +52,16 @@ sha2 = "0.11"
 keyring = { version = "3", default-features = false, features = ["apple-native", "windows-native", "sync-secret-service", "crypto-rust"] }
 aws-lc-rs = { version = "1", default-features = false, features = ["aws-lc-sys"] }
 base64 = "0.23"
+# Serving the pages of extensions. Both are there for ureq and Tauri.
+httparse = "1"
+percent-encoding = "2"
 
 # The terminal's foreground process name.
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
 
 [dev-dependencies]
+tauri = { version = "2", features = ["test"] }
 tempfile = "3"
 
 # Open… on macOS chooses files and folders in one panel, which the dialog

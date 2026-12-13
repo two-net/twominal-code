@@ -14,7 +14,7 @@ import { Codicon } from "../ui/labels";
 import { moveBetweenRows } from "../ui/rowKeys";
 import { vimActive } from "../vim/vimMode";
 import { relativeLabel, workspaceRelative } from "../workspace";
-import { markerPath, markersVersion, MarkerSeverity, readMarkers, type Marker } from "./markers";
+import { markerPath, markersVersion, MarkerSeverity, readMarkers, PROBLEMS_VIEW_ID, type Marker } from "./markers";
 import { openMarker } from "./markerNavigation";
 
 export const problemsFilter = {
@@ -120,7 +120,7 @@ export function ProblemsView() {
   const filtered = problemsFilter.text.value.trim() !== "" || problemsFilter.activeFileOnly.value || !problemsFilter.showErrors.value || !problemsFilter.showWarnings.value || !problemsFilter.showInfos.value;
   if (groups.length === 0) {
     return (
-      <div class="problems-view problems-empty">
+      <div class="problems-view problems-empty" data-pane={PROBLEMS_VIEW_ID}>
         {all.length === 0 || !filtered ? (
           "No problems have been detected in the workspace."
         ) : (
@@ -135,7 +135,7 @@ export function ProblemsView() {
     );
   }
   return (
-    <div class="problems-view" role="tree" aria-label="Problems" data-vim-keys onKeyDown={onListKey}>
+    <div class="problems-view" data-pane={PROBLEMS_VIEW_ID} role="tree" aria-label="Problems" data-vim-keys onKeyDown={onListKey}>
       {groups.map((group, i) => (
         <FileGroup key={group.path} group={group} first={i === 0} />
       ))}
@@ -267,6 +267,7 @@ export function ProblemsActions() {
       <input
         ref={input}
         class="input problems-filter"
+        data-pane={PROBLEMS_VIEW_ID}
         placeholder="Filter (e.g. text, **/*.ts, !**/node_modules/**)"
         aria-label="Filter problems"
         value={f.text.value}

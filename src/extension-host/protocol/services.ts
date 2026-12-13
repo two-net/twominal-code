@@ -9,6 +9,7 @@
 import type { HostLanguages, WindowLanguages } from "./languages";
 import type { Token } from "./rpc";
 import type { HostTrees, WindowTrees } from "./views";
+import type { HostWebviews, WindowWebviews } from "./webviews";
 
 /** One extension, as the window found it. */
 export interface ExtensionData {
@@ -328,6 +329,7 @@ export interface HostServices {
   };
   languages: HostLanguages;
   trees: HostTrees;
+  webviews: HostWebviews;
   editors: {
     /** Which are on the screen, all of them. */
     onEditors(visible: EditorData[], active: string | undefined): void;
@@ -415,6 +417,7 @@ export interface WindowServices {
   };
   languages: WindowLanguages;
   trees: WindowTrees;
+  webviews: WindowWebviews;
   editors: {
     /** Gives the editor's id, which the host knows by then. */
     show(uri: UriLike, options: { column?: number; preserveFocus?: boolean; preview?: boolean; selection?: RangeData }): Promise<string | undefined>;

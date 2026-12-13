@@ -25,6 +25,7 @@ import {
   type Orientation,
 } from "./grid";
 import { settingValue } from "../config/settingValue";
+import type { ItemIcon } from "../ui/FileIcon";
 
 // ---- Inputs: what a tab shows ----
 
@@ -61,17 +62,27 @@ export interface ImageInput {
   path: string;
 }
 
-/** A workbench editor drawn by the workbench itself, such as Settings. */
+/** An editor that is drawn by the workbench itself, such as Settings, or by an extension. */
 export interface CustomInput {
   kind: "custom";
-  /** One tab per id; also the `activeEditor` context key's value. */
+  /** One tab per id. */
   id: string;
-  title: string;
-  /** Codicon name. */
-  icon: string;
+  /** May change if it reads a signal, as may the icon. */
+  readonly title: string;
+  readonly icon: ItemIcon;
   /** There is one tab of it at most, in whichever group. */
   single?: boolean;
+  /** The `activeEditor` context key's value, if not the id. */
+  type?: string;
+  /** What menus and key bindings know about it. */
+  context?: Readonly<Record<string, unknown>>;
   render(): ComponentChildren;
+  /** Takes the keyboard focus. Without it, its first control does. */
+  focus?(): void;
+  /** No tab shows it any more. */
+  dispose?(): void;
+  /** What a saved layout keeps, for what `registerEditorType` was given. */
+  save?(): { type: string; data: unknown } | undefined;
 }
 
 export type EditorInput = TextInput | DiffInput | BinaryInput | ImageInput | CustomInput;
@@ -215,6 +226,7 @@ function releaseInput(input: EditorInput): void {
   const file = inputFile(input);
   if (file) textFiles.release(file);
   if (input.kind === "diff") input.dispose();
+  if (input.kind === "custom") input.dispose?.();
 }
 
 export interface OpenOptions {
@@ -536,8 +548,11 @@ class Editors {
         case "image":
         case "binary":
           return { kind: input.kind, path: input.path, preview };
-        case "custom":
+        case "custom": {
+          const saved = input.save?.();
+          if (saved) return { kind: "typed", ...saved, preview };
           return customEditors.has(input.id) ? { kind: "custom", id: input.id, preview } : undefined;
+        }
         default:
           // A diff belongs to the view that opened it.
           return undefined;
@@ -585,6 +600,10 @@ class Editors {
           const create = customEditors.get(editor.id);
           if (!create) return undefined;
           input = create();
+        } else if (editor.kind === "typed") {
+          const restored = await editorTypes.get(editor.type)?.(editor.data);
+          if (!restored) return undefined;
+          input = restored;
         } else return undefined;
       } catch {
         // Deleted or unreadable since.
@@ -678,7 +697,8 @@ export const editors = new Editors();
 export type SerializedEditor =
   | { kind: "text"; resource: string; path?: string; preview?: boolean; viewState?: unknown }
   | { kind: "image" | "binary"; path: string; preview?: boolean }
-  | { kind: "custom"; id: string; preview?: boolean };
+  | { kind: "custom"; id: string; preview?: boolean }
+  | { kind: "typed"; type: string; data: unknown; preview?: boolean };
 
 export interface SerializedGroup {
   editors: SerializedEditor[];
@@ -701,4 +721,11 @@ const customEditors = new Map<string, () => CustomInput>();
 /** A custom editor (Settings, say) that a saved layout can bring back. */
 export function registerCustomEditor(id: string, create: () => CustomInput): void {
   customEditors.set(id, create);
+}
+
+const editorTypes = new Map<string, (data: unknown) => CustomInput | undefined | Promise<CustomInput | undefined>>();
+
+/** Editors of which there are many, and that a saved layout can bring back from what `save` gave. */
+export function registerEditorType(type: string, restore: (data: unknown) => CustomInput | undefined | Promise<CustomInput | undefined>): void {
+  editorTypes.set(type, restore);
 }

@@ -70,14 +70,17 @@ async function start(init: InitData): Promise<void> {
   activator = new Activator({
     extensions,
     folders: init.workspace.folders.map(({ uri }) => uri.fsPath),
-    createContext: (extension) =>
-      createContext(extension, {
+    createContext: async (extension) => {
+      // Extensions ask for addresses of their pages' files without waiting.
+      extension.pagePort = await rpc.remote.webviews.port(extension.id).catch(() => undefined);
+      return createContext(extension, {
         init,
         extensionOf: (one) => parts.extensions.object(one),
         secrets: (extension) => parts.secrets.storage(extension),
         environment: createEnvironment,
         languageModels: createModelAccess,
-      }),
+      });
+    },
     onStats: (stats) => rpc.remote.extensions.onStats({ ...stats }),
   });
   const host: Host = { window: rpc.remote, init, extensions, activator, log: (level, text, extension) => log.onLine(level, text, extension) };

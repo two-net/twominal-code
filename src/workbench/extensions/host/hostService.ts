@@ -31,6 +31,7 @@ import { quickInputServices } from "./quickInputs";
 import { followSettings, settingsServices } from "./settings";
 import { envServices, followSurroundings, loadMachineId, secretServices, workspaceServices } from "./surroundings";
 import { treeServices } from "./trees";
+import { followWebviews, webviewServices } from "./webviews";
 
 const SOURCE = "Extensions";
 
@@ -111,6 +112,7 @@ export const extensionHost = new ExtensionHostClient({
     files: fileServices(run),
     languages: languageServices(run, openIn(run).documents),
     trees: treeServices(run),
+    webviews: webviewServices(run),
     messages: messageServices(run),
     progress: progressServices(run),
     quickInput: quickInputServices(run),
@@ -134,6 +136,7 @@ export const extensionHost = new ExtensionHostClient({
     const { documents, editors } = openIn(run);
     documents.start();
     editors.start();
+    followWebviews(run);
   },
   onError: (text, error) => {
     logLine("error", `${text}: ${errorMessage(error)}`);

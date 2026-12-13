@@ -771,3 +771,19 @@ export function extensionHostStart(token: string, on: { event(event: ExtensionHo
 export const extensionHostSend = (host: number, messages: Uint8Array) => invoke<void>("extension_host_send", messages, { headers: { "x-extension-host": String(host) } });
 /** Ends this window's host. `now`: it is stuck, and gets no time to clean up. */
 export const extensionHostStop = (now: boolean) => invoke<void>("extension_host_stop", { now });
+
+/** A page that an extension draws, as the server on this computer gives it out. */
+export interface WebviewPage {
+  /** Whose it is, as `publisher.name`. */
+  extension: string;
+  html: string;
+  /** A `Content-Security-Policy` that holds whatever the page says itself. */
+  policy?: string;
+  /** The folders whose files it can load. */
+  roots: readonly string[];
+}
+/** Where the pages of an extension are: `http://127.0.0.1:<port>`. */
+export const webviewPort = (extension: string) => invoke<number>("webview_port", { extension });
+/** Serves a page under its token, or from now on another one. */
+export const webviewSet = (token: string, page: WebviewPage) => invoke<void>("webview_set", { token, page });
+export const webviewRemove = (token: string) => invoke<void>("webview_remove", { token });

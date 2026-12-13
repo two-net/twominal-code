@@ -13,6 +13,7 @@ import { makeExtension, writeFiles } from "../../../extension-host/node/testFile
 import { launchHost } from "../../../extension-host/node/testHost.node";
 import { monaco } from "../../../editor-core/monaco";
 import { textFiles } from "../../../editor-core/textFiles";
+import { configuration } from "../../config/configuration";
 import { fileDecoration } from "../../decorations/decorations";
 import { editors } from "../../editor/editors";
 import { moveFile } from "../../files/fileOperations";
@@ -20,6 +21,7 @@ import { notificationList, statusMessage } from "../../notifications/notificatio
 import { outputChannels } from "../../output/output";
 import { currentQuickInput } from "../../quickinput/quickinput";
 import { statusbarItems } from "../../statusbar/statusbar";
+import { activeTheme, registerColorTheme } from "../../themes/themeService";
 
 let home: string;
 let folder: string;
@@ -263,6 +265,22 @@ describe("the rest", () => {
     expect(await ext("return seen.splice(0)")).toEqual([4]);
     expect(JSON.parse(await readFile(path(".vscode/settings.json"), "utf8"))).toEqual({ "my.level": 4 });
     expect(await ext(`const i = vscode.workspace.getConfiguration("my").inspect("level"); await vscode.workspace.getConfiguration("my").update("level", undefined); return [i.globalValue, i.workspaceValue, vscode.workspace.getConfiguration("my").get("level")]`)).toEqual([5, 4, 5]);
+  });
+
+  it("is the theme, for which the app has a setting for each appearance", async () => {
+    const theme = `vscode.workspace.getConfiguration("workbench").get("colorTheme")`;
+    const before = await ext(`return ${theme}`);
+    expect(before).toBe(activeTheme.peek().id);
+    await ext(`kept.theme = vscode.workspace.onDidChangeConfiguration((e) => e.affectsConfiguration("workbench.colorTheme") && seen.push(${theme}))`);
+    const added = registerColorTheme({ ...activeTheme.peek(), id: "Other", label: "Other Theme" });
+    await ext(`await vscode.workspace.getConfiguration("workbench").update("colorTheme", "Other", true)`);
+    await vi.waitFor(async () => expect(await ext("return seen")).toContain("Other"));
+    expect(activeTheme.peek().id).toBe("Other");
+    expect(configuration.get("workbench.colorTheme")).toBeUndefined();
+    await expect(ext(`await vscode.workspace.getConfiguration("workbench").update("colorTheme", "None", true)`)).rejects.toThrow("no theme 'None'");
+    await ext(`await vscode.workspace.getConfiguration("workbench").update("colorTheme", args.before, true); kept.theme.dispose(); seen.length = 0;`, { before });
+    expect(activeTheme.peek().id).toBe(before);
+    added.dispose();
   });
 
   it("is the clipboard, links, secrets and the window", async () => {

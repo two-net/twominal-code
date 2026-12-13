@@ -3,13 +3,17 @@
 // disk. It needs happy-dom, and has to be imported before anything else of
 // the workbench.
 
+import { vi } from "vitest";
 import { existsSync, readdirSync } from "node:fs";
 import { mkdir, readdir, readFile, rename, rm, stat as statFile, writeFile } from "node:fs/promises";
 import { dirname, join, relative } from "node:path";
 import { h, render, type FunctionComponent } from "preact";
 import { matchGlob } from "../../../base/glob";
-import type { ExtensionSource, InstalledExtension } from "../../../platform/ipc";
+import type { ExtensionSource, InstalledExtension, WebviewPage } from "../../../platform/ipc";
 import type { Launched } from "../../../extension-host/node/launch.node";
+
+// Longer than anything in a test waits for, so that a failure says what was missing.
+vi.setConfig({ testTimeout: 30_000 });
 
 type Call = { args: never; headers: Record<string, string> };
 
@@ -25,6 +29,8 @@ export const world = {
   watches: new Map<number, (changes: object[]) => void>(),
   /** What the window wrote to its log. */
   logged: [] as string[],
+  /** The pages of extensions that are served, by their tokens. */
+  pages: new Map<string, WebviewPage>(),
   /** What the Rust side does, by the name of the command. */
   handlers: {} as Record<string, (call: Call) => unknown>,
 };
@@ -44,6 +50,8 @@ Object.assign(globalThis, {
     terminate(): void {}
   },
 });
+// Frames load nothing here. happy-dom would say so, with a stack, each time.
+for (const name of Object.getOwnPropertySymbols(HTMLIFrameElement.prototype)) if (["connectedToDocument", "onSetAttribute"].includes(name.description!)) delete (HTMLIFrameElement.prototype as unknown as Record<symbol, unknown>)[name];
 let callbacks = 0;
 Object.assign(window, {
   __TAURI_INTERNALS__: {
@@ -93,6 +101,9 @@ Object.assign(world.handlers, {
     return filesIn(root).filter((path) => matchGlob(include, relative(root, path)) && !options.excludes.some(({ pattern }) => matches(pattern, relative(root, path)))).slice(0, limit ?? undefined);
   },
   recent_list: () => [],
+  webview_port: () => 4000,
+  webview_set: ({ args }: { args: { token: string; page: WebviewPage } }) => void world.pages.set(args.token, args.page),
+  webview_remove: ({ args }: { args: { token: string } }) => void world.pages.delete(args.token),
   terminal_default_shell: () => "/bin/sh",
   watch_start: ({ args }: { args: { id: number; channel: { onmessage(changes: object[]): void } } }) => void world.watches.set(args.id, (changes) => args.channel.onmessage(changes)),
   watch_stop: ({ args }: { args: { id: number } }) => void world.watches.delete(args.id),
@@ -161,6 +172,7 @@ export async function startTestWindow({ home, folder, extensions, settings = {},
   (await import("../../editor/editorContribution")).startEditors();
   (await import("../../editor/editorStatus")).startEditorStatus();
   (await import("../../menus")).startMenus();
+  (await import("../../webviews/webviewCommands")).startWebviews();
   const draw = (component: FunctionComponent) => {
     const root = document.createElement("div");
     document.body.append(root);

@@ -27,6 +27,8 @@ export class Extension {
   /** Its number, for the watchdog. */
   readonly index: number;
   stats: ExtensionStats | undefined;
+  /** Where the window serves its pages (webviews). Known from its activation on. */
+  pagePort: number | undefined;
   private static count = 0;
   private depth = 0;
 

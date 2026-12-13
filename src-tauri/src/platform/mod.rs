@@ -34,3 +34,4 @@ pub mod trust;
 pub mod vscode_import;
 pub mod walk;
 pub mod watch;
+pub mod webview_server;

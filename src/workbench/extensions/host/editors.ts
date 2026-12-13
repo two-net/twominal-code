@@ -49,8 +49,10 @@ function inputData(input: EditorInput): TabInputData {
     case "image":
     case "binary":
       return { kind: "text", uri: monaco.Uri.file(input.path) };
-    default:
-      return { kind: "other" };
+    default: {
+      const viewType = input.context?.activeWebviewPanelId;
+      return typeof viewType === "string" ? { kind: "webview", viewType } : { kind: "other" };
+    }
   }
 }
 

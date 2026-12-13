@@ -2,11 +2,13 @@
 // has every layer, so reading a setting asks nobody; writing one happens
 // here, where the settings files are.
 
+import { effect, untracked } from "@preact/signals";
 import type { HostRun } from "../../../extension-host/client/hostClient";
 import type { SettingsData, SettingsLayersData, SettingsTarget, WindowServices } from "../../../extension-host/protocol/services";
-import type { SettingsContents, SettingsLayers } from "../../../base/settingsModel";
+import { merge, type SettingsContents, type SettingsLayers } from "../../../base/settingsModel";
 import { configuration, type ConfigTarget } from "../../config/configuration";
 import { isUserOnly, settingSchema } from "../../config/schema";
+import { activeTheme, chooseTheme, colorThemes } from "../../themes/themeService";
 import { folderOf, workbenchState } from "../../workspace";
 
 const dataOf = ({ values, overrides }: SettingsContents): SettingsData => ({ values, overrides: Object.fromEntries(overrides) });
@@ -21,15 +23,38 @@ export function changedLayers(before: SettingsLayers | undefined, now: SettingsL
   };
 }
 
+/**
+ * VS Code has one setting for the theme. Here there is one for light and one
+ * for dark, so extensions see the theme in use, and what they set is chosen
+ * for the appearance that it is made for.
+ */
+const THEME = "workbench.colorTheme";
+let themed: { from: SettingsContents; id: string; defaults: SettingsContents } | undefined;
+function withTheme(layers: SettingsLayers, id: string): SettingsLayers {
+  const from = layers.defaults;
+  if (themed?.from !== from || themed.id !== id) themed = { from, id, defaults: { ...from, values: merge(from.values, { workbench: { colorTheme: id } }) } };
+  return { ...layers, defaults: themed.defaults };
+}
+async function setTheme(name: unknown): Promise<void> {
+  const found = colorThemes.peek().find(({ id, label }) => id === name || label === name);
+  if (!found) throw new Error(`There is no theme '${String(name)}'.`);
+  await chooseTheme(found);
+}
+
 export function followSettings({ host, store }: HostRun): void {
   let sent: SettingsLayers | undefined;
   const send = () => {
-    const now = configuration.layers;
+    const now = withTheme(configuration.layers, activeTheme.peek().id);
     const changed = changedLayers(sent, now);
     sent = now;
     if (Object.keys(changed).length) host.configuration.onChanged(changed);
   };
-  send();
+  store.add({
+    dispose: effect(() => {
+      void activeTheme.value.id;
+      untracked(send);
+    }),
+  });
   store.add(configuration.onDidChangeLayers(send));
 }
 
@@ -54,6 +79,7 @@ export function settingsTarget(key: string, asked: SettingsTarget | undefined, r
 
 export const settingsServices: WindowServices["configuration"] = {
   update: async (key, value, asked, { resource, language }) => {
+    if (key === THEME) return setTheme(value);
     const { target, folder } = settingsTarget(key, asked, resource);
     await configuration.update(key, value, target, language, folder);
   },

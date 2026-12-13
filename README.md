@@ -26,7 +26,7 @@ Twominal Code is a local-first desktop code editor. It runs VS Code extensions, 
 - Vim mode, built in and off by default: modes, motions, operators, text objects, registers, macros and `:` commands, with Vim keys for the editor's language features and for moving in lists; see [Vim mode](#vim-mode)
 - snippets from your snippet files and `.vscode/*.code-snippets`
 - workspace trust: a folder runs nothing of its own until you say that you trust it; see [Workspace trust](#workspace-trust)
-- VS Code extensions, installed from [Open VSX](https://open-vsx.org) or a VSIX file, updated, and turned on and off for everything or one workspace. Themes, languages, snippets and settings work. Programs run: what extensions know about a language (completions, problems, fixes, formatting) is in the editor, and they can use files, editors, messages and settings. Their tree views work, such as the list of a test runner or a database. Webviews, terminals and debuggers of extensions do not work yet. See [Extensions](#extensions)
+- VS Code extensions, installed from [Open VSX](https://open-vsx.org) or a VSIX file, updated, and turned on and off for everything or one workspace. Themes, languages, snippets and settings work. Programs run: what extensions know about a language (completions, problems, fixes, formatting) is in the editor, and they can use files, editors, messages and settings. Their views and pages work, such as the list of a test runner, a preview or a chat. Terminals and debuggers of extensions do not work yet. See [Extensions](#extensions)
 - importing your settings, keyboard shortcuts and snippets from VS Code (or VS Code Insiders, or VSCodium): offered on the first launch, and later with **Import Settings from VS Code...** in the Command Palette
 
 See [SRS.md](SRS.md) for what it will do, and the issues for progress.
@@ -68,7 +68,7 @@ It changes one of these files only when you change a setting or a key binding th
 
 Known limits, until later work:
 
-- The programs of VS Code extensions run, but they do not have all of the extension API yet ([#11](https://github.com/two-net/twominal-code/issues/11)). They can use commands, documents and editors, files, settings, storage and secrets, and can show messages, lists, progress, status bar items, output and tree views. They can add completions and the other language features. They cannot yet add webviews, terminals, tasks or debuggers. The log says which missing part an extension asked for. Until the rest is there:
+- The programs of VS Code extensions run, but they do not have all of the extension API yet ([#11](https://github.com/two-net/twominal-code/issues/11)). They can use commands, documents and editors, files, settings, storage and secrets, and can show messages, lists, progress, status bar items, output, tree views and pages of their own (webviews). They can add completions and the other language features. They cannot yet add editors for files (custom editors), terminals, tasks or debuggers. The log says which missing part an extension asked for. Until the rest is there:
   - Syntax colouring and typing rules are VS Code's, for all of its languages. Completions and checks are what the Monaco editor has built in: for TypeScript, JavaScript, JSON, CSS and HTML. TypeScript and JavaScript type checks are off, because without a project's own language server they would report false errors.
   - Anything only an extension provides is reported as needing one rather than run. That covers task types other than `shell`, `process`, `npm` and `typescript`, debug types other than the built-in ones (such as `node` or `cppdbg`), and `${command:...}` variables that name an extension's command.
 - Files dragged in from Finder are not opened yet; drag and drop works within the app (tabs, the explorer, editor groups).
@@ -429,6 +429,7 @@ The app's own state, in the data folder (on macOS the same folder as above, on L
 - `secrets.json`: what extensions keep secret, such as sign-in tokens. It is encrypted, and the key is in the system's keychain (Keychain on macOS, Credential Manager on Windows, the Secret Service on Linux). Without the keychain, extensions cannot keep secrets
 - `machine-id`: a random number that extensions can ask for. It says nothing about you or your computer
 - `trust.json`: the folders you trust
+- `webview-ports.json`: the port on this computer (127.0.0.1) at which the pages of each extension are, so that their addresses stay the same
 - `backups/<id>/`: unsaved changes (hot exit), kept until you save or revert
 - `Workspaces/<id>/workspace.code-workspace`: workspaces made by adding a folder to a window, before you save them anywhere
 

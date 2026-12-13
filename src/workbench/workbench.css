@@ -2335,6 +2335,65 @@ ins.search-replacement {
   overflow: hidden;
 }
 
+/* ---- Pages of extensions (webviews) ---- */
+
+/* Over the window, under everything that opens over it. */
+.webview-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+}
+
+.webview {
+  position: absolute;
+  border: 0;
+  /* Otherwise the browser puts a colour behind it. */
+  color-scheme: inherit;
+  pointer-events: auto;
+}
+
+/* It keeps running: "display: none" could stop its movements and lose its size. */
+.webview.hidden {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+/* Something is dragged over it. */
+.webview-layer.held .webview {
+  pointer-events: none;
+}
+
+.webview-view {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+}
+
+.webview-place {
+  flex: 1;
+  min-height: 0;
+}
+
+.webview-find {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--wb-border);
+}
+
+.webview-find .input {
+  width: 240px;
+}
+
+.webview-find-count {
+  flex: 1;
+  color: var(--wb-fg-muted);
+}
+
 /* ---- Settings editor ---- */
 
 .settings-editor {

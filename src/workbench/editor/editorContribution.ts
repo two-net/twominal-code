@@ -370,7 +370,7 @@ function startContextKeys(): void {
           : entry.input.kind === "text"
             ? "workbench.editors.files.textFileEditor"
             : entry.input.kind === "custom"
-              ? entry.input.id
+              ? (entry.input.type ?? entry.input.id)
               : "workbench.editors.binaryResourceEditor",
     );
     compareActive.set(entry?.input.kind === "diff");
@@ -441,5 +441,6 @@ export function startEditors(): void {
     }
     return lines;
   };
-  window.addEventListener("blur", () => textFiles.autoSaveOn("windowChange"));
+  // Going into the page of an extension is not going to another window.
+  window.addEventListener("blur", () => setTimeout(() => document.hasFocus() || textFiles.autoSaveOn("windowChange")));
 }

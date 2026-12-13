@@ -220,7 +220,8 @@ async function saveState(): Promise<void> {
   }
 }
 
-function scheduleSave(): void {
+/** Saves the state a moment later. What it holds and is no signal, such as the state of an extension's page, says so when it changes. */
+export function scheduleSave(): void {
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => void saveState(), SAVE_DELAY);
 }

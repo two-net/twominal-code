@@ -1,0 +1,64 @@
+// What keys and menus do in the pages of extensions: searching, undo, the
+// clipboard (SRS EXT-9).
+
+import { effect } from "@preact/signals";
+import { readText } from "@tauri-apps/plugin-clipboard-manager";
+import { RedoCommand, SelectAllCommand, UndoCommand, type MultiCommand } from "monaco-editor/editor/browser/editorExtensions";
+import { CopyAction, CutAction, PasteAction } from "monaco-editor/editor/contrib/clipboard/browser/clipboard";
+import { registerCommand } from "../commands";
+import { createContextKey } from "../context";
+import { registerDefaultKeybindings } from "../keybindings/defaults";
+import { contextMenu } from "../menus";
+import { showContextMenu, type ContextMenuItem } from "../ui/contextMenu";
+import { allWebviews, focusedWebview, type PageMenu, type Webview } from "./webview";
+
+/** Above all that Monaco does with its own editors and with text fields. */
+const FIRST = 100_000;
+
+const paste = (webview: Webview) => void readText().then((text) => text && webview.do("insertText", text), () => undefined);
+
+/** The menu of a page. `id` is the page's kind, or the view that it is in. */
+export function showPageMenu(webview: Webview, id: string, { context, editable, selected }: PageMenu): void {
+  const own: ContextMenuItem[] = context.preventDefaultContextMenuItems
+    ? []
+    : [
+        { group: "5_cutcopypaste" },
+        ...(editable ? [{ label: "Cut", run: () => webview.do("cut"), enabled: selected }] : []),
+        ...(editable || selected ? [{ label: "Copy", run: () => webview.do("copy"), enabled: selected }] : []),
+        ...(editable ? [{ label: "Paste", run: () => paste(webview) }] : []),
+      ];
+  const items = contextMenu("webview/context", own, { context: { ...context, webviewId: id }, args: [{ ...context, webview: id }] });
+  if (items.length) void showContextMenu(items);
+}
+
+export function startWebviews(): void {
+  const focused = createContextKey("webviewFocus", false);
+  const canFind = createContextKey("webviewCanFind", false);
+  effect(() => {
+    const webview = focusedWebview.value;
+    focused.set(!!webview);
+    canFind.set(!!webview?.canFind);
+  });
+
+  const does = (command: MultiCommand | undefined, what: (webview: Webview) => void) =>
+    command?.addImplementation(FIRST, "webview", () => {
+      const webview = focusedWebview.peek();
+      if (webview) what(webview);
+      return !!webview;
+    });
+  does(UndoCommand, (webview) => webview.do("undo"));
+  does(RedoCommand, (webview) => webview.do("redo"));
+  does(SelectAllCommand, (webview) => webview.do("selectAll"));
+  does(CopyAction, (webview) => webview.do("copy"));
+  does(CutAction, (webview) => webview.do("cut"));
+  does(PasteAction, paste);
+
+  const onFocused = (run: (webview: Webview) => void) => () => {
+    const webview = focusedWebview.peek();
+    if (webview) run(webview);
+  };
+  registerCommand({ id: "editor.action.webvieweditor.showFind", title: "Show Find", f1: false, run: onFocused((webview) => webview.canFind && (webview.searching.value = true)) });
+  registerCommand({ id: "editor.action.webvieweditor.hideFind", title: "Hide Find", f1: false, run: onFocused((webview) => (webview.searching.value = false)) });
+  registerDefaultKeybindings([{ command: "editor.action.webvieweditor.showFind", key: { mac: "cmd+f", win: "ctrl+f", linux: "ctrl+f" }, when: "webviewCanFind" }]);
+  registerCommand({ id: "workbench.action.webview.reloadWebviewAction", title: "Reload Webviews", category: "Developer", run: () => allWebviews.forEach((webview) => webview.reload()) });
+}

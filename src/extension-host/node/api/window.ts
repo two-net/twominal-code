@@ -15,6 +15,7 @@ import { extend, observed, soon } from "./observed";
 import type { QuickInputs } from "./quickInput";
 import type { Trees } from "./trees";
 import { unfinished } from "./unfinished";
+import type { Webviews } from "./webviews";
 import type { Workspace } from "./workspace";
 
 type Window = typeof vscode.window;
@@ -47,6 +48,7 @@ export class WindowPart {
     private readonly inputs: QuickInputs,
     private readonly workspace: Workspace,
     private readonly trees: Trees,
+    private readonly webviews: Webviews,
   ) {}
 
   readonly service: HostServices["window"] = {
@@ -254,6 +256,9 @@ export class WindowPart {
       withScmProgress: <R>(task: (progress: vscode.Progress<number>) => Thenable<R>) => this.withProgress(extension, { location: ProgressLocation.SourceControl }, () => task({ report: () => undefined })),
       createTreeView: <T>(view: string, options: vscode.TreeViewOptions<T>) => this.trees.create(extension, view, options),
       registerTreeDataProvider: <T>(view: string, provider: vscode.TreeDataProvider<T>) => this.trees.register(extension, view, provider),
+      createWebviewPanel: (viewType, title, show, options) => this.webviews.create(extension, viewType, title, show, options),
+      registerWebviewPanelSerializer: (viewType, serializer) => this.webviews.registerSerializer(extension, viewType, serializer),
+      registerWebviewViewProvider: (view, provider, options) => this.webviews.registerProvider(extension, view, provider, options),
       registerFileDecorationProvider: (provider: vscode.FileDecorationProvider) => this.workspace.files.registerDecorations(extension, provider),
     } satisfies Partial<Window>;
     return unfinished<Window>("window", done);

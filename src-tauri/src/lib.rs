@@ -104,6 +104,9 @@ pub fn run() {
                     window
                         .state::<platform::extension_host::ExtensionHosts>()
                         .window_destroyed(window.label());
+                    window
+                        .state::<platform::webview_server::WebviewServer>()
+                        .window_destroyed(window.label());
                 }
                 _ => {}
             }
@@ -202,6 +205,9 @@ pub fn run() {
             platform::agents::agents_installed,
             platform::agents::agents_install,
             platform::agents::agents_remove,
+            platform::webview_server::webview_port,
+            platform::webview_server::webview_set,
+            platform::webview_server::webview_remove,
             platform::extension_host::extension_host_start,
             platform::extension_host::extension_host_send,
             platform::extension_host::extension_host_stop,
@@ -234,6 +240,9 @@ pub fn run() {
             platform::env::start();
             let paths = AppPaths::resolve(app.handle())?;
             app.manage(StateStore::load(paths.data_dir.join("state.json")));
+            app.manage(platform::webview_server::WebviewServer::new(
+                paths.data_dir.join("webview-ports.json"),
+            ));
             app.manage(paths);
             platform::git_snapshot::clear(app.handle());
             // Before any window exists, so none opens in the wrong colours.

@@ -218,6 +218,21 @@ describe("tasks of extensions", () => {
   });
 });
 
+describe("several tasks at once", () => {
+  it("all run, also those whose terminals nobody sees", async () => {
+    const ended = await ext<number[]>(`
+      const ends = [1, 2, 3, 4].map((number) => {
+        const close = new vscode.EventEmitter();
+        const task = new vscode.Task({ type: "own", say: String(number) }, vscode.TaskScope.Workspace, "say " + number, "own", new vscode.CustomExecution(async () => ({ onDidWrite: new vscode.EventEmitter().event, onDidClose: close.event, open: () => close.fire(number), close: () => undefined })));
+        void vscode.tasks.executeTask(task);
+        return new Promise((done) => close.event(done));
+      });
+      return Promise.all(ends);`);
+    expect(ended).toEqual([1, 2, 3, 4]);
+    await noneRuns();
+  });
+});
+
 describe("extensions with tasks", () => {
   it("get all of them, and can run one from the file", async () => {
     const all = await ext<[string, string, string, string | null, string | undefined][]>(`

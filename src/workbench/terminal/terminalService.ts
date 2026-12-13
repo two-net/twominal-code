@@ -294,9 +294,15 @@ export async function createTerminal(options: CreateOptions = {}): Promise<Termi
   } else {
     openPanel(TERMINAL_VIEW_ID, false);
     if (options.focus !== false) focusWhenShown(instance);
+    // A terminal starts as it is drawn, when its size is known. But when several
+    // are made at once, as by tasks, all but the last are never drawn.
+    setTimeout(() => instance.isDisposed || void instance.start(), DRAWN_BY);
   }
   return instance;
 }
+
+/** How long a new terminal may take to be drawn before its program starts anyway, in ms. */
+const DRAWN_BY = 200;
 
 /** Focuses a terminal once its view is on the page. */
 export function focusWhenShown(instance: TerminalInstance, frames = 20): void {

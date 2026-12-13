@@ -183,6 +183,11 @@ export async function start(): Promise<void> {
   requestAnimationFrame(allowAnimation);
   splash.ready();
   mainLog.info(`Window ${context.label} started${splash.timing()}`);
+  // Only in the build that `npm run perf` makes (SRS 5.1).
+  if (import.meta.env.VITE_PERF) {
+    const readyAt = Date.now();
+    requestAnimationFrame(() => setTimeout(() => void import("./perf/measure").then(({ measure }) => measure({ readyAt, drawnAt: Date.now() }))));
+  }
 
   afterStart(context.filesToOpen).catch((err) => {
     mainLog.error(`After the start: ${err?.message ?? err}\n${err?.stack ?? ""}`);

@@ -1,0 +1,10 @@
+{
+  "productName": "Twominal Code Perf",
+  "identifier": "com.twominal.code.perf",
+  "build": {
+    "beforeBuildCommand": "npm run resources && npx vite build --logLevel warn --outDir node_modules/.cache/twominal/perf/dist --emptyOutDir",
+    "frontendDist": "../node_modules/.cache/twominal/perf/dist"
+  },
+  "plugins": { "deep-link": { "desktop": { "schemes": [] } } },
+  "bundle": { "fileAssociations": null }
+}

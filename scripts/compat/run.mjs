@@ -19,12 +19,12 @@
 
 import { execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, openSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { openSync, readFileSync, writeFileSync } from "node:fs";
 import { availableParallelism } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { cache, fetchVsix, json, key, NOT_TRIED, pathOf, REGISTRY } from "./download.mjs";
 
-const REGISTRY = "https://open-vsx.org";
 const COUNT = 100;
 const IMAGE = "twominal-compat";
 /** A trial that takes longer is ended. */
@@ -32,10 +32,8 @@ const TIME = 360_000;
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, "../..");
-const cache = join(root, "node_modules/.cache/twominal/compat");
 const listFile = join(here, "extensions.json");
 const resultsFile = join(cache, "results.json");
-mkdirSync(cache, { recursive: true });
 /** What somebody found out about the errors of single extensions: `errors` are parts of what they say, `with` is what else has to be installed. */
 const notes = JSON.parse(readFileSync(join(here, "notes.json"), "utf8")).extensions;
 /** Titles of the list of those that cannot work here. The app's own words are in src/extension-host/manifest/fits.ts. */
@@ -48,23 +46,11 @@ const REASONS = {
 };
 
 const args = process.argv.slice(2);
-const key = (id) => id.toLowerCase();
-const NOT_TRIED = ", so it was not tried.";
 /** Extensions that the app does not install. */
 const { extensions: incompatible } = JSON.parse(readFileSync(join(root, "src/extension-host/manifest/incompatible.json"), "utf8"));
 const refused = new Set(incompatible.map(({ id }) => key(id)));
 /** Text of others, for the terminal. */
 const plain = (text) => String(text).replace(/[\x00-\x1f\x7f-\x9f]+/g, " ");
-
-async function get(address) {
-  for (let attempt = 1; ; attempt++) {
-    const answer = await fetch(address);
-    if (answer.ok) return answer;
-    if (attempt === 4 || (answer.status !== 429 && answer.status < 500)) throw Object.assign(new Error(`${address}: ${answer.status} ${answer.statusText}`), { status: answer.status });
-    await new Promise((done) => setTimeout(done, attempt * 5000));
-  }
-}
-const json = async (path) => (await get(`${REGISTRY}${path}`)).json();
 
 /** Does `what` for each item, a few at a time, and gives the results in order. */
 async function each(items, atOnce, what) {
@@ -78,8 +64,6 @@ async function each(items, atOnce, what) {
 }
 
 // ---- Which extensions ----
-
-const pathOf = (id) => id.split(".").map(encodeURIComponent).join("/");
 
 async function makeList() {
   const top = [];
@@ -113,36 +97,11 @@ async function makeList() {
 
 // ---- Getting them ----
 
-/** The containers have this computer's processor. */
-const arch = process.arch === "x64" ? "x64" : "arm64";
-
 const downloads = new Map();
 /** The VSIX file of an extension, with the ids of those it needs. */
 function download({ id, version }) {
   if (!downloads.has(key(id))) downloads.set(key(id), fetchVsix(id, version));
   return downloads.get(key(id));
-}
-
-async function fetchVsix(id, version) {
-  // Some have builds for single platforms, and some have one for all.
-  let info;
-  for (const platform of [`linux-${arch}`, "universal"]) {
-    info ??= await json(`/api/${pathOf(id)}/${platform}/${version}`).catch((error) => (error.status === 404 ? undefined : Promise.reject(error)));
-  }
-  if (!info) throw new Error(`There is no build of ${id} ${version} for Linux on ${arch}${NOT_TRIED}`);
-  const file = join(cache, `${key(id)}-${version}-${info.targetPlatform}.vsix`);
-  const ids = (list) => (list ?? []).map((one) => `${one.namespace}.${one.extension}`);
-  const others = { needs: ids(info.dependencies), pack: ids(info.bundledExtensions) };
-  if (existsSync(file)) return { file, ...others };
-  const bytes = Buffer.from(await (await get(info.files.download)).arrayBuffer());
-  if (info.files.sha256) {
-    const wanted = (await (await get(info.files.sha256)).text()).trim().split(/\s/)[0];
-    const is = createHash("sha256").update(bytes).digest("hex");
-    if (is !== wanted) throw new Error(`The download of ${id} is not what its publisher released: its checksum is another.`);
-  }
-  writeFileSync(`${file}.part`, bytes);
-  renameSync(`${file}.part`, file);
-  return { file, ...others };
 }
 
 /** The files of an extension, of all that it needs, and of its pack. */

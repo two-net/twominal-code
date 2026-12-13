@@ -57,6 +57,8 @@ const TEMPLATE = `
 let info: StartInfo = { splash: false, productName: "Twominal Code", version: "", launchedAt: 0, motionLevel: undefined, reduceMotion: undefined };
 let screen: HTMLElement | undefined;
 let currentStage = "";
+/** When each stage began, as `Date.now()`. */
+const stages: { name: string; at: number }[] = [];
 let over = false;
 let slowTimer: ReturnType<typeof setTimeout> | undefined;
 let drawnAfter: number | undefined;
@@ -154,6 +156,7 @@ export const splash = {
   /** Names what the start does now, as "Restoring the session" (SPL-4). */
   stage(name: string): void {
     currentStage = name;
+    stages.push({ name, at: Date.now() });
     if (!screen || over) return;
     part(".splash-stage").textContent = `${name}…`;
     if (!part(".splash-trouble").hidden) part("#splash-text").textContent = stillDoing();
@@ -175,7 +178,9 @@ export const splash = {
   /** For the log: how long the start took so far, in the window that shows the splash screen. */
   timing(): string {
     if (drawnAfter === undefined) return "";
-    return ` ${Date.now() - info.launchedAt} ms after launch, the splash screen drawn after ${drawnAfter} ms`;
+    const now = Date.now();
+    const each = stages.map(({ name, at }, index) => `${name}: ${(stages[index + 1]?.at ?? now) - at} ms`);
+    return ` ${now - info.launchedAt} ms after launch, the splash screen drawn after ${drawnAfter} ms${each.length ? ` (${each.join(", ")})` : ""}`;
   },
 
   /** The start failed at this stage. */

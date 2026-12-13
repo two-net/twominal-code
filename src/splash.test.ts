@@ -92,6 +92,17 @@ describe("the splash screen", () => {
     expect(hidden.timing()).toBe("");
   });
 
+  it("tells the log how long each stage took (PERF-1)", async () => {
+    const splash = await load(info());
+    void splash.drawn();
+    await vi.advanceTimersByTimeAsync(20);
+    splash.stage("Reading your settings");
+    await vi.advanceTimersByTimeAsync(40);
+    splash.stage("Restoring the session");
+    await vi.advanceTimersByTimeAsync(5);
+    expect(splash.timing()).toMatch(/ \(Reading your settings: 40 ms, Restoring the session: 5 ms\)$/);
+  });
+
   it("keeps no window without one waiting (SPL-5)", async () => {
     const splash = await load(info({ splash: false }));
     const frame = vi.spyOn(window, "requestAnimationFrame");

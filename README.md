@@ -578,6 +578,8 @@ cargo test
 
 `npm run compat` tries the 100 extensions that are downloaded most from Open VSX (SRS EXT-13), and writes the result into [docs/compatibility.md](docs/compatibility.md): each is started in a window without a screen, and its languages and views are used. It needs Docker, because these are the programs of many publishers: each runs in a container with no network, an empty home folder and none of your files. `npm run compat -- <id>` tries only those you name, and shows the log. `scripts/compat/extensions.json` has the list with its versions, and `npm run compat -- --list` makes it anew.
 
+`npm run perf` measures the app against the targets of SRS 5.1, and says which are met: how long it takes to start, typing, scrolling, animations, four agents at work, a text of 50 MB, and what it uses at rest. It builds the app as it is released, but under another name and with folders of its own, so your settings and the app you use stay as they are. This takes some 15 minutes, in which the window has to stay in front and the computer should be left alone. `npm run perf -- typing` runs only what you name, and `npm run perf -- --docs` writes the result into [docs/performance.md](docs/performance.md). It runs on macOS only so far.
+
 [docs/architecture.md](docs/architecture.md) describes how the code is laid out.
 
 ## Build

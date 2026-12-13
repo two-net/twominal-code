@@ -403,3 +403,5 @@ All local and human-readable (ARC-6). The README lists them, under "Where Twomin
 - **Rust:** unit tests in each module, run on temporary folders and repositories.
 
 `npm run check`, `npm test`, `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` and `cargo test` must all pass before each commit.
+
+`npm run perf` (`scripts/perf/`) measures the targets of SRS 5.1 in the real app. `run.mjs` builds it with `VITE_PERF`, under a name and with folders of its own. For each scenario it makes a project, settings and sessions (`data.mjs`), starts the app with a `perf.json` in the project that says what to do, and judges what comes back (`report.mjs`). In the window, `src/perf/` does what a user does: it opens files, presses keys, turns the wheel, and notes when each frame was drawn. `main.tsx` loads it only in that build, so the released app has nothing of it. A key counts from when a worker says it is due, not from when the page gets to it, so a page that is busy cannot hide how late it is. Use at rest is counted from outside, as the processor time of all processes that belong to the app.

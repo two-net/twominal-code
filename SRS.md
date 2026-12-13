@@ -334,6 +334,19 @@ The product shall read and write standard project files without converting them:
 | PERF-5 | With four busy lanes streaming at once, the interface shall stay above 30 frames per second, and a transcript of 10,000 items shall stay scrollable. | M |
 | PERF-6 | A 50 MB text file shall open within 3 seconds and stay editable. | S |
 
+How each is measured, with `npm run perf`, which runs the app as it is released. The results are in [docs/performance.md](docs/performance.md).
+
+| ID | Measured as | Met if |
+|---|---|---|
+| PERF-1 | From launching the app, which is not running, until its window takes input and has drawn its first frame after that. It restores a session with two files. The median of 10 starts. | 2 s with the extensions that come with the app, 4 s with 20 of the most-downloaded ones as well |
+| PERF-2 | From the key until the end of the frame that shows it, in a TypeScript file in a Git repository, with its language features. A key that comes while the window is busy counts from when it came. | 16 ms at the median and 50 ms at the 99th percentile |
+| PERF-3 | The time between two frames, while the editor, the Explorer, the terminal and a transcript scroll, and while parts of the window come and go. | At least 59 frames a second on average, and at most 1% of them late by half a frame or more |
+| PERF-4 | The processor time of the app and of all processes that belong to it, for one minute, after half a minute of rest. A folder, a file and a terminal are open. | Less than 1% of one processor core |
+| PERF-5 | Frames, while four agents send text, code and tool calls at some 150 tokens a second each, and the transcript of one, with 10,000 items, scrolls. | More than 30 frames in every second |
+| PERF-6 | From the command to open the file until its text is on the screen. Then keys as for PERF-2. | 3 s, and the limits of PERF-2 |
+
+The reference hardware is in Q2. What the screen itself takes to show a frame is not part of these times.
+
 ### 5.2 Reliability
 
 | ID | Requirement | P |
@@ -435,7 +448,7 @@ Version 1.0 is accepted when all of the following hold on every platform in A1:
 | ID | Question |
 |---|---|
 | Q1 | Will extension compatibility be reached by building on the open-source VS Code codebase, as other compatible editors do, or by an independent implementation of its API? This document is neutral, but the answer decides how realistic section 3.11 and section 5.5 are together. **Answered:** an independent implementation. The workbench is the product's own, built around the Monaco editor, and the extension host (ARC-3) implements the VS Code API ([#20](https://github.com/two-net/twominal-code/issues/20)). |
-| Q2 | What is the reference hardware for the targets in 5.1? |
+| Q2 | What is the reference hardware for the targets in 5.1? **Answered** for macOS: a MacBook Pro 14" of 2023 with an M2 Pro and 32 GB, and its own display. The computers for Windows and Linux are chosen with those platforms ([#18](https://github.com/two-net/twominal-code/issues/18)) ([#21](https://github.com/two-net/twominal-code/issues/21)). |
 | Q3 | Do all three platforms in A1 ship together, or one first? |
 | Q4 | What is the command-line launcher called? **Answered:** `twc` ([#23](https://github.com/two-net/twominal-code/issues/23)). |
 | Q5 | Is the product open source, and under which license? |

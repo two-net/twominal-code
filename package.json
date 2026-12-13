@@ -11,7 +11,8 @@
     "check": "tsc --noEmit && tsc --noEmit -p tsconfig.host.json && tsc --noEmit -p tsconfig.node.json",
     "test": "vitest run",
     "tauri": "tauri",
-    "compat": "node scripts/compat/run.mjs"
+    "compat": "node scripts/compat/run.mjs",
+    "perf": "node scripts/perf/run.mjs"
   },
   "dependencies": {
     "@preact/signals": "^2.12.0",

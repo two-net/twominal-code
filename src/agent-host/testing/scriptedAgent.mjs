@@ -11,7 +11,7 @@
 // Steps: say TEXT · propose TEXT (as inline assist wants it) · think TEXT · write PATH TEXT · sneak-write PATH TEXT ·
 // read PATH · run COMMAND · sneak-run COMMAND · told COMMAND (that it ran itself) ·
 // touched PATH · changed PATH TEXT (both without asking) · replace PATH OLD=>NEW ·
-// edit PATH TEXT · delete PATH · move PATH TO (these three ask, and then use tools of its own) · plan · usage · choose · mode NAME · context (tells what went along) · heard (tells the whole message) · vendor · flood COUNT · wait MILLISECONDS · deaf · crash ·
+// edit PATH TEXT · delete PATH · move PATH TO (these three ask, and then use tools of its own) · plan · usage · choose · mode NAME · context (tells what went along) · heard (tells the whole message) · vendor · flood COUNT · stream SECONDS (an answer as it comes from a model) · wait MILLISECONDS · deaf · crash ·
 // lanes · tell LANE TEXT (these two use the lane tools of the app, and ask) · tools (names those it has) ·
 // use SERVER TOOL JSON (asks, and then uses a tool of a server of the app) · sneak-use SERVER TOOL JSON · offered SERVER (names its tools) ·
 // play FILE (does the steps in a file of the workspace; one digit alone
@@ -306,6 +306,22 @@ async function turn(session, text, client) {
         // The SDK's stream loses what it is given while this one is full.
         if (process.stdout.writableNeedDrain) await once(process.stdout, "drain");
         break;
+      case "stream": {
+        // Some 150 tokens a second: text, code, and a tool call now and then.
+        const pieces = ANSWER.match(/[\s\S]{1,12}/g);
+        const end = Date.now() + Number(rest) * 1000;
+        for (let round = 0; Date.now() < end && !session.cancelled; round++) {
+          for (let i = 0; i < pieces.length && Date.now() < end && !session.cancelled; i++) {
+            await say(pieces[i]);
+            await new Promise((r) => setTimeout(r, 20));
+          }
+          const id = `${toolCallId}-${round}`;
+          const oldText = Array.from({ length: 40 }, (_, i) => `const value${i} = ${i};`).join("\n");
+          await update({ sessionUpdate: "tool_call", toolCallId: id, title: "Read `src/big.ts`", kind: "read", status: "in_progress", locations: [{ path: resolve(session.cwd, "src/big.ts"), line: round + 1 }] });
+          await done(id, "completed", { content: [{ type: "diff", path: resolve(session.cwd, "src/big.ts"), oldText, newText: oldText.replace("value7 = 7", `value7 = ${round}`) }] });
+        }
+        break;
+      }
       case "wait":
         for (const end = Date.now() + Number(rest); Date.now() < end && !(session.cancelled && !session.deaf); ) await new Promise((r) => setTimeout(r, 10));
         break;
@@ -318,6 +334,37 @@ async function turn(session, text, client) {
     }
   }
 }
+
+/** What `stream` says, again and again: some 4,000 characters, as a longer answer has. */
+const ANSWER = Array.from(
+  { length: 5 },
+  (_, i) => `## Step ${i + 1}: look at what calls it
+
+The function \`collect\` is called from **three places**, and only one of them waits for the result. So the list can be empty when the [second caller](https://example.com/${i}) reads it:
+
+- \`src/big.ts\` calls it when the window opens, and keeps the promise.
+- \`src/changed.ts\` calls it again for each change, *without* waiting.
+- The test calls it once, and waits.
+
+\`\`\`ts
+export async function collect(items: readonly Item[]): Promise<string[]> {
+  const found: string[] = [];
+  for (const item of items) {
+    if (item.count > ${i}) found.push(\`\${item.name}: \${item.count}\`);
+  }
+  return found;
+}
+\`\`\`
+
+| Caller | Waits | Calls |
+| --- | --- | --- |
+| window | yes | 1 |
+| change | no | ${i + 2} |
+
+That is why the test passes while the app does not. I will change the second caller first, and then run the tests again.
+
+`,
+).join("");
 
 const needSignIn = () => {
   if (!signedIn) throw acp.RequestError.authRequired();

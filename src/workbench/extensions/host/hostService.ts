@@ -42,6 +42,7 @@ import { setLinkHandlers } from "../../links/links";
 import { accountServices } from "./accounts";
 import { scmServices } from "./scm";
 import { testServices } from "./tests";
+import { commentServices } from "./comments";
 import { followTasks, taskProviders, taskServices } from "./tasks";
 import { followTerminals, keptEnvironment, openProfile, startEnvironment, terminalServices } from "./terminals";
 import { followWebviews, webviewServices } from "./webviews";
@@ -134,6 +135,7 @@ export const extensionHost = new ExtensionHostClient({
     scm: scmServices(run),
     accounts: accountServices(run),
     tests: testServices(run),
+    comments: commentServices(run),
     messages: messageServices(run),
     progress: progressServices(run),
     quickInput: quickInputServices(run),

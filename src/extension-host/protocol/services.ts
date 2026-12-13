@@ -14,6 +14,7 @@ import type { HostDebug, WindowDebug } from "./debug";
 import type { HostAccounts, HostLinks, WindowAccounts } from "./accounts";
 import type { HostScm, WindowScm } from "./scm";
 import type { HostTests, WindowTests } from "./tests";
+import type { HostComments, WindowComments } from "./comments";
 import type { HostTasks, WindowTasks } from "./tasks";
 import type { EnvironmentData, HostTerminals, WindowTerminals } from "./terminals";
 import type { HostWebviews, WindowWebviews } from "./webviews";
@@ -348,6 +349,7 @@ export interface HostServices {
   accounts: HostAccounts;
   links: HostLinks;
   tests: HostTests;
+  comments: HostComments;
   customEditors: HostCustomEditors;
   editors: {
     /** Which are on the screen, all of them. */
@@ -443,6 +445,7 @@ export interface WindowServices {
   scm: WindowScm;
   accounts: WindowAccounts;
   tests: WindowTests;
+  comments: WindowComments;
   customEditors: WindowCustomEditors;
   editors: {
     /** Gives the editor's id, which the host knows by then. */

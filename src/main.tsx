@@ -59,6 +59,7 @@ import { openStartupFiles } from "./workbench/window/windowContribution";
 import { startTerminal } from "./workbench/terminal/terminalContribution";
 import { startAccounts } from "./workbench/accounts/accountsContribution";
 import { startLinks } from "./workbench/links/links";
+import { startComments } from "./workbench/comments/commentsContribution";
 import { startTesting } from "./workbench/testing/testingContribution";
 import { startScm } from "./workbench/scm/scmContribution";
 import { startDebug } from "./workbench/debug/debugContribution";
@@ -131,6 +132,7 @@ export async function start(): Promise<void> {
   startDebug();
   startScm();
   startTesting();
+  startComments();
   startAccounts();
   startExtensions();
   startAgents();

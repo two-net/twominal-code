@@ -9,6 +9,7 @@ import { basename } from "../../../base/paths";
 import { monaco } from "../../../editor-core/monaco";
 import { createContextKey } from "../../context";
 import { activeEditorTick, trackActiveEditor } from "../../editor/activeEditor";
+import { EditorZone } from "../../editor/editorZone";
 import { editors, type EditorGroup } from "../../editor/editors";
 import { keybindingLabel } from "../../keybindings/defaults";
 import { Codicon } from "../../ui/labels";
@@ -16,8 +17,6 @@ import { agentHost, openAgentsPage, signInToAgent } from "../agentsService";
 import { ExactText } from "../parts";
 import { InlineDiff } from "../review/inlineDiff";
 import { activeAssist, assists, type InlineAssist } from "./inlineAssist";
-
-const MAX_WIDTH = 760;
 
 const withKey = (title: string, command: string) => {
   const key = keybindingLabel(command);
@@ -204,12 +203,8 @@ function discard(assist: InlineAssist): void {
 
 /** A box in an editor that shows its file. */
 class AssistView {
-  private readonly node = document.createElement("div");
-  private readonly widget: monaco.editor.IOverlayWidget;
-  private readonly zone: monaco.editor.IViewZone;
-  private zoneId = "";
+  private readonly zone: EditorZone;
   private readonly diff: InlineDiff;
-  private readonly sizes: ResizeObserver;
   private readonly stops: (() => void)[];
 
   constructor(
@@ -217,68 +212,29 @@ class AssistView {
     readonly model: monaco.editor.ITextModel,
     readonly assist: InlineAssist,
   ) {
-    this.node.className = "inline-assist";
-    const id = `twominal.inlineAssist.${editor.getId()}`;
-    this.widget = { getId: () => id, getDomNode: () => this.node, getPosition: () => null };
-    this.zone = {
-      afterLineNumber: assist.lines.peek().start - 1,
-      heightInPx: 70,
-      // Before the lines that a proposal adds at the same place.
-      ordinal: 0,
-      showInHiddenAreas: true,
-      domNode: document.createElement("div"),
-      onDomNodeTop: (top) => (this.node.style.top = `${top}px`),
-    };
+    // Before the lines that a proposal adds at the same place.
+    this.zone = new EditorZone(editor, { class: "inline-assist", after: () => assist.lines.peek().start - 1 });
     this.diff = new InlineDiff(editor, "before");
-    render(<AssistBox assist={assist} editor={editor} />, this.node);
-    editor.addOverlayWidget(this.widget);
-    editor.changeViewZones((accessor) => (this.zoneId = accessor.addZone(this.zone)));
-    this.sizes = new ResizeObserver(() => this.resize());
-    this.sizes.observe(this.node);
-    const layout = editor.onDidLayoutChange(() => this.widen());
-    this.widen();
+    render(<AssistBox assist={assist} editor={editor} />, this.zone.node);
     this.stops = [
-      () => layout.dispose(),
       effect(() => this.diff.show(assist.hunks.value)),
-      effect(() => this.move(assist.lines.value.start - 1)),
+      effect(() => {
+        void assist.lines.value;
+        if (this.zone.move()) this.zone.reveal();
+      }),
     ];
-  }
-
-  private widen(): void {
-    const { contentLeft, contentWidth } = this.editor.getLayoutInfo();
-    this.node.style.left = `${contentLeft}px`;
-    this.node.style.width = `${Math.min(MAX_WIDTH, contentWidth - 16)}px`;
-  }
-
-  private resize(): void {
-    const height = this.node.offsetHeight;
-    if (!height || height === this.zone.heightInPx) return;
-    this.zone.heightInPx = height;
-    this.editor.changeViewZones((accessor) => accessor.layoutZone(this.zoneId));
-  }
-
-  private move(after: number): void {
-    if (after === this.zone.afterLineNumber) return;
-    this.zone.afterLineNumber = after;
-    this.editor.changeViewZones((accessor) => accessor.layoutZone(this.zoneId));
-    this.reveal();
   }
 
   /** Brings the box to the screen. */
   reveal(): void {
-    const top = this.editor.getTopForLineNumber(this.assist.lines.peek().start) - (this.zone.heightInPx ?? 0);
-    const { height } = this.editor.getLayoutInfo();
-    const scrolled = this.editor.getScrollTop();
-    if (top < scrolled || top + (this.zone.heightInPx ?? 0) > scrolled + height) this.editor.setScrollTop(Math.max(0, top - height / 4));
+    this.zone.reveal();
   }
 
   dispose(): void {
     for (const stop of this.stops) stop();
-    this.sizes.disconnect();
     this.diff.dispose();
-    this.editor.changeViewZones((accessor) => accessor.removeZone(this.zoneId));
-    this.editor.removeOverlayWidget(this.widget);
-    render(null, this.node);
+    this.zone.dispose();
+    render(null, this.zone.node);
   }
 }
 

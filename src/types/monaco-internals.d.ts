@@ -661,3 +661,12 @@ declare module "monaco-editor/platform/theme/common/colorUtils" {
     getColors(): { id: string; description: string }[];
   }
 }
+
+declare module "monaco-editor/editor/browser/stableEditorScroll" {
+  import type { editor } from "monaco-editor";
+  /** Where the first visible line is, to put it there again. */
+  export class StableEditorScrollState {
+    static capture(editor: editor.ICodeEditor): StableEditorScrollState;
+    restore(editor: editor.ICodeEditor): void;
+  }
+}

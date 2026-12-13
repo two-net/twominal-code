@@ -10,6 +10,7 @@ import type { Api, Host } from "../host";
 import * as basics from "./basics";
 import { Accounts } from "./accounts";
 import { Commands } from "./commands";
+import { Comments } from "./comments";
 import { CustomEditors } from "./customEditors";
 import { Debug } from "./debug";
 import { Documents } from "./documents";
@@ -85,6 +86,7 @@ export class ApiParts {
   private readonly accounts: Accounts;
   private readonly links: Links;
   private readonly tests: Tests;
+  private readonly comments: Comments;
   readonly customEditors: CustomEditors;
   private readonly inputs: QuickInputs;
   private readonly window: WindowPart;
@@ -110,6 +112,7 @@ export class ApiParts {
     this.scm = new Scm(host, this.commands);
     this.accounts = new Accounts(host);
     this.links = new Links(host);
+    this.comments = new Comments(host, this.documents);
     this.window = new WindowPart(host, this.editors, this.inputs, this.workspace, this.trees, this.webviews, this.customEditors, this.terminals, this.links);
     this.env = createEnv(host);
     // A document in some language starts the extensions for that language.
@@ -133,6 +136,7 @@ export class ApiParts {
       accounts: this.accounts.service,
       links: this.links.service,
       tests: this.tests.service,
+      comments: this.comments.service,
       customEditors: this.customEditors.service,
       configuration: this.workspace.configuration.service,
       workspace: this.workspace.service,
@@ -162,7 +166,7 @@ export class ApiParts {
       debug: this.debug.api(extension),
       tasks: this.tasks.api(extension),
       scm: this.scm.api(extension),
-      comments: unfinished<typeof vscode.comments>("comments"),
+      comments: this.comments.api(extension),
       tests: this.tests.api(extension),
       notebooks: unfinished<typeof vscode.notebooks>("notebooks"),
       authentication: this.accounts.api(extension),

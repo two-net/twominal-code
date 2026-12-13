@@ -1,0 +1,121 @@
+// Comments (SRS EXT-6): the panel, the commands with VS Code's ids and keys,
+// and the settings. Without an extension that has some, nothing of it shows.
+
+import { effect } from "@preact/signals";
+import { errorMessage } from "../../platform/ipc";
+import { registerCommand } from "../commands";
+import { registerSettings } from "../config/schema";
+import { settingValue } from "../config/settingValue";
+import { createContextKey } from "../context";
+import { editors } from "../editor/editors";
+import { registerDefaultKeybindings } from "../keybindings/defaults";
+import { notifications } from "../notifications/notifications";
+import { openPanel, registerPanelView } from "../views/views";
+import { commenting, commentHere, commentOnFile, activeFacts, goToThread, startCommentEditors } from "./commentEditor";
+import { controllers, threads, written, type CommentThread } from "./comments";
+import { CommentsActions, CommentsView, focusComments, followComments } from "./CommentsView";
+import { leaveComment, sendComment } from "./parts";
+
+const PANEL = "workbench.panel.comments";
+const SECTION = "Features › Comments";
+const CATEGORY = "Comments";
+
+function registerCommentSettings(): void {
+  registerSettings([
+    { key: "comments.visible", type: "boolean", default: true, description: "Whether the editor shows comments, and where new ones can be made.", category: SECTION },
+    { key: "comments.maxHeight", type: "boolean", default: true, description: "Whether a long list of comments scrolls in its box. When disabled, the box is as high as the comments are.", category: SECTION },
+    {
+      key: "comments.openView",
+      type: "string",
+      enum: ["never", "file", "firstFile", "firstFileUnresolved"],
+      enumDescriptions: ["Never.", "With each file that has comments.", "With the first file that has comments.", "With the first file that has comments that are not resolved."],
+      default: "firstFileUnresolved",
+      description: "When the Comments panel opens by itself.",
+      category: SECTION,
+    },
+  ]);
+}
+
+const openAll = (open: boolean, which: (thread: CommentThread) => boolean = () => true) => {
+  for (const thread of written()) if (which(thread)) thread.setOpen(open);
+};
+
+function registerCommentCommands(): void {
+  const add = (id: string, title: string, run: () => unknown, rest: { precondition?: string; f1?: boolean } = {}) =>
+    registerCommand({
+      id,
+      title,
+      category: CATEGORY,
+      ...rest,
+      run: async () => {
+        try {
+          await run();
+        } catch (error) {
+          notifications.error(errorMessage(error));
+        }
+      },
+    });
+  const some = "workspaceHasCommenting";
+  add("workbench.action.addComment", "Add Comment on Current Selection", commentHere, { precondition: "activeEditorHasCommentingRange" });
+  add("twominal.comments.addOnFile", "Add Comment on the File", commentOnFile, { precondition: "activeEditorCanCommentOnFile" });
+  add("editor.action.submitComment", "Submit Comment", sendComment, { f1: false });
+  add("workbench.action.hideComment", "Leave Comment", leaveComment, { f1: false });
+  add("editor.action.nextCommentThreadAction", "Go to Next Comment Thread", () => goToThread(1), { precondition: "activeEditorHasComment" });
+  add("editor.action.previousCommentThreadAction", "Go to Previous Comment Thread", () => goToThread(-1), { precondition: "activeEditorHasComment" });
+  add("workbench.action.toggleEditorCommenting", "Toggle Editor Commenting", () => void (commenting.value = !commenting.peek()), { precondition: some });
+  add("workbench.action.collapseAllComments", "Collapse All Comments", () => openAll(false), { precondition: some });
+  add("workbench.action.expandAllComments", "Expand All Comments", () => openAll(true), { precondition: some });
+  add("workbench.action.expandUnresolvedComments", "Expand Unresolved Comments", () => openAll(true, (thread) => !thread.info.peek().resolved), { precondition: some });
+  add("workbench.action.focusCommentsPanel", "Focus on Comments View", () => {
+    openPanel(PANEL);
+    focusComments();
+  }, { precondition: some });
+  registerDefaultKeybindings([
+    { command: "workbench.action.addComment", key: { mac: "cmd+k cmd+alt+c", win: "ctrl+k ctrl+alt+c", linux: "ctrl+k ctrl+alt+c" }, when: "activeEditorHasCommentingRange" },
+    { command: "editor.action.submitComment", key: { mac: "cmd+enter", win: "ctrl+enter", linux: "ctrl+enter" }, when: "commentEditorFocused" },
+    { command: "workbench.action.hideComment", key: "escape", when: "commentEditorFocused" },
+    { command: "editor.action.nextCommentThreadAction", key: "alt+f9", when: "activeEditorHasComment" },
+    { command: "editor.action.previousCommentThreadAction", key: "shift+alt+f9", when: "activeEditorHasComment" },
+  ]);
+}
+
+/** Opens the panel with a file that has comments, as the setting says. */
+function openWithFiles(): void {
+  const seen = new Set<string>();
+  let opened = false;
+  effect(() => {
+    const uri = editors.activeEntry.value && editors.activeCodeEditor()?.getModel()?.uri.toString();
+    const here = written().filter((thread) => thread.info.value.uri.toString() === uri);
+    const when = settingValue<string>("comments.openView", "firstFileUnresolved");
+    if (!uri || seen.has(uri) || when === "never" || (opened && when !== "file")) return;
+    if (!here.some((thread) => when !== "firstFileUnresolved" || !thread.info.peek().resolved)) return;
+    seen.add(uri);
+    opened = true;
+    queueMicrotask(() => openPanel(PANEL, false));
+  });
+}
+
+export function startComments(): void {
+  registerCommentSettings();
+  registerCommentCommands();
+  registerPanelView(
+    { id: PANEL, title: "Comments", order: 50, render: () => <CommentsView />, actions: () => <CommentsActions />, badge: () => written().filter((thread) => !thread.info.value.resolved).length, available: () => controllers.value.length > 0 || threads.value.length > 0 },
+    { id: "workbench.action.toggleComments", title: "Toggle Comments", category: CATEGORY },
+  );
+  const keys = {
+    some: createContextKey("workspaceHasCommenting", false),
+    place: createContextKey("activeEditorHasCommentingRange", false),
+    file: createContextKey("activeEditorCanCommentOnFile", false),
+    comment: createContextKey("activeEditorHasComment", false),
+  };
+  effect(() => {
+    const { commentable, file, commented } = activeFacts();
+    keys.some.set(controllers.value.length > 0);
+    keys.place.set(commentable);
+    keys.file.set(file);
+    keys.comment.set(commented);
+  });
+  followComments();
+  startCommentEditors();
+  openWithFiles();
+}

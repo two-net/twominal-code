@@ -16,7 +16,6 @@ import { argumentOf, contextOfTest, menuOf, STATE_ICONS } from "./TestingView";
 import { plainText } from "./TestResults";
 import { allTests, canRun, testsIn, testsVersion, type TestNode } from "./tests";
 
-/** Set on the elements, so that other uses of the margin leave them alone. */
 const GLYPH = "testing-glyph";
 const decorated = new Map<monaco.editor.ITextModel, string[]>();
 
@@ -46,7 +45,7 @@ function marks(text: monaco.editor.ITextModel, version: string): monaco.editor.I
       {
         range: new monaco.Range(line, 1, line, 1),
         options: {
-          glyphMarginClassName: `codicon codicon-${name}${modifier ? ` codicon-modifier-${modifier}` : ""} ${GLYPH} testing-${state ?? "run"}`,
+          glyphMarginClassName: `codicon codicon-${name}${modifier ? ` codicon-modifier-${modifier}` : ""} glyph-button ${GLYPH} testing-${state ?? "run"}`,
           glyphMargin: { position: monaco.editor.GlyphMarginLane.Right },
           glyphMarginHoverMessage: { value: `Click to ${VERBS[action] ?? "run"}${nodes.length > 1 ? ` ${nodes.length} tests` : ""}, right-click for more` },
           stickiness: monaco.editor.TrackedRangeStickiness.NeverGrowsWhenTypingAtEdges,

@@ -16,6 +16,7 @@ import type { PanelData, WebviewOptionsData } from "../../../extension-host/prot
 import { copy } from "../../../platform/ipc";
 import { otherDocuments, type DocumentBackup, type OtherDocument, type Unsaved } from "../../editor/documents";
 import { editors, OWN_EDITOR, registerEditorType, setEditorChooser, type CustomInput } from "../../editor/editors";
+import { NotebookInput } from "../../notebook/notebookInput";
 import { notifications } from "../../notifications/notifications";
 import type { ItemIcon } from "../../ui/FileIcon";
 import { newToken, type Webview } from "../../webviews/webview";
@@ -367,7 +368,7 @@ setEditorChooser((uri, wanted) => {
   const found = wanted === undefined ? usualEditor(uri) : contributedEditor(wanted);
   if (wanted !== undefined && !found) throw new Error(`There is no editor '${wanted}'.`);
   if (wanted === undefined && found) tellOfRivals(uri, found);
-  return found && new CustomEditorInput(found.type, found.extension, uri);
+  return found && (found.notebook ? new NotebookInput(found.type, found.extension, uri) : new CustomEditorInput(found.type, found.extension, uri));
 });
 
 registerEditorType(EDITOR_TYPE, async (saved) => {

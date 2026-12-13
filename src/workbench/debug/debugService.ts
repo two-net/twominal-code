@@ -38,6 +38,7 @@ import { executeCommand } from "../commands";
 import { insertIn } from "../snippets/snippets";
 import { debuggerFor, debuggers, offeredDebuggers, unsupportedType, type Debugger } from "./adapters";
 import { BreakpointModel, type SavedBreakpoints } from "./breakpoints";
+import { isCell } from "./cellBreakpoints";
 import type { DapTransport } from "./dapClient";
 import { debugExtensions } from "./debugExtensions";
 import { DebugSession, type SessionHost, type SessionOptions, type ThreadModel } from "./debugSession";
@@ -964,7 +965,9 @@ export function startDebugService(): void {
   });
 
   breakpoints.onChange = (change) => {
-    workspaceMemento.set(BREAKPOINTS_KEY, breakpoints.save());
+    const saved = breakpoints.save();
+    // A cell has another address the next time.
+    workspaceMemento.set(BREAKPOINTS_KEY, { ...saved, source: saved.source.filter(({ path }) => !isCell(path)) });
     if (change.moved) return;
     for (const session of sessions.peek()) {
       for (const path of change.paths ?? []) void session.sendBreakpoints(path);

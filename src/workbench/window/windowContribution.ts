@@ -171,7 +171,7 @@ export function startWindowCommands(): void {
   registerCommand({ id: "workbench.action.clearRecentFiles", title: "Clear Recently Opened...", category: "File", run: () => recentClear() });
 
   startActions.push(
-    { label: "New File...", icon: "new-file", command: "workbench.action.files.newUntitledFile" },
+    { label: "New File...", icon: "new-file", command: "workbench.action.files.newFile" },
     isMac()
       ? { label: "Open...", icon: "folder-opened", command: "workbench.action.files.openFileFolder" }
       : { label: "Open Folder...", icon: "folder-opened", command: "workbench.action.files.openFolder" },

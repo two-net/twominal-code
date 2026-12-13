@@ -102,6 +102,13 @@ function activeModel(): { editor: monaco.editor.ICodeEditor; model: monaco.edito
   return editor && model ? { editor, model } : undefined;
 }
 
+/** All languages to choose from, by name. */
+export const languageItems = (current: string): (QuickPickItem & { languageId: string })[] =>
+  knownLanguages()
+    .filter((l) => l.aliases?.length)
+    .map((l) => ({ label: l.aliases![0], description: l.id === current ? `(${l.id}) - Configured Language` : `(${l.id})`, languageId: l.id }))
+    .sort((a, b) => a.label.localeCompare(b.label));
+
 async function changeLanguageMode(): Promise<void> {
   const active = activeModel();
   if (!active) return;
@@ -110,14 +117,7 @@ async function changeLanguageMode(): Promise<void> {
   const file = inputFile(editors.activeInput!);
   const ext = file?.path ? extname(file.path) : "";
   type Item = QuickPickItem & { languageId?: string; action?: "auto" | "associate" };
-  const languages: Item[] = knownLanguages()
-    .filter((l) => l.aliases?.length)
-    .map((l) => ({
-      label: l.aliases![0],
-      description: l.id === current ? `(${l.id}) - Configured Language` : `(${l.id})`,
-      languageId: l.id,
-    }))
-    .sort((a, b) => a.label.localeCompare(b.label));
+  const languages: Item[] = languageItems(current);
   const top: Item[] = [{ label: "Auto Detect", action: "auto" }];
   if (ext) top.push({ label: `Configure File Association for '${ext}'...`, action: "associate" });
   const chosen = await quickInput.pick<Item>([...top, { ...languages[0], separator: "languages (identifier)" }, ...languages.slice(1)], {

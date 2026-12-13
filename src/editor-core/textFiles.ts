@@ -30,6 +30,8 @@ class TextFiles {
   readonly dirtyFiles = computed(() => this.files.value.filter((f) => f.dirty.value));
   private readonly saveEmitter = new Emitter<{ file: TextFile; reason: SaveReason }>();
   readonly onDidSave = this.saveEmitter.event;
+  private readonly diskEmitter = new Emitter<readonly FileChange[]>();
+  readonly onDidChangeDisk = this.diskEmitter.event;
   private readonly failEmitter = new Emitter<SaveFailure>();
   /** Saves that failed without anyone awaiting them: automatic saves. */
   readonly onDidFailAutoSave = this.failEmitter.event;
@@ -89,10 +91,7 @@ class TextFiles {
 
   /** A new untitled file named after the lowest free number. */
   newUntitled(text = "", language?: string): TextFile {
-    const taken = new Set(this.files.value.filter((f) => f.isUntitled).map((f) => f.resource.path));
-    let n = 1;
-    while (taken.has(`Untitled-${n}`)) n++;
-    const file = TextFile.untitled(`Untitled-${n}`, text, language);
+    const file = TextFile.untitled(freeName(this.files.value.filter((f) => f.isUntitled).map((f) => f.resource.path)), text, language);
     this.add(file);
     return file;
   }
@@ -192,8 +191,9 @@ class TextFiles {
 
   // ---- Changes on disk ----
 
-  /** Applies file watcher changes to the open files. */
+  /** Applies file watcher changes to the open files, and tells those who have files of another kind. */
   diskChanged(changes: readonly FileChange[]): void {
+    this.diskEmitter.fire(changes);
     for (const change of changes) {
       for (const file of this.files.value) {
         if (!file.path) continue;
@@ -228,6 +228,13 @@ class TextFiles {
     }
     return moves;
   }
+}
+
+/** The first of "Untitled-1", "Untitled-2" and so on that is not taken, with an ending if there is one. */
+export function freeName(taken: readonly string[], ending = ""): string {
+  let n = 1;
+  while (taken.includes(`Untitled-${n}${ending}`)) n++;
+  return `Untitled-${n}${ending}`;
 }
 
 export const textFiles = new TextFiles();

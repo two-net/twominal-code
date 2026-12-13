@@ -43,16 +43,17 @@ const { fromPosition, toPosition } = convert;
 const strings = (values: Iterable<unknown> | undefined): string[] => [...(values ?? [])].filter((value): value is string => typeof value === "string" && value !== "");
 
 /** How well a document is what a selector asks for: 10 if by name, 5 if it takes any, 0 if it is another. */
-export function matchSelector(selector: vscode.DocumentSelector, { uri, languageId }: { uri: vscode.Uri; languageId: string }): number {
-  if (Array.isArray(selector)) return Math.max(0, ...(selector as readonly (vscode.DocumentFilter | string)[]).map((one) => matchSelector(one, { uri, languageId })));
+export function matchSelector(selector: vscode.DocumentSelector, document: { uri: vscode.Uri; languageId: string }, notebook?: { uri: vscode.Uri; type: string }): number {
+  if (Array.isArray(selector)) return Math.max(0, ...(selector as readonly (vscode.DocumentFilter | string)[]).map((one) => matchSelector(one, document, notebook)));
+  const { languageId } = document;
   if (typeof selector === "string") return selector === "*" ? 5 : selector === languageId ? 10 : 0;
   const { language, scheme, pattern, notebookType } = (selector ?? {}) as vscode.DocumentFilter;
   const scores: number[] = [];
-  for (const [wanted, is] of [[scheme, uri.scheme], [language, languageId]] as const) {
-    if (wanted) scores.push(wanted === is ? 10 : wanted === "*" ? 5 : 0);
+  // With a type of notebook, the rest is about the notebook's address.
+  const { uri } = (notebookType && notebook) || document;
+  for (const [wanted, is] of [[scheme, uri.scheme], [language, languageId], [notebookType, notebook?.type]] as const) {
+    if (wanted) scores.push(wanted === is ? 10 : wanted === "*" && is !== undefined ? 5 : 0);
   }
-  // A document that is not in a notebook is in none of any type.
-  if (notebookType) scores.push(0);
   if (pattern) {
     const path = uri.fsPath.replace(/\\/g, "/");
     const inside = typeof pattern === "string" ? undefined : relative(isUri(pattern.baseUri) ? pattern.baseUri.fsPath : pattern.base, uri.fsPath)?.replace(/\\/g, "/");
@@ -67,6 +68,8 @@ export class Languages {
   private lastHover: { id: number; hover: vscode.Hover } | undefined;
   readonly diagnostics: Diagnostics;
   readonly kept = new KeptLists();
+  /** The notebook that a document is a cell of. */
+  notebookOf: (uri: vscode.Uri) => { uri: vscode.Uri; type: string } | undefined = () => undefined;
   private readonly providers = new Map<number, Provider>();
   private last = 0;
   private lastStatus = 0;
@@ -353,7 +356,7 @@ export class Languages {
   for(feature: Feature, document: vscode.TextDocument): number[] {
     return [...this.providers.values()]
       .filter((entry) => entry.feature === feature)
-      .map((entry) => ({ id: entry.id, score: matchSelector(entry.selector, document) }))
+      .map((entry) => ({ id: entry.id, score: matchSelector(entry.selector, document, this.notebookOf(document.uri)) }))
       .filter(({ score }) => score > 0)
       .sort((a, b) => b.score - a.score || b.id - a.id)
       .map(({ id }) => id);
@@ -425,7 +428,7 @@ export class Languages {
         await host.window.documents.setLanguage(document.uri, language);
         return documents.get(document.uri)?.api ?? document;
       },
-      match: (selector, document) => matchSelector(selector, document),
+      match: (selector, document) => matchSelector(selector, document, this.notebookOf(document.uri)),
       onDidChangeDiagnostics: extension.event(diagnostics.onDidChange),
       getDiagnostics: ((uri?: vscode.Uri) => diagnostics.get(uri)) as Api["getDiagnostics"],
       createDiagnosticCollection: (name) => diagnostics.create(extension, name),

@@ -98,6 +98,10 @@ Object.assign(world.handlers, {
   fs_write: async ({ args, headers }: { args: Uint8Array; headers: Record<string, string> }) => {
     const path = decodeURIComponent(headers["x-path"]!);
     if (headers["x-no-overwrite"] && existsSync(path)) throw { code: "EEXIST", message: "There is one." };
+    if (headers["x-etag-mtime"] !== undefined && existsSync(path)) {
+      const { mtime, size } = await statOf(path);
+      if (String(mtime) !== headers["x-etag-mtime"] || String(size) !== headers["x-etag-size"]) throw { code: "ECONFLICT", message: `${path} was changed.` };
+    }
     await mkdir(dirname(path), { recursive: true });
     await writeFile(path, args);
     return statOf(path);
@@ -196,6 +200,7 @@ export async function startTestWindow({ home, folder, extensions, settings = {},
   (await import("../../menus")).startMenus();
   (await import("../../webviews/webviewCommands")).startWebviews();
   (await import("../editorPoints")).startEditorPoints();
+  (await import("../../notebook/notebookContribution")).startNotebooks();
   const draw = (component: FunctionComponent) => {
     const root = document.createElement("div");
     document.body.append(root);

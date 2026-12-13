@@ -15,8 +15,8 @@ import { extend, observed, soon } from "./observed";
 import type { Links } from "./links";
 import type { QuickInputs } from "./quickInput";
 import type { Trees } from "./trees";
-import { unfinished } from "./unfinished";
 import type { CustomEditors } from "./customEditors";
+import type { Notebooks } from "./notebooks";
 import type { Terminals } from "./terminals";
 import type { Webviews } from "./webviews";
 import type { Workspace } from "./workspace";
@@ -55,6 +55,7 @@ export class WindowPart {
     private readonly customEditors: CustomEditors,
     private readonly terminals: Terminals,
     private readonly links: Links,
+    private readonly notebooks: Notebooks,
   ) {}
 
   readonly service: HostServices["window"] = {
@@ -209,7 +210,7 @@ export class WindowPart {
     const { editors, inputs } = this;
     const { messages } = this.host.window;
     const message = (severity: Severity) => (text: string, ...rest: unknown[]) => this.message(extension, severity, text, rest);
-    const done = extend(this.terminals.api(extension), {
+    return extend(extend(this.terminals.api(extension), this.notebooks.windowApi(extension)), {
       tabGroups: editors.tabs.api(extension),
       get activeTextEditor() {
         return editors.active;
@@ -223,9 +224,6 @@ export class WindowPart {
       onDidChangeTextEditorVisibleRanges: extension.event(editors.rangesChanged.event),
       onDidChangeTextEditorOptions: extension.event(editors.optionsChanged.event),
       onDidChangeTextEditorViewColumn: extension.event(editors.columnChanged.event),
-      // These are still to come, but many extensions look at them when they start.
-      visibleNotebookEditors: [],
-      activeNotebookEditor: undefined,
       get state() {
         return part.state;
       },
@@ -267,6 +265,5 @@ export class WindowPart {
       registerUriHandler: (handler: vscode.UriHandler) => this.links.register(extension, handler),
       registerFileDecorationProvider: (provider: vscode.FileDecorationProvider) => this.workspace.files.registerDecorations(extension, provider),
     } satisfies Partial<Window>);
-    return unfinished<Window>("window", done);
   }
 }

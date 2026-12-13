@@ -23,7 +23,9 @@ import { languageCommands } from "./languageCommands";
 import { Languages } from "./languages";
 import * as language from "./languageTypes";
 import * as objects from "./objects";
+import { extend } from "./observed";
 import { Links } from "./links";
+import { Notebooks } from "./notebooks";
 import { withProposed } from "./proposed";
 import { QuickInputs } from "./quickInput";
 import { Scm } from "./scm";
@@ -91,6 +93,7 @@ export class ApiParts {
   private readonly comments: Comments;
   private readonly timelines: Timelines;
   readonly customEditors: CustomEditors;
+  readonly notebooks: Notebooks;
   private readonly inputs: QuickInputs;
   private readonly window: WindowPart;
   private readonly env: typeof vscode.env;
@@ -103,7 +106,9 @@ export class ApiParts {
     this.languages = new Languages(host, this.documents, this.commands);
     for (const [id, run] of languageCommands(host, this.documents, this.languages)) this.commands.builtIn.set(id, run);
     this.timelines = new Timelines(host, this.commands);
-    this.workspace = new Workspace(host, this.documents, this.timelines);
+    this.notebooks = new Notebooks(host, this.documents, this.languages.kept);
+    this.languages.notebookOf = (uri) => this.notebooks.cellAt(uri)?.notebook;
+    this.workspace = new Workspace(host, this.documents, this.notebooks, this.timelines);
     this.secrets = new Secrets(host);
     this.inputs = new QuickInputs(host);
     this.trees = new Trees(host, this.commands);
@@ -119,7 +124,7 @@ export class ApiParts {
     this.commands.builtIn.set("workbench.getCodeExchangeProxyEndpoints", () => undefined);
     this.links = new Links(host);
     this.comments = new Comments(host, this.documents);
-    this.window = new WindowPart(host, this.editors, this.inputs, this.workspace, this.trees, this.webviews, this.customEditors, this.terminals, this.links);
+    this.window = new WindowPart(host, this.editors, this.inputs, this.workspace, this.trees, this.webviews, this.customEditors, this.terminals, this.links, this.notebooks);
     this.env = createEnv(host);
     // A document in some language starts the extensions for that language.
     this.documents.onOpen = (document) => void host.activator.activateByEvent(`onLanguage:${document.language}`).then(() => host.activator.activateByEvent("onLanguage"));
@@ -145,6 +150,7 @@ export class ApiParts {
       comments: this.comments.service,
       timelines: this.timelines.service,
       customEditors: this.customEditors.service,
+      notebooks: this.notebooks.service,
       configuration: this.workspace.configuration.service,
       workspace: this.workspace.service,
       files: this.workspace.files.service,
@@ -156,6 +162,7 @@ export class ApiParts {
   }
 
   create(extension: Extension): Api {
+    const tasks = this.tasks.api(extension);
     const api = {
       version: API_VERSION,
       ...shared,
@@ -166,16 +173,16 @@ export class ApiParts {
       ),
       extensions: this.extensions.api(extension),
       window: this.window.api(extension),
-      workspace: this.workspace.api(extension),
+      workspace: extend(this.workspace.api(extension), { registerTaskProvider: tasks.registerTaskProvider }),
       languages: this.languages.api(extension),
       env: this.env,
       l10n: createL10n(extension, this.host.init.app.language),
       debug: this.debug.api(extension),
-      tasks: this.tasks.api(extension),
+      tasks,
       scm: this.scm.api(extension),
       comments: this.comments.api(extension),
       tests: this.tests.api(extension),
-      notebooks: unfinished<typeof vscode.notebooks>("notebooks"),
+      notebooks: this.notebooks.api(extension),
       authentication: this.accounts.api(extension),
       chat: unfinished<typeof vscode.chat>("chat"),
       lm: unfinished<typeof vscode.lm>("lm"),

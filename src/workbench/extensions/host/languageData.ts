@@ -202,6 +202,7 @@ export const diagnosticData = (marker: monaco.editor.IMarkerData): DiagnosticDat
 });
 
 type MonacoEdit = monaco.languages.WorkspaceEdit["edits"][number];
+type NotebookEdit = Extract<EditData, { kind: "notebook" }>;
 export const monacoEdit = (edits: readonly EditData[]): monaco.languages.WorkspaceEdit => ({
   edits: edits.map((edit): MonacoEdit => {
     const { metadata } = edit;
@@ -209,6 +210,8 @@ export const monacoEdit = (edits: readonly EditData[]): monaco.languages.Workspa
       // Monaco only passes the options on, with whatever is in them.
       return { oldResource: edit.from && monacoUri(edit.from), newResource: edit.to && monacoUri(edit.to), options: edit.options as monaco.languages.WorkspaceFileEditOptions, metadata };
     }
+    // Monaco passes on what it does not know, and it comes back with the others.
+    if (edit.kind === "notebook") return { resource: monacoUri(edit.uri), notebook: edit, metadata } as unknown as MonacoEdit;
     const range = monacoRange(edit.range);
     const textEdit = edit.kind === "snippet" ? { range, text: edit.snippet, insertAsSnippet: true, keepWhitespace: edit.keepWhitespace } : { range, text: edit.text, eol: edit.eol === undefined ? undefined : edit.eol === "\n" ? 0 : 1 };
     return { resource: monacoUri(edit.uri), textEdit, versionId: undefined, metadata };
@@ -216,6 +219,7 @@ export const monacoEdit = (edits: readonly EditData[]): monaco.languages.Workspa
 });
 export const editData = (edits: readonly MonacoEdit[]): EditData[] =>
   edits.flatMap((edit): EditData[] => {
+    if ("notebook" in edit) return [(edit as { notebook: NotebookEdit }).notebook];
     const metadata = edit.metadata && { needsConfirmation: edit.metadata.needsConfirmation, label: edit.metadata.label, description: edit.metadata.description };
     if ("textEdit" in edit) {
       const { range, text, insertAsSnippet, keepWhitespace, eol } = edit.textEdit;

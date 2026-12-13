@@ -6,13 +6,14 @@ import { effect, untracked } from "@preact/signals";
 import { evaluatableExpressions } from "../../editor-core/languageFeatures";
 import { textFiles } from "../../editor-core/textFiles";
 import { monaco } from "../../editor-core/monaco";
-import type { TextFile } from "../../editor-core/textFile";
 import { settingValue } from "../config/settingValue";
 import { editors } from "../editor/editors";
 import { quickInput } from "../quickinput/quickinput";
 import { contextMenu, contextOfEditor } from "../menus";
 import { showContextMenu, type ContextMenuItem } from "../ui/contextMenu";
+import { CELL_SCHEME } from "../notebook/notebookModel";
 import { canDebugLanguage } from "./adapters";
+import { cellTexts, followCells } from "./cellBreakpoints";
 import { expressionAt } from "./expressions";
 import { breakpointIcon, breakpointMessage, type SourceBreakpoint } from "./breakpoints";
 import { breakpoints, debugState, focusedFrame, focusedSession, focusedThread, runToCursor } from "./debugService";
@@ -22,9 +23,9 @@ import { placeOf, sourceUri } from "./sources";
 
 // ---- Where breakpoints can go ----
 
-/** VS Code's canSetBreakpointsIn: a file whose language a debugger handles (or anywhere, by setting). */
+/** VS Code's canSetBreakpointsIn: a file or a cell whose language a debugger handles (or anywhere, by setting). */
 export function canSetBreakpointsIn(model: monaco.editor.ITextModel | null | undefined): boolean {
-  if (!model || model.uri.scheme !== "file") return false;
+  if (!model || (model.uri.scheme !== "file" && model.uri.scheme !== CELL_SCHEME)) return false;
   if (settingValue<boolean>("debug.allowBreakpointsEverywhere", false)) return true;
   return untracked(() => canDebugLanguage(model.getLanguageId()));
 }
@@ -41,7 +42,7 @@ interface Decorated {
   listener?: monaco.IDisposable;
 }
 
-const decorated = new Map<TextFile, Decorated>();
+const decorated = new Map<monaco.editor.ITextModel, Decorated>();
 
 function breakpointDecoration(model: monaco.editor.ITextModel, b: SourceBreakpoint): monaco.editor.IModelDeltaDecoration {
   const status = breakpoints.status.peek().get(b.id);
@@ -90,24 +91,22 @@ function frameDecorations(model: monaco.editor.ITextModel): monaco.editor.IModel
 }
 
 function redecorate(): void {
-  const files = textFiles.files.peek();
-  for (const [file, d] of decorated) {
-    if (!files.includes(file) || file.model.isDisposed()) {
+  const models = [...textFiles.files.peek().flatMap((file) => (file.isUntitled ? [] : file.model)), ...untracked(cellTexts)].filter((model) => !model.isDisposed());
+  for (const [model, d] of decorated) {
+    if (!models.includes(model)) {
       d.listener?.dispose();
-      decorated.delete(file);
+      decorated.delete(model);
     }
   }
-  for (const file of files) {
-    if (file.isUntitled || file.model.isDisposed()) continue;
-    const model = file.model;
+  for (const model of models) {
     const path = pathOf(model);
-    let d = decorated.get(file);
+    let d = decorated.get(model);
     const list = breakpoints.forPath(path);
     const frames = frameDecorations(model);
     if (!d && !list.length && !frames.length) continue;
     if (!d) {
       d = { breakpointIds: [], byDecoration: new Map(), frameIds: [] };
-      decorated.set(file, d);
+      decorated.set(model, d);
       const entry = d;
       // Breakpoints follow the lines they were on.
       d.listener = model.onDidChangeContent(() => {
@@ -300,8 +299,10 @@ async function provideHover(model: monaco.editor.ITextModel, position: monaco.Po
 export function startDebugEditor(): void {
   for (const editor of monaco.editor.getEditors()) attach(editor);
   monaco.editor.onDidCreateEditor((editor) => attach(editor));
+  followCells(breakpoints);
   effect(() => {
     void textFiles.files.value;
+    void cellTexts();
     void breakpoints.source.value;
     void breakpoints.status.value;
     void breakpoints.activated.value;
@@ -318,6 +319,6 @@ export function startDebugEditor(): void {
 export function activeLocation(): { path: string; model: monaco.editor.ITextModel; editor: monaco.editor.ICodeEditor; selections: monaco.Selection[] } | undefined {
   const editor = editors.activeCodeEditor();
   const model = editor?.getModel();
-  if (!editor || !model || model.uri.scheme !== "file") return undefined;
+  if (!editor || !model || (model.uri.scheme !== "file" && model.uri.scheme !== CELL_SCHEME)) return undefined;
   return { path: pathOf(model), model, editor, selections: editor.getSelections() ?? [] };
 }

@@ -11,6 +11,7 @@ import type { Token } from "./rpc";
 import type { HostTrees, WindowTrees } from "./views";
 import type { HostCustomEditors, WindowCustomEditors } from "./customEditors";
 import type { HostDebug, WindowDebug } from "./debug";
+import type { HostNotebooks, NotebookEditEntry, WindowNotebooks } from "./notebooks";
 import type { HostAccounts, HostLinks, WindowAccounts } from "./accounts";
 import type { HostScm, WindowScm } from "./scm";
 import type { HostTests, WindowTests } from "./tests";
@@ -131,7 +132,8 @@ export interface TextEditData {
 export type EditData =
   | { kind: "text"; uri: UriLike; range: RangeData; text: string; eol?: string; metadata?: EditMetadata }
   | { kind: "snippet"; uri: UriLike; range: RangeData; snippet: string; keepWhitespace?: boolean; metadata?: EditMetadata }
-  | { kind: "file"; from?: UriLike; to?: UriLike; options: { overwrite?: boolean; ignoreIfExists?: boolean; ignoreIfNotExists?: boolean; recursive?: boolean; contents?: Uint8Array }; metadata?: EditMetadata };
+  | { kind: "file"; from?: UriLike; to?: UriLike; options: { overwrite?: boolean; ignoreIfExists?: boolean; ignoreIfNotExists?: boolean; recursive?: boolean; contents?: Uint8Array }; metadata?: EditMetadata }
+  | NotebookEditEntry;
 export interface EditMetadata {
   needsConfirmation: boolean;
   label: string;
@@ -353,6 +355,7 @@ export interface HostServices {
   comments: HostComments;
   timelines: HostTimelines;
   customEditors: HostCustomEditors;
+  notebooks: HostNotebooks;
   editors: {
     /** Which are on the screen, all of them. */
     onEditors(visible: EditorData[], active: string | undefined): void;
@@ -451,6 +454,7 @@ export interface WindowServices {
   comments: WindowComments;
   timelines: WindowTimelines;
   customEditors: WindowCustomEditors;
+  notebooks: WindowNotebooks;
   editors: {
     /** Gives the editor's id, which the host knows by then. */
     show(uri: UriLike, options: { column?: number; preserveFocus?: boolean; preview?: boolean; selection?: RangeData }): Promise<string | undefined>;

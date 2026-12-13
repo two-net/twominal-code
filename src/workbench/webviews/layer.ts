@@ -44,26 +44,35 @@ function step(): void {
 
 const observer = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(() => (putAll(), follow()));
 
+let watching = false;
+/**
+ * A frame takes all that the mouse does over it. While something is dragged,
+ * over the edge of a view or onto an editor, it must not: this holds for
+ * every frame, wherever it is.
+ */
+export function holdWhileDragging(): void {
+  if (watching) return;
+  watching = true;
+  const listen = { capture: true, passive: true };
+  const held = document.body;
+  const hold = () => held.classList.add("frames-held");
+  const free = () => {
+    held.classList.remove("frames-held");
+    follow();
+  };
+  for (const type of ["pointerdown", "dragstart", "dragenter"]) window.addEventListener(type, hold, listen);
+  for (const type of ["pointerup", "pointercancel", "dragend", "drop", "blur"]) window.addEventListener(type, free, listen);
+  window.addEventListener("pointermove", ({ buttons }) => (buttons ? follow() : held.classList.contains("frames-held") && free()), listen);
+}
+
 /** The layer that frames are in. It is made when the first one comes. */
 export function frameLayer(): HTMLElement {
   if (root?.isConnected) return root;
   root = document.createElement("div");
   root.className = "webview-layer";
   (document.querySelector(".workbench") ?? document.body).append(root);
-
-  const listen = { capture: true, passive: true };
-  for (const type of ["resize", "scroll", "keydown", "transitionrun", "animationstart", "drop"]) window.addEventListener(type, follow, listen);
-  // A frame takes all that the mouse does over it. While something is
-  // dragged, over the edge of a view or onto an editor, it must not.
-  const held = root;
-  const hold = () => held.classList.add("held");
-  const free = () => {
-    held.classList.remove("held");
-    follow();
-  };
-  for (const type of ["pointerdown", "dragstart", "dragenter"]) window.addEventListener(type, hold, listen);
-  for (const type of ["pointerup", "pointercancel", "dragend", "drop", "blur"]) window.addEventListener(type, free, listen);
-  window.addEventListener("pointermove", ({ buttons }) => (buttons ? follow() : held.classList.contains("held") && free()), listen);
+  for (const type of ["resize", "scroll", "keydown", "transitionrun", "animationstart", "drop"]) window.addEventListener(type, follow, { capture: true, passive: true });
+  holdWhileDragging();
   effect(() => {
     void [layout.sideBarVisible.value, layout.panelVisible.value, layout.auxiliaryBarVisible.value, layout.activeViewContainer.value, editors.root.value];
     follow();

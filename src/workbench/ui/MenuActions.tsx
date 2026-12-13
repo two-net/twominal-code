@@ -7,7 +7,7 @@ import { useEffect, useMemo } from "preact/hooks";
 import type { IContextKeyService } from "monaco-editor/platform/contextkey/common/contextkey";
 import { executeCommand, type CommandIcon as Icon } from "../commands";
 import { keybindingLabel } from "../keybindings/defaults";
-import { asContextMenu, contextMenu, followContext, menuItems, menusVersion, type MenuContext, type ResolvedItem } from "../menus";
+import { asContextMenu, contextMenu, followContext, inGroup, menuItems, menusVersion, type MenuContext, type ResolvedItem } from "../menus";
 import { activeTheme } from "../themes/themeService";
 import { showContextMenu, type ContextMenuItem } from "./contextMenu";
 import { Codicon } from "./labels";
@@ -85,11 +85,11 @@ export interface MenuActionsProps {
 export function MenuActions({ menu, context, base, args = [], more, hideMore, shown = "navigation", children }: MenuActionsProps) {
   useMenus(base);
   const items = menuItems(menu, context, base);
-  const rest = items.some((item) => item.group !== shown);
+  const rest = items.some((item) => !inGroup(item.group, shown));
   return (
     <>
       {items
-        .filter((item) => item.group === shown)
+        .filter((item) => inGroup(item.group, shown))
         .map((item, i) => (
           <Action key={`${i}:${item.command ?? item.label}`} item={item} args={args} />
         ))}

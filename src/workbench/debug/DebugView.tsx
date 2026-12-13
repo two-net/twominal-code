@@ -3,7 +3,7 @@
 
 import { signal } from "@preact/signals";
 import { useEffect, useRef, useState } from "preact/hooks";
-import { basename, dirname } from "../../base/paths";
+import { basename } from "../../base/paths";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { executeCommand } from "../commands";
 import { settingValue } from "../config/settingValue";
@@ -17,6 +17,7 @@ import { showContextMenu, type ContextMenuItem } from "../ui/contextMenu";
 import { Codicon } from "../ui/labels";
 import { moveBetweenRows } from "../ui/rowKeys";
 import { relativeLabel, workspaceFolders } from "../workspace";
+import { describePlace, isCell } from "./cellBreakpoints";
 import { breakpointIcon, type FunctionBreakpoint, type SourceBreakpoint } from "./breakpoints";
 import {
   addWatch,
@@ -715,14 +716,15 @@ function BreakpointsView() {
         {source.map((b) => {
           const s = status.get(b.id);
           const icon = breakpointIcon(b, s, activated);
-          const dir = relativeLabel(dirname(b.path));
+          const { name, folder } = describePlace(b.path);
+          const dir = relativeLabel(folder);
           return (
             <div
               key={b.id}
               class={`debug-row${activated ? "" : " deactivated"}`}
               role="treeitem"
               tabIndex={0}
-              title={[b.path, b.condition && `Condition: ${b.condition}`, b.hitCondition && `Hit Count: ${b.hitCondition}`, b.logMessage && `Log Message: ${b.logMessage}`, s && !s.verified && (s.message ?? "Unverified Breakpoint")].filter(Boolean).join("\n")}
+              title={[isCell(b.path) ? name : b.path, b.condition && `Condition: ${b.condition}`, b.hitCondition && `Hit Count: ${b.hitCondition}`, b.logMessage && `Log Message: ${b.logMessage}`, s && !s.verified && (s.message ?? "Unverified Breakpoint")].filter(Boolean).join("\n")}
               onClick={() => openBreakpoint(b, true)}
               onDblClick={() => openBreakpoint(b, false)}
               onKeyDown={(e) => {
@@ -731,9 +733,9 @@ function BreakpointsView() {
               }}
               onContextMenu={(e) => (e.preventDefault(), void showContextMenu(breakpointMenu(b)))}
             >
-              <Check checked={b.enabled} label={`${basename(b.path)} ${b.line}`} onChange={(checked) => breakpoints.setEnabled([b], checked)} />
+              <Check checked={b.enabled} label={`${name} ${b.line}`} onChange={(checked) => breakpoints.setEnabled([b], checked)} />
               <Codicon name={icon} class={`debug-bp-icon ${iconTone(icon)}`} />
-              <span class="debug-bp-name">{basename(b.path)}</span>
+              <span class="debug-bp-name">{name}</span>
               {(dir || multiRoot) && <span class="debug-bp-dir">{dir}</span>}
               <span class="debug-bp-line">{s?.line ?? b.line}</span>
             </div>

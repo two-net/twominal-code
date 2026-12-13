@@ -28,6 +28,7 @@ import type { Direction } from "./grid";
 import { settingValue } from "../config/settingValue";
 import { registerEditorSettings } from "./editorSettings";
 import { startFormatting } from "./formatting";
+import { startNewFile } from "./newFile";
 import { startOpenCommands } from "./openCommands";
 import { startSaveActions } from "./saveActions";
 import { wordWrapOverrides } from "./wordWrap";
@@ -421,6 +422,7 @@ function startRecentFiles(): void {
 export function startEditors(): void {
   registerEditorSettings();
   registerEditorCommands();
+  startNewFile();
   startContextKeys();
   startWindowTitle();
   startRecentFiles();

@@ -14,6 +14,8 @@ export type CommandIcon = string | { light: string; dark: string };
 export interface CommandDescriptor {
   id: string;
   title: string;
+  /** Where the place says the rest, as under "New File...". */
+  shortTitle?: string;
   /** In a toolbar or a menu. */
   icon?: CommandIcon;
   /** Shown before the title in the command palette, e.g. "View". */

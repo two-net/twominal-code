@@ -252,13 +252,16 @@ export class Documents {
     save: (uri: vscode.Uri) => this.host.window.documents.save(uri),
   };
 
+  /** Extensions are not told of it here. */
+  add(data: DocumentData): Document {
+    const document = new Document(data, this.owner);
+    this.all.set(document.uri.toString(), document);
+    this.onOpen(document);
+    return document;
+  }
+
   readonly service: HostServices["documents"] = {
-    onOpened: (data) => {
-      const document = new Document(data, this.owner);
-      this.all.set(document.uri.toString(), document);
-      this.onOpen(document);
-      this.opened.fire(document.api);
-    },
+    onOpened: (data) => this.opened.fire(this.add(data).api),
     onClosed: (uri) => {
       const document = this.get(uri);
       if (!document) return;

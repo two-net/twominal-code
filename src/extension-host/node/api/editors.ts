@@ -207,6 +207,7 @@ interface KnownTab {
   id: string;
   api: vscode.Tab;
   /** What it looked like, to see whether it has changed. */
+  kind: TabInputData["kind"];
   seen: string;
 }
 interface KnownGroup {
@@ -238,9 +239,11 @@ class Tabs {
 
       const old = new Map(group.tabs.map((tab) => [tab.id, tab]));
       group.tabs = data.tabs.map((tab) => {
-        const was = old.get(tab.id);
-        old.delete(tab.id);
-        const now = was ?? { id: tab.id, api: this.createTab(group, tab.id, tabInput(tab.input)), seen: "" };
+        // One that shows its files in another way is another tab: what a tab has cannot change.
+        const same = old.get(tab.id);
+        const was = same?.kind === tab.input.kind ? same : undefined;
+        if (was) old.delete(tab.id);
+        const now = was ?? { id: tab.id, kind: tab.input.kind, api: this.createTab(group, tab.id, tabInput(tab.input)), seen: "" };
         const look = JSON.stringify([tab.label, tab.dirty, tab.pinned, tab.preview, tab.id === data.activeTab]);
         if (!was) tabs.opened.push(now.api);
         else if (was.seen !== look) tabs.changed.push(now.api);

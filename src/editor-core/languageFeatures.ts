@@ -12,6 +12,15 @@ type Token = monaco.CancellationToken;
 
 export const languageFeatures = (): ILanguageFeaturesService => StandaloneServices.get(ILanguageFeaturesService);
 
+/** The notebook that a text is a cell of. */
+let notebookOf: ((uri: monaco.Uri) => { uri: monaco.Uri; type: string } | undefined) | undefined;
+const findNotebook = (uri: monaco.Uri) => notebookOf?.(uri);
+export function setNotebookOf(find: typeof notebookOf): void {
+  notebookOf = find;
+  // Monaco's build has no way to set it, but asks for it.
+  languageFeatures()._notebookTypeResolver = findNotebook;
+}
+
 /** One thing in a hierarchy of calls or types. */
 export interface HierarchyItem {
   name: string;
@@ -35,14 +44,14 @@ export interface HierarchyProvider {
   prepare(model: Model, position: monaco.IPosition, token: Token): Promise<readonly HierarchyItem[]>;
   links(item: HierarchyItem, direction: HierarchyDirection, token: Token): Promise<readonly HierarchyLink[]>;
 }
-export const callHierarchy = new LanguageFeatureRegistry<HierarchyProvider>();
-export const typeHierarchy = new LanguageFeatureRegistry<HierarchyProvider>();
+export const callHierarchy = new LanguageFeatureRegistry<HierarchyProvider>(findNotebook);
+export const typeHierarchy = new LanguageFeatureRegistry<HierarchyProvider>(findNotebook);
 
 /** Says which expression the debugger shows the value of, when the mouse is on it. */
 export interface ExpressionProvider {
   provideExpression(model: Model, position: monaco.IPosition, token: Token): Promise<{ range: monaco.IRange; expression?: string } | undefined>;
 }
-export const evaluatableExpressions = new LanguageFeatureRegistry<ExpressionProvider>();
+export const evaluatableExpressions = new LanguageFeatureRegistry<ExpressionProvider>(findNotebook);
 
 /** A value that the debugger writes beside the text. */
 export type InlineValue =
@@ -53,4 +62,4 @@ export interface InlineValuesProvider {
   provideValues(model: Model, range: monaco.IRange, context: { frameId: number; stopped: monaco.IRange }, token: Token): Promise<readonly InlineValue[] | undefined>;
   onDidChange?: monaco.IEvent<void>;
 }
-export const inlineValues = new LanguageFeatureRegistry<InlineValuesProvider>();
+export const inlineValues = new LanguageFeatureRegistry<InlineValuesProvider>(findNotebook);

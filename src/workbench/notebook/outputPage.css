@@ -1,0 +1,73 @@
+/* The page behind the cells of a notebook: what its renderers find there. */
+
+html,
+body {
+  height: 100%;
+  overflow: hidden;
+}
+
+body {
+  padding: 0;
+}
+
+#container .cell_container {
+  position: absolute;
+  left: var(--notebook-left);
+  right: var(--notebook-right);
+  /* Margins of what is in it count as its own. */
+  display: flow-root;
+  box-sizing: border-box;
+  outline: none;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+#container .cell_container.hidden {
+  visibility: hidden;
+}
+
+#container .cell_container.text {
+  padding: 4px 8px;
+  font-size: var(--notebook-markup-font-size);
+  line-height: 1.5;
+}
+
+#container .cell_container.outputs {
+  padding: 6px 0;
+}
+
+#container .output {
+  padding: 0 var(--notebook-output-node-padding) 0 var(--notebook-output-node-left-padding);
+  overflow-x: auto;
+}
+
+#container .output table {
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+#container .output :is(td, th) {
+  padding: 4px 8px;
+  text-align: right;
+}
+
+#container .output thead {
+  border-bottom: 1px solid var(--vscode-panel-border);
+}
+
+#container .output tbody tr:nth-child(even) {
+  background: color-mix(in srgb, var(--vscode-foreground) 5%, transparent);
+}
+
+.plain {
+  margin: 0;
+  font-family: var(--notebook-cell-output-font-family);
+  font-size: var(--notebook-cell-output-font-size);
+  line-height: var(--notebook-cell-output-line-height);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.failure {
+  color: var(--vscode-errorForeground);
+}

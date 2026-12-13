@@ -31,7 +31,7 @@ class Backups {
   private readonly writes = new Set<Promise<void>>();
   private log: (message: string) => void = console.error;
   /** What `restore` found of documents that are no text, by their keys. Their editors take them from here. */
-  readonly others = new Map<string, BackupMeta>();
+  readonly others = new Map<string, { document: unknown; content: string }>();
 
   start(log: (message: string) => void): void {
     this.log = log;
@@ -140,7 +140,7 @@ class Backups {
       try {
         let file: TextFile;
         if (backup.meta.document !== undefined) {
-          this.others.set(backup.key, backup.meta);
+          this.others.set(backup.key, { document: backup.meta.document, content: backup.content });
           continue;
         }
         if (backup.meta.untitled) {

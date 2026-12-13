@@ -1,6 +1,6 @@
 // Does what an extension wants done to files (`workspace.applyEdit` and the
-// edits that come with a rename, SRS EXT-6): texts, and files that are made,
-// moved and deleted, in the extension's order.
+// edits that come with a rename, SRS EXT-6): texts, cells of notebooks, and
+// files that are made, moved and deleted, in the extension's order.
 
 import { untracked } from "@preact/signals";
 import { message } from "@tauri-apps/plugin-dialog";
@@ -15,13 +15,17 @@ import type { TextFile } from "../../../editor-core/textFile";
 import type { EditData } from "../../../extension-host/protocol/services";
 import { errorMessage, stat } from "../../../platform/ipc";
 import { settingValue } from "../../config/settingValue";
+import { unsaved, type Unsaved } from "../../editor/documents";
 import { editors, inputDocument } from "../../editor/editors";
 import { createFile, deleteFiles, moveFile } from "../../files/fileOperations";
+import type { Notebook } from "../../notebook/notebookFile";
+import { notebooks } from "../../notebook/notebooks";
 import { mainLog } from "../../output/output";
 import { product } from "../../product";
 import { keepForAWhile, monacoRange, monacoUri } from "./documents";
 
-type TextData = Exclude<EditData, { kind: "file" }>;
+type TextData = Extract<EditData, { kind: "text" | "snippet" }>;
+type NotebookData = Extract<EditData, { kind: "notebook" }>;
 type FileData = Extract<EditData, { kind: "file" }>;
 
 const UNDO_CODE = "undoredo.workspaceEdit";
@@ -83,22 +87,38 @@ function changeWithSnippets(editor: CodeEditor, edits: readonly TextData[]): boo
   return true;
 }
 
-/** One step to undo for all of them together. */
-async function changeTexts(edits: readonly TextData[], changed: Set<TextFile>, label: string, editor: CodeEditor | undefined): Promise<void> {
-  const byFile = new Map<TextFile, TextData[]>();
-  for (const edit of edits) {
-    const file = await textFiles.openResource(monacoUri(edit.uri));
-    if (!byFile.has(file) && !changed.has(file)) keepForAWhile(file);
-    byFile.set(file, [...(byFile.get(file) ?? []), edit]);
+/** What edits have changed. */
+interface Changed {
+  files: Set<TextFile>;
+  notebooks: Set<Notebook>;
+}
+
+/** The text of a file, or that of a cell. */
+async function textAt(uri: monaco.Uri, changed: Changed): Promise<monaco.editor.ITextModel> {
+  const cell = notebooks.withCell(monaco.editor.getModel(uri));
+  if (cell) {
+    changed.notebooks.add(cell.notebook);
+    return cell.cell.model;
   }
-  for (const file of byFile.keys()) if (file.readonly.peek()) throw new Error(`${file.name.peek()} is read-only.`);
-  const models = [...byFile.keys()].map(({ model }) => model);
+  const file = await textFiles.openResource(uri);
+  if (file.readonly.peek()) throw new Error(`${file.name.peek()} is read-only.`);
+  if (!changed.files.has(file)) keepForAWhile(file);
+  changed.files.add(file);
+  return file.model;
+}
+
+/** One step to undo for all of them together. */
+async function changeTexts(edits: readonly TextData[], changed: Changed, label: string, editor: CodeEditor | undefined): Promise<void> {
+  const byModel = new Map<monaco.editor.ITextModel, TextData[]>();
+  for (const edit of edits) {
+    const model = await textAt(monacoUri(edit.uri), changed);
+    byModel.set(model, [...(byModel.get(model) ?? []), edit]);
+  }
+  const models = [...byModel.keys()];
   models.forEach((model) => model.pushStackElement());
   const together = models.length > 1 ? new MultiModelEditStackElement(label, UNDO_CODE, models.map((model) => new SingleModelEditStackElement(label, UNDO_CODE, model, null))) : undefined;
   if (together) StandaloneServices.get(IUndoRedoService).pushElement(together);
-  for (const [file, own] of byFile) {
-    const { model } = file;
-    changed.add(file);
+  for (const [model, own] of byModel) {
     if (editor?.getModel() === model && changeWithSnippets(editor, own)) continue;
     model.pushEditOperations(
       [],
@@ -110,6 +130,29 @@ async function changeTexts(edits: readonly TextData[], changed: Set<TextFile>, l
   }
   together?.close();
   models.forEach((model) => model.pushStackElement());
+}
+
+/** Cells of notebooks. The places are those before any of the edits, so the last one is done first. */
+async function changeNotebooks(edits: readonly NotebookData[], changed: Changed): Promise<void> {
+  const byNotebook = new Map<Notebook, NotebookData["edit"][]>();
+  for (const { uri, edit } of edits) {
+    const notebook = notebooks.get(monacoUri(uri));
+    if (!notebook) throw new Error(`${uri.toString()} is not an open notebook.`);
+    byNotebook.set(notebook, [...(byNotebook.get(notebook) ?? []), edit]);
+  }
+  for (const [notebook, own] of byNotebook) {
+    changed.notebooks.add(notebook);
+    const cells = notebook.cells.peek();
+    notebook.edit(() => {
+      for (const edit of own) {
+        if (edit.kind === "metadata") notebook.setMetadata(edit.metadata);
+        const cell = edit.kind === "cellMetadata" ? cells[edit.index] : undefined;
+        if (edit.kind === "cellMetadata" && cell) notebook.setCellMetadata(cell, edit.metadata);
+      }
+      const places = own.flatMap((edit, i) => (edit.kind === "cells" ? [{ ...edit, i }] : []));
+      for (const { start, remove, cells: added } of places.sort((a, b) => b.start + b.remove - (a.start + a.remove) || b.i - a.i)) notebook.replace(start, remove, added);
+    });
+  }
 }
 
 /** Some edits say that the user has to agree. */
@@ -130,8 +173,8 @@ export interface EditOptions {
 /** Not applied if the user did not want it; it fails if it cannot be done. What was changed is not saved, except for a refactoring. */
 export async function applyEditData(edits: readonly EditData[], options: EditOptions = {}): Promise<{ applied: boolean; files: number; count: number }> {
   if (!(await confirmed(edits, options.label))) return { applied: false, files: 0, count: 0 };
-  const changed = new Set<TextFile>();
-  const wasDirty = new Set(textFiles.dirtyFiles.peek());
+  const changed: Changed = { files: new Set(), notebooks: new Set() };
+  const wasDirty = new Set<Unsaved>(unsaved.peek());
   let files = 0;
   try {
     for (let i = 0; i < edits.length; ) {
@@ -142,14 +185,16 @@ export async function applyEditData(edits: readonly EditData[], options: EditOpt
         i++;
         continue;
       }
-      const texts: TextData[] = [];
-      for (let next = edits[i]; next && next.kind !== "file"; next = edits[++i]) texts.push(next);
-      await changeTexts(texts, changed, options.label ?? "Changes of an extension", options.editor);
+      const together: (TextData | NotebookData)[] = [];
+      for (let next = edits[i]; next && next.kind !== "file"; next = edits[++i]) together.push(next);
+      const texts = together.filter((one): one is TextData => one.kind !== "notebook");
+      if (texts.length) await changeTexts(texts, changed, options.label ?? "Changes of an extension", options.editor);
+      await changeNotebooks(together.filter((one): one is NotebookData => one.kind === "notebook"), changed);
     }
   } finally {
     await settle(changed, options.isRefactoring ? wasDirty : undefined);
   }
-  return { applied: true, files: files + changed.size, count: edits.length };
+  return { applied: true, files: files + changed.files.size + changed.notebooks.size, count: edits.length };
 }
 
 /** The same for an extension, which only hears whether it was done. */
@@ -163,10 +208,10 @@ export async function tryEditData(edits: readonly EditData[], options: EditOptio
 }
 
 /** Saves what a refactoring has changed, if it had no unsaved changes before, and shows the rest. */
-async function settle(changed: ReadonlySet<TextFile>, wasDirty: ReadonlySet<TextFile> | undefined): Promise<void> {
-  const open = [...changed].filter((file) => !file.model.isDisposed() && file.dirty.peek());
+async function settle(changed: Changed, wasDirty: ReadonlySet<Unsaved> | undefined): Promise<void> {
+  const open = [...changed.files].filter((file) => !file.model.isDisposed() && file.dirty.peek());
   if (wasDirty && settingValue("files.refactoring.autoSave", true)) {
-    for (const file of open) if (!wasDirty.has(file) && !file.isUntitled) await file.save().catch((error: unknown) => mainLog.warn(`Cannot save ${file.name.peek()}: ${errorMessage(error)}`));
+    for (const file of [...open, ...[...changed.notebooks].filter((one) => one.dirty.peek())]) if (!wasDirty.has(file) && !file.isUntitled) await file.save().catch((error: unknown) => mainLog.warn(`Cannot save ${file.name.peek()}: ${errorMessage(error)}`));
   }
   showUnsaved(open);
 }

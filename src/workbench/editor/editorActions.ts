@@ -11,7 +11,7 @@ import { errorMessage, isPlatformError, stat, writeFile } from "../../platform/i
 import { notifications } from "../notifications/notifications";
 import { product } from "../product";
 import { workspaceFolder } from "../workspace";
-import { isText, unsaved, type OtherDocument, type Unsaved } from "./documents";
+import { isText, NewerOnDiskError, unsaved, type OtherDocument, type Unsaved } from "./documents";
 import { editors, type DiffInput, type EditorEntry, type EditorGroup } from "./editors";
 
 /** Closes editors, asking about unsaved files. Resolves false if cancelled. */
@@ -71,7 +71,15 @@ async function saveOther(document: OtherDocument): Promise<boolean> {
     await document.save();
     return true;
   } catch (err) {
-    notifications.error(`Failed to save '${document.name.value}': ${errorMessage(err)}`, { actions: [{ label: "Save As...", run: () => saveOtherAs(document) }] });
+    const again = (run: () => Promise<void>) => () => run().catch((error: unknown) => notifications.error(`Failed to save '${document.name.value}': ${errorMessage(error)}`));
+    const actions =
+      err instanceof NewerOnDiskError
+        ? [
+            { label: "Overwrite", run: again(() => document.save({ overwrite: true })) },
+            { label: "Revert", run: again(() => document.revert()) },
+          ]
+        : [{ label: "Save As...", run: () => saveOtherAs(document) }];
+    notifications.error(`Failed to save '${document.name.value}': ${errorMessage(err)}`, { actions });
     return false;
   }
 }

@@ -22,6 +22,8 @@ import { awaitsTimeline, VIEW as TIMELINE } from "../../timeline/timeline";
 import { setProfileOpener } from "../../terminal/terminalService";
 import { workspaceTrusted } from "../../trust/trust";
 import { enabledExtensionsChanged } from "../../vim/conflicts";
+import { setKernelFinder } from "../../notebook/kernels";
+import { setNotebookHost } from "../../notebook/notebookFile";
 import { onDidShowPane } from "../../views/paneRegistry";
 import { workspaceFile, workspaceFolders, workspaceName } from "../../workspace";
 import { setCommandRunner } from "../commandPoints";
@@ -32,6 +34,7 @@ import { editorServices, HostEditors } from "./editors";
 import { fileServices, followFiles } from "./files";
 import { languageServices } from "./languages";
 import { LOG_CHANNEL, logLine } from "./log";
+import { followNotebooks, notebookHostOf, notebookServices } from "./notebooks";
 import { messageServices, outputServices, progressServices, statusBarServices } from "./messages";
 import { quickInputServices } from "./quickInputs";
 import { followSettings, settingsServices } from "./settings";
@@ -140,6 +143,7 @@ export const extensionHost = new ExtensionHostClient({
     tests: testServices(run),
     comments: commentServices(run),
     timelines: timelineServices(run),
+    notebooks: notebookServices(run),
     messages: messageServices(run),
     progress: progressServices(run),
     quickInput: quickInputServices(run),
@@ -168,6 +172,7 @@ export const extensionHost = new ExtensionHostClient({
     followTasks(run);
     followDebug(run);
     followGit(run);
+    followNotebooks(run, documents);
   },
   onError: (text, error) => {
     logLine("error", `${text}: ${errorMessage(error)}`);
@@ -228,6 +233,16 @@ async function runCommand(extension: string, id: string, args: unknown[]): Promi
 export function prepareExtensionHost(): void {
   followMonacoServices();
   setCommandRunner(runCommand);
+  setNotebookHost(async () => {
+    const run = await extensionHost.whenReady();
+    return run && notebookHostOf(run);
+  });
+  setKernelFinder(async (type) => {
+    // An extension may be on only since a moment ago, when the user said that they trust the folder.
+    await last;
+    const run = await extensionHost.whenReady();
+    await run?.host.extensions.activateByEvent(`onNotebook:${type}`);
+  });
   onDidShowPane((id) => void activateByEvent(`onView:${id}`));
   // The view has to be there for those that wait until it is seen.
   effect(() => void (awaitsTimeline.value = extensionCatalog.enabled.value.some(({ manifest }) => !!manifest?.activationEvents.includes(`onView:${TIMELINE}`))));
@@ -267,6 +282,8 @@ export async function restartExtensions(now = false): Promise<void> {
 /** A process is there only if something needs it. */
 const hasProgram = (entry: ExtensionEntry) => !!entry.manifest?.main;
 
+/** One change of what is enabled after the other: each is against what the host had then. */
+let last: Promise<void> = Promise.resolve();
 async function follow(now: readonly ExtensionEntry[]): Promise<void> {
   const run = extensionHost.run;
   if (!run) {
@@ -291,8 +308,6 @@ export function startExtensionHost(): void {
   followAwaitedCommands(extensionCatalog.enabled, runCommand);
   resources.findProvider = (scheme) => activateByEvent(`onFileSystem:${scheme}`);
 
-  // One after the other: each change is against what the host had then.
-  let last: Promise<void> = Promise.resolve();
   effect(() => {
     const now = extensionCatalog.enabled.value;
     untracked(() => {

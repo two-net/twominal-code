@@ -13,7 +13,7 @@ import { basename, extname } from "../../base/paths";
 import { Welcome } from "../welcome/Welcome";
 import { Tabs, EDITOR_DRAG_TYPE, RESOURCES_DRAG_TYPE, type EditorDragData } from "./Tabs";
 import { autoSaveOn } from "./documents";
-import { editors, inputFile, type EditorEntry, type EditorGroup } from "./editors";
+import { diffView, editors, inputFile, type CustomInput, type EditorEntry, type EditorGroup } from "./editors";
 import { closeEntries } from "./editorActions";
 import { vimActive } from "../vim/vimMode";
 import { wordWrapOverrides } from "./wordWrap";
@@ -115,12 +115,13 @@ export function EditorGroupView({ group }: { group: EditorGroup }) {
         const kind = shown.current?.input.kind;
         if (kind === "text") return editor;
         if (kind === "diff") return diffRef.current?.getModifiedEditor();
-        return undefined;
+        return customOf(shown.current)?.codeEditor?.();
       },
       codeEditors: () => {
         const kind = shown.current?.input.kind;
         if (kind === "text") return [editor];
-        return kind === "diff" && diffRef.current ? [diffRef.current.getOriginalEditor(), diffRef.current.getModifiedEditor()] : [];
+        if (kind === "diff") return diffRef.current ? [diffRef.current.getOriginalEditor(), diffRef.current.getModifiedEditor()] : [];
+        return customOf(shown.current)?.codeEditors?.() ?? [];
       },
       saveViewState,
       letGo: (input) => {
@@ -226,8 +227,16 @@ export function EditorGroupView({ group }: { group: EditorGroup }) {
     group.viewVersion.value++;
   }
 
+  // A custom editor can have texts in it, which come and go.
+  useSignalEffect(() => {
+    const input = customOf(group.active.value);
+    void [input?.codeEditor?.(), input?.codeEditors?.()];
+    untracked(() => group.viewVersion.value++);
+  });
+
   const entry = group.active.value;
   const kind = entry?.input.kind;
+  const ownDiff = entry?.input.kind === "diff" ? diffView.value(entry.input) : undefined;
   const isActive = editors.activeGroup.value === group;
   const onlyGroup = editors.groups.value.length === 1;
 
@@ -279,17 +288,58 @@ export function EditorGroupView({ group }: { group: EditorGroup }) {
         onDrop={onDrop}
       >
         <div ref={host} class="editor-host" style={{ display: kind === "text" ? undefined : "none" }} />
-        <div ref={diffHost} class="editor-host" style={{ display: kind === "diff" ? undefined : "none" }} />
+        <div ref={diffHost} class="editor-host" style={{ display: kind === "diff" && !ownDiff ? undefined : "none" }} />
+        {ownDiff && (
+          <div key={entry!.input.id} class="custom-editor">
+            {ownDiff}
+          </div>
+        )}
         {kind === "image" && <ImageView path={(entry!.input as { path: string }).path} />}
         {kind === "binary" && <BinaryView group={group} entry={entry!} />}
-        {entry?.input.kind === "custom" && <div key={entry.input.id} class="custom-editor">
-            {entry.input.render()}
-          </div>}
+        {customOf(entry) && !customOf(entry)!.keepMounted && (
+          <div key={entry!.input.id} class="custom-editor">
+            {customOf(entry)!.render()}
+          </div>
+        )}
+        <KeptEditors group={group} />
         {!entry && (onlyGroup ? <Welcome /> : <div class="editor-group-empty" />)}
         {zone && <div class={`editor-drop-overlay drop-${zone}`} />}
       </div>
     </section>
   );
+}
+
+const customOf = (entry: EditorEntry | undefined): CustomInput | undefined => (entry?.input.kind === "custom" ? entry.input : undefined);
+
+/**
+ * Editors that stay on the page while another tab is shown. They keep the
+ * order in which they came, as one that is moved on the page would load its
+ * frames again. Out of sight they keep their size, so nothing is laid out
+ * anew when they come back.
+ */
+function KeptEditors({ group }: { group: EditorGroup }) {
+  const order = useRef<CustomInput[]>([]);
+  const now = group.editors.value.flatMap((entry) => (customOf(entry)?.keepMounted ? [customOf(entry)!] : []));
+  const active = customOf(group.active.value);
+  // One that was never shown has nothing to keep yet.
+  order.current = [...order.current.filter((input) => now.includes(input)), ...(active?.keepMounted && !order.current.includes(active) ? [active] : [])];
+  return (
+    <>
+      {order.current.map((input) => (
+        <div key={keyOf(input)} class={`custom-editor kept${input === active ? "" : " out-of-sight"}`} inert={input !== active}>
+          {input.render()}
+        </div>
+      ))}
+    </>
+  );
+}
+const keys = new WeakMap<CustomInput, number>();
+let lastKey = 0;
+/** The same editor can be opened anew with the same id. */
+function keyOf(input: CustomInput): number {
+  let key = keys.get(input);
+  if (key === undefined) keys.set(input, (key = ++lastKey));
+  return key;
 }
 
 const MIME: Record<string, string> = {

@@ -1,11 +1,12 @@
 // The editors that extensions have for files (custom editors, SRS EXT-5,
-// EXT-9): what their manifests say, and which one a file opens in. The
+// EXT-9, and notebooks, EXT-15): what their manifests say, and which one a
+// file opens in. The
 // setting `workbench.editorAssociations` comes first, then the editors that
 // an extension wants to be the usual ones for some names. All the others are
 // in "Open With...".
 
 import { effect, signal } from "@preact/signals";
-import { DisposableStore, toDisposable } from "../../base/event";
+import { DisposableStore, toDisposable, type Disposable } from "../../base/event";
 import { matchGlob } from "../../base/glob";
 import { basename, extname } from "../../base/paths";
 import { monaco } from "../../editor-core/monaco";
@@ -16,10 +17,11 @@ import { settingValue } from "../config/settingValue";
 import { createContextKey } from "../context";
 import { confirmSave } from "../editor/editorActions";
 import { editors, inputDocument, inputResource, isDirty, isImagePath, OWN_EDITOR, typeOf, type EditorGroup } from "../editor/editors";
+import { notebookTypes, type NotebookType } from "../notebook/notebooks";
 import { notifications } from "../notifications/notifications";
 import { quickInput, type QuickPickItem } from "../quickinput/quickinput";
 import { programsRun } from "./commandPoints";
-import { contributionPoint, objects, text } from "./contributions";
+import { contributionPoint, isObject, objects, text, type Contributor } from "./contributions";
 
 const ASSOCIATIONS = "workbench.editorAssociations";
 
@@ -29,6 +31,10 @@ export interface ContributedEditor {
   name: string;
   extension: string;
   patterns: readonly string[];
+  /** Names that it does not take, though a pattern fits. */
+  excludes?: readonly string[];
+  /** It is the app's editor for notebooks, and the extension reads and writes the files. */
+  notebook?: boolean;
   /** "builtin" gives way to "default"; "option" is only there when asked for. */
   priority: "default" | "builtin" | "option";
 }
@@ -53,7 +59,8 @@ export function associatedType(uri: monaco.Uri, all = associations()): string | 
 /** Those that can open a file, the usual ones first. */
 export function editorsFor(uri: monaco.Uri): ContributedEditor[] {
   const order = ["default", "builtin", "option"];
-  return contributed.value.filter(({ patterns }) => patterns.some((pattern) => matchesFile(pattern, uri))).sort((a, b) => order.indexOf(a.priority) - order.indexOf(b.priority));
+  const fits = (patterns: readonly string[] | undefined) => !!patterns?.some((pattern) => matchesFile(pattern, uri));
+  return contributed.value.filter(({ patterns, excludes }) => fits(patterns) && !fits(excludes)).sort((a, b) => order.indexOf(a.priority) - order.indexOf(b.priority));
 }
 
 /** The one that a file opens in, if it is not the app's own. */
@@ -140,6 +147,37 @@ async function openWith(given: unknown, group?: EditorGroup): Promise<void> {
 }
 
 export function registerEditorPoints(): void {
+  const add = (extension: Contributor, entry: ContributedEditor): Disposable | undefined => {
+    if (contributed.peek().some((other) => other.type === entry.type)) {
+      extension.warn(`There is an editor ${entry.type} already.`);
+      return undefined;
+    }
+    contributed.value = [...contributed.peek(), entry];
+    return toDisposable(() => (contributed.value = contributed.peek().filter((one) => one !== entry)));
+  };
+  contributionPoint("notebooks", (extension, value) => {
+    const store = new DisposableStore();
+    if (!programsRun()) return store;
+    for (const notebook of objects(value)) {
+      const type = text(notebook.type);
+      // A pattern alone, or with what it leaves out.
+      const selectors = Array.isArray(notebook.selector) ? notebook.selector : [];
+      const patterns = selectors.flatMap((one: unknown) => text(one) ?? text(isObject(one) ? one.filenamePattern : undefined) ?? []);
+      const excludes = objects(notebook.selector).flatMap((one) => text(one.excludeFileNamePattern) ?? []);
+      if (!type) {
+        extension.warn("A type of notebook needs a type.");
+        continue;
+      }
+      const name = text(notebook.displayName) ?? type;
+      const added = add(extension, { type, name, extension: extension.id, patterns, excludes, notebook: true, priority: text(notebook.priority) === "option" ? "option" : "default" });
+      if (!added) continue;
+      store.add(added);
+      const entry: NotebookType = { type, name, extension: extension.id, patterns, excludes };
+      notebookTypes.value = [...notebookTypes.peek(), entry];
+      store.add(toDisposable(() => (notebookTypes.value = notebookTypes.peek().filter((one) => one !== entry))));
+    }
+    return store;
+  });
   contributionPoint("customEditors", (extension, value) => {
     const store = new DisposableStore();
     if (!programsRun()) return store;
@@ -150,16 +188,11 @@ export function registerEditorPoints(): void {
         extension.warn("An editor for files needs a viewType and a selector with a filenamePattern.");
         continue;
       }
-      if (contributed.peek().some((other) => other.type === type)) {
-        extension.warn(`There is an editor ${type} already.`);
-        continue;
-      }
       // Newer manifests say it for each kind of place.
       const asked = text(editor.priority) ?? text(objects(editor.priority)[0]?.textEditor);
       const priority = asked === "option" || asked === "explicit" ? "option" : asked === "builtin" && extension.builtin ? "builtin" : "default";
-      const entry: ContributedEditor = { type, name: text(editor.displayName) ?? type, extension: extension.id, patterns, priority };
-      contributed.value = [...contributed.peek(), entry];
-      store.add(toDisposable(() => (contributed.value = contributed.peek().filter((one) => one !== entry))));
+      const added = add(extension, { type, name: text(editor.displayName) ?? type, extension: extension.id, patterns, priority });
+      if (added) store.add(added);
     }
     return store;
   });

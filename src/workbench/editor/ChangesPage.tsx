@@ -108,7 +108,7 @@ function Section({ change, folded, toggle }: { change: ChangeOfFile; folded: boo
           </button>
         )}
       </div>
-      {!folded && <Difference original={original} modified={modified} />}
+      {!folded && <Difference load={loadFiles(original, modified)} of={`${original} ${modified}`} />}
     </section>
   );
 }
@@ -124,7 +124,25 @@ async function textAt(uri: monaco.Uri | undefined, language: string | undefined)
   return { model: file.model, release: () => textFiles.release(file) };
 }
 
-function Difference({ original, modified }: { original?: monaco.Uri; modified?: monaco.Uri }) {
+/** Two texts to compare, until they are let go of. */
+export interface Compared {
+  original: monaco.editor.ITextModel;
+  modified: monaco.editor.ITextModel;
+  /** The file whose settings apply. */
+  path?: string;
+}
+type Load = (hold: (release: () => void) => void) => Promise<Compared>;
+
+const loadFiles = (original: monaco.Uri | undefined, modified: monaco.Uri | undefined): Load => async (hold) => {
+  const after = await textAt(modified, undefined);
+  hold(after.release);
+  const before = await textAt(original, after.model.getLanguageId());
+  hold(before.release);
+  return { original: before.model, modified: after.model, path: modified?.scheme === "file" ? modified.fsPath : undefined };
+};
+
+/** The difference of two texts in a page of them, which scrolls. `of`: says when they are other ones. */
+export function Difference({ load, of }: { load: Load; of: string }) {
   const host = useRef<HTMLDivElement>(null);
   const [near, setNear] = useState(false);
   const [height, setHeight] = useState(FIRST_HEIGHT);
@@ -141,14 +159,10 @@ function Difference({ original, modified }: { original?: monaco.Uri; modified?: 
     let gone = false;
     const cleanups: (() => void)[] = [];
     void (async () => {
-      const after = await textAt(modified, undefined);
-      cleanups.push(after.release);
-      if (gone) return cleanUp();
-      const before = await textAt(original, after.model.getLanguageId());
-      cleanups.push(before.release);
+      const { original, modified, path } = await load((release) => cleanups.push(release));
       if (gone) return cleanUp();
       const options = (): monaco.editor.IDiffEditorOptions => ({
-        ...editorOptions({ resource: modified?.scheme === "file" ? modified.fsPath : undefined }),
+        ...editorOptions({ resource: path }),
         readOnly: true,
         scrollBeyondLastLine: false,
         minimap: { enabled: false },
@@ -160,7 +174,7 @@ function Difference({ original, modified }: { original?: monaco.Uri; modified?: 
       const both = [editor.getOriginalEditor(), editor.getModifiedEditor()];
       const measure = () => !gone && setHeight(Math.min(MAX_HEIGHT, Math.max(...both.map((one) => one.getContentHeight()))));
       for (const one of both) one.onDidContentSizeChange(measure);
-      editor.setModel({ original: before.model, modified: after.model });
+      editor.setModel({ original, modified });
       const follow = configuration.onDidChange((e) => {
         if (e.affects("editor")) editor.updateOptions(options());
       });
@@ -176,7 +190,7 @@ function Difference({ original, modified }: { original?: monaco.Uri; modified?: 
       gone = true;
       cleanUp();
     };
-  }, [near, original, modified]);
+  }, [near, of]);
 
   if (error) return <div class="changes-file-error">{error}</div>;
   return <div ref={host} class="changes-file-body" style={{ height: `${height}px` }} />;

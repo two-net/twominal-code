@@ -335,8 +335,9 @@ declare module "monaco-editor/editor/browser/services/codeEditorService" {
 }
 
 declare module "monaco-editor/editor/common/languageFeatureRegistry" {
-  import type { editor, languages } from "monaco-editor";
+  import type { editor, languages, Uri } from "monaco-editor";
   export class LanguageFeatureRegistry<T> {
+    constructor(notebookOf?: (uri: Uri) => { uri: Uri; type: string } | undefined);
     register(selector: languages.LanguageSelector, provider: T): { dispose(): void };
     has(model: editor.ITextModel): boolean;
     /** Those for a model, the closest match first. */
@@ -383,7 +384,7 @@ declare module "monaco-editor/platform/extensions/common/extensions" {
 }
 
 declare module "monaco-editor/editor/common/services/languageFeatures" {
-  import type { CancellationToken, editor, IDisposable, IRange, languages, Position, Range } from "monaco-editor";
+  import type { CancellationToken, editor, IDisposable, IRange, languages, Position, Range, Uri } from "monaco-editor";
   import type { ExtensionIdentifier } from "monaco-editor/platform/extensions/common/extensions";
   import type { HierarchicalKind } from "monaco-editor/base/common/hierarchicalKind";
   import type { LanguageFeatureRegistry } from "monaco-editor/editor/common/languageFeatureRegistry";
@@ -449,6 +450,8 @@ declare module "monaco-editor/editor/common/services/languageFeatures" {
     readonly linkedEditingRangeProvider: LanguageFeatureRegistry<languages.LinkedEditingRangeProvider>;
     readonly documentDropEditProvider: LanguageFeatureRegistry<DocumentDropEditProvider>;
     readonly documentPasteEditProvider: LanguageFeatureRegistry<DocumentPasteEditProvider>;
+    /** Not in Monaco itself: see setNotebookOf. */
+    _notebookTypeResolver?: (uri: Uri) => { uri: Uri; type: string } | undefined;
   }
   export const ILanguageFeaturesService: ServiceIdentifier<ILanguageFeaturesService>;
 }

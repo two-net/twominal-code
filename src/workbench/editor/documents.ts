@@ -8,6 +8,7 @@ import { computed, effect, signal, untracked, type ReadonlySignal } from "@preac
 import { toDisposable, type Disposable, type Event } from "../../base/event";
 import { backups } from "../../editor-core/backups";
 import type { monaco } from "../../editor-core/monaco";
+import type { SaveReason } from "../../editor-core/saveFlow";
 import { settings } from "../../editor-core/settings";
 import { TextFile } from "../../editor-core/textFile";
 import { textFiles } from "../../editor-core/textFiles";
@@ -21,6 +22,15 @@ export interface DocumentBackup {
   id: string;
   /** Its editor, as `editors.openSaved` takes it. */
   editor: { type: string; data: unknown };
+  /** The document itself, if its owner has it nowhere else. */
+  content?: string;
+}
+
+/** The file is another one than the document was read from. */
+export class NewerOnDiskError extends Error {
+  constructor(name: string) {
+    super(`The content of ${name} on disk is newer than the version being saved. Overwrite it with your changes, or revert to what it has now.`);
+  }
 }
 
 /** A document that is no text. */
@@ -35,7 +45,8 @@ export interface OtherDocument {
   readonly isUntitled: boolean;
   /** With every change, also when there were some before. */
   readonly onDidChange: Event<void>;
-  save(): Promise<void>;
+  /** `overwrite`: also if the file is another one by now. */
+  save(options?: { reason?: SaveReason; overwrite?: boolean }): Promise<void>;
   /** Writes it to another file. */
   saveAs(target: string): Promise<void>;
   /** Drops the changes. */
@@ -91,7 +102,7 @@ class OtherDocuments {
       );
     };
     restart(this.backupTimers, BACKUP_DELAY, () => this.keep(document));
-    if (!document.isUntitled && this.autoSaves(document, "afterDelay")) restart(this.saveTimers, settings().get<number>("files.autoSaveDelay", { resource: document.path }) ?? 1000, () => this.autoSave(document));
+    if (!document.isUntitled && this.autoSaves(document, "afterDelay")) restart(this.saveTimers, settings().get<number>("files.autoSaveDelay", { resource: document.path }) ?? 1000, () => this.autoSave(document, "delay"));
   }
 
   /** It has no changes any more, or nobody wants them. */
@@ -109,10 +120,10 @@ class OtherDocuments {
   private autoSaves(document: OtherDocument, ...modes: string[]): boolean {
     return modes.includes(settings().get<string>("files.autoSave", { resource: document.path }) ?? "off");
   }
-  private async autoSave(document: OtherDocument): Promise<void> {
+  private async autoSave(document: OtherDocument, reason: SaveReason): Promise<void> {
     if (!document.dirty.peek()) return;
     try {
-      await document.save();
+      await document.save({ reason });
     } catch (error) {
       if (this.failed.has(document)) return;
       this.failed.add(document);
@@ -121,7 +132,7 @@ class OtherDocuments {
   }
   autoSaveOn(event: "focusChange" | "windowChange"): void {
     const modes = event === "windowChange" ? ["onWindowChange", "onFocusChange"] : ["onFocusChange"];
-    for (const document of this.dirty.peek()) if (!document.isUntitled && this.autoSaves(document, ...modes)) void this.autoSave(document);
+    for (const document of this.dirty.peek()) if (!document.isUntitled && this.autoSaves(document, ...modes)) void this.autoSave(document, "focus");
   }
 
   // ---- Backups ----
@@ -131,9 +142,9 @@ class OtherDocuments {
       const wanted = () => document.dirty.peek() && this.all.peek().includes(document);
       if (!wanted()) return;
       try {
-        const meta = await document.backup();
+        const { content = "", ...meta } = await document.backup();
         if (!wanted()) return;
-        await backupWrite(document.key, { document: meta }, "");
+        await backupWrite(document.key, { document: meta }, content);
         this.kept.add(document.key);
         document.hasBackup();
         // It was saved in the meantime.
@@ -152,15 +163,15 @@ class OtherDocuments {
   }
   /** What an earlier run kept of a document. It stays until the document is saved. */
   takeBackup(key: string): DocumentBackup | undefined {
-    const meta = backups.others.get(key);
-    if (!meta) return undefined;
+    const backup = backups.others.get(key);
+    if (!backup) return undefined;
     backups.others.delete(key);
     this.kept.add(key);
-    return meta.document as DocumentBackup;
+    return { ...(backup.document as DocumentBackup), content: backup.content };
   }
   /** Those that nobody took yet. */
   get left(): DocumentBackup[] {
-    return [...backups.others.values()].map((meta) => meta.document as DocumentBackup);
+    return [...backups.others.values()].map(({ document }) => document as DocumentBackup);
   }
 
   /** Makes every backup that is due. */

@@ -111,11 +111,15 @@ export interface ResolvedItem {
   items?: ResolvedItem[];
 }
 
+/** A group can have parts, such as "navigation/execute". */
+export const inGroup = (group: string, name: string): boolean => group === name || group.startsWith(`${name}/`);
+
 /** VS Code's order of groups: "navigation" first, then by name, then what is in none. */
 export function compareGroups(a: string, b: string): number {
   if (a === b) return 0;
   if (!a || !b) return a ? -1 : 1;
-  if (a === "navigation" || b === "navigation") return a === "navigation" ? -1 : 1;
+  const [first, second] = [inGroup(a, "navigation"), inGroup(b, "navigation")];
+  if (first !== second) return first ? -1 : 1;
   return a < b ? -1 : 1;
 }
 
@@ -160,7 +164,7 @@ export function contextMenu(menu: string, own: readonly ContextMenuItem[], { con
     if (typeof item === "object" && "group" in item) current = item.group;
     else groupOf(current).push(item);
   }
-  for (const item of menuItems(menu, context, base)) if (item.group !== without) groupOf(item.group).push(...asContextMenu([item], args));
+  for (const item of menuItems(menu, context, base)) if (without === undefined || !inGroup(item.group, without)) groupOf(item.group).push(...asContextMenu([item], args));
   return [...groups].sort(([a], [b]) => compareGroups(a, b)).flatMap(([, items]) => ["-" as const, ...items]);
 }
 

@@ -101,6 +101,12 @@ export const twominalDark: ColorTheme = {
     "terminal.findMatchBackground": "#ffb547e6",
     "terminal.findMatchHighlightBackground": "#ffb54766",
 
+    "notebook.cellEditorBackground": INK_RAISED,
+    "notebook.cellBorderColor": BORDER,
+    "notebook.focusedCellBorder": AMBER,
+    "notebook.selectedCellBackground": "#2a2446",
+    "notebookStatusSuccessIcon.foreground": "#81b88b",
+    "notebookStatusErrorIcon.foreground": "#ff8a80",
     "testing.iconPassed": "#81b88b",
     "testing.iconFailed": "#ff8a80",
     "testing.iconQueued": "#e2c08d",

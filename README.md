@@ -24,6 +24,7 @@ Twominal Code is a local-first desktop code editor. It runs VS Code extensions, 
 - AI coding agents over ACP, such as Claude, Codex, Grok and Google Antigravity: installed from the public registry, each thread with its own process, and asking before they change something. You review what they changed in the editor, undo a whole turn, or let one work in a Git worktree of its own; see [Agents](#agents)
 - the Harness: several agents at work on one project, side by side, with one box to write in. They can ask each other, review each other's changes and hand work over; see [The Harness](#the-harness)
 - Vim mode, built in and off by default: modes, motions, operators, text objects, registers, macros and `:` commands, with Vim keys for the editor's language features and for moving in lists; see [Vim mode](#vim-mode)
+- notebooks, such as Jupyter's `.ipynb` files: code and Markdown cells with their outputs, run by the kernels that extensions bring; see [Notebooks](#notebooks)
 - snippets from your snippet files and `.vscode/*.code-snippets`
 - workspace trust: a folder runs nothing of its own until you say that you trust it; see [Workspace trust](#workspace-trust)
 - VS Code extensions, installed from [Open VSX](https://open-vsx.org) or a VSIX file, updated, and turned on and off for everything or one workspace. Themes, languages, snippets and settings work. Programs run: what extensions know about a language (completions, problems, fixes, formatting) is in the editor, and they can use files, editors, messages and settings. Their views and pages work, such as the list of a test runner, a preview or a chat, and so do their terminals, tasks and debuggers. See [Extensions](#extensions)
@@ -68,7 +69,7 @@ It changes one of these files only when you change a setting or a key binding th
 
 Known limits, until later work:
 
-- The programs of VS Code extensions run, but they do not have all of the extension API yet ([#11](https://github.com/two-net/twominal-code/issues/11)). They can use commands, documents and editors, files, settings, storage and secrets, and can show messages, lists, progress, status bar items, output, tree views and pages of their own (webviews). They can add completions and the other language features, editors for files (custom editors), terminals, tasks, debuggers, source control, tests, comments and sign-ins. They cannot yet add notebooks or AI features. The log says which missing part an extension asked for.
+- The programs of VS Code extensions run, but they do not have all of the extension API yet ([#11](https://github.com/two-net/twominal-code/issues/11)). They can use commands, documents and editors, files, settings, storage and secrets, and can show messages, lists, progress, status bar items, output, tree views and pages of their own (webviews). They can add completions and the other language features, editors for files (custom editors), terminals, tasks, debuggers, source control, tests, comments, sign-ins and notebooks. They cannot yet add AI features. The log says which missing part an extension asked for.
 - In [safe mode](#starting), TypeScript, JavaScript, JSON, CSS and HTML only have what the Monaco editor knows about them, without type checks.
 - Files dragged in from Finder are not opened yet; drag and drop works within the app (tabs, the explorer, editor groups).
 - It has been built and tested on macOS only so far ([#18](https://github.com/two-net/twominal-code/issues/18)).
@@ -102,7 +103,7 @@ The search box knows VS Code's filters, such as `@installed`, `@disabled`, `@upd
 
 **Which ones fit.** Twominal Code has the extension API of VS Code 1.150. If the newest version of an extension needs a later one, the newest that fits is installed. If none fits, it says why. Some extensions cannot work here. Microsoft's license keeps a few to its own products (C/C++, Pylance, C# Dev Kit, Live Share), and extensions for working on another computer or in a container need parts that this app does not have. The view names what you could use instead.
 
-**What comes with the app.** VS Code's own languages, with their grammars, snippets and typing rules, and its themes. For TypeScript, JavaScript, JSON, CSS and HTML there is also what VS Code knows about them: completions, type checks of the whole project, definitions, renaming and the rest. Emmet's abbreviations work too. Markdown files get links that can be followed and renamed, and a preview, formulas included: `Cmd+K V` opens it beside the text, where it follows the text as you type and scroll, and `Shift+Cmd+V` shows it in place of the text. Type `@builtin` in the search box to see all of them. They can be disabled, but not removed. They are built from VS Code's source without its telemetry: none of them reports anything to Microsoft or to us. Two of them fetch what they need from the web: the JSON extension gets schemas from a few known places (`json.schemaDownload.enable`), and TypeScript gets the types of packages that a JavaScript project uses from npm (`js/ts.tsserver.automaticTypeAcquisition.enabled`).
+**What comes with the app.** VS Code's own languages, with their grammars, snippets and typing rules, and its themes. For TypeScript, JavaScript, JSON, CSS and HTML there is also what VS Code knows about them: completions, type checks of the whole project, definitions, renaming and the rest. Emmet's abbreviations work too. Markdown files get links that can be followed and renamed, and a preview, formulas included: `Cmd+K V` opens it beside the text, where it follows the text as you type and scroll, and `Shift+Cmd+V` shows it in place of the text. Jupyter notebooks open as notebooks. Type `@builtin` in the search box to see all of them. They can be disabled, but not removed. They are built from VS Code's source without its telemetry: none of them reports anything to Microsoft or to us. Two of them fetch what they need from the web: the JSON extension gets schemas from a few known places (`json.schemaDownload.enable`), and TypeScript gets the types of packages that a JavaScript project uses from npm (`js/ts.tsserver.automaticTypeAcquisition.enabled`).
 
 **When they run.** An extension starts when something needs it: a command of its own, a file in its language, or a file in the folder that it looks for. All of a window's extensions run in one process beside the window, so a slow one does not hold up your typing. If one keeps the others waiting for three seconds, Twominal Code names it and offers to restart them all. If the process crashes, it is started again. After three crashes within five minutes it stays off until you choose **Restart Extensions**. **Developer: Show Running Extensions** in the Command Palette lists what has started, why, and how long each took. What extensions print is in **Output › Extension Host**. They run on a Node.js 24 that comes with the app, so you need none of your own.
 
@@ -135,6 +136,33 @@ Microsoft's debuggers for C/C++ (`cppdbg`) and C# (`coreclr`) may only be used i
 **Telemetry.** Twominal Code collects none, and tells every extension that telemetry is off. An extension that sends data all the same does so by itself, as any program could.
 
 **Updates.** Once a day Twominal Code asks the registry for newer versions, and the view shows them. It installs them when you choose **Update**, or by itself if you turn on `extensions.autoUpdate`. `extensions.autoCheckUpdates` turns the daily check off.
+
+## Notebooks
+
+`.ipynb` files open as notebooks: cells with code or Markdown, and what the code wrote below them. This comes with the app, so you can read and change a notebook without installing anything. **New File...** on the Welcome page makes a new one. Extensions can bring other kinds of notebooks.
+
+**Running cells** needs a kernel, which an extension brings. The button at the top of the notebook says which one is used, and lists the others. If several would do, it says **Select Kernel**, and if there is none, **No Kernel**. A notebook keeps the kernel that you choose in this workspace. Cells are programs, so in a folder that you do not trust yet, you are asked first.
+
+**Keys** are those of VS Code. With the focus on a cell, <kbd>Enter</kbd> goes into its text and <kbd>Esc</kbd> comes back out. Then single letters work on the cell:
+
+| Key | Action |
+| --- | --- |
+| <kbd>Shift+Enter</kbd> / <kbd>Ctrl+Enter</kbd> / <kbd>Alt+Enter</kbd> | Run the cell, and go to the next one / stay / add one below |
+| <kbd>A</kbd> / <kbd>B</kbd> | Add a code cell above / below |
+| <kbd>M</kbd> / <kbd>Y</kbd> | Make it a Markdown cell / a code cell |
+| <kbd>D</kbd> <kbd>D</kbd> | Delete the cell |
+| <kbd>Alt+↑</kbd> / <kbd>Alt+↓</kbd> | Move the cell |
+| <kbd>O</kbd> | Show or hide its outputs |
+
+You can also drag cells by the bar at their left side. Cells can be cut, copied, pasted, split and joined, and all of it can be undone.
+
+**Outputs** can be text, pictures, web pages, formulas and whatever the extensions you have can show. A long text is cut off, with a link to all of it. Click the button beside an output to show it in another form, if it has several. Right-click it to copy it. Outputs run in a page of their own that cannot reach the app. In a folder that you do not trust, those that can run programs are not shown.
+
+**Find** (<kbd>⌘F</kbd>, or <kbd>Ctrl+F</kbd>) searches the text of all cells, and can replace. It does not search outputs.
+
+**Comparing** two versions of a notebook, for example from the Source Control view, goes cell by cell: which ones are new, gone or changed, in their text, outputs or metadata. `notebook.diff.ignoreOutputs` and `notebook.diff.ignoreMetadata` leave out what does not matter to you. The button **Compare as Texts** shows the files as they are.
+
+**Breakpoints** can be set in cells if the notebook's extension can debug them. They are gone when you close the notebook.
 
 ## Agents
 

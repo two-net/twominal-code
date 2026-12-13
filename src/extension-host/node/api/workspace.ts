@@ -11,9 +11,9 @@ import { ConfigurationPart } from "./configuration";
 import type { Documents } from "./documents";
 import { EventEmitter } from "./events";
 import { Files, patternData } from "./fileSystem";
+import type { Notebooks } from "./notebooks";
 import { extend } from "./observed";
 import type { Timelines } from "./timelines";
-import { unfinished } from "./unfinished";
 
 type Api = typeof vscode.workspace;
 
@@ -28,6 +28,7 @@ export class Workspace {
   constructor(
     private readonly host: Host,
     private readonly documents: Documents,
+    private readonly notebooks: Notebooks,
     private readonly timelines: Timelines,
   ) {
     const { folders, trusted } = host.init.workspace;
@@ -98,12 +99,13 @@ export class Workspace {
     return this.trusted ? this.host.window.workspace.isTrusted(folder) : Promise.resolve(false);
   }
 
-  api(extension: Extension): Api {
+  /** All but `registerTaskProvider`, which is another name for that of `tasks`. */
+  api(extension: Extension): Omit<Api, "registerTaskProvider"> {
     const part = this;
     const { documents, files, configuration, host } = this;
     const { workspace } = host.init;
     const window = host.window.documents;
-    const done = extend(this.timelines.api(extension), {
+    return extend(extend(this.notebooks.workspaceApi(extension), this.timelines.api(extension)), {
       fs: files.fs,
       get rootPath() {
         return part.list[0]?.uri.fsPath;
@@ -136,7 +138,6 @@ export class Workspace {
       onDidChangeTextDocument: extension.event(documents.changed.event),
       onWillSaveTextDocument: documents.onWillSave(extension),
       onDidSaveTextDocument: extension.event(documents.saved.event),
-      notebookDocuments: [],
       ...files.events(extension),
       getConfiguration: (section?: string, scope?: vscode.ConfigurationScope | null) => configuration.get(section, scope),
       onDidChangeConfiguration: configuration.onDidChange(extension),
@@ -148,6 +149,5 @@ export class Workspace {
       decode: (content: Uint8Array, options: { readonly encoding?: string; readonly uri?: vscode.Uri } = {}) => window.decode(content, { encoding: options.encoding, uri: options.uri }),
       encode: (content: string, options: { readonly encoding?: string; readonly uri?: vscode.Uri } = {}) => window.encode(content, { encoding: options.encoding, uri: options.uri }),
     } satisfies Partial<Api>);
-    return unfinished<Api>("workspace", done);
   }
 }

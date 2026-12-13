@@ -7,6 +7,7 @@ import type { EditData, EditMetadata, IconData, MarkdownData, RangeData, Selecti
 import { editEntries, isUri, MarkdownString, Position, Range, Selection, SnippetString, ThemeIcon, Uri } from "./api/basics";
 import { EndOfLine } from "./api/enums";
 import { CancellationTokenSource } from "./api/events";
+import { fromNotebookEdit } from "./convertNotebooks";
 import type { Extension } from "./extension";
 
 /** Extensions always get a token, also when the window has no use for one. */
@@ -37,6 +38,8 @@ export async function fromWorkspaceEdit(edit: vscode.WorkspaceEdit): Promise<Edi
       const { contents, ...options } = entry.options as { contents?: Uint8Array | vscode.DataTransferFile };
       const bytes = contents && "data" in contents && typeof contents.data === "function" ? await contents.data() : (contents as Uint8Array | undefined);
       found.push({ kind: "file", from: entry.from, to: entry.to, options: { ...options, contents: bytes }, metadata });
+    } else {
+      found.push({ kind: "notebook", uri: entry.uri, edit: fromNotebookEdit(entry.edit), metadata });
     }
   }
   return found;

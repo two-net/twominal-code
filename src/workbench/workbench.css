@@ -2419,6 +2419,12 @@ ins.search-replacement {
   pointer-events: auto;
 }
 
+/* Another tab is shown. What is in it keeps its size, and frames go on. */
+.custom-editor.kept.out-of-sight {
+  visibility: hidden;
+  pointer-events: none;
+}
+
 /* It keeps running: "display: none" could stop its movements and lose its size. */
 .webview.hidden {
   visibility: hidden;
@@ -2426,7 +2432,7 @@ ins.search-replacement {
 }
 
 /* Something is dragged over it. */
-.webview-layer.held .webview {
+.frames-held .webview {
   pointer-events: none;
 }
 
@@ -2458,6 +2464,390 @@ ins.search-replacement {
 .webview-find-count {
   flex: 1;
   color: var(--wb-fg-muted);
+}
+
+/* ---- Notebooks ----
+
+   The cells lie over the page with their outputs, which is as high as all of
+   them. So the mouse goes through to it, but for what the window draws. */
+
+.notebook-editor {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.notebook-message {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 100%;
+  padding: 24px;
+  text-align: center;
+  color: var(--wb-fg-muted);
+}
+
+.notebook-message-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.notebook-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+  height: 32px;
+  padding: 0 8px;
+  overflow: hidden;
+  white-space: nowrap;
+  border-bottom: 1px solid var(--wb-border);
+}
+
+.notebook-toolbar .action-button.labelled,
+.notebook-between .action-button.labelled {
+  gap: 4px;
+  flex: none;
+}
+
+.notebook-find {
+  align-items: flex-start;
+  top: 32px;
+}
+
+.notebook-find-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.notebook-find-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.notebook-toolbar-line {
+  width: 1px;
+  height: 16px;
+  margin: 0 4px;
+  background: var(--wb-border);
+}
+
+.notebook-toolbar-space {
+  flex: 1;
+}
+
+.notebook-scroll {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden auto;
+  outline: none;
+  /* The layout keeps what one reads in its place itself. */
+  overflow-anchor: none;
+}
+
+.notebook-content {
+  position: relative;
+  min-height: 100%;
+  /* The last cell can be read at the top, too. */
+  padding-bottom: 50vh;
+  box-sizing: border-box;
+}
+
+.notebook-page {
+  position: absolute;
+  inset: 0;
+}
+
+.notebook-page > .webview {
+  width: 100%;
+  height: 100%;
+}
+
+.notebook-cells {
+  position: relative;
+  pointer-events: none;
+}
+
+.notebook-between {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 22px;
+  margin: 0 24px 0 56px;
+  pointer-events: auto;
+}
+
+.notebook-between::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 1px;
+  background: var(--wb-border);
+  opacity: 0;
+}
+
+.notebook-between:is(:hover, :focus-within)::before {
+  opacity: 1;
+}
+
+.notebook-between.drop::before {
+  height: 2px;
+  background: var(--wb-cell-focus);
+  opacity: 1;
+}
+
+.notebook-between-buttons {
+  position: relative;
+  display: flex;
+  gap: 4px;
+  opacity: 0;
+}
+
+.notebook-between:is(:hover, :focus-within) > .notebook-between-buttons {
+  opacity: 1;
+}
+
+.notebook-between .action-button {
+  background: var(--wb-widget-bg);
+  border: 1px solid var(--wb-border);
+}
+
+.notebook-cell {
+  position: relative;
+}
+
+/* A bar at the left says which cells are selected. */
+.notebook-cell::before {
+  content: "";
+  position: absolute;
+  left: 6px;
+  top: 0;
+  bottom: 0;
+  width: 3px;
+  border-radius: 2px;
+}
+
+.notebook-cell.selected::before {
+  background: var(--wb-cell-selected);
+}
+
+.notebook-cell.focused::before {
+  background: var(--wb-cell-focus);
+}
+
+.cell-gutter {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 56px;
+  pointer-events: auto;
+  cursor: grab;
+}
+
+.cell-run {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 6px 6px 0 12px;
+  cursor: default;
+}
+
+.cell-order {
+  flex: 1 0 100%;
+  text-align: right;
+  font-family: var(--vscode-editor-font-family, monospace);
+  font-size: 11px;
+  white-space: pre;
+  color: var(--wb-fg-muted);
+}
+
+.cell-body {
+  position: relative;
+  margin: 0 24px 0 56px;
+}
+
+.cell-input {
+  pointer-events: auto;
+  border: 1px solid var(--wb-cell-border);
+  border-radius: 4px;
+  background: var(--wb-cell-bg);
+}
+
+.notebook-cell.editing .cell-input {
+  border-color: var(--wb-cell-focus);
+}
+
+.cell-editor {
+  overflow: hidden;
+}
+
+.cell-editor :is(.monaco-editor, .monaco-editor-background, .margin) {
+  background-color: transparent;
+  outline: none;
+}
+
+.cell-toolbar {
+  position: absolute;
+  right: 12px;
+  top: -13px;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  height: 26px;
+  padding: 0 2px;
+  border: 1px solid var(--wb-border);
+  border-radius: 4px;
+  background: var(--wb-widget-bg);
+  pointer-events: auto;
+  visibility: hidden;
+}
+
+.notebook-cell:is(.focused, .hovered, :hover, :focus-within) > .cell-body > .cell-toolbar {
+  visibility: visible;
+}
+
+.cell-status-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 22px;
+  padding: 0 8px;
+  overflow: hidden;
+  white-space: nowrap;
+  font-size: 11px;
+  color: var(--wb-fg-muted);
+}
+
+.cell-status,
+.cell-status-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+}
+
+.cell-status-item {
+  height: 100%;
+  padding: 0 2px;
+  border: none;
+  background: none;
+  font: inherit;
+  color: inherit;
+}
+
+button.cell-status-item {
+  cursor: pointer;
+}
+
+button.cell-status-item:hover {
+  color: var(--wb-fg);
+}
+
+.cell-status-space {
+  flex: 1;
+}
+
+.cell-status.succeeded .codicon {
+  color: var(--wb-cell-succeeded);
+}
+
+.cell-status.failed .codicon {
+  color: var(--wb-cell-failed);
+}
+
+.cell-collapsed {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  box-sizing: border-box;
+  max-width: 100%;
+  height: 26px;
+  padding: 0 8px;
+  overflow: hidden;
+  border: none;
+  background: none;
+  color: var(--wb-fg-muted);
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.cell-collapsed > code {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: pre;
+}
+
+.notebook-cell > .cell-collapsed {
+  margin: 0 24px 0 56px;
+}
+
+.cell-output-gutter {
+  position: absolute;
+  left: 28px;
+  bottom: 4px;
+  pointer-events: auto;
+  opacity: 0;
+}
+
+.notebook-cell:is(.focused, .hovered, :hover) > .cell-output-gutter,
+.cell-output-gutter:focus-within {
+  opacity: 1;
+}
+
+.notebook-diff .changes-file-header {
+  width: 100%;
+  border: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+}
+
+.notebook-diff-same,
+.notebook-diff-part {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  box-sizing: border-box;
+  width: 100%;
+  height: 24px;
+  padding: 0 12px;
+  border: none;
+  background: none;
+  font: inherit;
+  color: var(--wb-fg-muted);
+}
+
+button:is(.notebook-diff-same, .notebook-diff-part) {
+  cursor: pointer;
+}
+
+button:is(.notebook-diff-same, .notebook-diff-part):hover {
+  color: var(--wb-fg);
+}
+
+.notebook-diff-pictures {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  padding: 8px 12px;
+}
+
+.notebook-diff-pictures img {
+  max-width: 100%;
+  background: #ffffff;
 }
 
 /* ---- Settings editor ---- */

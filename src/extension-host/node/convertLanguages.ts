@@ -34,6 +34,7 @@ import { editEntries, isUri, Location, MarkdownString, Position, Range, SnippetS
 import { CompletionItemKind, DiagnosticSeverity, SymbolKind, SyntaxTokenType } from "./api/enums";
 import * as types from "./api/languageTypes";
 import { fromMarkdown, fromMarkdowns, fromRange, fromTextEdit, fromWorkspaceEdit, toRange } from "./convert";
+import { toNotebookEdit } from "./convertNotebooks";
 import type { KeptList } from "./kept";
 
 type Text = string | vscode.MarkdownString;
@@ -234,6 +235,7 @@ export function toWorkspaceEdit(data: readonly EditData[]): WorkspaceEdit {
   for (const one of data) {
     if (one.kind === "text") edit.replace(one.uri as Uri, toRange(one.range), one.text, one.metadata);
     else if (one.kind === "snippet") editEntries.get(edit)!.push({ kind: "snippet", uri: one.uri as Uri, edit: new SnippetTextEdit(toRange(one.range), new SnippetString(one.snippet)), metadata: one.metadata });
+    else if (one.kind === "notebook") editEntries.get(edit)!.push({ kind: "notebook", uri: one.uri as Uri, edit: toNotebookEdit(one.edit), metadata: one.metadata });
     else {
       const [from, to] = [one.from as Uri | undefined, one.to as Uri | undefined];
       if (from && to) edit.renameFile(from, to, one.options, one.metadata);

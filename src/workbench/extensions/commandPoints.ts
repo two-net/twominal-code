@@ -62,6 +62,7 @@ export function registerCommandPoints(): void {
         registerCommand({
           id,
           title,
+          shortTitle: text(command.shortTitle),
           category: text(command.category),
           icon: commandIcon(extension, command.icon),
           precondition: text(command.enablement),

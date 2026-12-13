@@ -12,6 +12,9 @@ import type { HostRun } from "../../../extension-host/client/hostClient";
 import type { EditorData, EditorOptionsData, RangeData, SelectionData, TabGroupData, TabInputData, WindowServices } from "../../../extension-host/protocol/services";
 import { closeEntries } from "../../editor/editorActions";
 import { editors, inputName, isDirty, type EditorEntry, type EditorGroup, type EditorInput } from "../../editor/editors";
+import { comparesCells } from "../../notebook/NotebookDiffPage";
+import { NotebookInput } from "../../notebook/notebookInput";
+import { notebooks } from "../../notebook/notebooks";
 import { Decorations } from "./decorations";
 import { monacoRange, monacoUri, rangeData, type HostDocuments } from "./documents";
 
@@ -45,13 +48,17 @@ function inputData(input: EditorInput): TabInputData {
   switch (input.kind) {
     case "text":
       return { kind: "text", uri: input.file.resource };
-    case "diff":
-      return { kind: "diff", original: input.original.uri, modified: (input.modifiedModel ?? input.modified.model).uri };
+    case "diff": {
+      const sides = { original: input.original.uri, modified: (input.modifiedModel ?? input.modified.model).uri };
+      const type = comparesCells(input);
+      return type === undefined ? { kind: "diff", ...sides } : { kind: "notebookDiff", ...sides, type };
+    }
     case "image":
     case "binary":
       return { kind: "text", uri: monaco.Uri.file(input.path) };
     default: {
       if (input.type === "terminalEditor") return { kind: "terminal" };
+      if (input instanceof NotebookInput) return { kind: "notebook", uri: input.resource, type: input.editorType };
       if (input.editorType && input.resource) return { kind: "custom", uri: input.resource, viewType: input.editorType };
       const viewType = input.context?.activeWebviewPanelId;
       return typeof viewType === "string" ? { kind: "webview", viewType } : { kind: "other" };
@@ -248,6 +255,13 @@ export function editorServices(hostEditors: HostEditors): WindowServices["editor
 
   return {
     show: async (given, { column, preserveFocus, preview, selection }) => {
+      const cell = monaco.editor.getModel(monacoUri(given));
+      if (cell && notebooks.withCell(cell)) {
+        const group = column === undefined ? undefined : groupFor(column);
+        await editors.openResource(cell.uri, { group, preserveFocus, preview, selection: selection && monacoRange(selection) });
+        hostEditors.sync();
+        return editors.groups.peek().map((one) => hostEditors.shownBy(one, cell)).find((id) => id !== undefined);
+      }
       const file = await textFiles.openResource(monacoUri(given));
       const group = groupFor(column, (one) => !!one.find(file.resource.toString()));
       editors.openInput({ kind: "text", id: file.resource.toString(), file }, { group, preserveFocus, preview, selection: selection && monacoRange(selection) });

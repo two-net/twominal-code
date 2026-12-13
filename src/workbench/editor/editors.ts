@@ -51,6 +51,9 @@ export interface DiffInput {
   dispose(): void;
 }
 
+/** Shows some differences in another way than as two texts, as those of notebooks. */
+export const diffView = signal<(input: DiffInput) => ComponentChildren>(() => undefined);
+
 export interface BinaryInput {
   kind: "binary";
   id: string;
@@ -78,8 +81,13 @@ export interface CustomInput {
   /** What menus and key bindings know about it. */
   context?: Readonly<Record<string, unknown>>;
   render(): ComponentChildren;
+  /** It stays on the page, out of sight, while another tab is shown. */
+  readonly keepMounted?: boolean;
   /** Takes the keyboard focus. Without it, its first control does. */
   focus?(): void;
+  /** If there are texts in it: the editor that has the cursor, and all of them. */
+  codeEditor?(): monaco.editor.ICodeEditor | undefined;
+  codeEditors?(): monaco.editor.ICodeEditor[];
   /** No tab shows it any more. */
   dispose?(): void;
   /** Asks the user, if something would be lost that is no document. */
@@ -295,6 +303,13 @@ export function setEditorChooser(chooser: EditorChooser): void {
   choose = chooser;
 }
 
+/** Opens what is at addresses of a scheme, if that is no file, such as a cell in a notebook. */
+export type PlaceOpener = (uri: monaco.Uri, options: OpenOptions) => Promise<EditorEntry>;
+const openers = new Map<string, PlaceOpener>();
+export function setPlaceOpener(scheme: string, opener: PlaceOpener): void {
+  openers.set(scheme, opener);
+}
+
 /** What `reopenClosedEditor` can bring back. */
 interface ClosedEditor {
   path: string;
@@ -375,6 +390,8 @@ class Editors {
 
   /** Opens what is at any address: of a file, an untitled file, or one that an extension provides. */
   async openResource(uri: monaco.Uri, options: OpenOptions & { type?: string } = {}): Promise<EditorEntry> {
+    const opener = openers.get(uri.scheme);
+    if (opener) return opener(uri, options);
     const custom = options.type === OWN_EDITOR ? undefined : choose(uri, options.type);
     if (custom) return this.openInput(custom, options);
     const file = await textFiles.openResource(uri);

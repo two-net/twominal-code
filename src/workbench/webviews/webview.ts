@@ -12,7 +12,7 @@ import { errorMessage, webviewPort, webviewRemove, webviewSet } from "../../plat
 import { mainLog } from "../output/output";
 import { keybindingService } from "../services";
 import { pageTheme } from "../themes/pageTheme";
-import { frameLayer, keepOver } from "./layer";
+import { frameLayer, holdWhileDragging, keepOver } from "./layer";
 import { composePage } from "./page";
 
 export interface WebviewOptions {
@@ -100,6 +100,8 @@ export class Webview implements Disposable {
       retain: boolean;
       /** The user can search in it. */
       find?: boolean;
+      /** Its frame is in the element that it is shown in, and moves with it. If that goes off the page, so does what runs in the frame. */
+      inPlace?: boolean;
     },
     /** What the page kept with `setState`. */
     public state?: unknown,
@@ -276,18 +278,21 @@ export class Webview implements Disposable {
   /** Shows it over an element, until that is let go. */
   show(element: HTMLElement): Disposable {
     this.place?.over.dispose();
+    const { inPlace } = this.kind;
+    if (this.frame && inPlace && this.frame.parentElement !== element) this.unload();
     if (!this.frame) {
       this.frame = document.createElement("iframe");
       this.frame.className = "webview";
       this.frame.setAttribute("sandbox", SANDBOX);
       this.frame.allow = ALLOW;
       this.frame.tabIndex = -1;
-      frameLayer().append(this.frame);
+      if (inPlace) holdWhileDragging();
+      (inPlace ? element : frameLayer()).append(this.frame);
       this.load();
     }
     const { frame } = this;
     this.wasShown = true;
-    const place = { element, over: keepOver(frame, element) };
+    const place = { element, over: inPlace ? { dispose: () => undefined } : keepOver(frame, element) };
     this.place = place;
     frame.classList.remove("hidden");
     return toDisposable(() => {

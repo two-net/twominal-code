@@ -99,9 +99,15 @@ const GITHUB_EDITS = {
   "src/flows.ts": [/new DeviceCodeFlow\(\),/, "...(Config.gitHubClientId ? [new DeviceCodeFlow()] : []),"],
 };
 
+/** Copying an output and opening it as a text is the app's own. */
+function withoutOutputCommands({ contributes, enabledApiProposals, ...manifest }) {
+  const stays = ({ command }) => !command.startsWith("notebook.cellOutput.");
+  return { ...manifest, contributes: { ...contributes, commands: contributes.commands.filter(stays), menus: Object.fromEntries(Object.entries(contributes.menus).map(([menu, items]) => [menu, items.filter(stays)])) } };
+}
+
 /**
  * Those with a program:
- *   parts     what is put together from which source; the first is the one that the app starts
+ *   parts     what is put together from which source; the first is the one that the app starts, if there are any
  *   pages     the same for what runs in a page of the extension
  *   files     what is taken as it is, from the extension or from a package: that, and the path in it
  *   standIns  modules of the extension itself that are replaced
@@ -140,11 +146,19 @@ const PROGRAMS = [
     change: withoutInterface,
   },
   { name: "github-authentication", parts: { "dist/extension.js": "src/extension.ts" }, edits: GITHUB_EDITS },
+  // Files of Jupyter, and what draws the outputs of all notebooks.
+  {
+    name: "ipynb",
+    parts: { "dist/ipynbMain.node.js": "src/ipynbMain.node.ts", "dist/notebookSerializerWorker.js": "src/notebookSerializerWorker.ts" },
+    pages: { "notebook-out/cellAttachmentRenderer.js": "notebook-src/cellAttachmentRenderer.ts" },
+    change: withoutOutputCommands,
+  },
+  { name: "notebook-renderers", pages: { "renderer-out/index.js": "src/index.ts" } },
 ];
 const ALL = [...DECLARATIVE, ...PROGRAMS.map(({ name }) => name)];
 
 /** What only building or testing them needs. */
-const LEFT_OUT = new Set(["build", "scripts", "types", "test", "test-workspace", "src", "preview-src", "markdown-editor-src", "notebook", "node_modules", "demo.png", "cgmanifest.json", "package-lock.json", ".npmrc", ".npmignore", ".gitignore"]);
+const LEFT_OUT = new Set(["build", "scripts", "types", "test", "test-workspace", "src", "preview-src", "markdown-editor-src", "notebook", "notebook-src", "node_modules", "demo.png", "cgmanifest.json", "package-lock.json", ".npmrc", ".npmignore", ".gitignore"]);
 const wanted = (path) => {
   const name = basename(path);
   return !LEFT_OUT.has(name) && !name.startsWith(".vscode") && !/^(tsconfig|esbuild).*/.test(name) && !/\.md$/i.test(name);
@@ -218,9 +232,10 @@ function installPackages() {
 }
 
 /** The manifest as the app takes it. */
-function settle(manifest, { parts, change = (same) => same }) {
-  const { browser, aiKey, scripts: _scripts, dependencies, devDependencies, overrides, ...rest } = manifest;
-  return change({ ...rest, main: `./${Object.keys(parts)[0]}` });
+function settle(manifest, { parts = {}, change = (same) => same }) {
+  const { browser, main, aiKey, scripts: _scripts, dependencies, devDependencies, overrides, ...rest } = manifest;
+  const [first] = Object.keys(parts);
+  return change({ ...rest, ...(first && { main: `./${first}` }) });
 }
 
 /** Packages that are in one of the programs, by name and version. */
@@ -246,7 +261,7 @@ function notices() {
   return `The programs of the extensions that come with Twominal Code contain these packages.\n${line}${[...taken].sort(([a], [b]) => (a < b ? -1 : 1)).map(of).join(line)}`;
 }
 
-async function bundle(to, { name, parts, pages = {}, files = {}, standIns = {}, edits = {} }) {
+async function bundle(to, { name, parts = {}, pages = {}, files = {}, standIns = {}, edits = {} }) {
   const from = join(source, name);
   const replaced = new Map(Object.entries(standIns).map(([module, by]) => [join(from, module), standIn(by)]));
   const changed = new Map(Object.entries(edits).map(([module, edit]) => [join(from, module), edit]));

@@ -1,7 +1,7 @@
 // Tells the extension host of every open text, and does for extensions what
 // they ask of one (SRS EXT-6).
 
-import { effect } from "@preact/signals";
+import { effect, type ReadonlySignal } from "@preact/signals";
 import { StandaloneServices } from "monaco-editor/editor/standalone/browser/standaloneServices";
 import { ILanguageConfigurationService } from "monaco-editor/editor/common/languages/languageConfigurationRegistry";
 import { DisposableStore, type Disposable } from "../../../base/event";
@@ -12,11 +12,13 @@ import { registerSaveParticipant } from "../../../editor-core/saveFlow";
 import { textFiles } from "../../../editor-core/textFiles";
 import type { TextFile } from "../../../editor-core/textFile";
 import type { HostRun } from "../../../extension-host/client/hostClient";
-import type { RangeData, UriLike, WindowServices } from "../../../extension-host/protocol/services";
+import type { DocumentData, RangeData, UriLike, WindowServices } from "../../../extension-host/protocol/services";
 import { settingValue } from "../../config/settingValue";
 import { unsaved } from "../../editor/documents";
 import { saveAs, saveFile } from "../../editor/editorActions";
 import { editors } from "../../editor/editors";
+import { CELL_SCHEME, type Cell } from "../../notebook/notebookModel";
+import { notebooks } from "../../notebook/notebooks";
 import { tryEditData } from "./edits";
 
 /** Extensions do not get to see texts that are longer. */
@@ -34,6 +36,16 @@ interface Followed extends Disposable {
   sendState(): void;
 }
 
+/** What else there is to know about a text. */
+interface State {
+  dirty: ReadonlySignal<boolean>;
+  encoding?: ReadonlySignal<string>;
+  /** If the text itself may not know it. */
+  language?: ReadonlySignal<string>;
+}
+const stateOf = (state: State | undefined) => ({ dirty: state?.dirty.peek() ?? false, encoding: state?.encoding?.peek() ?? "utf8" });
+const dataOf = (model: monaco.editor.ITextModel, state: ReturnType<typeof stateOf>, language = model.getLanguageId()): DocumentData => ({ uri: model.uri, language, version: model.getVersionId(), eol: model.getEOL(), lines: model.getLinesContent(), ...state });
+
 /** The open texts as the host knows them. */
 export class HostDocuments {
   private readonly followed = new Map<string, Followed>();
@@ -41,6 +53,8 @@ export class HostDocuments {
   /** Texts without a file of their own, such as the left side of a diff. */
   private shown: readonly monaco.editor.ITextModel[] = [];
   private files: readonly TextFile[] = [];
+  /** Cells of notebooks, which the host opens and closes with their notebooks. */
+  private readonly cells = new Map<string, Followed>();
 
   constructor(private readonly run: HostRun) {}
 
@@ -52,7 +66,7 @@ export class HostDocuments {
         this.sync();
       }),
     });
-    store.add({ dispose: () => this.followed.forEach((one) => one.dispose()) });
+    store.add({ dispose: () => [...this.followed.values(), ...this.cells.values()].forEach((one) => one.dispose()) });
     store.add(
       StandaloneServices.get(ILanguageConfigurationService).onDidChange((event) => {
         for (const language of this.languages) if (event.affects(language)) this.sendWords(language);
@@ -76,7 +90,20 @@ export class HostDocuments {
   }
 
   has(model: monaco.editor.ITextModel | null | undefined): boolean {
-    return !!model && this.followed.get(model.uri.toString())?.model === model;
+    if (!model) return false;
+    const address = model.uri.toString();
+    return (this.followed.get(address) ?? this.cells.get(address))?.model === model;
+  }
+
+  /** The text of a cell, as the host has to have it, which then hears of changes. `dirty` is that of the notebook. */
+  followCell(cell: Cell, dirty: ReadonlySignal<boolean>): DocumentData {
+    const address = cell.uri.toString();
+    if (!this.cells.has(address)) this.cells.set(address, this.follow(cell.model, { dirty, language: cell.language }));
+    return dataOf(cell.model, { dirty: dirty.peek(), encoding: "utf8" }, cell.language.peek());
+  }
+  letGo(cell: Cell): void {
+    this.cells.get(cell.uri.toString())?.dispose();
+    this.cells.delete(cell.uri.toString());
   }
 
   /** The texts that editors show now, with and without files. */
@@ -88,14 +115,18 @@ export class HostDocuments {
   private sync(): void {
     const wanted = new Map<string, [monaco.editor.ITextModel, TextFile | undefined]>();
     for (const file of this.files) wanted.set(file.resource.toString(), [file.model, file]);
-    for (const model of this.shown) if (!model.isDisposed() && !wanted.has(model.uri.toString())) wanted.set(model.uri.toString(), [model, undefined]);
+    for (const model of this.shown) if (!model.isDisposed() && model.uri.scheme !== CELL_SCHEME && !wanted.has(model.uri.toString())) wanted.set(model.uri.toString(), [model, undefined]);
     for (const [key, one] of [...this.followed]) {
       if (wanted.get(key)?.[0] === one.model) continue;
       this.followed.delete(key);
       one.dispose();
       this.run.host.documents.onClosed(one.model.uri);
     }
-    for (const [key, [model, file]] of wanted) if (!this.followed.has(key) && model.getValueLength() <= MAX_LENGTH) this.followed.set(key, this.follow(model, file));
+    for (const [key, [model, file]] of wanted) {
+      if (this.followed.has(key) || model.getValueLength() > MAX_LENGTH) continue;
+      this.run.host.documents.onOpened(dataOf(model, stateOf(file)));
+      this.followed.set(key, this.follow(model, file));
+    }
   }
 
   private sendWords(language: string): void {
@@ -103,7 +134,7 @@ export class HostDocuments {
     this.run.host.documents.onWords(language, source, flags);
   }
 
-  private follow(model: monaco.editor.ITextModel, file: TextFile | undefined): Followed {
+  private follow(model: monaco.editor.ITextModel, file: State | undefined): Followed {
     const { documents } = this.run.host;
     const { uri } = model;
     const words = (language: string) => {
@@ -112,7 +143,7 @@ export class HostDocuments {
       this.sendWords(language);
     };
     const store = new DisposableStore();
-    const stateNow = () => ({ dirty: file?.dirty.peek() ?? false, encoding: file?.encoding.peek() ?? "utf8" });
+    const stateNow = () => stateOf(file);
     let state = stateNow();
     let disposed = false;
     store.add({ dispose: () => void (disposed = true) });
@@ -123,7 +154,6 @@ export class HostDocuments {
       documents.onState(uri, now);
     };
     words(model.getLanguageId());
-    documents.onOpened({ uri, language: model.getLanguageId(), version: model.getVersionId(), eol: model.getEOL(), lines: model.getLinesContent(), ...state });
     store.add(
       model.onDidChangeContent(({ versionId, eol, changes, isUndoing, isRedoing }) => {
         state = { ...state, dirty: stateNow().dirty };
@@ -139,13 +169,22 @@ export class HostDocuments {
     store.add(
       model.onDidChangeLanguage(({ newLanguage }) => {
         words(newLanguage);
-        documents.onLanguage(uri, newLanguage);
+        if (!file?.language) documents.onLanguage(uri, newLanguage);
       }),
     );
+    // That of a cell can be one that the window does not know.
+    let language = file?.language?.peek();
+    store.add({
+      dispose: effect(() => {
+        const next = file?.language?.value;
+        if (next !== undefined && next !== language) documents.onLanguage(uri, next);
+        language = next;
+      }),
+    });
     if (file) {
       store.add({
         dispose: effect(() => {
-          void [file.dirty.value, file.encoding.value];
+          void [file.dirty.value, file.encoding?.value];
           // A change of the text says itself whether the document is dirty, and it comes after this.
           queueMicrotask(sendState);
         }),
@@ -187,6 +226,7 @@ export function documentServices({ host, store }: HostRun): WindowServices["docu
   return {
     open: async (given, encoding) => {
       const uri = monacoUri(given);
+      if (notebooks.withCell(monaco.editor.getModel(uri))) return uri;
       const known = textFiles.byUri(uri.toString());
       const file = known ?? (await textFiles.openResource(uri, { encoding }));
       if (known && encoding && known.encoding.peek() !== encoding) {
@@ -203,7 +243,8 @@ export function documentServices({ host, store }: HostRun): WindowServices["docu
       keepForAWhile(file);
       return file.resource;
     },
-    save: (uri) => saveFile(fileOf(uri)),
+    // A cell is saved with its notebook.
+    save: (uri) => saveFile(notebooks.withCell(monaco.editor.getModel(monacoUri(uri)))?.notebook ?? fileOf(uri)),
     saveAs: async (uri) => (await saveAs(fileOf(uri)))?.resource,
     saveAll: async (untitledToo) => {
       const results: boolean[] = [];
@@ -212,7 +253,9 @@ export function documentServices({ host, store }: HostRun): WindowServices["docu
     },
     setLanguage: async (uri, language) => {
       if (!monaco.languages.getLanguages().some(({ id }) => id === language)) throw new Error(`Unknown language id: ${language}`);
-      monaco.editor.setModelLanguage(fileOf(uri).model, language);
+      const cell = notebooks.withCell(monaco.editor.getModel(monacoUri(uri)));
+      if (cell) cell.notebook.setLanguage(cell.cell, language);
+      else monaco.editor.setModelLanguage(fileOf(uri).model, language);
     },
     languages: async () => [...new Set(monaco.languages.getLanguages().map(({ id }) => id))],
     onContentProvider: (id, scheme) => {

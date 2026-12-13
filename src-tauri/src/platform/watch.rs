@@ -17,7 +17,7 @@ use notify_debouncer_full::notify::{Event, EventKind, RecommendedWatcher, Recurs
 use notify_debouncer_full::{new_debouncer, DebounceEventResult, Debouncer, RecommendedCache};
 use serde::{Deserialize, Serialize};
 use tauri::ipc::Channel;
-use tauri::{Runtime, State, WebviewWindow};
+use tauri::{Manager, Runtime, State, WebviewWindow};
 
 use super::error::{Error, Result};
 
@@ -39,15 +39,35 @@ pub struct Change {
 
 type Watcher = Debouncer<RecommendedWatcher, RecommendedCache>;
 
-/// The running watches, by window and the window's own id for each.
+/// The running watches, by window and the window's own id for each. `None`
+/// while it starts.
 #[derive(Default)]
 pub struct Watchers {
-    inner: Mutex<HashMap<(String, u32), Watcher>>,
+    inner: Mutex<HashMap<(String, u32), Option<Watcher>>>,
 }
 
 impl Watchers {
-    fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<(String, u32), Watcher>> {
+    fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<(String, u32), Option<Watcher>>> {
         self.inner.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Keeps what `start` gives, unless the window closes meanwhile.
+    fn keep(&self, key: (String, u32), start: impl FnOnce() -> Result<Watcher>) -> Result<()> {
+        self.lock().insert(key.clone(), None);
+        let started = start();
+        let mut watchers = self.lock();
+        match started {
+            Ok(watcher) => {
+                if let Some(place) = watchers.get_mut(&key) {
+                    *place = Some(watcher);
+                }
+                Ok(())
+            }
+            Err(err) => {
+                watchers.remove(&key);
+                Err(err)
+            }
+        }
     }
 
     /// Stops every watch of a window that has closed.
@@ -58,18 +78,37 @@ impl Watchers {
 
 /// Starts watching `path`, with `recursive` everything under it, too. Changes
 /// arrive on `channel` as batches; `id` names this watch for `watch_stop`.
+///
+/// This first reads what is in the folder, which can take a second in a large
+/// one. So it must not run on the main thread, where no window could draw
+/// meanwhile (SRS PERF-1).
 #[tauri::command]
-pub fn watch_start<R: Runtime>(
+pub async fn watch_start<R: Runtime>(
     window: WebviewWindow<R>,
-    watchers: State<'_, Watchers>,
     id: u32,
     path: PathBuf,
     excludes: Vec<String>,
     recursive: bool,
     channel: Channel<Vec<Change>>,
 ) -> Result<()> {
-    let exclude = glob_set(&excludes);
-    let root = path.clone();
+    let key = (window.label().to_owned(), id);
+    tauri::async_runtime::spawn_blocking(move || {
+        window
+            .state::<Watchers>()
+            .keep(key, || start(&path, &excludes, recursive, channel))
+    })
+    .await
+    .map_err(|e| Error::new("EIO", e.to_string()))?
+}
+
+fn start(
+    path: &Path,
+    excludes: &[String],
+    recursive: bool,
+    channel: Channel<Vec<Change>>,
+) -> Result<Watcher> {
+    let exclude = glob_set(excludes);
+    let root = path.to_path_buf();
     let mut debouncer =
         new_debouncer(
             DEBOUNCE,
@@ -98,12 +137,9 @@ pub fn watch_start<R: Runtime>(
         RecursiveMode::NonRecursive
     };
     debouncer
-        .watch(&path, mode)
+        .watch(path, mode)
         .map_err(|e| Error::new("EIO", format!("cannot watch {}: {e}", path.display())))?;
-    watchers
-        .lock()
-        .insert((window.label().to_owned(), id), debouncer);
-    Ok(())
+    Ok(debouncer)
 }
 
 #[tauri::command]
@@ -243,6 +279,29 @@ mod tests {
         .into_iter()
         .map(|c| (c.kind, c.path))
         .collect()
+    }
+
+    fn watcher() -> Result<Watcher> {
+        new_debouncer(DEBOUNCE, None, |_: DebounceEventResult| {})
+            .map_err(|e| Error::new("EIO", e.to_string()))
+    }
+
+    #[test]
+    fn a_watch_is_kept_until_its_window_closes() {
+        let watchers = Watchers::default();
+        let key = |id| ("w1".to_owned(), id);
+        watchers.keep(key(1), watcher).unwrap();
+        assert!(watchers.lock()[&key(1)].is_some());
+        // It closes while another one starts.
+        watchers
+            .keep(key(2), || {
+                watchers.window_destroyed("w1");
+                watcher()
+            })
+            .unwrap();
+        assert!(watchers.lock().is_empty());
+        assert!(watchers.keep(key(3), || Err(Error::invalid("no"))).is_err());
+        assert!(watchers.lock().is_empty());
     }
 
     const CREATE: EventKind = EventKind::Create(CreateKind::File);

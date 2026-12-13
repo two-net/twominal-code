@@ -18,7 +18,7 @@ vi.mock("../workspace", async () => {
 
 import { configuration } from "../config/configuration";
 import * as workspace from "../workspace";
-import { askForTrust, forgetPaths, parentToTrust, requestTrust, startTrust, trustedBy, trustedPaths, trustWorkspace, workspaceTrusted } from "./trust";
+import { askForTrust, forgetPaths, isFolderTrusted, parentToTrust, requestTrust, startTrust, trustedBy, trustedPaths, trustWorkspace, workspaceTrusted } from "./trust";
 
 let disk: string[] = [];
 ipc.trustList.mockImplementation(async () => [...disk]);
@@ -66,6 +66,14 @@ describe("what is trusted (EXT-10)", () => {
     vi.mocked(workspace.isUntitledWorkspace).mockReturnValue(true);
     openFolders("/home/me/src/lib", "/home/me/src/app");
     expect(workspaceTrusted.value).toBe(true);
+  });
+
+  it("goes for folders outside the window as well, and for the repository around a trusted one", async () => {
+    expect(isFolderTrusted("/home/me/src")).toBe(false);
+    await trustWorkspace();
+    expect(["/home/me/src/app/x", "/home/me/src", "/home/me/src/lib", "/tmp/x"].map(isFolderTrusted)).toEqual([true, true, false, false]);
+    await settings('{ "security.workspace.trust.enabled": false }');
+    expect(isFolderTrusted("/tmp/x")).toBe(true);
   });
 
   it("heeds the settings", async () => {

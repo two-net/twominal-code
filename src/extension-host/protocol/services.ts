@@ -406,7 +406,8 @@ export interface HostServices {
 
 export interface WindowServices {
   commands: {
-    onRegistered(id: string): void;
+    /** `modest`: the app's own command, if it has one, stays what keys and menus run. */
+    onRegistered(id: string, modest: boolean): void;
     onUnregistered(id: string): void;
     run(id: string, args: unknown[]): Promise<unknown>;
     all(): Promise<string[]>;
@@ -471,6 +472,8 @@ export interface WindowServices {
     updateFolders(start: number, remove: number, add: { uri: UriLike; name?: string }[]): Promise<void>;
     /** Asks the user to trust the workspace, if they do not yet. */
     requestTrust(extension: string, reason: string | undefined): Promise<boolean>;
+    /** Whether the user trusts a folder, which may be outside the workspace. */
+    isTrusted(folder: UriLike): Promise<boolean>;
   };
   files: {
     find(include: PatternData, exclude: PatternData | null | undefined, limit: number | undefined, token?: Token): Promise<UriLike[]>;

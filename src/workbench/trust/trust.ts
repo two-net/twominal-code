@@ -84,6 +84,16 @@ export const workspaceTrusted = computed<boolean>(() => {
   return paths.every((path) => trustedBy(path, trustedPaths.value));
 });
 
+/**
+ * Whether programs may work with what is in a folder, which may be outside the
+ * workspace. One around a trusted folder of this window counts: Git reads the
+ * configuration of a repository, whichever of its folders is open.
+ */
+export function isFolderTrusted(path: string): boolean {
+  if (!trustEnabled.peek()) return true;
+  return !!trustedBy(path, trustedPaths.peek()) || (workspaceTrusted.peek() && workspaceFolders.peek().some((folder) => isEqualOrParent(folder.path, path)));
+}
+
 /** Settings that extensions want only from the user while the workspace is not trusted. */
 export const restrictedByExtensions = signal<ReadonlySet<string>>(new Set());
 

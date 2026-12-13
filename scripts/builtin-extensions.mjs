@@ -59,12 +59,53 @@ function withoutFormattedEditor({ contributes, ...manifest }) {
   };
 }
 
+const GIT_MODULES = ["actionButton", "artifactProvider", "autofetch", "blame", "decorationProvider", "diagnostics", "editSessionIdentityProvider", "fileSystemProvider", "statusbar", "terminal", "timelineProvider"];
+/** What the app's own view does, so that both know the same repositories, and what nobody needs to be told twice. */
+const GIT_DEFAULTS = {
+  "git.openRepositoryInParentFolders": "always",
+  "git.showProgress": false,
+  "git.ignoreLegacyWarning": true,
+  "git.ignoreMissingGitWarning": true,
+  "git.ignoreWindowsGit27Warning": true,
+  "git.ignoreLimitWarning": true,
+};
+
+/** Git for other extensions only: it starts when there are some, and the app's own view is the one to see. */
+function withoutInterface({ contributes, ...manifest }) {
+  const { configuration, configurationDefaults } = contributes;
+  return {
+    ...manifest,
+    activationEvents: ["onOtherPrograms"],
+    contributes: {
+      configurationDefaults,
+      configuration: [configuration].flat().map((part) => ({
+        ...part,
+        // Commands that others run go by these. `included: false` keeps them out of the Settings editor.
+        properties: Object.fromEntries(Object.entries(part.properties).map(([key, setting]) => [key, { ...setting, included: false, ...(key in GIT_DEFAULTS && { default: GIT_DEFAULTS[key] }) }])),
+      })),
+    },
+  };
+}
+
+/**
+ * Signing in to GitHub, without the app that Microsoft has registered there for
+ * VS Code: this is another one. Until there is one for Twominal Code, whose id
+ * belongs here, users sign in with a personal access token.
+ */
+const GITHUB_CLIENT_ID = "";
+const GITHUB_EDITS = {
+  "src/config.ts": [/gitHubClientId: '\w+'/, `gitHubClientId: '${GITHUB_CLIENT_ID}'`],
+  // A code to type in on the web page needs a registered app as well.
+  "src/flows.ts": [/new DeviceCodeFlow\(\),/, "...(Config.gitHubClientId ? [new DeviceCodeFlow()] : []),"],
+};
+
 /**
  * Those with a program:
  *   parts     what is put together from which source; the first is the one that the app starts
  *   pages     the same for what runs in a page of the extension
- *   files     what is taken from a package as it is: the package, and the path in it
+ *   files     what is taken as it is, from the extension or from a package: that, and the path in it
  *   standIns  modules of the extension itself that are replaced
+ *   edits     what is different in a module: what is replaced there, and by what
  *   change    what is different in the manifest
  */
 const PROGRAMS = [
@@ -89,6 +130,16 @@ const PROGRAMS = [
     pages: { "notebook-out/katex.js": "notebook/katex.ts" },
     files: { "notebook-out/katex.min.css": ["@vscode/markdown-it-katex/katex", "dist/katex.min.css"], "notebook-out/fonts": ["@vscode/markdown-it-katex/katex", "dist/fonts"] },
   },
+  { name: "git-base", parts: { "dist/extension.js": "src/extension.ts" }, change: (manifest) => ({ ...manifest, activationEvents: [] }) },
+  {
+    name: "git",
+    parts: { "dist/main.js": "src/main.ts", "dist/askpass-main.js": "src/askpass-main.ts", "dist/git-editor-main.js": "src/git-editor-main.ts" },
+    // Git runs these when it wants to ask something.
+    files: Object.fromEntries(["askpass", "askpass-empty", "ssh-askpass", "ssh-askpass-empty", "git-editor", "git-editor-empty"].map((name) => [`dist/${name}.sh`, `src/${name}.sh`])),
+    standIns: Object.fromEntries(GIT_MODULES.map((name) => [`src/${name}.ts`, "git.mjs"])),
+    change: withoutInterface,
+  },
+  { name: "github-authentication", parts: { "dist/extension.js": "src/extension.ts" }, edits: GITHUB_EDITS },
 ];
 const ALL = [...DECLARATIVE, ...PROGRAMS.map(({ name }) => name)];
 
@@ -195,15 +246,22 @@ function notices() {
   return `The programs of the extensions that come with Twominal Code contain these packages.\n${line}${[...taken].sort(([a], [b]) => (a < b ? -1 : 1)).map(of).join(line)}`;
 }
 
-async function bundle(to, { name, parts, pages = {}, files = {}, standIns = {} }) {
+async function bundle(to, { name, parts, pages = {}, files = {}, standIns = {}, edits = {} }) {
   const from = join(source, name);
   const replaced = new Map(Object.entries(standIns).map(([module, by]) => [join(from, module), standIn(by)]));
+  const changed = new Map(Object.entries(edits).map(([module, edit]) => [join(from, module), edit]));
   const replace = {
     name: "stand-ins",
     async resolveId(id, importer, options) {
       if (!replaced.size || !id.startsWith(".")) return undefined;
       const found = await this.resolve(id, importer, { ...options, skipSelf: true });
       return found && replaced.get(found.id);
+    },
+    transform(code, id) {
+      if (!changed.has(id)) return undefined;
+      const [what, by] = changed.get(id);
+      if (!what.test(code)) throw new Error(`${id} has nothing like ${what}.`);
+      return { code: code.replace(what, by) };
     },
   };
   const make = async (file, entry, options, output) => {
@@ -223,7 +281,8 @@ async function bundle(to, { name, parts, pages = {}, files = {}, standIns = {} }
   for (const [file, entry] of Object.entries(parts)) {
     // Programs of their own can be modules of the newer kind.
     const { type } = readJson(join(from, file.startsWith("server/") ? "server/package.json" : "package.json"));
-    const external = ["vscode", "typescript", "vscode-markdown-languageserver"];
+    // Two are only tried for, and do without.
+    const external = ["vscode", "typescript", "vscode-markdown-languageserver", "supports-color", "electron"];
     await make(file, entry, { platform: "node", external, resolve: { alias: STAND_INS, mainFields: ["module", "main"] } }, { format: type === "module" ? "esm" : "cjs" });
   }
   for (const [file, entry] of Object.entries(pages)) {
@@ -231,7 +290,12 @@ async function bundle(to, { name, parts, pages = {}, files = {}, standIns = {} }
     const alias = { ...STAND_INS, ...(name === "markdown-math" && { katex: packageFolder(from, "@vscode/markdown-it-katex/katex") }) };
     await make(file, entry, { platform: "browser", resolve: { alias, mainFields: ["browser", "module", "main"] } }, { format: "esm" });
   }
-  for (const [file, [path, inside]] of Object.entries(files)) {
+  for (const [file, what] of Object.entries(files)) {
+    if (typeof what === "string") {
+      cpSync(join(from, what), join(to, file));
+      continue;
+    }
+    const [path, inside] = what;
     const folder = packageFolder(from, path);
     cpSync(join(folder, inside), join(to, file), { recursive: true, dereference: true, filter: (one) => !/\.(ttf|woff)$/.test(one) });
     takePackage(readJson(join(folder, "package.json")).name, folder);

@@ -7,7 +7,7 @@ import type { Extension } from "../extension";
 import type { Api } from "../host";
 import { ExtensionKind } from "./enums";
 import { Uri } from "./basics";
-import { Disposable } from "./events";
+import { Disposable, EventEmitter } from "./events";
 import { VerboseHover } from "./verboseHover";
 import type { ApiParts } from "./api";
 
@@ -29,14 +29,34 @@ const app: vscode.Extension<unknown> = Object.freeze({
   activate: async () => undefined,
 });
 
+/** For what never happens here. */
+const never = { enumerable: true, value: new EventEmitter<never>().event };
+/** Kinds of tabs that this app does not have, so that none is one. */
+class TabInputTextMerge {}
+class TabInputTextMultiDiff {}
+
 const proposals: Record<string, (parts: ApiParts, extension: Extension) => Additions> = {
   // A hover that can say more or less about the same thing.
   editorHoverVerbosityLevel: () => ({ "": { VerboseHover: { enumerable: true, value: VerboseHover } } }),
   // Who registers such a provider has one for a single text as well, and that one is asked.
   multiDocumentHighlightProvider: () => ({ languages: { registerMultiDocumentHighlightProvider: { enumerable: true, value: () => new Disposable(() => undefined) } } }),
-  workspaceTrust: (parts, extension) => ({
-    workspace: { requestWorkspaceTrust: { enumerable: true, value: (options?: { message?: string }) => parts.workspace.requestTrust(extension, options?.message) } },
-  }),
+  workspaceTrust: (parts, extension) => {
+    const isTrusted = (folder: vscode.Uri) => parts.workspace.isTrusted(folder);
+    return {
+      workspace: {
+        requestWorkspaceTrust: { enumerable: true, value: (options?: { message?: string }) => parts.workspace.requestTrust(extension, options?.message) },
+        isResourceTrusted: { enumerable: true, value: isTrusted },
+        // Nobody is asked about a folder that they did not open themselves.
+        requestResourceTrust: { enumerable: true, value: ({ uri }: { uri: vscode.Uri }) => isTrusted(uri) },
+        onDidChangeWorkspaceTrustedFolders: never,
+      },
+    };
+  },
+  workspaceFolderLocations: () => ({ workspace: { onDidChangeWorkspaceFolderLocations: never } }),
+  envIsConnectionMetered: () => ({ env: { isMeteredConnection: { enumerable: true, value: false }, onDidChangeMeteredConnection: never } }),
+  scmValidation: () => ({ "": { SourceControlInputBoxValidationType: { enumerable: true, value: Object.freeze({ Error: 0, Warning: 1, Information: 2 }) } } }),
+  tabInputTextMerge: () => ({ "": { TabInputTextMerge: { enumerable: true, value: TabInputTextMerge } } }),
+  tabInputMultiDiff: () => ({ "": { TabInputTextMultiDiff: { enumerable: true, value: TabInputTextMultiDiff } } }),
   extensionsAny: (parts, extension) => {
     const { all } = Object.getOwnPropertyDescriptors(parts.extensions.api(extension));
     return { extensions: { allAcrossExtensionHosts: { enumerable: true, get: () => [...(all.get!() as vscode.Extension<unknown>[]), app] } } };

@@ -10,6 +10,9 @@ import type { Extension, Extensions } from "./extension";
 import { loadProgram, type ExtensionModule } from "./loader";
 import { containedEvent } from "./workspaceContains";
 
+/** Only manifests of the app's own extensions name it: see scripts/builtin-extensions.mjs. */
+const FOR_OTHERS = "onOtherPrograms";
+
 /** How long all extensions together have for cleaning up. */
 const STOP_LIMIT = 5000;
 
@@ -66,9 +69,17 @@ export class Activator {
   /** What starts with the window: in three steps, so that the last of them find the others. */
   async startUp(): Promise<void> {
     this.begin();
+    const helpers = this.startHelpers();
     await this.activateByEvent("*");
     await this.startContained(this.options.extensions.all);
+    await helpers;
     await this.activateByEvent("onStartupFinished");
+  }
+
+  /** Those of the app that only do something for others start once there are others. */
+  private async startHelpers(): Promise<void> {
+    const others = this.options.extensions.all.some(({ data, manifest }) => !data.builtin && manifest.main);
+    if (others && !this.happened.has(FOR_OTHERS)) await this.activateByEvent(FOR_OTHERS);
   }
 
   private async startContained(extensions: readonly Extension[]): Promise<void> {
@@ -82,6 +93,7 @@ export class Activator {
 
   /** Extensions that came later get what they would have started with. */
   async catchUp(added: readonly Extension[]): Promise<void> {
+    await this.startHelpers();
     await this.startContained(added);
     for (const event of this.happened) await Promise.allSettled(added.filter((extension) => this.waitsFor(extension, event)).map((extension) => this.activate(extension, event)));
   }

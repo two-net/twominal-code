@@ -1,15 +1,17 @@
 // The `scm` namespace (SRS EXT-6): an extension has changes in groups, a
 // message to write, and knows what a file was before. The window shows it
-// next to Git.
+// next to Git. What VS Code's Git extension has is not shown: the app has its
+// own view of that. The extension is there for others, which use its API.
 
 import type * as vscode from "vscode";
-import { SCM, GIT, type CommandData, type HostScm, type ScmChangeData } from "../../protocol/scm";
+import { SCM, GIT, type CommandData, type GitRepositoryData, type HostScm, type ScmChangeData, type WindowScm } from "../../protocol/scm";
 import { asUri, fromIcon, tokenFor } from "../convert";
 import type { Extension } from "../extension";
 import type { Api, Host } from "../host";
 import { registerReference } from "../references";
 import { ThemeIcon, Uri } from "./basics";
 import type { Commands } from "./commands";
+import { EventEmitter } from "./events";
 import { extend, observed, soon } from "./observed";
 
 type State = vscode.SourceControlResourceState;
@@ -22,11 +24,14 @@ interface Group {
 }
 
 interface Source {
+  /** The app shows this repository itself. */
+  readonly own: boolean;
   readonly handle: number;
   readonly extension: Extension;
   readonly object: vscode.SourceControl;
   readonly groups: Map<number, Group>;
   onInput(text: string): void;
+  onSelected(selected: boolean): void;
 }
 
 const commandData = ({ title, tooltip }: vscode.Command): CommandData => ({ title: String(title ?? ""), tooltip });
@@ -37,6 +42,20 @@ export class Scm {
   /** The input box of the last source control of each extension. */
   private readonly lastInput = new WeakMap<Extension, vscode.SourceControlInputBox>();
   private nextId = 0;
+  /** What the app's own view shows. */
+  private repositories: readonly GitRepositoryData[] = [];
+  /** What the window hears of a source control that is not shown: only the message. */
+  private readonly quiet: WindowScm = {
+    onSource: () => undefined,
+    onInput: (handle, text) => {
+      const root = this.sources.get(handle)?.object.rootUri?.fsPath;
+      if (root !== undefined) this.host.window.scm.onGitMessage(root, text);
+    },
+    onGroups: () => undefined,
+    onChanges: () => undefined,
+    onGone: () => undefined,
+    onGitMessage: () => undefined,
+  };
 
   constructor(
     private readonly host: Host,
@@ -73,6 +92,14 @@ export class Scm {
   }
 
   readonly service: HostScm = {
+    onGit: (repositories) => {
+      this.repositories = repositories;
+      for (const { own, object, onInput, onSelected } of this.sources.values()) {
+        const shown = own && repositories.find(({ root }) => root === object.rootUri?.fsPath);
+        if (shown) onInput(shown.message);
+        if (own) onSelected(!!shown && shown.selected);
+      }
+    },
     onInput: (source, text) => this.sources.get(source)?.onInput(text),
     accept: async (source) => {
       const found = this.sources.get(source);
@@ -101,14 +128,16 @@ export class Scm {
   }
 
   private create(extension: Extension, id: string, label: string, rootUri?: vscode.Uri): vscode.SourceControl {
-    const { scm } = this.host.window;
+    const own = extension.data.builtin && id === "git";
+    const scm = own ? this.quiet : this.host.window.scm;
+    const shown = own ? this.repositories.find(({ root }) => root === rootUri?.fsPath) : undefined;
     const handle = ++this.nextId;
     const groups = new Map<number, Group>();
     let gone = false;
     /** Tells the window once the code that runs now is done, and not after the end. */
     const later = (what: () => void) => soon(() => !gone && what());
 
-    let text = "";
+    let text = shown?.message ?? "";
     const sendInput = later(() => scm.onInput(handle, text));
     const inputFields = { placeholder: "", enabled: true, visible: true };
     const fields = {
@@ -150,7 +179,7 @@ export class Scm {
       rootUri,
       inputBox,
       createResourceGroup: (groupId: string, groupLabel: string) => {
-        const group = this.createGroup(extension, handle, groupId, groupLabel, later, sendGroups, () => {
+        const group = this.createGroup(extension, scm, handle, groupId, groupLabel, later, sendGroups, () => {
           if (groups.delete(group.handle)) sendGroups();
         });
         groups.set(group.handle, group);
@@ -164,13 +193,22 @@ export class Scm {
         scm.onGone(handle);
       },
     });
-    this.sources.set(handle, { handle, extension, object, groups, onInput: (value) => (text = value) });
+    let selected = !!shown?.selected;
+    const selection = new EventEmitter<boolean>();
+    // API that is not stable yet, and which nobody else gets to see.
+    if (own) Object.defineProperties(object, { selected: { get: () => selected }, onDidChangeSelection: { value: selection.event }, onDidDisposeParent: { value: new EventEmitter<void>().event } });
+    const onSelected = (value: boolean) => {
+      if (selected === value) return;
+      selected = value;
+      selection.fire(value);
+    };
+    this.sources.set(handle, { own, handle, extension, object, groups, onInput: (value) => (text = value), onSelected });
     this.lastInput.set(extension, inputBox);
     send();
     return object;
   }
 
-  private createGroup(extension: Extension, source: number, id: string, label: string, later: (what: () => void) => () => void, sendGroup: () => void, dispose: () => void): Group {
+  private createGroup(extension: Extension, scm: WindowScm, source: number, id: string, label: string, later: (what: () => void) => () => void, sendGroup: () => void, dispose: () => void): Group {
     const handle = ++this.nextId;
     let last = 0;
     let states: readonly State[] = [];
@@ -180,7 +218,7 @@ export class Scm {
       const first = last + 1;
       last += states.length;
       group.lists = [{ first, states }, ...group.lists.slice(0, 1)];
-      this.host.window.scm.onChanges(source, handle, first, states.map((state) => this.changeData(extension, state)));
+      if (scm !== this.quiet) scm.onChanges(source, handle, first, states.map((state) => this.changeData(extension, state)));
     });
     const object = extend(observed({ label, hideWhenEmpty: undefined as boolean | undefined, contextValue: undefined as string | undefined }, sendGroup), {
       id,

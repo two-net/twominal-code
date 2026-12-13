@@ -29,6 +29,7 @@ export function settingFrom(key: string, property: Json, category: string, exten
     maximum: typeof property.maximum === "number" ? property.maximum : undefined,
     scope: SCOPES.includes(scope as string) ? (scope as SettingScope) : "window",
     restricted: property.restricted === true || undefined,
+    hidden: property.included === false || undefined,
     multiline: property.editPresentation === "multilineText" || undefined,
     deprecated: text(property.markdownDeprecationMessage) ?? text(property.deprecationMessage),
     category,
@@ -50,7 +51,8 @@ export function settingsFrom(extension: Pick<Contributor, "id" | "name">, value:
 export function registerSettingPoints(): void {
   contributionPoint("configuration", (extension, value) => {
     const added = contributeSettings(settingsFrom(extension, value));
-    if (added.taken.length) extension.warn(`These settings exist already: ${added.taken.join(", ")}.`);
+    // The app's own extensions may have the same ones as the app.
+    if (added.taken.length && !extension.builtin) extension.warn(`These settings exist already: ${added.taken.join(", ")}.`);
     return added;
   });
 

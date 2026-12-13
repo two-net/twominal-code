@@ -44,6 +44,15 @@ export interface ScmChangeData {
   context?: string;
 }
 
+/** A repository that the app's own view shows. */
+export interface GitRepositoryData {
+  root: string;
+  /** What is in its box for the commit message. */
+  message: string;
+  /** It is the active one. */
+  selected: boolean;
+}
+
 export interface HostScm {
   /** The user changed what is in the input box. */
   onInput(source: number, text: string): void;
@@ -52,6 +61,8 @@ export interface HostScm {
   open(source: number, group: number, change: number): Promise<void>;
   /** What a file was before it was changed. */
   original(source: number, uri: UriLike, token?: Token): Promise<UriLike | undefined>;
+  /** All that the app's own view shows, whenever something of them changes. */
+  onGit(repositories: GitRepositoryData[]): void;
 }
 
 export interface WindowScm {
@@ -62,6 +73,8 @@ export interface WindowScm {
   /** All changes of a group. The first one has the number `first`. */
   onChanges(source: number, group: number, first: number, changes: ScmChangeData[]): void;
   onGone(source: number): void;
+  /** An extension wrote a commit message for a repository of the app's own view. */
+  onGitMessage(root: string, message: string): void;
 }
 
 /** What a command of a menu in the app's own Git view is given: the kinds of `Reference` to it. */

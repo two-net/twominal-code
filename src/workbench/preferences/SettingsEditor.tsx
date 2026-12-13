@@ -253,7 +253,7 @@ export function SettingsEditor() {
   const folders = workbenchState() === "workspace" ? workspaceFolders.value : [];
   const folder = folders.find((f) => f.path === settingsFolder.value);
   const target = settingsTarget.value === "folder" && !folder ? (hasWorkspace ? "workspace" : "user") : settingsTarget.value === "workspace" && !hasWorkspace ? "user" : settingsTarget.value;
-  const settings = allSettings().filter((s) => appliesIn(s, target));
+  const settings = allSettings().filter((s) => !s.hidden && appliesIn(s, target));
   const isModified = (key: string) => {
     const info = configuration.inspect(key, query.language, folder?.path);
     return [info.user, info.workspace, info.folder, info.userLanguage, info.workspaceLanguage, info.folderLanguage].some((v) => v !== undefined);

@@ -1,13 +1,19 @@
 // Source control of extensions (SRS EXT-6), as the Source Control view and
 // the change bars in editors show it.
 
-import { signal } from "@preact/signals";
+import { effect, signal } from "@preact/signals";
 import type { monaco } from "../../../editor-core/monaco";
 import type { HostRun } from "../../../extension-host/client/hostClient";
 import { Reference } from "../../../extension-host/client/sharedTypes";
 import { SCM, type WindowScm } from "../../../extension-host/protocol/scm";
+import { scm } from "../../scm/scmService";
 import { addSource, type ScmSource, type SourceGroup } from "../../scm/sources";
 import { iconOf } from "./quickInputs";
+
+/** VS Code's Git extension, which is there for others, has the same messages as this window's view. */
+export function followGit({ host, store }: HostRun): void {
+  store.add({ dispose: effect(() => host.scm.onGit(scm.repositories.value.map((repository) => ({ root: repository.root, message: repository.input.value, selected: repository === scm.repository.value })))) });
+}
 
 export function scmServices({ host, store }: HostRun): WindowScm {
   const known = new Map<number, ScmSource & { dispose(): void }>();
@@ -59,6 +65,10 @@ export function scmServices({ host, store }: HostRun): WindowScm {
     onGone: (handle) => {
       known.get(handle)?.dispose();
       known.delete(handle);
+    },
+    onGitMessage: (root, message) => {
+      const repository = scm.repositories.peek().find((one) => one.root === root);
+      if (repository) repository.input.value = message;
     },
   };
 

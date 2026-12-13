@@ -23,6 +23,8 @@ export function reasonText(reason: string): string {
   switch (event) {
     case "*":
       return "Starts with the window";
+    case "onOtherPrograms":
+      return "For other extensions, which may need it";
     case "onStartupFinished":
       return "After the window had started";
     case "onCommand":

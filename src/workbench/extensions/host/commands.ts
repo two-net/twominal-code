@@ -29,9 +29,9 @@ export function commandServices({ host, store }: HostRun): WindowServices["comma
   const registered = new Map<string, Disposable>();
   store.add(contextCommand());
   return {
-    onRegistered: (id) => {
+    onRegistered: (id, modest) => {
       // What a manifest declares gets to the host already, and has a title.
-      if (declaredCommands.has(id)) return;
+      if (declaredCommands.has(id) || (modest && CommandsRegistry.getCommand(id))) return;
       // The newest one counts: an extension can take over a command of the app, such as "type".
       registered.set(id, store.add(CommandsRegistry.registerCommand(id, (_accessor, ...args) => host.commands.run(id, args))));
     },

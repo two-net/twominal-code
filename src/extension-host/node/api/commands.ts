@@ -40,7 +40,7 @@ export class Commands {
     if (this.registered.has(id)) throw new Error(`command '${id}' already exists`);
     const command = { extension, run };
     this.registered.set(id, command);
-    this.host.window.commands.onRegistered(id);
+    this.host.window.commands.onRegistered(id, extension.data.builtin);
     return new Disposable(() => {
       if (this.registered.get(id) !== command) return;
       this.registered.delete(id);

@@ -112,6 +112,8 @@ export class ApiParts {
     this.debug = new Debug(host, this.workspace, this.tests);
     this.scm = new Scm(host, this.commands);
     this.accounts = new Accounts(host);
+    // Servers that stand between a sign-in and its service. This app has none.
+    this.commands.builtIn.set("workbench.getCodeExchangeProxyEndpoints", () => undefined);
     this.links = new Links(host);
     this.comments = new Comments(host, this.documents);
     this.window = new WindowPart(host, this.editors, this.inputs, this.workspace, this.trees, this.webviews, this.customEditors, this.terminals, this.links);

@@ -91,6 +91,10 @@ export class Workspace {
     return this.trusted ? Promise.resolve(true) : this.host.window.workspace.requestTrust(extension.id, reason);
   }
 
+  isTrusted(folder: vscode.Uri): Promise<boolean> {
+    return this.trusted ? this.host.window.workspace.isTrusted(folder) : Promise.resolve(false);
+  }
+
   api(extension: Extension): Api {
     const part = this;
     const { documents, files, configuration, host } = this;

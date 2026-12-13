@@ -103,7 +103,7 @@ describe("the extension host", () => {
     await host.rpc.remote.extensions.activateByEvent("*");
     const [same, app, all, internal] = (await run("one.go")) as [boolean, { id: string; args: { path?: string }[] }, string[], boolean];
     expect([same, app.id, app.args[0]!.path, app.args[1], internal]).toEqual([true, "app.one", "/x", undefined, true]);
-    expect((all as string[]).filter((id) => !id.startsWith("vscode."))).toEqual(["one.same", "one.go", "one.twice", "app.one"]);
+    expect((all as string[]).filter((id) => !/^(vscode|workbench)\./.test(id))).toEqual(["one.same", "one.go", "one.twice", "app.one"]);
     expect(await run("one.twice")).toBe("command 'one.go' already exists");
     expect([...host.registered]).toEqual(["one.same", "one.go", "one.twice"]);
     await expect(run("one.none")).rejects.toThrow("command 'one.none' not found");
@@ -182,6 +182,17 @@ describe("the extension host", () => {
     expect(await host.rpc.remote.extensions.change([three], ["test.one", "test.two"])).toEqual(["test.one"]);
     await vi.waitFor(() => expect(host.registered.has("three.ids")).toBe(true));
     expect(await run("three.ids")).toEqual(["test.one", "test.three"]);
+  });
+
+  it("starts what only helps others once there are others", async () => {
+    const helper: TestExtension = { manifest: { activationEvents: ["onOtherPrograms"] }, files: { "extension.js": "exports.activate = () => {};" } };
+    await start({});
+    const make = (name: string, extension: TestExtension) => makeExtension(join(host.folder, "extensions"), name, extension);
+    await host.rpc.remote.extensions.change([{ ...(await make("helper", helper)), builtin: true }, { ...(await make("own", { ...helper, manifest: { activationEvents: ["*"] } })), builtin: true }], []);
+    await vi.waitFor(() => expect(host.stats.get("test.own")?.state).toBe("active"));
+    expect(host.stats.has("test.helper")).toBe(false);
+    await host.rpc.remote.extensions.change([await make("other", { manifest: command("other.x"), files: { "extension.js": "" } })], []);
+    await vi.waitFor(() => expect(host.stats.get("test.helper")).toMatchObject({ state: "active", reason: "onOtherPrograms" }));
   });
 
   it("lets extensions clean up, but not for ever", async () => {

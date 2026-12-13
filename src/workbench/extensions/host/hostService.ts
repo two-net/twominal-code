@@ -41,7 +41,7 @@ import { debugExtensions, debugServices, followDebug } from "./debug";
 import { setExtensionNames } from "../../accounts/accountsContribution";
 import { setLinkHandlers } from "../../links/links";
 import { accountServices } from "./accounts";
-import { scmServices } from "./scm";
+import { followGit, scmServices } from "./scm";
 import { testServices } from "./tests";
 import { commentServices } from "./comments";
 import { followTasks, taskProviders, taskServices } from "./tasks";
@@ -164,6 +164,7 @@ export const extensionHost = new ExtensionHostClient({
     followTerminals(run);
     followTasks(run);
     followDebug(run);
+    followGit(run);
   },
   onError: (text, error) => {
     logLine("error", `${text}: ${errorMessage(error)}`);

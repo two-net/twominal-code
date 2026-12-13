@@ -30,6 +30,8 @@ export interface SettingSchema {
   scope?: SettingScope;
   /** It can make the app run a program: a folder that is not trusted cannot set it (SRS EXT-10). */
   restricted?: boolean;
+  /** Not to be found in the Settings editor: it is only there for what asks for its value. */
+  hidden?: boolean;
   /** Takes effect only after a restart; the settings editor says so. */
   requiresRestart?: boolean;
   /** Settings editor group, e.g. "Workbench › Appearance". */

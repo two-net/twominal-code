@@ -118,7 +118,7 @@ The search box knows VS Code's filters, such as `@installed`, `@disabled`, `@upd
 
 Microsoft's debuggers for C/C++ (`cppdbg`) and C# (`coreclr`) may only be used in Microsoft's own products. lldb-dap and CodeLLDB debug C and C++ as well.
 
-**Source control.** An extension for another version control system, such as Subversion, has its own section in the Source Control view, next to your Git repositories. Files outside of a Git repository get change bars beside their lines if the extension knows what they were before. Menu items that extensions have for Git, such as those of GitLens, are in the menus of the Source Control view.
+**Source control.** An extension for another version control system, such as Subversion, has its own section in the Source Control view, next to your Git repositories. Files outside of a Git repository get change bars beside their lines if the extension knows what they were before. Menu items that extensions have for Git, such as those of GitLens, are in the menus of the Source Control view. Such extensions ask VS Code's Git extension about your repositories. It comes with the app and starts only if you have installed an extension with a program. It shows nothing of its own: the Source Control view is the app's, and both have the same commit message.
 
 **Timeline.** The Timeline view in the Explorer lists the commits that changed the open file, also under the names it had before. Click one to see what it changed. Its menu compares it with the file on disk. The pin keeps the timeline of a file while you look at others.
 
@@ -127,6 +127,8 @@ Microsoft's debuggers for C/C++ (`cppdbg`) and C# (`coreclr`) may only be used i
 **Comments.** Extensions such as GitHub Pull Requests show their comments between the lines of a file. A mark beside a line opens and closes them. Where a new comment can be made, a "+" appears beside the line when the mouse is there, or use **Add Comment on Current Selection**. The Comments panel lists those of all files. Comments belong to the extension, and what its buttons do is up to it.
 
 **Accounts.** Some extensions sign in to a service for others, such as Terraform Cloud. Twominal Code asks you before an extension signs in, and before it uses an account that is already there. The person icon at the bottom of the activity bar shows your accounts, which extensions use them, and those that would like to. You can sign out there as well. Twominal Code itself needs no account.
+
+**Signing in to GitHub.** Extensions that work with GitHub can use one sign-in for all of them, as in VS Code. Twominal Code has no app of its own registered at GitHub yet, so there is one way to sign in: a personal access token. GitHub's page for a new token opens with the permissions that the extension wants already chosen. Make the token there and paste it into Twominal Code. It is kept encrypted on your computer, with the key in the system's keychain. Signing out removes it from your computer, but the token stays valid until you delete it at GitHub or it expires. For GitHub Enterprise, put the address of your server into `github-enterprise.uris`.
 
 **Links.** A link that begins with `twominal-code://` and names an extension goes to that extension, for example when you have signed in in the browser. `twominal-code://file/path/to/file:12:3` opens a file at a line and column. You are asked first, as any web page can have such a link.
 

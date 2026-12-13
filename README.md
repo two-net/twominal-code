@@ -77,6 +77,8 @@ Twominal Code reads the files VS Code uses, as they are:
 - a folder's `.vscode/settings.json`, `tasks.json`, `launch.json`, `extensions.json` and `*.code-snippets`
 - `.code-workspace` files
 
+It also follows Git's ignore files: search and Quick Open leave out what Git ignores, and so does the Explorer with `"explorer.excludeGitIgnore": true`. **Add to .gitignore**, in the menus of the Explorer and of Source Control, adds files to the one at the root of their repository.
+
 It changes one of these files only when you change a setting or a key binding through it, and then it keeps the file's comments and formatting. Settings it does not know are kept as they are.
 
 Known limits, until later work:

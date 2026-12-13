@@ -323,6 +323,7 @@ function resourceMenu(repository: Repository, resource: GitResource): ContextMen
     { group: "1_modification" },
     staged ? { label: "Unstage Changes", command: "git.unstage", args: [resource] } : { label: "Stage Changes", command: "git.stage", args: [resource] },
     ...(staged ? [] : [{ label: "Discard Changes", command: "git.clean", args: [resource] }]),
+    ...(resource.group === "workingTree" || resource.group === "untracked" ? [{ label: "Add to .gitignore", command: "git.ignore", args: [resource] }] : []),
     { group: "2_view" },
     { label: "Reveal in Explorer View", command: "workbench.files.action.showActiveFileInExplorer", args: [repository.abs(resource.rel)], enabled: !deleted },
   ];

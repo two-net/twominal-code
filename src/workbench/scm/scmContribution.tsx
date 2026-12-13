@@ -26,6 +26,7 @@ import { ScmActions, ScmView } from "./ScmView";
 import { activeSource, RUN_STATUS, sources, sourcesCount, startSourceStatus } from "./sources";
 import { addFocusedPaths, focusedPaths } from "../ui/focusedPaths";
 import { changeRows } from "./changeRows";
+import { startIgnoreFiles } from "./ignoreFiles";
 import { initRepository, openChange, openRepositories, pickRepository, repositoryFor, scm, startScmService } from "./scmService";
 
 export const SCM_ID = "workbench.view.scm";
@@ -510,6 +511,10 @@ export function startScm(): void {
   });
   registerScmCommands();
   startScmService();
+  startIgnoreFiles((args) => {
+    const passed = args.flat().filter(isResource);
+    return passed.length ? passed.flatMap((resource) => givenRepository([resource])?.abs(resource.rel) ?? []) : targetPaths();
+  });
   startQuickDiff();
   startBranchStatus();
   startSourceStatus();

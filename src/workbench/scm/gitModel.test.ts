@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { branchLabel, decorations, dirtyChanges, isIgnored, resourceGroups, statusLetter } from "./gitModel";
+import { branchLabel, decorations, dirtyChanges, isIgnored, withIgnored, resourceGroups, statusLetter } from "./gitModel";
 
 const files = [
   { path: "src/a.ts", xy: ".M" },
@@ -44,6 +44,18 @@ describe("decorations", () => {
     expect(isIgnored("node_modules", ["node_modules/"])).toBe(true);
     expect(isIgnored("debug.log", ["debug.log"])).toBe(true);
     expect(isIgnored("src/debug.log", ["debug.log"])).toBe(false);
+    expect(isIgnored("node_modules2", ["node_modules/"])).toBe(false);
+    expect(isIgnored("a/b/c/d", ["a/b/"])).toBe(true);
+    expect(isIgnored("a", ["a/b/"])).toBe(false);
+    expect(isIgnored("", ["a/"])).toBe(false);
+  });
+
+  it("adds files to a .gitignore", () => {
+    expect(withIgnored("", ["a.log"])).toBe("a.log\n");
+    expect(withIgnored("dist/\n", ["a.log", "b/c"])).toBe("dist/\na.log\nb/c\n");
+    // Without an end of line, the last rule would go on.
+    expect(withIgnored("dist/", ["a.log"])).toBe("dist/\na.log\n");
+    expect(withIgnored("", ["app/[id].ts", "#draft", "!now", "a#b"])).toBe("app/\\[id].ts\n\\#draft\n\\!now\na#b\n");
   });
 
   it("labels the branch", () => {

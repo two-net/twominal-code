@@ -251,7 +251,21 @@ function parentOf(rel: string): string | undefined {
 
 /** Whether `rel` is ignored: listed itself, or inside an ignored folder. */
 export function isIgnored(rel: string, ignored: readonly string[]): boolean {
-  return ignored.some((entry) => (entry.endsWith("/") ? rel === entry.slice(0, -1) || rel.startsWith(entry) : rel === entry));
+  // There can be thousands, and every row of the Explorer asks.
+  let entries = ignoredSets.get(ignored);
+  if (!entries) ignoredSets.set(ignored, (entries = new Set(ignored)));
+  if (entries.has(rel)) return true;
+  for (let end = rel.length; end > 0; end = rel.lastIndexOf("/", end - 1)) if (entries.has(`${rel.slice(0, end)}/`)) return true;
+  return false;
+}
+const ignoredSets = new WeakMap<readonly string[], ReadonlySet<string>>();
+
+/** The text of a `.gitignore` with more files in it, each on a line of its own at the end, as VS Code adds them. */
+export function withIgnored(text: string, rels: readonly string[]): string {
+  // "[" begins a set of characters, and "#" and "!" mean something at the start of a line.
+  const lines = rels.map((rel) => rel.replace(/\[/g, "\\[").replace(/^[#!]/, "\\$&"));
+  const last = text.slice(text.lastIndexOf("\n") + 1);
+  return `${text}${last.trim() ? "\n" : ""}${lines.join("\n")}\n`;
 }
 
 /** The status bar's branch: "main", "main*" with changes, "+" staged, "!" conflicts; a detached commit by its short id. */

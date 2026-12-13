@@ -34,6 +34,12 @@ class Explorer {
   /** Set by the view while mounted. */
   view?: { focus(): void; reveal(item: ExplorerItem): void };
 
+  private readonly leftOut: ((path: string) => boolean)[] = [];
+  /** Leaves out the files that `hidden` says, besides those of `files.exclude`. Refresh the model when it says others. */
+  leaveOut(hidden: (path: string) => boolean): void {
+    this.leftOut.push(hidden);
+  }
+
   /** Shows the workspace folders; each has its own `files.exclude`. */
   start(roots: readonly ExplorerRoot[]): void {
     // One matcher per folder, made when first needed.
@@ -51,7 +57,7 @@ class Explorer {
     });
     this.model = new ExplorerModel(roots.length === 1 ? roots[0]!.path : roots, {
       list: listDir,
-      excluded: (rel, siblings, root) => matcher(root)(rel, siblings),
+      excluded: (rel, siblings, root) => matcher(root)(rel, siblings) || this.leftOut.some((hidden) => hidden(join(root, rel))),
       sortOrder: () => settingValue<SortOrder>("explorer.sortOrder", "default"),
     });
     void this.model.load(this.model.root);

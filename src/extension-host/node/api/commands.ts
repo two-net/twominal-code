@@ -3,6 +3,7 @@
 import type { HostServices } from "../../protocol/services";
 import type { Extension } from "../extension";
 import type { Api, Host } from "../host";
+import { Owned } from "../references";
 import { Disposable } from "./events";
 
 interface Registered {
@@ -24,7 +25,8 @@ export class Commands {
     run: async (id, args) => {
       // It may be what starts the extension.
       if (!this.registered.has(id)) await this.host.activator.activateByEvent(`onCommand:${id}`);
-      return this.run(id, args);
+      const extension = this.registered.get(id)?.extension;
+      return this.run(id, args.map((arg) => (arg instanceof Owned && extension ? arg.for(extension) : arg)));
     },
   };
 

@@ -16,7 +16,7 @@ import { FileIcon } from "../ui/FileIcon";
 import { monaco } from "../../editor-core/monaco";
 import { contextMenu } from "../menus";
 import { resourceContext } from "../resourceContext";
-import { repositoryFor } from "../scm/scmService";
+import { hasTimeline } from "../timeline/timeline";
 import { showContextMenu, type ContextMenuItem } from "../ui/contextMenu";
 import { notifications } from "../notifications/notifications";
 import { vimActive } from "../vim/vimMode";
@@ -57,7 +57,7 @@ function itemMenu(item: ExplorerItem | undefined): ContextMenuItem[] {
           { label: "Open With...", command: "explorer.openWith", args: [path] },
         ]
       : [{ label: "Find in Folder...", command: "filesExplorer.findInFolder", args: [path] }]),
-    ...(isFile ? ([{ group: "4_timeline" }, { label: "Open Timeline", command: "files.openTimeline", args: [path], enabled: !!repositoryFor(item.path) }] as ContextMenuItem[]) : []),
+    ...(item && (isFile || hasTimeline(monaco.Uri.file(item.path), true)) ? ([{ group: "4_timeline" }, { label: "Open Timeline", command: "files.openTimeline", args: [path], enabled: !isFile || hasTimeline(monaco.Uri.file(item.path)) }] as ContextMenuItem[]) : []),
     { group: "4_agents" },
     { label: "Add to Agent Thread", command: "twominal.agents.addFile", args: [path] },
     { group: "5_cutcopypaste" },

@@ -32,6 +32,7 @@ import { unfinished } from "./unfinished";
 import { Tasks } from "./tasks";
 import { Terminals } from "./terminals";
 import { Tests } from "./tests";
+import { Timelines } from "./timelines";
 import { Webviews } from "./webviews";
 import { WindowPart } from "./window";
 import { Workspace } from "./workspace";
@@ -88,6 +89,7 @@ export class ApiParts {
   private readonly links: Links;
   private readonly tests: Tests;
   private readonly comments: Comments;
+  private readonly timelines: Timelines;
   readonly customEditors: CustomEditors;
   private readonly inputs: QuickInputs;
   private readonly window: WindowPart;
@@ -100,7 +102,8 @@ export class ApiParts {
     this.editors = new Editors(host, this.documents);
     this.languages = new Languages(host, this.documents, this.commands);
     for (const [id, run] of languageCommands(host, this.documents, this.languages)) this.commands.builtIn.set(id, run);
-    this.workspace = new Workspace(host, this.documents);
+    this.timelines = new Timelines(host, this.commands);
+    this.workspace = new Workspace(host, this.documents, this.timelines);
     this.secrets = new Secrets(host);
     this.inputs = new QuickInputs(host);
     this.trees = new Trees(host, this.commands);
@@ -140,6 +143,7 @@ export class ApiParts {
       links: this.links.service,
       tests: this.tests.service,
       comments: this.comments.service,
+      timelines: this.timelines.service,
       customEditors: this.customEditors.service,
       configuration: this.workspace.configuration.service,
       workspace: this.workspace.service,

@@ -18,6 +18,7 @@ import { mainLog } from "../../output/output";
 import { product } from "../../product";
 import { setDebugExtensions } from "../../debug/debugExtensions";
 import { setTaskProviders } from "../../tasks/taskService";
+import { awaitsTimeline, VIEW as TIMELINE } from "../../timeline/timeline";
 import { setProfileOpener } from "../../terminal/terminalService";
 import { workspaceTrusted } from "../../trust/trust";
 import { enabledExtensionsChanged } from "../../vim/conflicts";
@@ -43,6 +44,7 @@ import { setLinkHandlers } from "../../links/links";
 import { accountServices } from "./accounts";
 import { followGit, scmServices } from "./scm";
 import { testServices } from "./tests";
+import { timelineServices } from "./timelines";
 import { commentServices } from "./comments";
 import { followTasks, taskProviders, taskServices } from "./tasks";
 import { followTerminals, keptEnvironment, openProfile, startEnvironment, terminalServices } from "./terminals";
@@ -137,6 +139,7 @@ export const extensionHost = new ExtensionHostClient({
     accounts: accountServices(run),
     tests: testServices(run),
     comments: commentServices(run),
+    timelines: timelineServices(run),
     messages: messageServices(run),
     progress: progressServices(run),
     quickInput: quickInputServices(run),
@@ -226,6 +229,8 @@ export function prepareExtensionHost(): void {
   followMonacoServices();
   setCommandRunner(runCommand);
   onDidShowPane((id) => void activateByEvent(`onView:${id}`));
+  // The view has to be there for those that wait until it is seen.
+  effect(() => void (awaitsTimeline.value = extensionCatalog.enabled.value.some(({ manifest }) => !!manifest?.activationEvents.includes(`onView:${TIMELINE}`))));
   startEnvironment();
   setProfileOpener(async (profile, options) => {
     const run = await extensionHost.whenReady();

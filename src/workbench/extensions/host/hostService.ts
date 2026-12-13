@@ -37,6 +37,7 @@ import { envServices, followSurroundings, loadMachineId, secretServices, workspa
 import { treeServices } from "./trees";
 import { customEditorServices } from "./customEditors";
 import { debugExtensions, debugServices, followDebug } from "./debug";
+import { scmServices } from "./scm";
 import { followTasks, taskProviders, taskServices } from "./tasks";
 import { followTerminals, keptEnvironment, openProfile, startEnvironment, terminalServices } from "./terminals";
 import { followWebviews, webviewServices } from "./webviews";
@@ -126,6 +127,7 @@ export const extensionHost = new ExtensionHostClient({
     terminals: terminalServices(run),
     tasks: taskServices(run),
     debug: debugServices(run),
+    scm: scmServices(run),
     messages: messageServices(run),
     progress: progressServices(run),
     quickInput: quickInputServices(run),

@@ -21,6 +21,7 @@ import { tildify } from "../ui/paths";
 import { onDidFilesChange, workspaceFolders } from "../workspace";
 import { isIgnored, type GitColor, type GitResource } from "./gitModel";
 import { logGitLine, Repository, showGitError } from "./repository";
+import { activeSource, sourceFor, sources } from "./sources";
 
 export type ScmState = "loading" | "disabled" | "untrusted" | "noGit" | "noFolder" | "noRepo" | "ready";
 
@@ -170,9 +171,15 @@ export function startScmService(): void {
   effect(() => {
     const entry = editors.activeEntry.value;
     void scm.repositories.value;
+    void sources.value;
     const path = entry ? inputPath(entry.input) : undefined;
     const repository = path ? repositoryFor(path) : undefined;
+    const source = path ? sourceFor(path) : undefined;
     if (repository) scm.repository.value = repository;
+    // The innermost one counts.
+    if (source && source.info.peek().root!.fsPath.length > (repository?.root.length ?? 0)) activeSource.value = source;
+    else if (repository) activeSource.value = undefined;
+    else if (!activeSource.peek() && !scm.repositories.peek().length) activeSource.value = sources.peek()[0];
   });
   startDecorations();
   startDiffRefresh();

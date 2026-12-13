@@ -22,6 +22,7 @@ import { Languages } from "./languages";
 import * as language from "./languageTypes";
 import * as objects from "./objects";
 import { QuickInputs } from "./quickInput";
+import { Scm } from "./scm";
 import { Trees } from "./trees";
 import { unfinished } from "./unfinished";
 import { Tasks } from "./tasks";
@@ -77,6 +78,7 @@ export class ApiParts {
   readonly terminals: Terminals;
   private readonly tasks: Tasks;
   private readonly debug: Debug;
+  private readonly scm: Scm;
   readonly customEditors: CustomEditors;
   private readonly inputs: QuickInputs;
   private readonly window: WindowPart;
@@ -98,6 +100,7 @@ export class ApiParts {
     this.terminals = new Terminals(host);
     this.tasks = new Tasks(host, this.workspace, this.terminals);
     this.debug = new Debug(host, this.workspace);
+    this.scm = new Scm(host, this.commands);
     this.window = new WindowPart(host, this.editors, this.inputs, this.workspace, this.trees, this.webviews, this.customEditors, this.terminals);
     this.env = createEnv(host);
     // A document in some language starts the extensions for that language.
@@ -117,6 +120,7 @@ export class ApiParts {
       terminals: this.terminals.service,
       tasks: this.tasks.service,
       debug: this.debug.service,
+      scm: this.scm.service,
       customEditors: this.customEditors.service,
       configuration: this.workspace.configuration.service,
       workspace: this.workspace.service,
@@ -145,7 +149,7 @@ export class ApiParts {
       l10n: createL10n(extension, this.host.init.app.language),
       debug: this.debug.api(extension),
       tasks: this.tasks.api(extension),
-      scm: unfinished<typeof vscode.scm>("scm"),
+      scm: this.scm.api(extension),
       comments: unfinished<typeof vscode.comments>("comments"),
       tests: unfinished<typeof vscode.tests>("tests"),
       notebooks: unfinished<typeof vscode.notebooks>("notebooks"),

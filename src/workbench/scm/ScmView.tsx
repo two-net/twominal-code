@@ -1,16 +1,17 @@
 // The Source Control view: the commit message box and button, then the
 // Merge, Staged and Changes groups, each change with its inline actions.
-// With several repositories (a multi-root workspace), each has a section.
+// With several repositories (a multi-root workspace), or source control of
+// extensions, each has a section.
 
 import { signal } from "@preact/signals";
-import { useLayoutEffect, useRef } from "preact/hooks";
 import { basename, dirname, join } from "../../base/paths";
 import { executeCommand } from "../commands";
-import { createContextKey } from "../context";
 import { configuration } from "../config/configuration";
 import { settingValue } from "../config/settingValue";
 import { keybindingLabel } from "../keybindings/defaults";
 import { monaco } from "../../editor-core/monaco";
+import { Reference } from "../../extension-host/client/sharedTypes";
+import { GIT } from "../../extension-host/protocol/scm";
 import { contextMenu, type MenuContext } from "../menus";
 import { resourceContext } from "../resourceContext";
 import { showContextMenu, type ContextMenuItem } from "../ui/contextMenu";
@@ -21,7 +22,10 @@ import { Codicon } from "../ui/labels";
 import { moveBetweenRows } from "../ui/rowKeys";
 import { branchLabel, statusColor, statusLetter, statusText, type GitResource, type GroupId } from "./gitModel";
 import type { Repository } from "./repository";
+import { action, GroupHeader, isCollapsed, MessageBox, SectionHeader } from "./parts";
 import { gitColorVar, openChange, openFile, scm } from "./scmService";
+import { activeSource, sources } from "./sources";
+import { SourceActions, SourceSection } from "./SourceView";
 
 const GROUP_TITLES: Record<GroupId, string> = {
   merge: "Merge Changes",
@@ -30,12 +34,6 @@ const GROUP_TITLES: Record<GroupId, string> = {
   untracked: "Untracked Changes",
 };
 const GROUP_ORDER: GroupId[] = ["merge", "index", "workingTree", "untracked"];
-
-/** Collapsed groups and repository sections, by "root" or "root:group". */
-const collapsed = signal<Record<string, boolean>>({});
-const toggle = (key: string) => (collapsed.value = { ...collapsed.value, [key]: !collapsed.peek()[key] });
-
-let inputKey: ReturnType<typeof createContextKey<boolean>> | undefined;
 
 export function ScmView() {
   return <Panes container="workbench.view.scm" own={[{ id: "workbench.scm", title: "Changes", expanded: changesExpanded, body: () => <ChangesView /> }]} />;
@@ -46,67 +44,64 @@ const changesExpanded = signal(true);
 function ChangesView() {
   const state = scm.state.value;
   const repositories = scm.repositories.value;
-  if (state === "loading") return <div class="scm-view" />;
-  if (state !== "ready" || repositories.length === 0) return <EmptyState />;
-  const busy = repositories.some((r) => r.operations.value > 0);
-  if (repositories.length === 1) {
-    const repository = repositories[0]!;
-    return (
-      <div class="scm-view">
-        {busy && <div class="scm-progress" role="progressbar" aria-label="Running git" />}
-        <CommitBox repository={repository} />
-        <Groups repository={repository} />
-      </div>
-    );
-  }
+  const others = sources.value;
+  const git = state === "ready" && repositories.length > 0;
+  if (!git && !others.length) return state === "loading" ? <div class="scm-view" /> : <EmptyState />;
+  const busy = git && repositories.some((r) => r.operations.value > 0);
+  const alone = (git ? repositories.length : 0) + others.length === 1;
   return (
     <div class="scm-view">
       {busy && <div class="scm-progress" role="progressbar" aria-label="Running git" />}
-      {repositories.map((repository) => (
-        <RepositorySection key={repository.root} repository={repository} />
+      {git &&
+        repositories.map((repository) =>
+          alone ? (
+            <>
+              <CommitBox repository={repository} />
+              <Groups repository={repository} />
+            </>
+          ) : (
+            <RepositorySection key={repository.root} repository={repository} />
+          ),
+        )}
+      {others.map((source) => (
+        <SourceSection key={source.key} source={source} alone={alone} />
       ))}
     </div>
   );
 }
 
 function RepositorySection({ repository }: { repository: Repository }) {
-  const isCollapsed = !!collapsed.value[repository.root];
+  const { root, name } = repository;
   const head = repository.head.value;
   const label = branchLabel(head, repository.groups.value);
-  const active = scm.repository.value === repository;
+  const context = repositoryContext(repository);
+  const args = [sourceControl(repository)];
   return (
     <div class="scm-repository">
-      <div
-        class={`scm-row scm-repository-header${active ? " active" : ""}`}
-        role="treeitem"
-        aria-expanded={!isCollapsed}
-        tabIndex={0}
-        title={repository.root}
-        onClick={() => toggle(repository.root)}
-        onKeyDown={(e) => {
-          if (e.key === "Enter" || e.key === " ") {
-            e.preventDefault();
-            toggle(repository.root);
-          }
-        }}
-      >
-        <Codicon name={isCollapsed ? "chevron-right" : "chevron-down"} class="scm-twistie" />
-        <Codicon name="repo" class="scm-file-icon" />
-        <span class="scm-group-title">{repository.name}</span>
-        {label && (
-          <span class="scm-folder">
-            <Codicon name={head.branch ? "git-branch" : "git-commit"} /> {label}
-          </span>
-        )}
-        <span class="scm-row-actions">
-          {action("check", "Commit", () => executeCommand("git.commit", repository.root))}
-          {action("refresh", "Refresh", () => executeCommand("git.refresh", repository.root))}
-          <MenuActions menu="scm/title" context={repositoryContext(repository)} args={[sourceControl(repository)]} hideMore />
-          {action("ellipsis", "More Actions...", () => showContextMenu(repositoryMenu(repository)))}
-        </span>
-        {repository.count.value > 0 && <span class="scm-count">{repository.count.value}</span>}
-      </div>
-      {!isCollapsed && (
+      <SectionHeader
+        id={root}
+        title={root}
+        name={name}
+        detail={
+          label && (
+            <>
+              <Codicon name={head.branch ? "git-branch" : "git-commit"} /> {label}
+            </>
+          )
+        }
+        active={!activeSource.value && scm.repository.value === repository}
+        count={repository.count.value}
+        actions={
+          <>
+            {action("check", "Commit", () => executeCommand("git.commit", root))}
+            {action("refresh", "Refresh", () => executeCommand("git.refresh", root))}
+            <MenuActions menu="scm/title" context={context} args={args} hideMore />
+            {action("ellipsis", "More Actions...", () => showContextMenu(repositoryMenu(repository)))}
+          </>
+        }
+        onMenu={() => showContextMenu([...contextMenu("scm/sourceControl", [], { context, args, without: "inline" }), ...contextMenu("scm/repository", [], { context, args, without: "inline" })])}
+      />
+      {!isCollapsed(root) && (
         <div class="scm-repository-body">
           <CommitBox repository={repository} />
           <Groups repository={repository} />
@@ -159,38 +154,23 @@ function EmptyState() {
 }
 
 function CommitBox({ repository }: { repository: Repository }) {
-  const textarea = useRef<HTMLTextAreaElement>(null);
   const head = repository.head.value;
   const branch = head.branch ?? head.commit?.slice(0, 8) ?? "";
   const key = keybindingLabel("scm.acceptInput") ?? "⌘Enter";
   const value = repository.input.value;
-  // Grows with the message, up to ten lines.
-  useLayoutEffect(() => {
-    const el = textarea.current;
-    if (!el) return;
-    el.style.height = "auto";
-    el.style.height = `${Math.min(el.scrollHeight, 10 * 18 + 8)}px`;
-  }, [value]);
   const groups = repository.groups.value;
   const hasChanges = groups.merge.length + groups.index.length + groups.workingTree.length + groups.untracked.length > 0;
   return (
     <div class="scm-input">
-      <textarea
-        ref={textarea}
-        class="scm-message"
-        rows={1}
-        data-autofocus
-        aria-label="Source Control Input"
-        placeholder={branch ? `Message (${key} to commit on '${branch}')` : `Message (${key} to commit)`}
+      <MessageBox
         value={value}
-        onInput={(e) => (repository.input.value = (e.target as HTMLTextAreaElement).value)}
+        placeholder={branch ? `Message (${key} to commit on '${branch}')` : `Message (${key} to commit)`}
+        onInput={(text) => (repository.input.value = text)}
         onFocus={() => {
-          inputKey ??= createContextKey("scmRepository", false);
-          inputKey.set(true);
           // ⌘Enter commits this repository.
           scm.repository.value = repository;
+          activeSource.value = undefined;
         }}
-        onBlur={() => inputKey?.set(false)}
       />
       <div class="scm-commit-row">
         <button class="button scm-commit" disabled={!hasChanges} title="Commit" onClick={() => void executeCommand("git.commit", repository.root)}>
@@ -229,50 +209,28 @@ function Groups({ repository }: { repository: Repository }) {
       {shown.map((id) => {
         const resources = groups[id];
         const key = `${repository.root}:${id}`;
-        const isCollapsed = !!collapsed.value[key];
+        const context = groupContext(repository, id);
+        const menu = "scm/resourceGroup/context";
+        const args = [new Reference(GIT.group, [repository.root, id, GROUP_TITLES[id]])];
         return (
           <div key={id} class="scm-group" role="group">
-            <div
-              class="scm-row scm-group-header"
-              role="treeitem"
-              aria-expanded={!isCollapsed}
-              tabIndex={0}
-              onClick={() => toggle(key)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" || e.key === " " || e.key === (isCollapsed ? "ArrowRight" : "ArrowLeft")) {
-                  e.preventDefault();
-                  toggle(key);
-                }
-              }}
-            >
-              <Codicon name={isCollapsed ? "chevron-right" : "chevron-down"} class="scm-twistie" />
-              <span class="scm-group-title">{GROUP_TITLES[id]}</span>
-              <span class="scm-row-actions">
-                <GroupActions id={id} root={repository.root} />
-              </span>
-              <span class="scm-count">{resources.length}</span>
-            </div>
-            {!isCollapsed && resources.map((resource) => <ResourceRow key={`${id}:${resource.rel}`} repository={repository} resource={resource} />)}
+            <GroupHeader
+              id={key}
+              label={GROUP_TITLES[id]}
+              count={resources.length}
+              actions={
+                <>
+                  <MenuActions menu={menu} shown="inline" context={context} args={args} />
+                  <GroupActions id={id} root={repository.root} />
+                </>
+              }
+              onMenu={() => showContextMenu(contextMenu(menu, [], { context, args, without: "inline" }))}
+            />
+            {!isCollapsed(key) && resources.map((resource) => <ResourceRow key={`${id}:${resource.rel}`} repository={repository} resource={resource} />)}
           </div>
         );
       })}
     </div>
-  );
-}
-
-function action(icon: string, title: string, run: () => unknown) {
-  return (
-    <button
-      class="action-button"
-      title={title}
-      aria-label={title}
-      onClick={(e) => {
-        e.stopPropagation();
-        void run();
-      }}
-    >
-      <Codicon name={icon} />
-    </button>
   );
 }
 
@@ -334,6 +292,7 @@ function ResourceRow({ repository, resource }: { repository: Repository; resourc
       </span>
       {folder && <span class="scm-folder">{folder}</span>}
       <span class="scm-row-actions">
+        <MenuActions menu="scm/resourceState/context" shown="inline" context={changeContext(repository, resource)} args={[changeArgument(repository, resource)]} />
         {!deleted && action("go-to-file", "Open File", () => openFile(repository, resource, { preview: false }))}
         {!staged && action("discard", resource.type === "UNTRACKED" ? "Delete File" : "Discard Changes", () => executeCommand("git.clean", resource))}
         {staged ? action("remove", "Unstage Changes", () => executeCommand("git.unstage", resource)) : action("add", "Stage Changes", () => executeCommand("git.stage", resource))}
@@ -346,8 +305,12 @@ function ResourceRow({ repository, resource }: { repository: Repository; resourc
 }
 
 /** What extensions are told about a repository, as VS Code's `SourceControl`. */
-const sourceControl = (repository: Repository) => ({ id: "git", label: "Git", rootUri: monaco.Uri.file(repository.root) });
+const sourceControl = (repository: Repository) => new Reference(GIT.source, repository.root);
 const repositoryContext = (repository: Repository | undefined): MenuContext => ({ scmProvider: "git", scmProviderRootUri: repository ? monaco.Uri.file(repository.root).toString() : "", scmProviderHasRootUri: !!repository });
+
+const groupContext = (repository: Repository, id: GroupId): MenuContext => ({ ...repositoryContext(repository), scmResourceGroup: id, scmResourceGroupState: "" });
+const changeContext = (repository: Repository, { group, rel }: GitResource): MenuContext => ({ ...groupContext(repository, group), ...resourceContext(repository.abs(rel)), scmResourceState: "" });
+const changeArgument = (repository: Repository, { group, rel }: GitResource) => new Reference(GIT.change, [repository.root, group, repository.abs(rel)]);
 
 function resourceMenu(repository: Repository, resource: GitResource): ContextMenuItem[] {
   const staged = resource.group === "index";
@@ -361,12 +324,7 @@ function resourceMenu(repository: Repository, resource: GitResource): ContextMen
     { group: "2_view" },
     { label: "Reveal in Explorer View", command: "workbench.files.action.showActiveFileInExplorer", args: [repository.abs(resource.rel)], enabled: !deleted },
   ];
-  const resourceUri = monaco.Uri.file(repository.abs(resource.rel));
-  return contextMenu("scm/resourceState/context", own, {
-    context: { ...repositoryContext(repository), ...resourceContext(resourceUri), scmResourceGroup: resource.group, scmResourceState: "" },
-    args: [{ resourceUri }],
-    without: "inline",
-  });
+  return contextMenu("scm/resourceState/context", own, { context: changeContext(repository, resource), args: [changeArgument(repository, resource)], without: "inline" });
 }
 
 /** A repository's actions; the commands ask which repository when none is given. */
@@ -395,9 +353,11 @@ function repositoryMenu(repository?: Repository): ContextMenuItem[] {
 
 /** The view's title actions: commit, refresh, and the rest in a menu. */
 export function ScmActions() {
-  if (scm.state.value !== "ready") return null;
-  const repositories = scm.repositories.value;
-  const only = repositories.length === 1 ? repositories[0] : undefined;
+  const repositories = scm.state.value === "ready" ? scm.repositories.value : [];
+  const others = sources.value;
+  // With several, each has its own.
+  if (!repositories.length) return others.length === 1 ? <SourceActions source={others[0]!} /> : null;
+  const only = repositories.length === 1 && !others.length ? repositories[0] : undefined;
   return (
     <>
       <button class="action-button" title="Commit" aria-label="Commit" onClick={() => void executeCommand("git.commit", ...(only ? [only.root] : []))}>

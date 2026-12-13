@@ -68,7 +68,7 @@ It changes one of these files only when you change a setting or a key binding th
 
 Known limits, until later work:
 
-- The programs of VS Code extensions run, but they do not have all of the extension API yet ([#11](https://github.com/two-net/twominal-code/issues/11)). They can use commands, documents and editors, files, settings, storage and secrets, and can show messages, lists, progress, status bar items, output, tree views and pages of their own (webviews). They can add completions and the other language features, editors for files (custom editors), terminals, tasks and debuggers. They cannot yet add source control providers, tests, comments, sign-ins, notebooks or AI features. The log says which missing part an extension asked for. Until the rest is there:
+- The programs of VS Code extensions run, but they do not have all of the extension API yet ([#11](https://github.com/two-net/twominal-code/issues/11)). They can use commands, documents and editors, files, settings, storage and secrets, and can show messages, lists, progress, status bar items, output, tree views and pages of their own (webviews). They can add completions and the other language features, editors for files (custom editors), terminals, tasks, debuggers and source control. They cannot yet add tests, comments, sign-ins, notebooks or AI features. The log says which missing part an extension asked for. Until the rest is there:
   - Syntax colouring and typing rules are VS Code's, for all of its languages. Completions and checks are what the Monaco editor has built in: for TypeScript, JavaScript, JSON, CSS and HTML. TypeScript and JavaScript type checks are off, because without a project's own language server they would report false errors.
 - Files dragged in from Finder are not opened yet; drag and drop works within the app (tabs, the explorer, editor groups).
 - It has been built and tested on macOS only so far ([#18](https://github.com/two-net/twominal-code/issues/18)).
@@ -117,6 +117,8 @@ The search box knows VS Code's filters, such as `@installed`, `@disabled`, `@upd
 **Debuggers.** An extension can bring a debugger for a language, such as the JavaScript Debugger for `node` and `chrome`. Its configurations go into `launch.json`, which completes and checks what each debugger understands. Without a `launch.json`, F5 lets you choose a debugger for the open file. **Select and Start Debugging** also offers what an extension finds in the project by itself, such as the scripts of a package. If an extension has a debugger for a type that Twominal Code has built in (`debugpy`, `go`), the extension's is used. Values can stand beside the lines while a program is stopped: `debug.inlineValues`.
 
 Microsoft's debuggers for C/C++ (`cppdbg`) and C# (`coreclr`) may only be used in Microsoft's own products. lldb-dap and CodeLLDB debug C and C++ as well.
+
+**Source control.** An extension for another version control system, such as Subversion, has its own section in the Source Control view, next to your Git repositories. Files outside of a Git repository get change bars beside their lines if the extension knows what they were before. Menu items that extensions have for Git, such as those of GitLens, are in the menus of the Source Control view.
 
 **Telemetry.** Twominal Code collects none, and tells every extension that telemetry is off. An extension that sends data all the same does so by itself, as any program could.
 

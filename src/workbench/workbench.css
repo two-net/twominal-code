@@ -2326,6 +2326,72 @@ ins.search-replacement {
 
 /* ---- Custom editors (Settings, Keyboard Shortcuts) ---- */
 
+/* Several changes in one editor. */
+.changes-page {
+  height: 100%;
+  overflow: auto;
+}
+
+.changes-page:focus {
+  outline: none;
+}
+
+.changes-page-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 12px;
+  opacity: 0.85;
+}
+
+.changes-file {
+  border-top: 1px solid var(--wb-border);
+}
+
+.changes-file-header {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  height: 28px;
+  padding: 0 12px;
+  background: var(--wb-editor-bg);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.changes-file-header:hover {
+  background-image: linear-gradient(var(--wb-list-hover), var(--wb-list-hover));
+}
+
+.changes-file-header:focus-visible {
+  outline: 1px solid var(--wb-focus);
+  outline-offset: -1px;
+}
+
+.changes-file-header .codicon {
+  margin-right: 4px;
+}
+
+.changes-file-header .deleted {
+  text-decoration: line-through;
+}
+
+.changes-file-folder {
+  flex: 1;
+  min-width: 0;
+  margin-left: 8px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  opacity: 0.7;
+}
+
+.changes-file-error {
+  padding: 8px 32px 12px;
+  color: var(--wb-error);
+}
+
 .custom-editor {
   position: absolute;
   inset: 0;
@@ -3278,6 +3344,10 @@ ins.search-replacement {
 .scm-row-actions .action-button {
   width: 20px;
   height: 20px;
+}
+
+.scm-resource.faded {
+  opacity: 0.6;
 }
 
 .scm-letter {

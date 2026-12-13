@@ -3,7 +3,7 @@
 
 import { computed, effect, signal, type ReadonlySignal } from "@preact/signals";
 import { useMemo } from "preact/hooks";
-import { basename, dirname, relative } from "../../../base/paths";
+import { basename } from "../../../base/paths";
 import { DisposableStore } from "../../../base/event";
 import type { HostRun } from "../../../extension-host/client/hostClient";
 import { Reference } from "../../../extension-host/client/sharedTypes";
@@ -17,6 +17,7 @@ import { mainLog } from "../../output/output";
 import { showContextMenu } from "../../ui/contextMenu";
 import { AnyIcon, FileIcon } from "../../ui/FileIcon";
 import type { HoverText } from "../../ui/hover";
+import { folderOf } from "../../ui/paths";
 import { Codicon, Highlighted } from "../../ui/labels";
 import { MenuActions } from "../../ui/MenuActions";
 import { Tree, type TreeRow } from "../../ui/Tree";
@@ -37,15 +38,6 @@ let lastDrag = 0;
 
 const pathOf = ({ resource }: TreeItemData): string | undefined => resource && (resource.scheme === "file" ? resource.fsPath : resource.path);
 const textOf = (item: TreeItemData): string => item.label ?? basename(pathOf(item) ?? "");
-
-/** Where a file is, as in lists of files: its folder, from the workspace's. */
-export function folderOf(path: string, folders: readonly { path: string }[]): string {
-  for (const folder of folders) {
-    const inside = relative(folder.path, path);
-    if (inside) return inside.slice(0, Math.max(0, inside.lastIndexOf("/")));
-  }
-  return dirname(path);
-}
 
 function ItemIcon({ item, expanded }: { item: TreeItemData; expanded: boolean }) {
   const { icon, state } = item;

@@ -1,0 +1,183 @@
+// Several changes in one editor (SRS EXT-6: `vscode.changes`): each file has
+// a section with its difference, as high as it needs to be. Only those near
+// the part in view have an editor.
+
+import { signal } from "@preact/signals";
+import { useEffect, useRef, useState } from "preact/hooks";
+import { basename } from "../../base/paths";
+import { editorOptions, monaco } from "../../editor-core/monaco";
+import type { TextFile } from "../../editor-core/textFile";
+import { textFiles } from "../../editor-core/textFiles";
+import { errorMessage } from "../../platform/ipc";
+import { configuration } from "../config/configuration";
+import { FileIcon } from "../ui/FileIcon";
+import { Codicon } from "../ui/labels";
+import { folderOf } from "../ui/paths";
+import { workspaceFolders } from "../workspace";
+import type { CustomInput } from "./editors";
+
+export interface ChangeOfFile {
+  /** What it is called. */
+  label: monaco.Uri;
+  /** None: the file is new. */
+  original?: monaco.Uri;
+  /** None: it is gone. */
+  modified?: monaco.Uri;
+}
+
+/** How far from the part in view an editor is made, and kept. */
+const MARGIN = "600px 0px";
+/** Until it is known how high one is, in px. */
+const FIRST_HEIGHT = 120;
+/** How high one can get. It scrolls in itself from there. */
+const MAX_HEIGHT = 20_000;
+
+let pages = 0;
+/** The tab with these changes. */
+export function changesInput(title: string, changes: readonly ChangeOfFile[]): CustomInput {
+  const folded = signal<ReadonlySet<number>>(new Set());
+  const key = changes.map(({ label, original, modified }) => [label, original, modified].join(" ")).join("\n");
+  return { kind: "custom", id: `changes:${title}:${key || ++pages}`, title, icon: "diff-multiple", type: "multiDiffEditor", render: () => <ChangesPage title={title} changes={changes} folded={folded} /> };
+}
+
+function ChangesPage({ title, changes, folded }: { title: string; changes: readonly ChangeOfFile[]; folded: ReturnType<typeof signal<ReadonlySet<number>>> }) {
+  const shut = folded.value!;
+  const all = shut.size === changes.length;
+  return (
+    <div class="changes-page" tabIndex={0} data-autofocus aria-label={title}>
+      <div class="changes-page-title">
+        <span>{changes.length === 1 ? "1 file" : `${changes.length} files`}</span>
+        <button class="action-button" title={all ? "Expand All" : "Collapse All"} aria-label={all ? "Expand All" : "Collapse All"} onClick={() => (folded.value = new Set(all ? [] : changes.keys()))}>
+          <Codicon name={all ? "expand-all" : "collapse-all"} />
+        </button>
+      </div>
+      {changes.map((change, i) => (
+        <Section
+          key={i}
+          change={change}
+          folded={shut.has(i)}
+          toggle={() => {
+            const now = new Set(folded.peek());
+            if (!now.delete(i)) now.add(i);
+            folded.value = now;
+          }}
+        />
+      ))}
+      {!changes.length && <div class="editor-placeholder">No changes</div>}
+    </div>
+  );
+}
+
+function Section({ change, folded, toggle }: { change: ChangeOfFile; folded: boolean; toggle: () => void }) {
+  const { label, original, modified } = change;
+  const folder = folderOf(label.scheme === "file" ? label.fsPath : label.path, workspaceFolders.value);
+  // Loaded only when it is used: the commands that open things know this page.
+  const open = async (what: "file" | "diff") => {
+    const { openDiff } = await import("./openCommands");
+    if (what === "diff") return openDiff(original, modified, undefined, { preview: false });
+    const { editors } = await import("./editors");
+    await editors.openPlace(modified ?? label, { preview: false });
+  };
+  return (
+    <section class="changes-file" aria-label={basename(label.path)}>
+      <div
+        class="changes-file-header"
+        role="button"
+        tabIndex={0}
+        aria-expanded={!folded}
+        title={label.scheme === "file" ? label.fsPath : label.toString(true)}
+        onClick={toggle}
+        onKeyDown={(e) => {
+          if (e.target !== e.currentTarget || (e.key !== "Enter" && e.key !== " ")) return;
+          e.preventDefault();
+          toggle();
+        }}
+      >
+        <Codicon name={folded ? "chevron-right" : "chevron-down"} />
+        <FileIcon path={label.path} class="scm-file-icon" />
+        <span class={modified ? undefined : "deleted"}>{basename(label.path)}</span>
+        <span class="changes-file-folder">{[folder, !modified ? "Deleted" : !original ? "Added" : ""].filter(Boolean).join(" • ")}</span>
+        {modified && original && (
+          <button class="action-button" title="Open Changes" aria-label="Open Changes" onClick={(e) => (e.stopPropagation(), void open("diff"))}>
+            <Codicon name="git-compare" />
+          </button>
+        )}
+        {modified && (
+          <button class="action-button" title="Open File" aria-label="Open File" onClick={(e) => (e.stopPropagation(), void open("file"))}>
+            <Codicon name="go-to-file" />
+          </button>
+        )}
+      </div>
+      {!folded && <Difference original={original} modified={modified} />}
+    </section>
+  );
+}
+
+/** The text at an address, and how to let go of it. Nothing at all is an empty text. */
+async function textAt(uri: monaco.Uri | undefined, language: string | undefined): Promise<{ model: monaco.editor.ITextModel; release(): void }> {
+  if (!uri) {
+    const model = monaco.editor.createModel("", language);
+    return { model, release: () => model.dispose() };
+  }
+  const file: TextFile = await textFiles.openResource(uri);
+  textFiles.acquire(file);
+  return { model: file.model, release: () => textFiles.release(file) };
+}
+
+function Difference({ original, modified }: { original?: monaco.Uri; modified?: monaco.Uri }) {
+  const host = useRef<HTMLDivElement>(null);
+  const [near, setNear] = useState(false);
+  const [height, setHeight] = useState(FIRST_HEIGHT);
+  const [error, setError] = useState<string>();
+
+  useEffect(() => {
+    const observer = new IntersectionObserver((entries) => setNear(entries.at(-1)!.isIntersecting), { root: host.current!.closest(".changes-page"), rootMargin: MARGIN });
+    observer.observe(host.current!);
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    if (!near) return;
+    let gone = false;
+    const cleanups: (() => void)[] = [];
+    void (async () => {
+      const after = await textAt(modified, undefined);
+      cleanups.push(after.release);
+      if (gone) return cleanUp();
+      const before = await textAt(original, after.model.getLanguageId());
+      cleanups.push(before.release);
+      if (gone) return cleanUp();
+      const options = (): monaco.editor.IDiffEditorOptions => ({
+        ...editorOptions({ resource: modified?.scheme === "file" ? modified.fsPath : undefined }),
+        readOnly: true,
+        scrollBeyondLastLine: false,
+        minimap: { enabled: false },
+        // The page scrolls.
+        scrollbar: { vertical: "hidden", alwaysConsumeMouseWheel: false },
+      });
+      const editor = monaco.editor.createDiffEditor(host.current!, { automaticLayout: true, fixedOverflowWidgets: true, hideUnchangedRegions: { enabled: true }, renderOverviewRuler: false, ...options() });
+      cleanups.unshift(() => editor.dispose());
+      const both = [editor.getOriginalEditor(), editor.getModifiedEditor()];
+      const measure = () => !gone && setHeight(Math.min(MAX_HEIGHT, Math.max(...both.map((one) => one.getContentHeight()))));
+      for (const one of both) one.onDidContentSizeChange(measure);
+      editor.setModel({ original: before.model, modified: after.model });
+      const follow = configuration.onDidChange((e) => {
+        if (e.affects("editor")) editor.updateOptions(options());
+      });
+      cleanups.push(() => follow.dispose());
+    })().catch((problem: unknown) => {
+      cleanUp();
+      if (!gone) setError(errorMessage(problem));
+    });
+    function cleanUp(): void {
+      for (const cleanup of cleanups.splice(0)) cleanup();
+    }
+    return () => {
+      gone = true;
+      cleanUp();
+    };
+  }, [near, original, modified]);
+
+  if (error) return <div class="changes-file-error">{error}</div>;
+  return <div ref={host} class="changes-file-body" style={{ height: `${height}px` }} />;
+}

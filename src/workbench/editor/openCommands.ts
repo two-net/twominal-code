@@ -11,6 +11,7 @@ import { newWindow, openPaths, recentRemove } from "../../platform/ipc";
 import { registerCommand, executeCommand } from "../commands";
 import { groupFor } from "../extensions/host/editors";
 import { openTargetHere } from "../window/windowContribution";
+import { changesInput, type ChangeOfFile } from "./ChangesPage";
 import { editors, OWN_EDITOR, type DiffInput, type OpenOptions } from "./editors";
 import type { GridNode, LayoutSpec } from "./grid";
 import { openOutside } from "./monacoBridge";
@@ -75,6 +76,12 @@ export async function openDiff(left: unknown, right: unknown, title?: string, wh
   if (existing) input.dispose();
 }
 
+/** Several files in one editor: what each is called, what it was and what it is. */
+function openSeveral(title: unknown, changes: readonly ChangeOfFile[]): void {
+  editors.openInput(changesInput(typeof title === "string" && title ? title : "Changes", changes), { preview: false });
+}
+const maybeAddress = (given: unknown) => (given === undefined || given === null ? undefined : addressOf(given));
+
 /** The API's form of a layout: 0 is side by side, 1 is stacked, and it alternates on the way in. */
 interface EditorLayout {
   orientation?: number;
@@ -103,6 +110,13 @@ export function startOpenCommands(): void {
     else await editors.openResource(uri, options);
   });
   add("vscode.diff", "Compare", (left, right, title, where) => openDiff(left, right, typeof title === "string" ? title : undefined, where));
+  add("vscode.changes", "Show Changes", (title: unknown, changes: unknown) => {
+    if (!Array.isArray(changes)) throw new Error("This command needs a list of changes.");
+    openSeveral(title, (changes as unknown[][]).map(([label, original, modified]) => ({ label: addressOf(label), original: maybeAddress(original), modified: maybeAddress(modified) })));
+  });
+  add("_workbench.openMultiDiffEditor", "Show Changes", ({ title, resources = [] }: { title?: string; resources?: { originalUri?: unknown; modifiedUri?: unknown }[] }) =>
+    openSeveral(title, resources.map(({ originalUri, modifiedUri }) => ({ label: addressOf(modifiedUri ?? originalUri), original: maybeAddress(originalUri), modified: maybeAddress(modifiedUri) }))),
+  );
   add("vscode.openFolder", "Open Folder", async (given?: unknown, options?: boolean | { forceNewWindow?: boolean }) => {
     if (given === undefined || given === null) return executeCommand("workbench.action.files.openFolder");
     const path = addressOf(given).fsPath;

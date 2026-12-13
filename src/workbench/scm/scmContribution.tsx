@@ -23,6 +23,7 @@ import { startQuickDiff } from "./quickDiff";
 import type { Repository } from "./repository";
 import { showGitError, showGitLog } from "./repository";
 import { ScmActions, ScmView } from "./ScmView";
+import { activeSource, RUN_STATUS, sources, sourcesCount, startSourceStatus } from "./sources";
 import { initRepository, openChange, openRepositories, pickRepository, repositoryFor, scm, startScmService } from "./scmService";
 
 export const SCM_ID = "workbench.view.scm";
@@ -440,16 +441,19 @@ function registerScmCommands(): void {
     f1: false,
     // The message box focused last is the active repository's.
     run: () => {
+      const source = activeSource.peek();
+      if (source) return source.accept();
       const repository = scm.repository.peek();
       if (repository) return commit(repository);
     },
   });
+  registerCommand({ id: RUN_STATUS, title: "Run Source Control Command", f1: false, run: (key: unknown, index: unknown) => sources.peek().find((source) => source.key === key)?.runStatus(Number(index)) });
 }
 
 function startBranchStatus(): void {
   effect(() => {
     const repository = scm.repository.value;
-    if (!repository) {
+    if (!repository || activeSource.value) {
       removeStatusbarItem("status.scm.branch");
       return;
     }
@@ -478,7 +482,7 @@ export function startScm(): void {
   // VS Code's ⌃⇧G binding tests the SCM view's key.
   createContextKey("workbench.scm.active", true);
   const provider = createContextKey<string | undefined>("scmProvider", undefined);
-  effect(() => provider.set(scm.repositories.value.length ? "git" : undefined));
+  effect(() => provider.set(activeSource.value?.info.value.id ?? (scm.repositories.value.length ? "git" : undefined)));
   registerViewContainer({
     id: SCM_ID,
     title: "Source Control",
@@ -486,11 +490,12 @@ export function startScm(): void {
     order: 2,
     render: () => <ScmView />,
     actions: () => <ScmActions />,
-    badge: () => scm.repositories.value.reduce((sum, r) => sum + r.count.value, 0),
+    badge: () => scm.repositories.value.reduce((sum, r) => sum + r.count.value, sourcesCount.value),
   });
   registerScmCommands();
   startScmService();
   startQuickDiff();
   startBranchStatus();
+  startSourceStatus();
 }
 

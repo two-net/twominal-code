@@ -15,6 +15,7 @@ import type { Launched } from "../../../extension-host/node/launch.node";
 // Longer than anything in a test waits for, so that a failure says what was missing.
 vi.setConfig({ testTimeout: 30_000 });
 
+type MenuItem = { text?: string; enabled?: boolean; handler?: { onmessage(id: string): void } };
 type Call = { args: never; headers: Record<string, string> };
 
 /** What the user and the computer are to the window. */
@@ -31,6 +32,8 @@ export const world = {
   logged: [] as string[],
   /** The pages of extensions that are served, by their tokens. */
   pages: new Map<string, WebviewPage>(),
+  /** The context menu that opened last. */
+  menu: [] as { text: string; enabled?: boolean; choose(): void }[],
   /** What was not saved, by its keys. */
   backups: new Map<string, { key: string; meta: object; content: string }>(),
   /** What the Rust side does, by the name of the command. */
@@ -50,6 +53,13 @@ Object.assign(globalThis, {
   Worker: class extends EventTarget {
     postMessage(): void {}
     terminate(): void {}
+  },
+  // Everything is in view.
+  IntersectionObserver: class {
+    constructor(private readonly tell: (entries: { target: Element; isIntersecting: boolean }[]) => void) {}
+    observe = (target: Element) => queueMicrotask(() => this.tell([{ target, isIntersecting: true }]));
+    unobserve(): void {}
+    disconnect(): void {}
   },
 });
 // Frames load nothing here. happy-dom would say so, with a stack, each time.
@@ -107,6 +117,10 @@ Object.assign(world.handlers, {
   backup_write: ({ args }: { args: { key: string; meta: object; content: string } }) => void world.backups.set(args.key, args),
   backup_delete: ({ args }: { args: { key: string } }) => void world.backups.delete(args.key),
   backup_list: () => [...world.backups.values()],
+  "plugin:menu|new": ({ args }: { args: { options: { items: MenuItem[] } } }) => {
+    world.menu = args.options.items.flatMap(({ text, enabled, handler }) => (text === undefined ? [] : [{ text, enabled, choose: () => handler?.onmessage("") }]));
+    return [1, "menu"];
+  },
   webview_port: () => 4000,
   webview_set: ({ args }: { args: { token: string; page: WebviewPage } }) => void world.pages.set(args.token, args.page),
   webview_remove: ({ args }: { args: { token: string } }) => void world.pages.delete(args.token),

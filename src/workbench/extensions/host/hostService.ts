@@ -11,6 +11,7 @@ import type { ExtensionData, ExtensionStats, InitData } from "../../../extension
 import { resources } from "../../../editor-core/resources";
 import { errorMessage, extensionHostSend, extensionHostStart, extensionHostStop, terminalDefaultShell } from "../../../platform/ipc";
 import { executeCommand } from "../../commands";
+import { otherDocuments } from "../../editor/documents";
 import { notifications } from "../../notifications/notifications";
 import { mainLog } from "../../output/output";
 import { product } from "../../product";
@@ -31,6 +32,7 @@ import { quickInputServices } from "./quickInputs";
 import { followSettings, settingsServices } from "./settings";
 import { envServices, followSurroundings, loadMachineId, secretServices, workspaceServices } from "./surroundings";
 import { treeServices } from "./trees";
+import { customEditorServices } from "./customEditors";
 import { followWebviews, webviewServices } from "./webviews";
 
 const SOURCE = "Extensions";
@@ -113,6 +115,7 @@ export const extensionHost = new ExtensionHostClient({
     languages: languageServices(run, openIn(run).documents),
     trees: treeServices(run),
     webviews: webviewServices(run),
+    customEditors: customEditorServices(run),
     messages: messageServices(run),
     progress: progressServices(run),
     quickInput: quickInputServices(run),
@@ -186,6 +189,8 @@ export function prepareExtensionHost(): void {
 /** `now`: one is stuck, and gets no time to clean up. */
 export async function restartExtensions(now = false): Promise<void> {
   logLine("info", "The extension host is started again.");
+  // What is edited there has to be somewhere else until it is back.
+  if (!now) await otherDocuments.flush();
   try {
     await extensionHost.restart(now);
   } catch {

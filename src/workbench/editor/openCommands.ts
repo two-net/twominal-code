@@ -11,7 +11,7 @@ import { newWindow, openPaths, recentRemove } from "../../platform/ipc";
 import { registerCommand, executeCommand } from "../commands";
 import { groupFor } from "../extensions/host/editors";
 import { openTargetHere } from "../window/windowContribution";
-import { editors, type DiffInput, type OpenOptions } from "./editors";
+import { editors, OWN_EDITOR, type DiffInput, type OpenOptions } from "./editors";
 import type { GridNode, LayoutSpec } from "./grid";
 import { openOutside } from "./monacoBridge";
 
@@ -96,10 +96,10 @@ export function startOpenCommands(): void {
   const add = (id: string, title: string, run: (...args: any[]) => unknown) => registerCommand({ id, title, f1: false, run });
   add("vscode.open", "Open", open);
   add("vscode.openWith", "Open With", async (given: unknown, view: unknown, where?: Where) => {
-    if (view !== undefined && view !== "default") throw new Error(`There is no editor ${String(view)}.`);
     const uri = addressOf(given);
-    const options = optionsOf(where);
-    if (uri.scheme === "file") await editors.openFile(uri.fsPath, { ...options, forceText: true });
+    const type = view === undefined || view === null ? OWN_EDITOR : String(view);
+    const options = { ...optionsOf(where), type };
+    if (uri.scheme === "file") await editors.openFile(uri.fsPath, { ...options, forceText: type === OWN_EDITOR });
     else await editors.openResource(uri, options);
   });
   add("vscode.diff", "Compare", (left, right, title, where) => openDiff(left, right, typeof title === "string" ? title : undefined, where));

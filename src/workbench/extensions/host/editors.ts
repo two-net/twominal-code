@@ -10,7 +10,7 @@ import { textFiles } from "../../../editor-core/textFiles";
 import type { HostRun } from "../../../extension-host/client/hostClient";
 import type { EditorData, EditorOptionsData, RangeData, SelectionData, TabGroupData, TabInputData, WindowServices } from "../../../extension-host/protocol/services";
 import { closeEntries } from "../../editor/editorActions";
-import { editors, inputFile, inputName, type EditorEntry, type EditorGroup, type EditorInput } from "../../editor/editors";
+import { editors, inputName, isDirty, type EditorEntry, type EditorGroup, type EditorInput } from "../../editor/editors";
 import { Decorations } from "./decorations";
 import { monacoRange, monacoUri, rangeData, type HostDocuments } from "./documents";
 
@@ -50,6 +50,7 @@ function inputData(input: EditorInput): TabInputData {
     case "binary":
       return { kind: "text", uri: monaco.Uri.file(input.path) };
     default: {
+      if (input.editorType && input.resource) return { kind: "custom", uri: input.resource, viewType: input.editorType };
       const viewType = input.context?.activeWebviewPanelId;
       return typeof viewType === "string" ? { kind: "webview", viewType } : { kind: "other" };
     }
@@ -196,7 +197,7 @@ export class HostEditors {
         column: index + 1,
         active: group === active,
         activeTab: shown && tabId(group, shown.input),
-        tabs: group.editors.value.map(({ input, preview }) => ({ id: tabId(group, input), label: inputName(input), input: inputData(input), dirty: inputFile(input)?.dirty.value ?? false, pinned: false, preview })),
+        tabs: group.editors.value.map(({ input, preview }) => ({ id: tabId(group, input), label: inputName(input), input: inputData(input), dirty: isDirty(input), pinned: false, preview })),
       };
     });
   }

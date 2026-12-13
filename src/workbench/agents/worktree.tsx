@@ -10,6 +10,7 @@ import { textFiles } from "../../editor-core/textFiles";
 import { errorMessage, gitMergeAbort, watch } from "../../platform/ipc";
 import { executeCommand } from "../commands";
 import { configuration } from "../config/configuration";
+import { unsaved as allUnsaved } from "../editor/documents";
 import { notifications } from "../notifications/notifications";
 import { mainLog } from "../output/output";
 import { product } from "../product";
@@ -127,7 +128,7 @@ export function WorktreeBadge({ thread }: { thread: AgentSession }) {
 
 // ---- Bringing back ----
 
-const unsavedIn = (folder: string) => textFiles.dirtyFiles.peek().filter((file) => file.path !== undefined && isEqualOrParent(file.path, folder));
+const unsavedIn = (folder: string) => allUnsaved.peek().filter((file) => file.path !== undefined && isEqualOrParent(file.path, folder));
 
 export async function mergeWorktree(thread: AgentSession): Promise<void> {
   const parts = partsOf(thread);

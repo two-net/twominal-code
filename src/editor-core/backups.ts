@@ -17,6 +17,8 @@ export interface BackupMeta {
   /** An untitled file's name, e.g. "Untitled-1". */
   untitled?: string;
   language?: string;
+  /** What another editor than a text editor needs to have its document back. */
+  document?: unknown;
 }
 
 const keyOf = (file: TextFile) => file.resource.toString();
@@ -28,6 +30,8 @@ class Backups {
   private readonly onDisk = new Set<string>();
   private readonly writes = new Set<Promise<void>>();
   private log: (message: string) => void = console.error;
+  /** What `restore` found of documents that are no text, by their keys. Their editors take them from here. */
+  readonly others = new Map<string, BackupMeta>();
 
   start(log: (message: string) => void): void {
     this.log = log;
@@ -135,6 +139,10 @@ class Backups {
     for (const backup of backups) {
       try {
         let file: TextFile;
+        if (backup.meta.document !== undefined) {
+          this.others.set(backup.key, backup.meta);
+          continue;
+        }
         if (backup.meta.untitled) {
           file = textFiles.restoreUntitled(backup.meta.untitled, backup.content, backup.meta.language);
         } else if (backup.meta.path) {

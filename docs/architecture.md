@@ -300,6 +300,13 @@ A thread beside the host's (`watchdog.ts`) sees whether the host still answers. 
 
 `host/webviews.tsx` puts pages into editors and views. An editor can say what it needs to come back (`CustomInput.save`, `registerEditorType`). A page that an extension can fill again (`registerWebviewPanelSerializer`) is filled when it is seen, after a start and after the host was started again.
 
+**Editors of extensions for files (custom editors).** `extensions/editorPoints.ts` knows which ones there are and which one a file opens in; `editors.ts` asks it (`setEditorChooser`) and does not know extensions. The editor (`host/customEditors.tsx`) is a page like the others, and edits one of two things:
+
+- A text: the same `TextFile` that text editors have, so saving, undoing and hot exit are theirs.
+- A document that only the extension understands. It lives in the host (`node/api/customEditors.ts`), with the list of what can be undone. The window knows whether it has changes, and asks for it to be saved, undone or backed up.
+
+`workbench/editor/documents.ts` has the second kind (`OtherDocument`) beside the texts: auto save, and a backup a second after a change. The extension writes the backup into its own storage, and the window keeps its name with the other backups. `unsaved` is the list of everything with changes; whoever warns before something is lost has to ask for that one, not for the text files.
+
 Secrets are in `secrets.json`, encrypted with a key from the system's keychain (`secrets.rs`). There is one keychain entry however many secrets there are, and the name of the extension is part of what is encrypted, so one extension's secret cannot be passed off as another's.
 
 Tests start the real host with small extensions (`testHost.node.ts`). `testWindow.node.ts` is a window without its Rust side: the real services, editors and settings on the real disk, in happy-dom. The tests `host/*.node.test.ts` connect it to the real host.

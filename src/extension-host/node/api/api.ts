@@ -9,6 +9,7 @@ import type { Extension } from "../extension";
 import type { Api, Host } from "../host";
 import * as basics from "./basics";
 import { Commands } from "./commands";
+import { CustomEditors } from "./customEditors";
 import { Documents } from "./documents";
 import { Editors } from "./editors";
 import * as enums from "./enums";
@@ -70,6 +71,7 @@ export class ApiParts {
   readonly secrets: Secrets;
   readonly trees: Trees;
   readonly webviews: Webviews;
+  readonly customEditors: CustomEditors;
   private readonly inputs: QuickInputs;
   private readonly window: WindowPart;
   private readonly env: typeof vscode.env;
@@ -86,7 +88,8 @@ export class ApiParts {
     this.inputs = new QuickInputs(host);
     this.trees = new Trees(host, this.commands);
     this.webviews = new Webviews(host);
-    this.window = new WindowPart(host, this.editors, this.inputs, this.workspace, this.trees, this.webviews);
+    this.customEditors = new CustomEditors(host, this.documents, this.webviews);
+    this.window = new WindowPart(host, this.editors, this.inputs, this.workspace, this.trees, this.webviews, this.customEditors);
     this.env = createEnv(host);
     // A document in some language starts the extensions for that language.
     this.documents.onOpen = (document) => void host.activator.activateByEvent(`onLanguage:${document.language}`).then(() => host.activator.activateByEvent("onLanguage"));
@@ -102,6 +105,7 @@ export class ApiParts {
       languages: this.languages.service,
       trees: this.trees.service,
       webviews: this.webviews.service,
+      customEditors: this.customEditors.service,
       configuration: this.workspace.configuration.service,
       workspace: this.workspace.service,
       files: this.workspace.files.service,

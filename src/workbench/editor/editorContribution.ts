@@ -21,8 +21,9 @@ import { editorAreaContent } from "../layout/Workbench";
 import { h } from "preact";
 import { workspaceName, workspaceRelative } from "../workspace";
 import { EditorArea } from "./EditorArea";
-import { editors, inputFile, inputName, inputPath, type EditorGroup } from "./editors";
-import { closeEntries, compareWithSaved, revertFile, saveAll, saveAs, saveFile } from "./editorActions";
+import { autoSaveOn } from "./documents";
+import { editors, inputDocument, inputFile, inputName, inputPath, inputResource, isDirty, type EditorGroup } from "./editors";
+import { closeEntries, compareWithSaved, revertFile, saveAll, saveFile, saveUnder } from "./editorActions";
 import type { Direction } from "./grid";
 import { settingValue } from "../config/settingValue";
 import { registerEditorSettings } from "./editorSettings";
@@ -32,6 +33,11 @@ import { startSaveActions } from "./saveActions";
 import { wordWrapOverrides } from "./wordWrap";
 
 
+/** What the user edits: a text, or a document of an extension. */
+const activeDocument = () => {
+  const input = editors.activeInput;
+  return input ? inputDocument(input) : undefined;
+};
 const activeFile = () => {
   const input = editors.activeInput;
   return input ? inputFile(input) : undefined;
@@ -129,26 +135,26 @@ function registerEditorCommands(): void {
     editors.openInput({ kind: "text", id: file.resource.toString(), file }, { preview: false });
   });
   cmd("workbench.action.files.save", "Save", "File", async () => {
-    const file = activeFile();
+    const file = activeDocument();
     if (file) await saveFile(file);
   });
   cmd("workbench.action.files.saveWithoutFormatting", "Save without Formatting", "File", async () => {
-    const file = activeFile();
+    const file = activeDocument();
     if (file) await saveFile(file, { skipParticipants: true });
   });
   cmd("workbench.action.files.saveAs", "Save As...", "File", async () => {
-    const file = activeFile();
-    if (file) await saveAs(file);
+    const file = activeDocument();
+    if (file) await saveUnder(file);
   });
   cmd("workbench.action.files.saveAll", "Save All", "File", () => saveAll());
   cmd("saveAll", "Save All", "File", () => saveAll(), false);
   cmd("workbench.action.files.saveFiles", "Save All Files", "File", () => saveAll());
   cmd("workbench.action.files.revert", "Revert File", "File", async () => {
-    const file = activeFile();
+    const file = activeDocument();
     if (file) await revertFile(file);
   });
   cmd("workbench.action.revertAndCloseActiveEditor", "Revert and Close Editor", "View", async () => {
-    const file = activeFile();
+    const file = activeDocument();
     if (file) await revertFile(file);
     await executeCommand("workbench.action.closeActiveEditor");
   });
@@ -213,7 +219,7 @@ function registerEditorCommands(): void {
   });
   cmd("workbench.action.closeUnmodifiedEditors", "Close Saved Editors in Group", "View", () => {
     const group = activeGroup();
-    return closeEntries(group, group.editors.value.filter((e) => !inputFile(e.input)?.dirty.value));
+    return closeEntries(group, group.editors.value.filter((e) => !isDirty(e.input)));
   });
   cmd("workbench.action.closeGroup", "Close Editor Group", "View", async () => {
     const group = activeGroup();
@@ -347,6 +353,8 @@ function startContextKeys(): void {
   const activeEditor = createContextKey<string>("activeEditor", "");
   const resourceKeys = Object.entries(resourceContext(undefined)).map(([name, none]) => [name, createContextKey<unknown>(name, none)] as const);
   const compareActive = createContextKey("textCompareEditorActive", false);
+  /** The kinds of extensions' pages and editors. */
+  const pageKeys = ["activeWebviewPanelId", "activeCustomEditorId"].map((name) => [name, createContextKey<unknown>(name, "")] as const);
   effect(() => {
     const groups = editors.groups.value;
     const group = editors.activeGroup.value;
@@ -360,7 +368,7 @@ function startContextKeys(): void {
     groupLocked.set(group.locked.value);
     groupCount.set(group.editors.value.length);
     const file = entry ? inputFile(entry.input) : undefined;
-    dirty.set(file?.dirty.value ?? false);
+    dirty.set(!!entry && isDirty(entry.input));
     notPreview.set(!!entry && !entry.preview);
     activeEditor.set(
       !entry
@@ -374,8 +382,10 @@ function startContextKeys(): void {
               : "workbench.editors.binaryResourceEditor",
     );
     compareActive.set(entry?.input.kind === "diff");
-    const context = resourceContext(file?.resource ?? (entry && inputPath(entry.input)), file?.language.value);
+    const context = resourceContext(entry && inputResource(entry.input), file?.language.value);
     for (const [name, key] of resourceKeys) key.set(context[name]);
+    const own = entry?.input.kind === "custom" ? entry.input.context : undefined;
+    for (const [name, key] of pageKeys) key.set(own?.[name] ?? "");
   });
 }
 
@@ -385,9 +395,8 @@ function startWindowTitle(): void {
   let last = "";
   effect(() => {
     const entry = editors.activeEntry.value;
-    const file = entry ? inputFile(entry.input) : undefined;
     const parts = [entry ? inputName(entry.input) : undefined, workspaceName(), product.name].filter(Boolean);
-    const title = `${file?.dirty.value ? "● " : ""}${parts.join(" — ")}`;
+    const title = `${entry && isDirty(entry.input) ? "● " : ""}${parts.join(" — ")}`;
     if (title === last) return;
     last = title;
     document.title = title;
@@ -400,9 +409,8 @@ function startRecentFiles(): void {
   const added = new Set<string>();
   effect(() => {
     const entry = editors.activeEntry.value;
-    if (entry?.input.kind !== "text" || !entry.input.file.path) return;
-    const path = entry.input.file.path;
-    if (added.has(path)) return;
+    const path = entry && (entry.input.kind === "text" || entry.input.kind === "custom") ? inputPath(entry.input) : undefined;
+    if (!path || added.has(path)) return;
     added.add(path);
     void recentAdd(path, "file").catch(() => undefined);
   });
@@ -442,5 +450,5 @@ export function startEditors(): void {
     return lines;
   };
   // Going into the page of an extension is not going to another window.
-  window.addEventListener("blur", () => setTimeout(() => document.hasFocus() || textFiles.autoSaveOn("windowChange")));
+  window.addEventListener("blur", () => setTimeout(() => document.hasFocus() || autoSaveOn("windowChange")));
 }

@@ -6,10 +6,10 @@ import { batch, signal } from "@preact/signals";
 import { message } from "@tauri-apps/plugin-dialog";
 import { basename, dirname, isEqualOrParent, join, relative } from "../../base/paths";
 import { excludeMatcher, type GlobExpression } from "../../base/glob";
-import { textFiles } from "../../editor-core/textFiles";
 import { errorMessage, listDir } from "../../platform/ipc";
 import { configuration } from "../config/configuration";
 import { settingValue } from "../config/settingValue";
+import { unsaved } from "../editor/documents";
 import { editors } from "../editor/editors";
 import { copyFile, createFile, createFolder, deleteFiles, moveFile } from "../files/fileOperations";
 import { notifications } from "../notifications/notifications";
@@ -277,7 +277,7 @@ class Explorer {
     const trash = useTrash && settingValue("files.enableTrash", true);
     const what = items.length === 1 ? `'${items[0].name}'` : `the following ${items.length} files/folders`;
     const list = items.length > 1 ? `\n\n${items.map((i) => i.name).join("\n")}` : "";
-    const dirty = textFiles.dirtyFiles.value.filter((f) => f.path && items.some((i) => isEqualOrParent(f.path!, i.path)));
+    const dirty = unsaved.value.filter((f) => f.path && items.some((i) => isEqualOrParent(f.path!, i.path)));
     const warning = dirty.length ? `\n\nYou are deleting ${dirty.length === 1 ? "a file" : "files"} with unsaved changes.` : "";
     if (trash && (settingValue("explorer.confirmDelete", true) || dirty.length)) {
       const answer = await message(`Are you sure you want to delete ${what}?${list}\n\nYou can restore ${items.length === 1 ? "this file" : "these files"} from the Trash.${warning}`, {

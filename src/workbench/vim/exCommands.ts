@@ -9,7 +9,7 @@ import { Vim } from "../../editor-core/vim/engine";
 import { errorMessage, stat, writeFile } from "../../platform/ipc";
 import { executeCommand } from "../commands";
 import { revertFile, saveAll, saveFile, saveTo } from "../editor/editorActions";
-import { editors, inputFile } from "../editor/editors";
+import { editors, inputFile, isDirty } from "../editor/editors";
 import type { Direction } from "../editor/grid";
 import { product } from "../product";
 import { workspaceFolder } from "../workspace";
@@ -77,14 +77,13 @@ async function quit({ cm, force }: Pick<Ex, "cm" | "force">): Promise<void> {
 }
 
 async function quitAll({ cm, force }: Pick<Ex, "cm" | "force">): Promise<void> {
-  const open = editors.groups.peek().flatMap((g) => g.editors.peek().map((e) => inputFile(e.input)));
-  if (!force && open.some((file) => file?.dirty.peek())) return say(cm, UNSAVED);
+  if (!force && editors.groups.peek().some((g) => g.editors.peek().some((e) => isDirty(e.input)))) return say(cm, UNSAVED);
   for (const group of editors.groups.peek()) await editors.close(group, group.editors.peek(), async () => true);
 }
 
 async function saveAllThen(then: () => unknown): Promise<void> {
   await saveAll();
-  if (!editors.groups.peek().some((g) => g.editors.peek().some((e) => inputFile(e.input)?.dirty.peek()))) await then();
+  if (!editors.groups.peek().some((g) => g.editors.peek().some((e) => isDirty(e.input)))) await then();
 }
 
 async function edit({ cm, force, argument }: Ex): Promise<void> {

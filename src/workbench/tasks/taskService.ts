@@ -15,6 +15,7 @@ import { writeFileThroughEditor } from "../../editor-core/workspaceEdit";
 import { errorMessage, loginEnv, readTextFile, stat } from "../../platform/ipc";
 import { configuration } from "../config/configuration";
 import { settingValue } from "../config/settingValue";
+import { unsaved } from "../editor/documents";
 import { saveAll } from "../editor/editorActions";
 import { editors, inputPath } from "../editor/editors";
 import { markedPaths, PROBLEMS_VIEW_ID, setMarkers } from "../markers/markers";
@@ -271,7 +272,7 @@ export async function runTask(task: Task, options: { set?: TaskSet; asked?: Map<
   if (!(await requestTrust(`The task '${task.label}' runs a program that this workspace names.`))) return false;
   const set = options.set ?? (await loadTasks());
   const save = settingValue<string>("task.saveBeforeRun", "always");
-  if (textFiles.dirtyFiles.peek().length) {
+  if (unsaved.peek().length) {
     if (save === "always") await saveAll();
     else if (save === "prompt") {
       const answer = await quickInput.pick([{ label: "Save All" }, { label: "Don't Save" }], { placeholder: "Save changes before running the task?" });

@@ -24,7 +24,7 @@ function optionsData({ enableScripts = false, enableForms = enableScripts, enabl
     roots: Array.isArray(localResourceRoots) ? localResourceRoots.filter((uri) => isUri(uri) && uri.scheme === "file").map(({ fsPath }) => fsPath) : undefined,
   };
 }
-const optionsOf = ({ scripts, forms, commands, roots }: WebviewOptionsData): vscode.WebviewOptions => ({ enableScripts: scripts, enableForms: forms, enableCommandUris: commands, ...(roots && { localResourceRoots: roots.map((path) => Uri.file(path)) }) });
+export const optionsOf = ({ scripts, forms, commands, roots }: WebviewOptionsData): vscode.WebviewOptions => ({ enableScripts: scripts, enableForms: forms, enableCommandUris: commands, ...(roots && { localResourceRoots: roots.map((path) => Uri.file(path)) }) });
 
 /** One page, wherever it is shown. */
 class Page {

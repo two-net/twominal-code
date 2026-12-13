@@ -13,12 +13,12 @@ import { effect } from "@preact/signals";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { backups } from "../../editor-core/backups";
-import { textFiles } from "../../editor-core/textFiles";
 import { appQuit, errorMessage, quitAck, quitReply, workspaceStateRead, workspaceStateWrite } from "../../platform/ipc";
 import { registerCommand } from "../commands";
 import { registerSettings } from "../config/schema";
 import { settingValue } from "../config/settingValue";
 import { activeEditorTick } from "../editor/activeEditor";
+import { discardUnsaved, otherDocuments, unsaved } from "../editor/documents";
 import { confirmSave } from "../editor/editorActions";
 import { editors, type SerializedEditors } from "../editor/editors";
 import { explorer } from "../explorer/explorer";
@@ -176,6 +176,8 @@ export function restoreLayout(state: WorkspaceState | undefined): void {
 export async function restoreEditors(state: WorkspaceState | undefined): Promise<void> {
   const unsaved = await backups.restore();
   await editors.restore(state?.editors, unsaved);
+  // After a crash the layout may not know yet what was changed last.
+  for (const { editor } of otherDocuments.left) await editors.openSaved(editor).catch((error) => mainLog.warn(`Cannot open what was not saved: ${errorMessage(error)}`));
   if (state?.explorer?.expanded.length) void explorer.restoreExpanded(state.explorer.expanded).catch(() => undefined);
 }
 
@@ -235,7 +237,7 @@ export function registerFlushParticipant(flush: () => Promise<void>): void {
 
 /** Everything written now: the state, every pending backup and what others keep. */
 export async function flushSession(): Promise<void> {
-  await Promise.all([saveState(), backups.flush(), ...flushParticipants.map((flush) => flush().catch((err) => mainLog.error(`Saving: ${errorMessage(err)}`)))]);
+  await Promise.all([saveState(), backups.flush(), otherDocuments.flush(), ...flushParticipants.map((flush) => flush().catch((err) => mainLog.error(`Saving: ${errorMessage(err)}`)))]);
 }
 
 const hotExit = () => settingValue<string>("files.hotExit", "onExit");
@@ -284,11 +286,11 @@ async function beforeClose(): Promise<boolean> {
   await flushSession();
   const actions = await askParticipants("close");
   if (!actions) return false;
-  const dirty = textFiles.dirtyFiles.peek();
+  const dirty = unsaved.peek();
   if (dirty.length > 0 && hotExit() !== "onExitAndWindowClose") {
     if (!(await confirmSave(dirty))) return false;
     // Don't Save: the changes, and so their backups, go.
-    await backups.discard(textFiles.dirtyFiles.peek());
+    await discardUnsaved();
   }
   await runActions(actions);
   return true;
@@ -302,9 +304,8 @@ export async function confirmLeaveWorkspace(): Promise<boolean> {
   await flushSession();
   const actions = await askParticipants("switch");
   if (!actions) return false;
-  const dirty = textFiles.dirtyFiles.peek();
-  if (!(await confirmSave(dirty))) return false;
-  await backups.discard(textFiles.dirtyFiles.peek());
+  if (!(await confirmSave(unsaved.peek()))) return false;
+  await discardUnsaved();
   await runActions(actions);
   return true;
 }
@@ -314,10 +315,10 @@ async function beforeQuit(): Promise<boolean> {
   await flushSession();
   const actions = await askParticipants("quit");
   if (!actions) return false;
-  const dirty = textFiles.dirtyFiles.peek();
+  const dirty = unsaved.peek();
   if (dirty.length > 0 && hotExit() === "off") {
     if (!(await confirmSave(dirty))) return false;
-    await backups.discard(textFiles.dirtyFiles.peek());
+    await discardUnsaved();
   }
   await runActions(actions);
   return true;

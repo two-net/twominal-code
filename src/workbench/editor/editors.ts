@@ -4,7 +4,7 @@
 
 import { batch, computed, signal } from "@preact/signals";
 import type { ComponentChildren } from "preact";
-import type { monaco } from "../../editor-core/monaco";
+import { monaco } from "../../editor-core/monaco";
 import { textFiles } from "../../editor-core/textFiles";
 import { BinaryFileError, type TextFile } from "../../editor-core/textFile";
 import { basename, extname } from "../../base/paths";
@@ -25,6 +25,7 @@ import {
   type Orientation,
 } from "./grid";
 import { settingValue } from "../config/settingValue";
+import { isText, type Unsaved } from "./documents";
 import type { ItemIcon } from "../ui/FileIcon";
 
 // ---- Inputs: what a tab shows ----
@@ -83,6 +84,19 @@ export interface CustomInput {
   dispose?(): void;
   /** What a saved layout keeps, for what `registerEditorType` was given. */
   save?(): { type: string; data: unknown } | undefined;
+
+  // ---- If it is an editor for a file ----
+
+  /** The file, or what else has an address. */
+  readonly resource?: monaco.Uri;
+  /** The kind of editor, as the user chooses it for a file. */
+  readonly editorType?: string;
+  /** What it edits. It may come later, if it reads a signal. The input itself holds the file. */
+  readonly document?: Unsaved;
+  /** Another editor with the same. Without this, two groups show one. */
+  copy?(): CustomInput;
+  /** An editor of this kind for where the file is now. `saved`: the file there has all changes. */
+  moved?(to: monaco.Uri, saved: boolean): CustomInput | Promise<CustomInput>;
 }
 
 export type EditorInput = TextInput | DiffInput | BinaryInput | ImageInput | CustomInput;
@@ -94,10 +108,17 @@ export function inputPath(input: EditorInput): string | undefined {
     case "diff":
       return input.modified.path;
     case "custom":
-      return undefined;
+      return input.resource?.scheme === "file" ? input.resource.fsPath : undefined;
     default:
       return input.path;
   }
+}
+
+/** The address of what it is about. */
+export function inputResource(input: EditorInput): monaco.Uri | undefined {
+  if (input.kind === "custom") return input.resource;
+  const path = inputPath(input);
+  return inputFile(input)?.resource ?? (path === undefined ? undefined : monaco.Uri.file(path));
 }
 
 export function inputName(input: EditorInput): string {
@@ -113,11 +134,21 @@ export function inputName(input: EditorInput): string {
   }
 }
 
+/** What an editor edits: a text, or a document of an extension. */
+export function inputDocument(input: EditorInput): Unsaved | undefined {
+  return input.kind === "text" ? input.file : input.kind === "diff" ? input.modified : input.kind === "custom" ? input.document : undefined;
+}
+export const isDirty = (input: EditorInput): boolean => inputDocument(input)?.dirty.value ?? false;
+
+/** The text that it edits. It need not show it as a text. */
 export function inputFile(input: EditorInput): TextFile | undefined {
-  return input.kind === "text" ? input.file : input.kind === "diff" ? input.modified : undefined;
+  const document = inputDocument(input);
+  return document && isText(document) ? document : undefined;
 }
 
 const isSingle = (input: EditorInput) => input.kind === "custom" && !!input.single;
+/** For a second group. */
+const copyOf = (input: EditorInput): EditorInput => (input.kind === "custom" && input.copy?.()) || input;
 
 const IMAGE_EXTENSIONS = new Set([".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".ico", ".avif"]);
 
@@ -216,14 +247,16 @@ export class EditorGroup {
 
 /** Takes or drops the input's hold on its text file. */
 function retain(input: EditorInput): void {
-  const file = inputFile(input);
+  const file = heldFile(input);
   if (file) textFiles.acquire(file);
 }
+/** An editor of an extension holds its file itself. */
+const heldFile = (input: EditorInput) => (input.kind === "custom" ? undefined : inputFile(input));
 
 function releaseInput(input: EditorInput): void {
   // A diff editor has to let go of its texts before they are gone.
   if (input.kind === "diff") for (const group of editors.groups.peek()) group.view?.letGo(input);
-  const file = inputFile(input);
+  const file = heldFile(input);
   if (file) textFiles.release(file);
   if (input.kind === "diff") input.dispose();
   if (input.kind === "custom") input.dispose?.();
@@ -241,9 +274,21 @@ export interface OpenOptions {
   background?: boolean;
 }
 
+/** The app's own editor for a file, whatever extensions have for it. */
+export const OWN_EDITOR = "default";
+export const typeOf = (input: EditorInput): string => (input.kind === "custom" ? (input.editorType ?? OWN_EDITOR) : OWN_EDITOR);
+
+/** Gives an extension's editor for a file, if one is to be used: that of `type`, or the one that the settings and extensions say. */
+export type EditorChooser = (uri: monaco.Uri, type: string | undefined) => CustomInput | undefined;
+let choose: EditorChooser = () => undefined;
+export function setEditorChooser(chooser: EditorChooser): void {
+  choose = chooser;
+}
+
 /** What `reopenClosedEditor` can bring back. */
 interface ClosedEditor {
   path: string;
+  type: string;
   groupId: number;
   index: number;
 }
@@ -287,33 +332,47 @@ class Editors {
 
   // ---- Opening ----
 
-  /** Opens a file: text, image, or the binary placeholder. */
-  async openFile(path: string, options: OpenOptions & { forceText?: boolean; allowMissing?: boolean } = {}): Promise<EditorEntry> {
-    const group = options.group ?? this.groupToOpenIn((one) => !!this.findInGroup(one, path));
-    const existing = this.findInGroup(group, path);
-    if (existing && !options.forceText) return this.openInput(existing.input, options);
-    if (isImagePath(path) && !options.forceText) {
-      return this.openInput({ kind: "image", id: `image:${path}`, path }, options);
-    }
+  /** Opens a file: in the editor that an extension has for it, or as text, an image, or the binary placeholder. `type`: in that editor. */
+  async openFile(path: string, options: OpenOptions & { forceText?: boolean; allowMissing?: boolean; type?: string } = {}): Promise<EditorEntry> {
+    const { forceText, allowMissing } = options;
+    const type = forceText ? OWN_EDITOR : options.type;
+    const group = options.group ?? this.groupToOpenIn((one) => !!this.findInGroup(one, path, type));
+    const existing = this.findInGroup(group, path, type);
+    if (existing && !forceText) return this.openInput(existing.input, options);
+    return this.openInput(await this.inputFor(path, { forceText, allowMissing, type }), options);
+  }
+
+  /** Throws if a file is gone. */
+  async check(path: string): Promise<void> {
+    await stat(path);
+  }
+
+  /** What `openFile` shows. */
+  async inputFor(path: string, { forceText, allowMissing, type }: { forceText?: boolean; allowMissing?: boolean; type?: string } = {}): Promise<EditorInput> {
+    // What is still to be made is made as a text.
+    const isThere = !allowMissing || (await stat(path).then(() => true, () => false));
+    const custom = isThere && type !== OWN_EDITOR ? choose(monaco.Uri.file(path), type) : undefined;
+    if (custom) return custom;
+    if (isImagePath(path) && !forceText) return { kind: "image", id: `image:${path}`, path };
     try {
-      const file = await textFiles.open(path, { forceText: options.forceText, allowMissing: options.allowMissing });
-      return this.openInput({ kind: "text", id: file.resource.toString(), file }, options);
+      const file = await textFiles.open(path, { forceText, allowMissing });
+      return { kind: "text", id: file.resource.toString(), file };
     } catch (err) {
-      if (err instanceof BinaryFileError) {
-        return this.openInput({ kind: "binary", id: `binary:${path}`, path }, options);
-      }
+      if (err instanceof BinaryFileError) return { kind: "binary", id: `binary:${path}`, path };
       throw err;
     }
   }
 
-  /** Opens the text at any address: of a file, an untitled file, or one that an extension provides. */
-  async openResource(uri: monaco.Uri, options: OpenOptions = {}): Promise<EditorEntry> {
+  /** Opens what is at any address: of a file, an untitled file, or one that an extension provides. */
+  async openResource(uri: monaco.Uri, options: OpenOptions & { type?: string } = {}): Promise<EditorEntry> {
+    const custom = options.type === OWN_EDITOR ? undefined : choose(uri, options.type);
+    if (custom) return this.openInput(custom, options);
     const file = await textFiles.openResource(uri);
     return this.openInput({ kind: "text", id: file.resource.toString(), file }, options);
   }
 
   /** Opens what is at an address, as a click on a link or "Go to Definition" does. */
-  openPlace(uri: monaco.Uri, options: OpenOptions = {}): Promise<EditorEntry> {
+  openPlace(uri: monaco.Uri, options: OpenOptions & { type?: string } = {}): Promise<EditorEntry> {
     return uri.scheme === "file" ? this.openFile(uri.fsPath, options) : this.openResource(uri, options);
   }
 
@@ -324,8 +383,9 @@ class Editors {
     return this.groups.peek().find((group) => !group.locked.peek()) ?? this.splitGroup(active, "right", false);
   }
 
-  private findInGroup(group: EditorGroup, path: string): EditorEntry | undefined {
-    return group.editors.value.find((e) => e.input.kind !== "diff" && inputPath(e.input) === path);
+  private findInGroup(group: EditorGroup, path: string, type?: string): EditorEntry | undefined {
+    const found = group.editors.value.filter((e) => e.input.kind !== "diff" && inputPath(e.input) === path && (type === undefined || typeOf(e.input) === type));
+    return found.find((e) => e === group.active.value) ?? found[0];
   }
 
   openInput(input: EditorInput, options: OpenOptions = {}): EditorEntry {
@@ -381,25 +441,25 @@ class Editors {
    * Closes editors. Unsaved files whose last editor is closing are confirmed
    * first; returns false if the user cancelled.
    */
-  async close(group: EditorGroup, entries: readonly EditorEntry[], confirm: (files: TextFile[]) => Promise<boolean>): Promise<boolean> {
+  async close(group: EditorGroup, entries: readonly EditorEntry[], confirm: (files: Unsaved[]) => Promise<boolean>): Promise<boolean> {
     const hadFocus = group.view?.codeEditor()?.hasWidgetFocus();
     const closing = new Set(entries);
-    const stillShown = new Set<TextFile>();
+    const stillShown = new Set<Unsaved>();
     for (const g of this.groups.value) {
       for (const e of g.editors.value) {
         if (g === group && closing.has(e)) continue;
-        const file = inputFile(e.input);
+        const file = inputDocument(e.input);
         if (file) stillShown.add(file);
       }
     }
-    const dirty = [...new Set(entries.map((e) => inputFile(e.input)).filter((f): f is TextFile => !!f && f.dirty.value && !stillShown.has(f)))];
+    const dirty = [...new Set(entries.map((e) => inputDocument(e.input)).filter((f): f is Unsaved => !!f && f.dirty.value && !stillShown.has(f)))];
     if (dirty.length > 0 && !(await confirm(dirty))) return false;
     batch(() => {
       for (const entry of entries) {
         if (group.indexOf(entry) < 0) continue;
         const path = inputPath(entry.input);
         if (path && entry.input.kind !== "diff") {
-          this.closed.push({ path, groupId: group.id, index: group.indexOf(entry) });
+          this.closed.push({ path, type: typeOf(entry.input), groupId: group.id, index: group.indexOf(entry) });
           if (this.closed.length > 20) this.closed.shift();
         }
         group.detach(entry);
@@ -419,7 +479,9 @@ class Editors {
     const last = this.closed.pop();
     if (!last) return;
     const group = this.groups.value.find((g) => g.id === last.groupId);
-    await this.openFile(last.path, { group, preview: false, index: last.index });
+    // The extension may be gone since.
+    const open = (type?: string) => this.openFile(last.path, { group, preview: false, index: last.index, type });
+    await open(last.type).catch(() => open());
   }
 
   // ---- Groups ----
@@ -431,7 +493,7 @@ class Editors {
     const active = reference.active.value;
     if (copyActive && active && active.input.kind !== "diff" && !isSingle(active.input)) {
       reference.view?.saveViewState();
-      const copy = this.openInput(active.input, { group, preview: false, preserveFocus: true });
+      const copy = this.openInput(copyOf(active.input), { group, preview: false, preserveFocus: true });
       copy.viewState = active.viewState;
     }
     this.focusGroup(group);
@@ -474,7 +536,7 @@ class Editors {
       } else if (!existing) {
         retain(entry.input);
       }
-      const moved = existing ?? { ...entry, preview: false };
+      const moved = existing ?? { ...entry, input: copy ? copyOf(entry.input) : entry.input, preview: false };
       if (!existing) to.insert(moved, options.index);
       to.activate(moved);
       to.editors.value = [...to.editors.value];
@@ -534,6 +596,37 @@ class Editors {
         }
       }
     });
+  }
+
+  /** Shows another editor in an entry's place. */
+  replace(group: EditorGroup, entry: EditorEntry, input: EditorInput): void {
+    batch(() => {
+      const existing = group.find(input.id);
+      if (existing === entry) return releaseInputIfOther(entry, input);
+      if (existing) {
+        releaseInputIfOther(existing, input);
+        if (group.active.value === entry) group.activate(existing);
+        group.detach(entry);
+      } else {
+        retain(input);
+        replaceEntry(group, entry, { input, preview: entry.preview });
+      }
+      releaseInput(entry.input);
+    });
+  }
+
+  /** Editors of extensions go along with what they edit: to the file that `to` gives for an input, if it does. */
+  async follow(to: (input: CustomInput) => monaco.Uri | undefined, saved: boolean): Promise<void> {
+    const entries = this.groups.peek().flatMap((group) => group.editors.peek().map((entry) => ({ group, entry })));
+    for (const { group, entry } of entries) {
+      const { input } = entry;
+      const target = input.kind === "custom" && input.moved ? to(input) : undefined;
+      if (!target) continue;
+      const moved = await (input as CustomInput).moved!(target, saved);
+      // The user may have closed it in the meantime.
+      if (group.editors.peek().includes(entry)) this.replace(group, entry, moved);
+      else moved.dispose?.();
+    }
   }
 
   /** The layout and its editors, for the workspace's saved state. */
@@ -610,6 +703,8 @@ class Editors {
         return undefined;
       }
       shown.add(input.id);
+      const file = inputFile(input);
+      if (file) shown.add(file.resource.toString());
       retain(input);
       const viewState = editor.kind === "text" ? (editor.viewState as EditorEntry["viewState"]) : undefined;
       return { input, preview: !!editor.preview, viewState };
@@ -665,6 +760,12 @@ class Editors {
     if (root || unsaved.size > 0) this.focusGroup(this.activeGroup.peek());
   }
 
+  /** Opens what the `save` of an editor gave. One whose extension is not there now is left out. */
+  async openSaved({ type, data }: { type: string; data: unknown }): Promise<void> {
+    const input = await editorTypes.get(type)?.(data);
+    if (input?.kind === "custom") this.openInput(input, { preview: false });
+  }
+
   /** Every entry for a path, in every group. */
   entriesFor(path: string): { group: EditorGroup; entry: EditorEntry }[] {
     const result: { group: EditorGroup; entry: EditorEntry }[] = [];
@@ -680,7 +781,7 @@ class Editors {
 function releaseInputIfOther(entry: EditorEntry, input: EditorInput): void {
   // The same editor opened again with a new input object (a diff, say): the
   // open one stays, and the new one never took a hold on its file.
-  if (entry.input !== input && input.kind === "diff") input.dispose();
+  if (entry.input !== input && (input.kind === "diff" || input.kind === "custom")) input.dispose?.();
 }
 
 /** Swaps an entry for a new object, so views showing it update. */
@@ -723,9 +824,10 @@ export function registerCustomEditor(id: string, create: () => CustomInput): voi
   customEditors.set(id, create);
 }
 
-const editorTypes = new Map<string, (data: unknown) => CustomInput | undefined | Promise<CustomInput | undefined>>();
+type Restore = (data: unknown) => EditorInput | undefined | Promise<EditorInput | undefined>;
+const editorTypes = new Map<string, Restore>();
 
 /** Editors of which there are many, and that a saved layout can bring back from what `save` gave. */
-export function registerEditorType(type: string, restore: (data: unknown) => CustomInput | undefined | Promise<CustomInput | undefined>): void {
+export function registerEditorType(type: string, restore: Restore): void {
   editorTypes.set(type, restore);
 }

@@ -7,12 +7,12 @@ import { useDragEnd } from "../ui/useDragEnd";
 import { untracked, useSignalEffect } from "@preact/signals";
 import { FONT_FEATURES_SETTING } from "../../editor-core/fonts";
 import { editorMotionOptions, editorOptions, monaco } from "../../editor-core/monaco";
-import { textFiles } from "../../editor-core/textFiles";
 import { configuration } from "../config/configuration";
 import { readFile } from "../../platform/ipc";
 import { basename, extname } from "../../base/paths";
 import { Welcome } from "../welcome/Welcome";
 import { Tabs, EDITOR_DRAG_TYPE, RESOURCES_DRAG_TYPE, type EditorDragData } from "./Tabs";
+import { autoSaveOn } from "./documents";
 import { editors, inputFile, type EditorEntry, type EditorGroup } from "./editors";
 import { closeEntries } from "./editorActions";
 import { vimActive } from "../vim/vimMode";
@@ -82,7 +82,7 @@ export function EditorGroupView({ group }: { group: EditorGroup }) {
     editorRef.current = editor;
     const disposables = [
       editor.onDidFocusEditorWidget(() => editors.setActiveGroup(group)),
-      editor.onDidBlurEditorWidget(() => textFiles.autoSaveOn("focusChange")),
+      editor.onDidBlurEditorWidget(() => autoSaveOn("focusChange")),
       // Editing a preview makes it a normal tab, as in VS Code.
       editor.onDidChangeModelContent(() => {
         const entry = shown.current;

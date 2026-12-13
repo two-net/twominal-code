@@ -15,6 +15,7 @@ import { extend, observed, soon } from "./observed";
 import type { QuickInputs } from "./quickInput";
 import type { Trees } from "./trees";
 import { unfinished } from "./unfinished";
+import type { CustomEditors } from "./customEditors";
 import type { Webviews } from "./webviews";
 import type { Workspace } from "./workspace";
 
@@ -49,6 +50,7 @@ export class WindowPart {
     private readonly workspace: Workspace,
     private readonly trees: Trees,
     private readonly webviews: Webviews,
+    private readonly customEditors: CustomEditors,
   ) {}
 
   readonly service: HostServices["window"] = {
@@ -258,6 +260,7 @@ export class WindowPart {
       registerTreeDataProvider: <T>(view: string, provider: vscode.TreeDataProvider<T>) => this.trees.register(extension, view, provider),
       createWebviewPanel: (viewType, title, show, options) => this.webviews.create(extension, viewType, title, show, options),
       registerWebviewPanelSerializer: (viewType, serializer) => this.webviews.registerSerializer(extension, viewType, serializer),
+      registerCustomEditorProvider: (viewType, provider, options) => this.customEditors.register(extension, viewType, provider, options),
       registerWebviewViewProvider: (view, provider, options) => this.webviews.registerProvider(extension, view, provider, options),
       registerFileDecorationProvider: (provider: vscode.FileDecorationProvider) => this.workspace.files.registerDecorations(extension, provider),
     } satisfies Partial<Window>;

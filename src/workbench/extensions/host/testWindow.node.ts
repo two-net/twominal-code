@@ -5,7 +5,7 @@
 
 import { vi } from "vitest";
 import { existsSync, readdirSync } from "node:fs";
-import { mkdir, readdir, readFile, rename, rm, stat as statFile, writeFile } from "node:fs/promises";
+import { cp, mkdir, readdir, readFile, rename, rm, stat as statFile, writeFile } from "node:fs/promises";
 import { dirname, join, relative } from "node:path";
 import { h, render, type FunctionComponent } from "preact";
 import { matchGlob } from "../../../base/glob";
@@ -31,6 +31,8 @@ export const world = {
   logged: [] as string[],
   /** The pages of extensions that are served, by their tokens. */
   pages: new Map<string, WebviewPage>(),
+  /** What was not saved, by its keys. */
+  backups: new Map<string, { key: string; meta: object; content: string }>(),
   /** What the Rust side does, by the name of the command. */
   handlers: {} as Record<string, (call: Call) => unknown>,
 };
@@ -101,6 +103,10 @@ Object.assign(world.handlers, {
     return filesIn(root).filter((path) => matchGlob(include, relative(root, path)) && !options.excludes.some(({ pattern }) => matches(pattern, relative(root, path)))).slice(0, limit ?? undefined);
   },
   recent_list: () => [],
+  fs_copy: ({ args }: { args: { from: string; to: string } }) => cp(args.from, args.to),
+  backup_write: ({ args }: { args: { key: string; meta: object; content: string } }) => void world.backups.set(args.key, args),
+  backup_delete: ({ args }: { args: { key: string } }) => void world.backups.delete(args.key),
+  backup_list: () => [...world.backups.values()],
   webview_port: () => 4000,
   webview_set: ({ args }: { args: { token: string; page: WebviewPage } }) => void world.pages.set(args.token, args.page),
   webview_remove: ({ args }: { args: { token: string } }) => void world.pages.delete(args.token),
@@ -173,6 +179,7 @@ export async function startTestWindow({ home, folder, extensions, settings = {},
   (await import("../../editor/editorStatus")).startEditorStatus();
   (await import("../../menus")).startMenus();
   (await import("../../webviews/webviewCommands")).startWebviews();
+  (await import("../editorPoints")).startEditorPoints();
   const draw = (component: FunctionComponent) => {
     const root = document.createElement("div");
     document.body.append(root);

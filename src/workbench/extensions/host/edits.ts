@@ -2,6 +2,7 @@
 // edits that come with a rename, SRS EXT-6): texts, and files that are made,
 // moved and deleted, in the extension's order.
 
+import { untracked } from "@preact/signals";
 import { message } from "@tauri-apps/plugin-dialog";
 import { StandaloneServices } from "monaco-editor/editor/standalone/browser/standaloneServices";
 import { MultiModelEditStackElement, SingleModelEditStackElement } from "monaco-editor/editor/common/model/editStack";
@@ -14,7 +15,7 @@ import type { TextFile } from "../../../editor-core/textFile";
 import type { EditData } from "../../../extension-host/protocol/services";
 import { errorMessage, stat } from "../../../platform/ipc";
 import { settingValue } from "../../config/settingValue";
-import { editors } from "../../editor/editors";
+import { editors, inputDocument } from "../../editor/editors";
 import { createFile, deleteFiles, moveFile } from "../../files/fileOperations";
 import { mainLog } from "../../output/output";
 import { product } from "../../product";
@@ -172,10 +173,9 @@ async function settle(changed: ReadonlySet<TextFile>, wasDirty: ReadonlySet<Text
 
 /** What is not saved has to be where the user sees it. */
 export function showUnsaved(files: readonly TextFile[]): void {
-  const shown = new Set(editors.groups.peek().flatMap((group) => group.editors.peek().map(({ input }) => input.id)));
+  const shown = new Set(editors.groups.peek().flatMap((group) => group.editors.peek().map(({ input }) => untracked(() => inputDocument(input)))));
   // Each goes beside the one that is shown, so the last comes first.
   for (const file of [...files].reverse()) {
-    const id = file.resource.toString();
-    if (file.dirty.peek() && !shown.has(id)) editors.openInput({ kind: "text", id, file }, { background: true, preview: false });
+    if (file.dirty.peek() && !shown.has(file)) editors.openInput({ kind: "text", id: file.resource.toString(), file }, { background: true, preview: false });
   }
 }

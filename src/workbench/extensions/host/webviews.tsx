@@ -3,6 +3,7 @@
 // start, and after the extension host was started again.
 
 import { computed, effect, signal, untracked, type ReadonlySignal } from "@preact/signals";
+import type { ComponentChildren } from "preact";
 import { DisposableStore } from "../../../base/event";
 import type { HostRun } from "../../../extension-host/client/hostClient";
 import type { ViewState } from "../../../extension-host/protocol/views";
@@ -25,9 +26,9 @@ import { extensionCatalog } from "../extensionsService";
 import { groupFor } from "./editors";
 import { iconOf } from "./quickInputs";
 
-const nameOf = (id: string) => extensionCatalog.entry(id)?.name ?? id;
+export const nameOf = (id: string) => extensionCatalog.entry(id)?.name ?? id;
 /** It may have been removed or switched off since it opened something. */
-const isEnabled = (id: string) => extensionCatalog.enabled.peek().some(({ key }) => key === id.toLowerCase());
+export const isEnabled = (id: string) => extensionCatalog.enabled.peek().some(({ key }) => key === id.toLowerCase());
 const GONE: PanelState = { active: false, visible: false, column: undefined };
 
 /** Without folders of its own, a page has the files of its extension and of the workspace. */
@@ -37,7 +38,7 @@ function optionsOf(extension: string, { scripts, forms, commands, roots }: Webvi
 }
 
 /** A page whose links and menu work. `id` is its kind, or its view. */
-function makeWebview(token: string, extension: string, id: string, options: WebviewOptionsData, kind: Webview["kind"], state?: unknown): Webview {
+export function makeWebview(token: string, extension: string, id: string, options: WebviewOptionsData, kind: Webview["kind"], state?: unknown): Webview {
   const webview = new Webview(token, extension, optionsOf(extension, options), kind, state);
   webview.onLink((href) => {
     const command = /^command:([^?]+)/.exec(href)?.[1];
@@ -61,12 +62,12 @@ interface SavedPanel {
 
 const EDITOR_TYPE = "webview";
 /** The run of the host that fills editors now. */
-const current = signal<HostRun | undefined>(undefined);
+export const currentRun = signal<HostRun | undefined>(undefined);
 /** The types that extensions can fill again. */
 const serializers = new Map<string, string>();
-const panels = new Map<string, PanelInput>();
+const panels = new Map<string, PageInput>();
 
-const placeOf = (input: CustomInput): { group: EditorGroup; entry: EditorEntry; column: number } | undefined => {
+export const placeOf = (input: CustomInput): { group: EditorGroup; entry: EditorEntry; column: number } | undefined => {
   for (const [index, group] of editors.groups.value.entries()) {
     const entry = group.editors.value.find((one) => one.input === input);
     if (entry) return { group, entry, column: index + 1 };
@@ -74,46 +75,42 @@ const placeOf = (input: CustomInput): { group: EditorGroup; entry: EditorEntry; 
   return undefined;
 };
 
-export class PanelInput implements CustomInput {
+/** An editor with a page of an extension. */
+export abstract class PageInput implements CustomInput {
   readonly kind = "custom";
-  readonly single = true;
   readonly type = "WebviewEditor";
-  readonly id: string;
-  readonly context: Readonly<Record<string, unknown>>;
-  readonly webview: Webview;
-  private readonly store = new DisposableStore();
-  private readonly data: ReturnType<typeof signal<PanelData>>;
+  abstract readonly id: string;
+  abstract readonly viewType: string;
+  abstract readonly title: string;
+  abstract readonly icon: ItemIcon;
+  abstract readonly context: Readonly<Record<string, unknown>>;
+  /** Its page, once there is one. */
+  abstract readonly webview: Webview | undefined;
+  /** What to say where its page should be, if it cannot be shown. */
+  protected abstract readonly failure: string;
+  protected readonly store = new DisposableStore();
   /** Why there is nothing in it. */
-  private readonly problem = signal<string | undefined>(undefined);
+  protected readonly problem = signal<string | undefined>(undefined);
+  protected disposed = false;
+  private wantsFocus = false;
   private last = "";
 
   constructor(
     readonly token: string,
     readonly extension: string,
-    data: PanelData,
-    private options: WebviewOptionsData,
     /** The run that has it. Without one, it is filled when it is seen. */
-    private run: HostRun | undefined,
-    state?: unknown,
+    protected run: HostRun | undefined,
   ) {
-    this.id = `webview:${token}`;
-    this.data = signal(data);
-    this.context = { activeWebviewPanelId: data.viewType };
-    this.webview = makeWebview(token, extension, data.viewType, options, data, state);
-    this.webview.onMessage((message) => this.run?.host.webviews.onMessage(token, packMessage(message)));
-    this.webview.onDidChangeState(scheduleSave);
     panels.set(token, this);
   }
 
-  get viewType(): string {
-    return this.data.peek()!.viewType;
-  }
-  get title(): string {
-    return this.data.value!.title;
-  }
-  get icon(): ItemIcon {
-    const { icon } = this.data.value!;
-    return icon ? iconOf(icon) : "window";
+  /** Has the extension put something in it. */
+  protected abstract fill(run: HostRun): Promise<void>;
+
+  protected connect(webview: Webview): void {
+    webview.onMessage((message) => this.run?.host.webviews.onMessage(this.token, packMessage(message)));
+    webview.onDidChangeState(scheduleSave);
+    if (this.wantsFocus) webview.focus();
   }
 
   /** From when it is in a group on. */
@@ -121,10 +118,10 @@ export class PanelInput implements CustomInput {
     this.store.add({
       dispose: effect(() => {
         const now = this.where();
-        const run = current.value;
+        const run = currentRun.value;
         untracked(() => {
           if (!this.run) {
-            if (run && now.visible) void this.fill(run, now);
+            if (run && now.visible) void this.begin(run);
             return;
           }
           const text = JSON.stringify(now);
@@ -135,39 +132,36 @@ export class PanelInput implements CustomInput {
       }),
     });
   }
-  private where(): PanelState {
+  protected where(): PanelState {
     const place = placeOf(this);
     if (!place) return GONE;
     const visible = place.group.active.value === place.entry;
     return { visible, active: visible && editors.activeGroup.value === place.group, column: place.column };
   }
 
-  private async fill(run: HostRun, where: PanelState): Promise<void> {
+  private async begin(run: HostRun): Promise<void> {
     this.run = run;
     this.problem.value = undefined;
-    const data = this.data.peek()!;
     try {
-      await run.host.extensions.activateByEvent(`onWebviewPanel:${data.viewType}`);
-      await run.host.webviews.restorePanel(this.token, data, this.options, where, this.webview.state);
+      await this.fill(run);
     } catch (error) {
-      if (this.run !== run) return;
+      if (this.run !== run || this.disposed) return;
       this.problem.value = errorMessage(error);
-      mainLog.warn(`Cannot fill the editor '${data.title}' of ${this.extension}: ${errorMessage(error)}`);
+      mainLog.warn(`Cannot fill the editor '${untracked(() => this.title)}' of ${this.extension}: ${errorMessage(error)}`);
     }
   }
   /** The host ended. False if nobody can fill it again. */
   orphan(): boolean {
     this.run = undefined;
     this.last = "";
-    return serializers.has(this.viewType);
+    return true;
   }
+  /** Its extension is not there any more. */
+  abstract abandon(): void;
 
-  change(change: Pick<PanelData, "title" | "icon">): void {
-    this.data.value = { ...this.data.peek()!, ...change };
-  }
+  abstract change(change: Pick<PanelData, "title" | "icon">): void;
   setOptions(options: WebviewOptionsData): void {
-    this.options = options;
-    this.webview.setOptions(optionsOf(this.extension, options));
+    this.webview?.setOptions(optionsOf(this.extension, options));
   }
   reveal(column: number | undefined, preserveFocus: boolean): void {
     const place = placeOf(this);
@@ -185,22 +179,90 @@ export class PanelInput implements CustomInput {
   // ---- For the editor area ----
 
   render() {
-    if (this.problem.value === undefined) return <WebviewView webview={this.webview} />;
+    const { webview } = this;
+    if (this.problem.value === undefined) return webview && <WebviewView webview={webview} />;
     return (
       <div class="editor-placeholder">
-        <p>{`This editor of the extension ${nameOf(this.extension)} could not be opened again.`}</p>
+        <p>{this.failure}</p>
         <p>{this.problem.value}</p>
+        {this.instead()}
       </div>
     );
   }
+  /** What else can be done. */
+  protected instead(): ComponentChildren {
+    return null;
+  }
   focus(): void {
-    this.webview.focus();
+    this.wantsFocus = !this.webview;
+    this.webview?.focus();
   }
   dispose(): void {
-    if (!panels.delete(this.token)) return;
+    if (this.disposed) return;
+    this.disposed = true;
+    panels.delete(this.token);
     this.store.dispose();
-    this.webview.dispose();
+    this.webview?.dispose();
     this.run?.host.webviews.onGone(this.token);
+  }
+  abstract save(): { type: string; data: unknown } | undefined;
+}
+
+/** One that an extension opened by itself. */
+export class PanelInput extends PageInput {
+  readonly single = true;
+  readonly id: string;
+  readonly context: Readonly<Record<string, unknown>>;
+  readonly webview: Webview;
+  private readonly data: ReturnType<typeof signal<PanelData>>;
+
+  constructor(
+    token: string,
+    extension: string,
+    data: PanelData,
+    private options: WebviewOptionsData,
+    run: HostRun | undefined,
+    state?: unknown,
+  ) {
+    super(token, extension, run);
+    this.id = `webview:${token}`;
+    this.data = signal(data);
+    this.context = { activeWebviewPanelId: data.viewType };
+    this.webview = makeWebview(token, extension, data.viewType, options, data, state);
+    this.connect(this.webview);
+  }
+
+  get viewType(): string {
+    return this.data.peek()!.viewType;
+  }
+  get title(): string {
+    return this.data.value!.title;
+  }
+  get icon(): ItemIcon {
+    const { icon } = this.data.value!;
+    return icon ? iconOf(icon) : "window";
+  }
+  protected get failure(): string {
+    return `This editor of the extension ${nameOf(this.extension)} could not be opened again.`;
+  }
+
+  protected async fill(run: HostRun): Promise<void> {
+    await run.host.extensions.activateByEvent(`onWebviewPanel:${this.viewType}`);
+    await run.host.webviews.restorePanel(this.token, this.data.peek()!, this.options, untracked(() => this.where()), this.webview.state);
+  }
+  override orphan(): boolean {
+    super.orphan();
+    return serializers.has(this.viewType);
+  }
+  abandon(): void {
+    this.close();
+  }
+  change(change: Pick<PanelData, "title" | "icon">): void {
+    this.data.value = { ...this.data.peek()!, ...change };
+  }
+  override setOptions(options: WebviewOptionsData): void {
+    this.options = options;
+    super.setOptions(options);
   }
   save(): { type: string; data: unknown } | undefined {
     // One that waits can still be filled by who could do it before.
@@ -319,7 +381,7 @@ export function webviewServices(run: HostRun): WindowWebviews {
   };
   run.store.add({
     dispose: () => {
-      if (current.peek() === run) current.value = undefined;
+      if (currentRun.peek() === run) currentRun.value = undefined;
       [...views.keys()].forEach(removeView);
       for (const panel of [...panels.values()]) if (!panel.orphan()) panel.close();
       serializers.clear();
@@ -353,6 +415,6 @@ export function webviewServices(run: HostRun): WindowWebviews {
 
 /** The host runs and knows what is open: editors that wait are filled. */
 export function followWebviews(run: HostRun): void {
-  for (const panel of [...panels.values()]) if (!isEnabled(panel.extension)) panel.close();
-  current.value = run;
+  for (const panel of [...panels.values()]) if (!isEnabled(panel.extension)) panel.abandon();
+  currentRun.value = run;
 }

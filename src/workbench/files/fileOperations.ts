@@ -5,9 +5,9 @@
 import { monaco } from "../../editor-core/monaco";
 import { textFiles } from "../../editor-core/textFiles";
 import type { Disposable } from "../../base/event";
-import { dirname } from "../../base/paths";
+import { dirname, isEqualOrParent, join, relative } from "../../base/paths";
 import { copy, deletePath, errorMessage, mkdir, rename, writeFile } from "../../platform/ipc";
-import { editors } from "../editor/editors";
+import { editors, inputPath } from "../editor/editors";
 import { mainLog } from "../output/output";
 
 export type FileOperation = "create" | "delete" | "rename";
@@ -56,6 +56,11 @@ export function moveFile(from: string, to: string, overwrite = false): Promise<v
     if (dirname(to) !== dirname(from)) await mkdir(dirname(to), true);
     await rename(from, to, overwrite);
     for (const [old, moved] of await textFiles.moved(from, to)) editors.replaceFile(old, moved);
+    await editors.follow((input) => {
+      const path = inputPath(input);
+      const inside = path !== undefined && isEqualOrParent(path, from) ? relative(from, path) : undefined;
+      return inside === undefined ? undefined : at(inside ? join(to, inside) : to);
+    }, false);
   });
 }
 

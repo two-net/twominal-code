@@ -83,6 +83,8 @@ export class Webview implements Disposable {
   readonly onMenu = this.menuEmitter.event;
   private readonly stateEmitter = new Emitter<unknown>();
   readonly onDidChangeState = this.stateEmitter.event;
+  /** What "Undo" and "Redo" mean in it, if it is not what was typed in a field of the page. */
+  history: { undo(): unknown; redo(): unknown } | undefined;
   /** The box to search in it is open. */
   readonly searching = signal(false);
   /** Whether the last search found something. */

@@ -16,6 +16,7 @@ import { ExtensionPage } from "./ExtensionPage";
 import { openExtensionPage, setExtensionPage } from "./extensionPages";
 import { AUTO_CHECK_SETTING, AUTO_UPDATE_SETTING, UNTRUSTED_SETTING, checkDaily, checkForUpdates, extensionCatalog, installExtension, installFromVsix, loadExtensions, removeExtension, updateAll } from "./extensionsService";
 import { ExtensionsView, ExtensionsViewActions, focusExtensionSearch, searchExtensions } from "./ExtensionsView";
+import { startEditorPoints } from "./editorPoints";
 import { restartExtensions } from "./host/hostService";
 import { openRunningExtensions } from "./host/RunningExtensions";
 import { configureRecommendations, recommendations, refreshRecommendations, watchRecommendations } from "./recommendations";
@@ -30,6 +31,7 @@ function show(query: string): void {
 }
 
 export function startExtensions(): void {
+  startEditorPoints();
   registerSettings([
     {
       key: "extensions.ignoreRecommendations",

@@ -11,6 +11,7 @@ import { errorMessage, isPlatformError, stat, writeFile } from "../../platform/i
 import { notifications } from "../notifications/notifications";
 import { product } from "../product";
 import { workspaceFolder } from "../workspace";
+import { isText, unsaved, type OtherDocument, type Unsaved } from "./documents";
 import { editors, type DiffInput, type EditorEntry, type EditorGroup } from "./editors";
 
 /** Closes editors, asking about unsaved files. Resolves false if cancelled. */
@@ -22,7 +23,7 @@ export function closeEntries(group: EditorGroup, entries: readonly EditorEntry[]
  * Asks whether to save `files` before they close. Save writes them (Save As
  * for untitled ones); Don't Save drops the changes. False means cancel.
  */
-export async function confirmSave(files: readonly TextFile[]): Promise<boolean> {
+export async function confirmSave(files: readonly Unsaved[]): Promise<boolean> {
   if (files.length === 0) return true;
   const text =
     files.length === 1
@@ -46,7 +47,8 @@ export async function confirmSave(files: readonly TextFile[]): Promise<boolean> 
  * Saves a file, asking for a name if it is untitled. Errors are shown;
  * resolves true when the file was saved.
  */
-export async function saveFile(file: TextFile, options: { skipParticipants?: boolean } = {}): Promise<boolean> {
+export async function saveFile(file: Unsaved, options: { skipParticipants?: boolean } = {}): Promise<boolean> {
+  if (!isText(file)) return saveOther(file);
   if (file.isUntitled) {
     const planned = file.plannedPath;
     const isFree = planned !== undefined && (await stat(planned).then(() => false, (error) => isPlatformError(error, "ENOENT")));
@@ -60,6 +62,38 @@ export async function saveFile(file: TextFile, options: { skipParticipants?: boo
     return false;
   }
 }
+
+/** The same for a document of an extension. */
+async function saveOther(document: OtherDocument): Promise<boolean> {
+  if (document.isUntitled) return saveOtherAs(document);
+  if (!document.dirty.peek()) return true;
+  try {
+    await document.save();
+    return true;
+  } catch (err) {
+    notifications.error(`Failed to save '${document.name.value}': ${errorMessage(err)}`, { actions: [{ label: "Save As...", run: () => saveOtherAs(document) }] });
+    return false;
+  }
+}
+
+async function saveOtherAs(document: OtherDocument): Promise<boolean> {
+  const folder = workspaceFolder() ?? product.paths.homeDir ?? undefined;
+  const name = document.name.value;
+  const target = await saveDialog({ title: "Save As", defaultPath: document.path ?? (document.resource.path.startsWith("/") ? document.resource.fsPath : folder ? join(folder, name) : name) });
+  if (!target) return false;
+  if (target === document.path) return saveOther(document);
+  try {
+    await document.saveAs(target);
+    await editors.follow((input) => (input.document === document ? monaco.Uri.file(target) : undefined), true);
+    return true;
+  } catch (err) {
+    notifications.error(`Failed to save '${basename(target)}': ${errorMessage(err)}`);
+    return false;
+  }
+}
+
+/** "Save As...", whatever it is. */
+export const saveUnder = async (one: Unsaved): Promise<unknown> => (isText(one) ? saveAs(one) : saveOtherAs(one));
 
 /** Reports a failed save, offering to compare or overwrite on a conflict. */
 export function showSaveError(file: TextFile, err: unknown): void {
@@ -115,6 +149,7 @@ export async function saveTo(file: TextFile, target: string): Promise<TextFile |
     }
     if (file.dirty.value) await file.revert().catch(() => undefined);
     editors.replaceFile(file, saved);
+    await editors.follow((input) => (input.document === file ? saved.resource : undefined), true);
     return saved;
   } catch (err) {
     notifications.error(`Failed to save '${basename(target)}': ${errorMessage(err)}`);
@@ -129,9 +164,9 @@ function suggestedName(file: TextFile): string {
   return firstLine && /^[\w .-]+$/.test(firstLine) ? firstLine : file.name.value;
 }
 
-/** Saves every dirty file; untitled ones each ask for a name. */
+/** Saves all that has changes; untitled files each ask for a name. */
 export async function saveAll(): Promise<void> {
-  for (const file of textFiles.dirtyFiles.value) {
+  for (const file of unsaved.value) {
     await saveFile(file);
   }
 }
@@ -166,7 +201,7 @@ export async function compareWithSaved(file: TextFile, conflict = false): Promis
 }
 
 /** Discards unsaved changes in `file`, reading it again from disk. */
-export async function revertFile(file: TextFile): Promise<void> {
+export async function revertFile(file: Unsaved): Promise<void> {
   try {
     await file.revert();
   } catch (err) {

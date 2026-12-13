@@ -14,6 +14,7 @@ import type { TextFile } from "../../../editor-core/textFile";
 import type { HostRun } from "../../../extension-host/client/hostClient";
 import type { RangeData, UriLike, WindowServices } from "../../../extension-host/protocol/services";
 import { settingValue } from "../../config/settingValue";
+import { unsaved } from "../../editor/documents";
 import { saveAs, saveFile } from "../../editor/editorActions";
 import { editors } from "../../editor/editors";
 import { tryEditData } from "./edits";
@@ -206,7 +207,7 @@ export function documentServices({ host, store }: HostRun): WindowServices["docu
     saveAs: async (uri) => (await saveAs(fileOf(uri)))?.resource,
     saveAll: async (untitledToo) => {
       const results: boolean[] = [];
-      for (const file of textFiles.dirtyFiles.peek()) if (untitledToo || !file.isUntitled) results.push(await saveFile(file));
+      for (const file of unsaved.peek()) if (untitledToo || !file.isUntitled) results.push(await saveFile(file));
       return results.every(Boolean);
     },
     setLanguage: async (uri, language) => {

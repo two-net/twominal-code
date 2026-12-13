@@ -50,7 +50,12 @@ function itemMenu(item: ExplorerItem | undefined): ContextMenuItem[] {
     { label: "New Folder...", command: "explorer.newFolder" },
     { label: reveal, command: "revealFileInOS", args: [path] },
     "-",
-    isFile ? { label: "Open to the Side", command: "explorer.openToSide" } : { label: "Find in Folder...", command: "filesExplorer.findInFolder", args: [path] },
+    ...(isFile
+      ? [
+          { label: "Open to the Side", command: "explorer.openToSide" },
+          { label: "Open With...", command: "explorer.openWith", args: [path] },
+        ]
+      : [{ label: "Find in Folder...", command: "filesExplorer.findInFolder", args: [path] }]),
     { group: "4_agents" },
     { label: "Add to Agent Thread", command: "twominal.agents.addFile", args: [path] },
     { group: "5_cutcopypaste" },

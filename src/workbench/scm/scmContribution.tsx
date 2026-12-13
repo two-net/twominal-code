@@ -4,13 +4,13 @@
 import { effect } from "@preact/signals";
 import { message } from "@tauri-apps/plugin-dialog";
 import { basename } from "../../base/paths";
-import { textFiles } from "../../editor-core/textFiles";
 import { deletePath, type GitRef } from "../../platform/ipc";
 import { registerCommand } from "../commands";
 import { configuration } from "../config/configuration";
 import { registerSettings } from "../config/schema";
 import { settingValue } from "../config/settingValue";
 import { createContextKey } from "../context";
+import { unsaved } from "../editor/documents";
 import { saveAll } from "../editor/editorActions";
 import { editors, inputPath } from "../editor/editors";
 import { notifications } from "../notifications/notifications";
@@ -183,7 +183,7 @@ async function commit(repository: Repository, options: { amend?: boolean; all?: 
   }
   // Unsaved files would not be in the commit.
   const promptSave = settingValue<string>("git.promptToSaveFilesBeforeCommit", "always", { resource: repository.root });
-  const dirty = textFiles.dirtyFiles.peek().filter((f) => f.path && repository.rel(f.path) !== undefined);
+  const dirty = unsaved.peek().filter((f) => f.path && repository.rel(f.path) !== undefined);
   const relevant = promptSave === "staged" ? dirty.filter((f) => groups.index.some((r) => r.rel === repository.rel(f.path!))) : dirty;
   if (promptSave !== "never" && relevant.length) {
     const names = relevant.length === 1 ? `'${basename(relevant[0]!.path!)}'` : `${relevant.length} files`;

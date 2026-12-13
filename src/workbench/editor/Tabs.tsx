@@ -13,7 +13,7 @@ import { contextMenu, contextOfEditor, type MenuContext } from "../menus";
 import { resourceContext } from "../resourceContext";
 import { showContextMenu, type ContextMenuItem } from "../ui/contextMenu";
 import { MenuActions, RunActions } from "../ui/MenuActions";
-import { editors, inputFile, inputName, inputPath, type EditorEntry, type EditorGroup } from "./editors";
+import { editors, inputFile, inputName, inputPath, inputResource, isDirty, type EditorEntry, type EditorGroup } from "./editors";
 import { closeEntries } from "./editorActions";
 import { AnyIcon } from "../ui/FileIcon";
 import { dirname, basename } from "../../base/paths";
@@ -52,8 +52,14 @@ function tabTooltip(entry: EditorEntry): string {
   let text = path ? tildify(path) : inputName(entry.input);
   if (file?.orphaned.value) text += " • Deleted";
   else if (file?.readonly.value) text += " • Read-only";
-  if (file?.dirty.value) text += " • Unsaved";
+  if (isDirty(entry.input)) text += " • Unsaved";
   return text;
+}
+
+/** The command is about the active editor, so this one becomes it. */
+async function reopen(group: EditorGroup, entry: EditorEntry): Promise<void> {
+  editors.openInput(entry.input, { group, preview: entry.preview });
+  await executeCommand("workbench.action.reopenWithEditor");
 }
 
 function tabMenu(group: EditorGroup, entry: EditorEntry): ContextMenuItem[] {
@@ -66,11 +72,13 @@ function tabMenu(group: EditorGroup, entry: EditorEntry): ContextMenuItem[] {
     { label: "Close", run: close([entry]) },
     { label: "Close Others", run: close(list.filter((e) => e !== entry)), enabled: list.length > 1 },
     { label: "Close to the Right", run: close(list.slice(index + 1)), enabled: index < list.length - 1 },
-    { label: "Close Saved", run: close(list.filter((e) => !inputFile(e.input)?.dirty.value)) },
+    { label: "Close Saved", run: close(list.filter((e) => !isDirty(e.input))) },
     { label: "Close All", run: close([...list]) },
     { group: "1_cutcopypaste" },
     { label: "Copy Path", run: () => executeCommand("copyFilePath", path), enabled: !!path },
     { label: "Copy Relative Path", run: () => executeCommand("copyRelativeFilePath", path), enabled: !!path },
+    { group: "1_open" },
+    { label: "Reopen Editor With...", run: () => reopen(group, entry), enabled: entry.input.kind !== "diff" && !!inputResource(entry.input) },
     { group: "2_files" },
     { label: "Reveal in Finder", run: () => executeCommand("revealFileInOS", path), enabled: !!path },
     { label: "Reveal in Explorer View", run: () => executeCommand("workbench.files.action.showActiveFileInExplorer", path), enabled: !!path },
@@ -89,8 +97,7 @@ function tabMenu(group: EditorGroup, entry: EditorEntry): ContextMenuItem[] {
 /** What the menus of an editor are about. */
 function editorContext(entry: EditorEntry | undefined): { resource: monaco.Uri | undefined; context: MenuContext } {
   const file = entry && inputFile(entry.input);
-  const path = entry && inputPath(entry.input);
-  const resource = file?.resource ?? (path ? monaco.Uri.file(path) : undefined);
+  const resource = entry && inputResource(entry.input);
   const isDiff = entry?.input.kind === "diff";
   const own = entry?.input.kind === "custom" ? entry.input.context : undefined;
   return { resource, context: { ...resourceContext(resource, file?.language.value), ...own, isInDiffEditor: isDiff, textCompareEditorActive: isDiff, textCompareEditorVisible: isDiff } };
@@ -180,12 +187,12 @@ export function Tabs({ group }: { group: EditorGroup }) {
       >
         {list.map((entry, index) => {
           const file = inputFile(entry.input);
-          const dirty = file?.dirty.value ?? false;
+          const dirty = isDirty(entry.input);
           const name = inputName(entry.input);
           const description = labels.get(entry);
           const path = inputPath(entry.input);
           // Git colours on file tabs (workbench.editor.decorations.*), not on diffs.
-          const decoration = path && entry.input.kind === "text" ? fileDecoration(path) : undefined;
+          const decoration = path && (entry.input.kind === "text" || entry.input.kind === "custom") ? fileDecoration(path) : undefined;
           const decoColor = decoration?.color && settingValue("workbench.editor.decorations.colors", true) ? decoration.color : undefined;
           const decoLetter = decoration?.letter && settingValue("workbench.editor.decorations.badges", false) ? decoration.letter : undefined;
           const icon =
@@ -287,7 +294,7 @@ function EditorActions({ group, active }: { group: EditorGroup; active: EditorEn
         more={() => [
           { group: "5_close" },
           { label: "Close All", run: () => closeEntries(group, [...group.editors.value]) },
-          { label: "Close Saved", run: () => closeEntries(group, group.editors.value.filter((e) => !inputFile(e.input)?.dirty.value)) },
+          { label: "Close Saved", run: () => closeEntries(group, group.editors.value.filter((e) => !isDirty(e.input))) },
           { group: "6_split" },
           { label: "Split Up", command: "workbench.action.splitEditorUp" },
           { label: "Split Down", command: "workbench.action.splitEditorDown" },

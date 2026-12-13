@@ -8,6 +8,7 @@ import { ApiParts } from "./api/api";
 import { setErrorReporter } from "./api/events";
 import { Activator } from "./activator";
 import { connect } from "./connection";
+import { flushBackups } from "./api/customEditors";
 import { createContext, flushMementos } from "./context";
 import { currentExtension, Extensions } from "./extension";
 import type { Host } from "./host";
@@ -97,7 +98,7 @@ async function run(): Promise<void> {
 }
 
 let stopping: Promise<void> | undefined;
-const stop = () => (stopping ??= (activator?.stop() ?? Promise.resolve()).then(flushMementos));
+const stop = () => (stopping ??= (activator?.stop() ?? Promise.resolve()).then(() => Promise.all([flushMementos(), flushBackups()])).then(() => undefined));
 
 rpc.serve({ lifecycle: { start, run, stop } } satisfies Pick<HostServices, "lifecycle">);
 

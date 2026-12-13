@@ -5,7 +5,7 @@
 import { fuzzyMatch } from "../../base/filters";
 import { dirname } from "../../base/paths";
 import { registerCommand } from "../commands";
-import { editors, inputFile, inputName, inputPath, type EditorEntry, type EditorGroup } from "../editor/editors";
+import { editors, inputName, inputPath, isDirty, type EditorEntry, type EditorGroup } from "../editor/editors";
 import { relativeLabel } from "../workspace";
 import { currentQuickInput, quickInput, registerQuickAccessProvider, type QuickPickItem } from "./quickinput";
 
@@ -20,7 +20,7 @@ const ACTIVE = "edt active ";
 
 function toItem(group: EditorGroup, entry: EditorEntry, withGroup: boolean): EditorItem {
   const path = inputPath(entry.input);
-  const dirty = inputFile(entry.input)?.dirty.value;
+  const dirty = isDirty(entry.input);
   const index = editors.groups.value.indexOf(group) + 1;
   const where = path && entry.input.kind !== "diff" ? relativeLabel(dirname(path)) : undefined;
   return {

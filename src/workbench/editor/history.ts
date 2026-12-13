@@ -10,7 +10,7 @@ import { registerCommand } from "../commands";
 import { createContextKey } from "../context";
 import type { monaco } from "../../editor-core/monaco";
 import { onDidChangeActiveCursor, trackActiveEditor } from "./activeEditor";
-import { editors, inputPath, type EditorGroup, type EditorInput } from "./editors";
+import { editors, inputPath, typeOf, type EditorGroup, type EditorInput } from "./editors";
 
 /** Paths of files shown in editors here, most recent first. */
 export const recentlyOpened = signal<readonly string[]>([]);
@@ -90,10 +90,12 @@ export async function jumping<T>(run: () => Promise<T>): Promise<T> {
   }
 }
 
+/** Whether its group is there, and its editor too, or can be opened again. What an extension drew cannot, once it is closed. */
+const canGo = ({ group, input }: Location): boolean => editors.groups.peek().includes(group) && (input.kind !== "custom" || !input.dispose || inputPath(input) !== undefined || !!group.find(input.id));
+
 async function go(step: -1 | 1): Promise<void> {
-  // Skip locations whose group or editor is gone.
   let target = index + step;
-  while (target >= 0 && target < stack.length && !editors.groups.value.includes(stack[target].group)) target += step;
+  while (target >= 0 && target < stack.length && !canGo(stack[target])) target += step;
   const location = stack[target];
   if (!location) return;
   index = target;
@@ -103,7 +105,7 @@ async function go(step: -1 | 1): Promise<void> {
     const path = inputPath(location.input);
     const open = location.group.find(location.input.id);
     if (open) editors.openInput(open.input, { group: location.group, selection: location.selection, preview: open.preview });
-    else if (path && location.input.kind !== "diff") await editors.openFile(path, { group: location.group, selection: location.selection });
+    else if (path && location.input.kind !== "diff") await editors.openFile(path, { group: location.group, selection: location.selection, type: typeOf(location.input) });
     else editors.openInput(location.input, { group: location.group, selection: location.selection });
   } finally {
     // The editor reports the cursor it was given a moment later.

@@ -1,12 +1,13 @@
 // What keys and menus do in the pages of extensions: searching, undo, the
 // clipboard (SRS EXT-9).
 
-import { effect } from "@preact/signals";
+import { effect, untracked } from "@preact/signals";
 import { readText } from "@tauri-apps/plugin-clipboard-manager";
 import { RedoCommand, SelectAllCommand, UndoCommand, type MultiCommand } from "monaco-editor/editor/browser/editorExtensions";
 import { CopyAction, CutAction, PasteAction } from "monaco-editor/editor/contrib/clipboard/browser/clipboard";
 import { registerCommand } from "../commands";
 import { createContextKey } from "../context";
+import { autoSaveOn } from "../editor/documents";
 import { registerDefaultKeybindings } from "../keybindings/defaults";
 import { contextMenu } from "../menus";
 import { showContextMenu, type ContextMenuItem } from "../ui/contextMenu";
@@ -34,10 +35,13 @@ export function showPageMenu(webview: Webview, id: string, { context, editable, 
 export function startWebviews(): void {
   const focused = createContextKey("webviewFocus", false);
   const canFind = createContextKey("webviewCanFind", false);
+  let before: Webview | undefined;
   effect(() => {
     const webview = focusedWebview.value;
     focused.set(!!webview);
     canFind.set(!!webview?.canFind);
+    if (before && before !== webview) untracked(() => autoSaveOn("focusChange"));
+    before = webview;
   });
 
   const does = (command: MultiCommand | undefined, what: (webview: Webview) => void) =>
@@ -46,8 +50,8 @@ export function startWebviews(): void {
       if (webview) what(webview);
       return !!webview;
     });
-  does(UndoCommand, (webview) => webview.do("undo"));
-  does(RedoCommand, (webview) => webview.do("redo"));
+  does(UndoCommand, (webview) => (webview.history ? webview.history.undo() : webview.do("undo")));
+  does(RedoCommand, (webview) => (webview.history ? webview.history.redo() : webview.do("redo")));
   does(SelectAllCommand, (webview) => webview.do("selectAll"));
   does(CopyAction, (webview) => webview.do("copy"));
   does(CutAction, (webview) => webview.do("cut"));

@@ -7,5 +7,5 @@ import { defineConfig } from "vitest/config";
 export default defineConfig({
   cacheDir: join(tmpdir(), "vite"),
   oxc: { jsx: { runtime: "automatic", importSource: "preact" } },
-  test: { include: ["scripts/compat/*.node.test.ts"], testTimeout: 200_000 },
+  test: { include: ["scripts/compat/*.node.test.ts"] },
 });

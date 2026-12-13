@@ -1,0 +1,63 @@
+{
+  "comment": "What was found out by hand about the errors of single extensions (see run.mjs): `errors` has parts of what they say, `why` goes into docs/compatibility.md, and `with` is what has to be installed as well. Ids are in lower case. Add an error only after looking up where it comes from.",
+  "extensions": {
+    "anyscalecompute.anyscale-workspaces": {
+      "errors": ["http://127.0.0.1:8265/"],
+      "why": "Needs a Ray server on this computer, which was not there."
+    },
+    "detachhead.basedpyright": {
+      "with": ["ms-python.python"],
+      "why": "Needs the Python extension as well, and does not say so in its manifest."
+    },
+    "devsense.phptools-vscode": {
+      "why": "Tried without PHP IntelliSense, a member of its pack, which has no build for Linux on arm64."
+    },
+    "eamodio.gitlens": {
+      "errors": ["fetch failed"],
+      "why": "Without a network, as here, its service cannot be asked."
+    },
+    "golang.go": {
+      "errors": ["failed to install vscgo", "reading 'label'"],
+      "why": "Without a network, as here, it can neither install its helper nor look for the latest version of Go."
+    },
+    "googlecloudtools.datacloud": {
+      "errors": ["Could not load raw safevalues"],
+      "why": "Writes one error at its start: a chart library in it looks for a part that the extension does not load."
+    },
+    "hashicorp.terraform": {
+      "errors": ["Terraform (CLI) is required"],
+      "why": "Needs the program Terraform, which was not there."
+    },
+    "jlcodes.antigravity-cockpit": {
+      "errors": ["language_server_linux", "Diagnostic command failed"],
+      "why": "Looks for a running Antigravity, which was not there."
+    },
+    "ms-azuretools.vscode-containers": {
+      "errors": ["fetch failed"],
+      "why": "Neither a network nor a Docker server was there."
+    },
+    "ms-azuretools.vscode-docker": {
+      "errors": ["fetch failed"],
+      "why": "Neither a network nor a Docker server was there."
+    },
+    "prisma.prisma-insider": {
+      "errors": ["scandir '/home/node/.vscode/extensions'"],
+      "why": "Looks for its stable version in VS Code's own folder. Without that folder this fails, and a hint about the colour theme is left out."
+    },
+    "redhat.java": {
+      "errors": ["redhat.java/jdt_ws/.metadata/.log"]
+    },
+    "rooveterinaryinc.roo-cline": {
+      "errors": ["Error fetching OpenRouter models", "Error fetching Vercel AI Gateway models"],
+      "why": "Without a network, as here, it cannot get the lists of models."
+    },
+    "shopify.ruby-lsp": {
+      "errors": ["Cannot resolve tree item for element in the view dependencies"],
+      "why": "Tries to show every open file in its list of gems, and writes an error for those that are in none."
+    },
+    "vscjava.vscode-java-pack": {
+      "errors": ["redhat.java/jdt_ws/.metadata/.log"],
+      "why": "At the first start it reads the log of the Java server before there is one."
+    }
+  }
+}

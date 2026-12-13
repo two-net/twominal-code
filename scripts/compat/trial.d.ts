@@ -12,11 +12,13 @@ export interface Trial {
   stopped?: boolean;
   /** What went wrong, from the log. */
   errors: string[];
-  /** Parts of the API that it asked for and this app does not have. */
-  missing: string[];
+  /** What it wants of the API that is not stable yet. Installed extensions do not get it. */
+  proposals: string[];
   /** The commands in its manifest, and those that nothing would run. */
   commands: number;
   withoutProgram: string[];
+  /** What was tried with it, once it was active. */
+  tried: { files: number; views: number };
   /** What the user would see. */
   notices: string[];
 }

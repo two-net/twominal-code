@@ -69,7 +69,7 @@ It changes one of these files only when you change a setting or a key binding th
 
 Known limits, until later work:
 
-- Extensions get VS Code's stable extension API, version 1.150. What VS Code calls proposed API is still being worked on there and is not for installed extensions here, so one that cannot do without it does not run. The log says which part an extension asked for.
+- Extensions get VS Code's stable extension API, version 1.150. What VS Code calls proposed API is still being worked on there and is not for installed extensions here, so one that cannot do without it does not run. The output “Extension Host” says which of it an extension asks for.
 - In [safe mode](#starting), TypeScript, JavaScript, JSON, CSS and HTML only have what the Monaco editor knows about them, without type checks.
 - Files dragged in from Finder are not opened yet; drag and drop works within the app (tabs, the explorer, editor groups).
 - It has been built and tested on macOS only so far ([#18](https://github.com/two-net/twominal-code/issues/18)).
@@ -101,7 +101,7 @@ The search box knows VS Code's filters, such as `@installed`, `@disabled`, `@upd
 
 **What is checked.** A download is compared with the checksum that the registry publishes. If there is none, Twominal Code says so and asks. An extension is a program that runs with your rights, as in VS Code, so install only those whose publisher you trust. A checksum shows that the file is the publisher's, not that the publisher means well.
 
-**Which ones fit.** Twominal Code has the extension API of VS Code 1.150. If the newest version of an extension needs a later one, the newest that fits is installed. If none fits, it says why. Some extensions cannot work here. Microsoft's license keeps a few to its own products (C/C++, Pylance, C# Dev Kit, Live Share), and extensions for working on another computer or in a container need parts that this app does not have. The view names what you could use instead.
+**Which ones fit.** Twominal Code has the extension API of VS Code 1.150. If the newest version of an extension needs a later one, the newest that fits is installed. If none fits, it says why. Some extensions cannot work here. Microsoft's license keeps a few to its own products (C/C++, Pylance, C# Dev Kit, Live Share). Extensions for working on another computer or in a container need parts that this app does not have. A few, such as GitHub Copilot and GitHub Pull Requests, are built on API that is not stable yet. The view names what you could use instead. [How well the most-used extensions work](docs/compatibility.md) has a page of its own.
 
 **What comes with the app.** VS Code's own languages, with their grammars, snippets and typing rules, and its themes. For TypeScript, JavaScript, JSON, CSS and HTML there is also what VS Code knows about them: completions, type checks of the whole project, definitions, renaming and the rest. Emmet's abbreviations work too. Markdown files get links that can be followed and renamed, and a preview, formulas included: `Cmd+K V` opens it beside the text, where it follows the text as you type and scroll, and `Shift+Cmd+V` shows it in place of the text. Jupyter notebooks open as notebooks. Type `@builtin` in the search box to see all of them. They can be disabled, but not removed. They are built from VS Code's source without its telemetry: none of them reports anything to Microsoft or to us. Two of them fetch what they need from the web: the JSON extension gets schemas from a few known places (`json.schemaDownload.enable`), and TypeScript gets the types of packages that a JavaScript project uses from npm (`js/ts.tsserver.automaticTypeAcquisition.enabled`).
 
@@ -125,7 +125,7 @@ Microsoft's debuggers for C/C++ (`cppdbg`) and C# (`coreclr`) may only be used i
 
 **Testing.** Once an extension finds tests, the activity bar has a Testing view. It shows them in a tree, and you can filter them by name or with `@failed`, `@executed`, `@doc` and `@tag:name`. In the editor each test has a button beside it. Click it to run the test, or right-click for debugging, coverage and the other ways that the extension offers. The Test Results panel has the output and, where a test compares two texts, their difference. After a run with coverage, the view shows how much of each file was run, and the editor marks the lines. Results are forgotten when the window closes. Tests are programs of the workspace, so they run only in a folder that you trust.
 
-**Comments.** Extensions such as GitHub Pull Requests show their comments between the lines of a file. A mark beside a line opens and closes them. Where a new comment can be made, a "+" appears beside the line when the mouse is there, or use **Add Comment on Current Selection**. The Comments panel lists those of all files. Comments belong to the extension, and what its buttons do is up to it.
+**Comments.** Extensions for reviews and notes show their comments between the lines of a file. A mark beside a line opens and closes them. Where a new comment can be made, a "+" appears beside the line when the mouse is there, or use **Add Comment on Current Selection**. The Comments panel lists those of all files. Comments belong to the extension, and what its buttons do is up to it.
 
 **Accounts.** Some extensions sign in to a service for others, such as Terraform Cloud. Twominal Code asks you before an extension signs in, and before it uses an account that is already there. The person icon at the bottom of the activity bar shows your accounts, which extensions use them, and those that would like to. You can sign out there as well. Twominal Code itself needs no account.
 
@@ -540,7 +540,7 @@ cargo clippy --all-targets -- -D warnings
 cargo test
 ```
 
-`npm run compat` tries the 100 most installed extensions of Open VSX (SRS EXT-13): each is installed and started in a window without a screen. It needs Docker, because these are the programs of many publishers: each runs in a container with no network, an empty home folder and none of your files. `npm run compat -- <id>` tries only those you name, and shows the log. `scripts/compat/extensions.json` has the list with its versions, and `npm run compat -- --list` makes it anew.
+`npm run compat` tries the 100 extensions that are downloaded most from Open VSX (SRS EXT-13), and writes the result into [docs/compatibility.md](docs/compatibility.md): each is started in a window without a screen, and its languages and views are used. It needs Docker, because these are the programs of many publishers: each runs in a container with no network, an empty home folder and none of your files. `npm run compat -- <id>` tries only those you name, and shows the log. `scripts/compat/extensions.json` has the list with its versions, and `npm run compat -- --list` makes it anew.
 
 [docs/architecture.md](docs/architecture.md) describes how the code is laid out.
 

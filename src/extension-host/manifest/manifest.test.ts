@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { API_VERSION, compareVersions, engineProblem, inRange } from "./engine";
+import page from "../../../docs/compatibility.md?raw";
 import { INCOMPATIBLE, knownProblem, newestThatFits, problemWith } from "./fits";
 import { isExtensionId, readManifest, translate } from "./manifest";
 
@@ -126,5 +127,10 @@ describe("extensions that cannot run here", () => {
       expect(isExtensionId(id)).toBe(true);
       expect(knownProblem(id)).not.toContain("undefined");
     }
+  });
+
+  it("are all in the documentation (EXT-12)", () => {
+    // `npm run compat -- --docs` writes them there.
+    expect(INCOMPATIBLE.filter(({ id }) => !page.includes(`\`${id}\``))).toEqual([]);
   });
 });

@@ -17,6 +17,8 @@ export const REASONS = {
   license: "Microsoft's license allows it only in Microsoft's own products.",
   remote: "Working on another computer or in a container is not possible in this app.",
   unstable: "It needs unstable parts of the extension API, which VS Code gives only to a few extensions.",
+  maker: "Its maker allows it only in an editor of their own.",
+  inside: "It loads a part of VS Code's own program, which this app does not have.",
 };
 
 export const INCOMPATIBLE: readonly Incompatible[] = list.extensions as Incompatible[];

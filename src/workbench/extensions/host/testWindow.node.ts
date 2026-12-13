@@ -153,12 +153,14 @@ export interface WindowOptions {
   extensions: InstalledExtension[];
   /** The user's. A minimap is drawn only where there is something to see. */
   settings?: Record<string, unknown>;
+  /** Starts more parts of the window, before any extension. */
+  more?(): Promise<void>;
   /** Starts the host's process. */
   launch(on: { messages(bytes: Uint8Array): void; watchdog(bytes: Uint8Array): void; output(text: string): void }): Promise<Launched>;
 }
 
 /** Starts the window, and with it the extension host, as src/main.tsx does. */
-export async function startTestWindow({ home, folder, extensions, settings = {}, launch }: WindowOptions) {
+export async function startTestWindow({ home, folder, extensions, settings = {}, more, launch }: WindowOptions) {
   let host: Launched | undefined;
   /** What the host and its extensions printed. */
   const output: string[] = [];
@@ -201,6 +203,7 @@ export async function startTestWindow({ home, folder, extensions, settings = {},
   (await import("../../webviews/webviewCommands")).startWebviews();
   (await import("../editorPoints")).startEditorPoints();
   (await import("../../notebook/notebookContribution")).startNotebooks();
+  await more?.();
   const draw = (component: FunctionComponent) => {
     const root = document.createElement("div");
     document.body.append(root);

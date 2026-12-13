@@ -16,6 +16,9 @@
     { "id": "ms-vscode.remote-explorer", "name": "Remote Explorer", "reason": "remote", "instead": [] },
     { "id": "ms-vscode.remote-server", "name": "Remote - Tunnels", "reason": "remote", "instead": [] },
     { "id": "github.copilot", "name": "GitHub Copilot", "reason": "unstable", "instead": [] },
-    { "id": "github.copilot-chat", "name": "GitHub Copilot Chat", "reason": "unstable", "instead": [] }
+    { "id": "github.copilot-chat", "name": "GitHub Copilot Chat", "reason": "unstable", "instead": [] },
+    { "id": "github.vscode-pull-request-github", "name": "GitHub Pull Requests", "reason": "unstable", "instead": [] },
+    { "id": "codeium.windsurfpyright", "name": "Devin Pyright", "reason": "maker", "instead": ["detachhead.basedpyright", "meta.pyrefly"] },
+    { "id": "google.geminicodeassist", "name": "Gemini Code Assist", "reason": "inside", "instead": [] }
   ]
 }

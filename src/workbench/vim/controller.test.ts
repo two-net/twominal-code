@@ -43,7 +43,7 @@ setOS("macos");
 setProduct({ paths: { homeDir: "/home", userDir: "/user" }, target: null } as never);
 const { commandService, startServices } = await import("../services");
 const { monacoNotificationBridge } = await import("../notifications/notifications");
-startServices(monacoNotificationBridge);
+startServices({ notificationService: monacoNotificationBridge });
 const { configuration } = await import("../config/configuration");
 const { setEditorSettings } = await import("../../editor-core/settings");
 setEditorSettings(configuration);

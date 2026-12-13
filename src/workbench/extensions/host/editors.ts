@@ -209,7 +209,7 @@ export class HostEditors {
 }
 
 /** The group for the API's number of a column, made if there is none. */
-function groupFor(column: number | undefined): EditorGroup {
+export function groupFor(column: number | undefined): EditorGroup {
   const groups = editors.groups.peek();
   const active = editors.activeGroup.peek();
   if (column === undefined || column === ACTIVE || column === 0) return active;

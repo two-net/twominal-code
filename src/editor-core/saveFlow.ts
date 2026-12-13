@@ -1,15 +1,15 @@
 // Runs the save participants on a model before it is written, in VS Code's
 // order: what extensions want changed, trim trailing whitespace, final
-// newline, trim final newlines, then format. Each is one undoable edit.
+// newline, trim final newlines, then fixes and formatting. Each is one
+// undoable edit.
 
 import type { Disposable } from "../base/event";
-import { StandaloneServices } from "monaco-editor/editor/standalone/browser/standaloneServices";
-import { ILanguageFeaturesService } from "monaco-editor/editor/common/services/languageFeatures";
-import { monaco } from "./monaco";
+import type { monaco } from "./monaco";
 import { insertFinalNewline, trimFinalNewlines, trimTrailingWhitespace, type TextEdit } from "./saveParticipants";
 import { settings } from "./settings";
 
-export type SaveReason = "explicit" | "auto";
+/** Saved by the user, some time after the last change, or because the user looks elsewhere. */
+export type SaveReason = "explicit" | "delay" | "focus";
 
 /** Says what else is to be changed before a model is saved (SRS EXT-6). */
 export type SaveParticipant = (model: monaco.editor.ITextModel, reason: SaveReason) => Promise<TextEdit[]>;
@@ -19,8 +19,12 @@ export function registerSaveParticipant(participant: SaveParticipant): Disposabl
   return { dispose: () => void participants.delete(participant) };
 }
 
-/** How long format on save may take before the save goes ahead without it. */
-const FORMAT_TIMEOUT = 5000;
+/** Fixes and formats, which needs languages and their settings. It changes the model itself. */
+type SaveActions = (model: monaco.editor.ITextModel, path: string | undefined, reason: SaveReason) => Promise<void>;
+let saveActions: SaveActions = async () => undefined;
+export function setSaveActions(actions: SaveActions): void {
+  saveActions = actions;
+}
 
 function apply(model: monaco.editor.ITextModel, edits: TextEdit[]): void {
   if (edits.length === 0) return;
@@ -37,7 +41,7 @@ export async function runSaveParticipants(
   const get = <T>(key: string) => settings().get<T>(key, scope);
   // On automatic saves, lines with a cursor keep their whitespace, so text
   // does not move while the user types.
-  const keep = reason === "auto" ? new Set(cursorLines) : new Set<number>();
+  const keep = reason === "explicit" ? new Set<number>() : new Set(cursorLines);
   model.pushStackElement();
   for (const participant of participants) {
     const version = model.getVersionId();
@@ -53,34 +57,8 @@ export async function runSaveParticipants(
     apply(model, insertFinalNewline(model.getLinesContent(), model.getEOL()));
   }
   if (get<boolean>("files.trimFinalNewlines")) {
-    apply(model, trimFinalNewlines(model.getLinesContent(), reason === "auto" ? Math.max(0, ...cursorLines) : 0));
+    apply(model, trimFinalNewlines(model.getLinesContent(), reason === "explicit" ? 0 : Math.max(0, ...cursorLines)));
   }
-  if (reason === "explicit" && get<boolean>("editor.formatOnSave")) {
-    await format(model);
-  }
-  model.pushStackElement();
-}
-
-async function format(model: monaco.editor.ITextModel): Promise<void> {
-  const provider = StandaloneServices.get(ILanguageFeaturesService).documentFormattingEditProvider.ordered(model)[0];
-  if (!provider) return;
-  const source = new monaco.CancellationTokenSource();
-  const timer = setTimeout(() => source.cancel(), FORMAT_TIMEOUT);
-  const versionId = model.getVersionId();
-  try {
-    const options = model.getOptions();
-    const edits = await provider.provideDocumentFormattingEdits(
-      model,
-      { tabSize: options.tabSize, insertSpaces: options.insertSpaces },
-      source.token,
-    );
-    // Typing during the format makes its edits stale.
-    if (!edits || source.token.isCancellationRequested || model.getVersionId() !== versionId) return;
-    model.pushEditOperations([], edits.map((e) => ({ range: e.range, text: e.text })), () => null);
-  } catch (err) {
-    console.error("Format on save failed", err);
-  } finally {
-    clearTimeout(timer);
-    source.dispose();
-  }
+  await saveActions(model, path, reason);
+  if (!model.isDisposed()) model.pushStackElement();
 }

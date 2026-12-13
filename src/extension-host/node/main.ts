@@ -52,6 +52,9 @@ process.on("unhandledRejection", (reason) => {
 for (const level of ["log", "info", "debug", "trace", "warn", "error"] as const) {
   console[level] = (...args: unknown[]) => log.onLine(level === "log" ? "info" : level, format(...args), currentExtension()?.id);
 }
+// Node.js would write these to the stream for errors, which they are not.
+process.removeAllListeners("warning");
+process.on("warning", ({ name, message }) => log.onLine("warn", `${name}: ${message}`, currentExtension()?.id));
 const exit = process.exit.bind(process);
 process.exit = ((code?: number) => {
   report(new Error(`An extension called process.exit(${code ?? ""}). That was not done.`));

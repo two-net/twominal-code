@@ -3,135 +3,30 @@
 // Extensions and the window together (SRS EXT-6): the real host, the real
 // editors and the disk. The test stands for the user, and for the Rust side.
 
-import { existsSync, readdirSync } from "node:fs";
-import { mkdir, mkdtemp, readdir, readFile, realpath, rename, rm, stat as statFile, writeFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { mkdtemp, readFile, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join, relative } from "node:path";
-import { h, render } from "preact";
+import { join } from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { matchGlob } from "../../../base/glob";
-import { launchHost, makeExtension, writeFiles, type Launched } from "../../../extension-host/node/testHost.node";
-
-type Invoked = { args: Record<string, never>; headers: Record<string, string> };
-const world = vi.hoisted(() => ({
-  clipboard: "",
-  dialogs: [] as unknown[][],
-  answers: [] as unknown[],
-  opened: [] as string[],
-  secrets: new Map<string, string>(),
-  watches: new Map<number, (changes: object[]) => void>(),
-  handlers: {} as Record<string, (call: { args: never; headers: Record<string, string> }) => unknown>,
-}));
-vi.mock("../../../editor-core/fontProbe", () => ({ isFontAvailable: () => true, rendersDifferently: () => false }));
-vi.mock("@tauri-apps/plugin-clipboard-manager", () => ({ readText: async () => world.clipboard, writeText: async (text: string) => void (world.clipboard = text) }));
-vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: async (url: string) => void world.opened.push(url) }));
-vi.mock("@tauri-apps/plugin-dialog", () => {
-  const dialog = async (...args: unknown[]) => (world.dialogs.push(args), world.answers.shift() ?? null);
-  return { message: dialog, open: dialog, save: dialog, ask: dialog, confirm: dialog };
-});
-window.matchMedia = () => Object.assign(new EventTarget(), { matches: false }) as unknown as MediaQueryList;
-// Monaco's own language services have nobody to ask, and wait.
-vi.stubGlobal("Worker", class extends EventTarget {
-  postMessage(): void {}
-  terminate(): void {}
-});
-let callbacks = 0;
-Object.assign(window, {
-  __TAURI_INTERNALS__: {
-    metadata: { currentWindow: { label: "main" }, currentWebview: { label: "main" } },
-    transformCallback: () => ++callbacks,
-    invoke: async (command: string, args?: never, options?: { headers: Record<string, string> }) => world.handlers[command]?.({ args: args ?? ({} as never), headers: options?.headers ?? {} }),
-  },
-});
-const logged: string[] = [];
-Object.assign(world.handlers, { "plugin:log|log": ({ args }: { args: { message: string } }) => void logged.push(args.message) });
-
-const PROGRAM = `
-  const vscode = require("vscode");
-  const seen = [];
-  const kept = {};
-  exports.activate = (context) => {
-    vscode.commands.registerCommand("run", (body, args) => new Function("vscode", "seen", "kept", "context", "args", "return (async () => {" + body + "})()")(vscode, seen, kept, context, args));
-  };`;
+import { installedIn, RUNNER, startTestWindow, world, type TestWindow } from "./testWindow.node";
+import { makeExtension, writeFiles } from "../../../extension-host/node/testFiles.node";
+import { launchHost } from "../../../extension-host/node/testHost.node";
+import { monaco } from "../../../editor-core/monaco";
+import { textFiles } from "../../../editor-core/textFiles";
+import { fileDecoration } from "../../decorations/decorations";
+import { editors } from "../../editor/editors";
+import { moveFile } from "../../files/fileOperations";
+import { notificationList, statusMessage } from "../../notifications/notifications";
+import { outputChannels } from "../../output/output";
+import { currentQuickInput } from "../../quickinput/quickinput";
+import { statusbarItems } from "../../statusbar/statusbar";
 
 let home: string;
 let folder: string;
-let host: Launched | undefined;
-
-const statOf = async (path: string) => {
-  const found = await statFile(path).catch(() => Promise.reject({ code: "ENOENT", message: `${path} is not there` }));
-  return { kind: found.isDirectory() ? "directory" : "file", size: found.size, mtime: Math.floor(found.mtimeMs), readonly: false, symlink: false };
-};
-const buffer = (bytes: Uint8Array) => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
-const files = (root: string): string[] => readdirSync(root, { withFileTypes: true }).flatMap((entry) => (entry.isDirectory() ? files(join(root, entry.name)) : [join(root, entry.name)]));
-Object.assign(world.handlers, {
-  fs_stat: ({ args }: Invoked) => statOf(args.path),
-  fs_read: async ({ args }: Invoked) => buffer(await readFile(args.path as string).catch(() => Promise.reject({ code: "ENOENT", message: `${args.path} is not there` }))),
-  fs_write: async ({ args, headers }: { args: unknown; headers: Record<string, string> }) => {
-    const path = decodeURIComponent(headers["x-path"]);
-    if (headers["x-no-overwrite"] && existsSync(path)) throw { code: "EEXIST", message: "There is one." };
-    await mkdir(dirname(path), { recursive: true });
-    await writeFile(path, args as Uint8Array);
-    return statOf(path);
-  },
-  fs_list: async ({ args }: Invoked) => (await readdir(args.path as string, { withFileTypes: true })).map((e) => ({ name: e.name, kind: e.isDirectory() ? "directory" : "file", symlink: false })),
-  fs_mkdir: async ({ args }: Invoked) => void (await mkdir(args.path, { recursive: true })),
-  fs_rename: ({ args }: Invoked) => rename(args.from, args.to),
-  fs_delete: ({ args }: Invoked) => rm(args.path, { recursive: true }),
-  find_files: ({ args }: Invoked) => {
-    const { root, include, options, limit } = args as unknown as { root: string; include: string; options: { excludes: { pattern: string }[] }; limit?: number };
-    const matches = (pattern: string, path: string) => matchGlob(pattern, path) || path.split("/").some((_, i, parts) => matchGlob(pattern, parts.slice(0, i).join("/")));
-    return files(root).filter((path) => matchGlob(include, relative(root, path)) && !options.excludes.some(({ pattern }) => matches(pattern, relative(root, path)))).slice(0, limit ?? undefined);
-  },
-  recent_list: () => [],
-  trust_list: () => [folder],
-  terminal_default_shell: () => "/bin/zsh",
-  watch_start: ({ args }: { args: { id: number; channel: { onmessage(changes: object[]): void } } }) => void world.watches.set(args.id, (changes) => args.channel.onmessage(changes)),
-  watch_stop: ({ args }: { args: { id: number } }) => void world.watches.delete(args.id),
-  secret_get: ({ args }: { args: Record<string, string> }) => world.secrets.get(`${args.extension}/${args.key}`) ?? null,
-  secret_set: ({ args }: { args: Record<string, string | null> }) => void (args.value === null ? world.secrets.delete(`${args.extension}/${args.key}`) : world.secrets.set(`${args.extension}/${args.key}`, args.value!)),
-  secret_keys: ({ args }: { args: Record<string, string> }) => [...world.secrets.keys()].filter((key) => key.startsWith(`${args.extension}/`)).map((key) => key.slice(args.extension!.length + 1)),
-  extensions_installed: async () => {
-    const { id, path, manifest } = await makeExtension(join(home, "extensions"), "one", { manifest: { activationEvents: ["*"], displayName: "One", capabilities: { untrustedWorkspaces: { supported: true } } }, files: { "extension.js": PROGRAM } });
-    return { extensions: [{ id, version: "1.0.0", source: { kind: "registry", address: "" }, preRelease: false, installedAt: 0, path, manifest, nls: null, problem: null }], disabled: [] };
-  },
-  extension_host_start: async ({ args }: { args: { messages: { onmessage(bytes: ArrayBuffer): void }; watchdog: { onmessage(bytes: ArrayBuffer): void } } }) => {
-    host = await launchHost({ messages: (bytes) => args.messages.onmessage(buffer(bytes) as ArrayBuffer), watchdog: (bytes) => args.watchdog.onmessage(buffer(bytes) as ArrayBuffer), output: () => undefined });
-    return 1;
-  },
-  extension_host_send: ({ args }: { args: unknown }) => host!.send(args as Uint8Array),
-});
-
-const { setOS } = await import("../../../base/os");
-setOS("macos");
-const { setProduct } = await import("../../product");
-const { startServices } = await import("../../services");
-const { monacoNotificationBridge, notificationList, statusMessage } = await import("../../notifications/notifications");
-startServices(monacoNotificationBridge);
-const { configuration } = await import("../../config/configuration");
-const { setEditorSettings } = await import("../../../editor-core/settings");
-setEditorSettings(configuration);
-const { monaco, startMonaco } = await import("../../../editor-core/monaco");
-const { textFiles } = await import("../../../editor-core/textFiles");
-const { editors } = await import("../../editor/editors");
-const { EditorArea } = await import("../../editor/EditorArea");
-const { startEditors } = await import("../../editor/editorContribution");
-const { startWorkspace } = await import("../../workspace");
-const { startTrust } = await import("../../trust/trust");
-const { loadExtensions } = await import("../extensionsService");
-const { prepareExtensionHost, startExtensionHost, extensionHost } = await import("./hostService");
-const { statusbarItems } = await import("../../statusbar/statusbar");
-const { outputChannels } = await import("../../output/output");
-const { currentQuickInput } = await import("../../quickinput/quickinput");
-const { moveFile } = await import("../../files/fileOperations");
-const { fileDecoration } = await import("../../decorations/decorations");
+let opened: TestWindow;
 
 /** Runs a piece of JavaScript in the extension, and gives what it returns. */
-const ext = async (body: string, args: object = {}): Promise<unknown> => {
-  const run = await extensionHost.whenReady();
-  if (!run) throw new Error(`The host does not run. ${logged.join("\n")}`);
-  return run.host.commands.run("run", [body, args]);
-};
+const ext = (body: string, args: object = {}): Promise<unknown> => opened.run("run", body, args);
 const settled = () => new Promise((done) => setTimeout(done, 30));
 const path = (name: string) => join(folder, name);
 const on = (name: string, text?: string) => writeFiles(folder, { [name]: text ?? "" });
@@ -141,24 +36,12 @@ beforeAll(async () => {
   home = await realpath(await mkdtemp(join(tmpdir(), "twominal-window-")));
   folder = join(home, "project");
   await writeFiles(folder, { "a.ts": "let one = 1;\nlet two = 2;\n", ".vscode/settings.json": `{ "my.level": 3 }` });
-  setProduct({ productName: "Twominal Code", version: "0.0.0", paths: { homeDir: home, userDir: join(home, "user"), dataDir: join(home, "data"), logDir: join(home, "logs") }, target: { kind: "folder", path: folder }, workspaceId: "w1", safeMode: false } as never);
-  // The rest draws on a canvas, which is not here.
-  await writeFiles(home, { "user/settings.json": JSON.stringify({ "editor.minimap.enabled": false, "editor.stickyScroll.enabled": false, "editor.overviewRulerLanes": 0 }) });
-  await configuration.loadUser(join(home, "user", "settings.json"));
-  await startWorkspace();
-  await startTrust();
-  const root = document.createElement("div");
-  document.body.append(root);
-  startMonaco(() => editors.activeCodeEditor() ?? null);
-  startEditors();
-  render(h(EditorArea, {}), root);
-  prepareExtensionHost();
-  await loadExtensions();
-  startExtensionHost();
+  const { path } = await makeExtension(join(home, "extensions"), "one", { manifest: { activationEvents: ["*"], displayName: "One", capabilities: { untrustedWorkspaces: { supported: true } } }, files: { "extension.js": RUNNER } });
+  opened = await startTestWindow({ home, folder, extensions: [await installedIn(path)], launch: launchHost });
   await vi.waitFor(async () => expect(await ext("return 1")).toBe(1), { timeout: 20_000, interval: 100 });
 }, 40_000);
 afterAll(async () => {
-  await host?.dispose();
+  await opened?.dispose();
   await rm(home, { recursive: true, force: true });
 });
 beforeEach(() => {
@@ -321,7 +204,7 @@ describe("what the user sees and answers", () => {
     expect(await ext(`return (await vscode.window.showInformationMessage("Done")) === undefined`)).toBe(true);
     world.answers.push("Delete");
     expect(await ext(`return vscode.window.showErrorMessage("Delete it?", { modal: true, detail: "For good." }, "Delete")`)).toBe("Delete");
-    expect(world.dialogs.at(-1)).toEqual(["Delete it?\n\nFor good.", { title: "Twominal Code", kind: "error", buttons: { ok: "Delete", cancel: "Cancel" } }]);
+    expect(world.dialogs.at(-1)).toEqual({ message: "Delete it?\n\nFor good.", title: "Twominal Code", kind: "error", buttons: { OkCancelCustom: ["Delete", "Cancel"] } });
     world.answers.push("Cancel");
     expect(await ext(`return (await vscode.window.showErrorMessage("Delete it?", { modal: true }, "Delete")) ?? "none"`)).toBe("none");
   });
@@ -389,6 +272,6 @@ describe("the rest", () => {
     expect(await ext(`await context.secrets.store("token", "s"); const all = [await context.secrets.get("token"), await context.secrets.keys()]; await context.secrets.delete("token"); return [...all, (await context.secrets.get("token")) === undefined]`)).toEqual(["s", ["token"], true]);
     const [machine, shell, kind] = (await ext("return [vscode.env.machineId, vscode.env.shell, vscode.window.activeColorTheme.kind]")) as unknown[];
     expect(machine).toBe((await readFile(join(home, "data", "machine-id"), "utf8")).trim());
-    expect([shell, [1, 2].includes(kind as number)]).toEqual(["/bin/zsh", true]);
+    expect([shell, [1, 2].includes(kind as number)]).toEqual(["/bin/sh", true]);
   });
 });

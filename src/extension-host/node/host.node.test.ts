@@ -5,7 +5,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Uri } from "./api/basics";
-import { makeExtension, startTestHost, writeFiles, type TestExtension, type TestHost } from "./testHost.node";
+import { makeExtension, writeFiles, type TestExtension } from "./testFiles.node";
+import { startTestHost, type TestHost } from "./testHost.node";
 
 let host: TestHost;
 const start = async (extensions: Record<string, TestExtension>, options?: Parameters<typeof startTestHost>[1]) => (host = await startTestHost(extensions, options));
@@ -102,7 +103,7 @@ describe("the extension host", () => {
     await host.rpc.remote.extensions.activateByEvent("*");
     const [same, app, all, internal] = (await run("one.go")) as [boolean, { id: string; args: { path?: string }[] }, string[], boolean];
     expect([same, app.id, app.args[0]!.path, app.args[1], internal]).toEqual([true, "app.one", "/x", undefined, true]);
-    expect(all).toEqual(["one.same", "one.go", "one.twice", "app.one"]);
+    expect((all as string[]).filter((id) => !id.startsWith("vscode."))).toEqual(["one.same", "one.go", "one.twice", "app.one"]);
     expect(await run("one.twice")).toBe("command 'one.go' already exists");
     expect([...host.registered]).toEqual(["one.same", "one.go", "one.twice"]);
     await expect(run("one.none")).rejects.toThrow("command 'one.none' not found");

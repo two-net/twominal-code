@@ -32,10 +32,17 @@ const searchError = signal<string | undefined>(undefined);
 /** Counts the searches: only the last one's answer is shown. */
 let current = 0;
 
+/** The registry has no question for several ids: each is one. */
+const MOST_NAMED = 30;
+async function findNamed(id: string): Promise<RegistryExtension | undefined> {
+  const { extensions } = await extensionsSearch(id, { sort: "relevance", offset: 0, size: 5 });
+  return extensions.find((one) => extensionKey(one.id) === extensionKey(id));
+}
+
 async function search(more = false): Promise<void> {
-  const { text, filter, category, sort } = parseQuery(searchText.peek());
+  const { text, ids, filter, category, sort } = parseQuery(searchText.peek());
   const own = ++current;
-  if (filter || (!text && !category && !sort)) {
+  if (filter || (!text && !ids.length && !category && !sort)) {
     batch(() => {
       found.value = [];
       searching.value = false;
@@ -45,6 +52,16 @@ async function search(more = false): Promise<void> {
   }
   searching.value = true;
   try {
+    if (ids.length) {
+      const named = await Promise.all(ids.slice(0, MOST_NAMED).map(findNamed));
+      if (own !== current) return;
+      batch(() => {
+        found.value = named.filter((one) => one !== undefined);
+        total.value = found.value.length;
+        searchError.value = undefined;
+      });
+      return;
+    }
     const offset = more ? found.peek().length : 0;
     const result = await extensionsSearch(text, { category, sort: sort ?? (text ? "relevance" : "downloadCount"), offset, size: PAGE });
     if (own !== current) return;
@@ -80,15 +97,17 @@ const asked = new Set<string>();
 
 /** Looks up the recommended ones, while the view is open. */
 async function lookUp(ids: readonly string[]): Promise<void> {
-  for (const id of ids.slice(0, 30)) {
+  for (const id of ids.slice(0, MOST_NAMED)) {
     const key = extensionKey(id);
     if (asked.has(key) || extensionCatalog.entry(id)) continue;
     asked.add(key);
-    const result = await extensionsSearch(id, { sort: "relevance", offset: 0, size: 5 }).catch(() => undefined);
-    // Without a network, another time.
-    if (!result) return void asked.delete(key);
-    const one = result.extensions.find((f) => extensionKey(f.id) === key);
-    if (one) looked.value = new Map(looked.peek()).set(key, one);
+    try {
+      const one = await findNamed(id);
+      if (one) looked.value = new Map(looked.peek()).set(key, one);
+    } catch {
+      // Without a network, another time.
+      return void asked.delete(key);
+    }
   }
 }
 
@@ -267,7 +286,7 @@ export function ExtensionsView() {
   const entries = extensionCatalog.entries.value.filter((entry) => entry.builtin === (query.filter === "builtin") || (query.filter === "disabled" && entry.off));
   const recommended = recommendations.value;
   useEffect(() => void lookUp(recommended.map((r) => r.id)), [recommended]);
-  const own = query.filter ? entries.filter(matching(query.text)) : entries;
+  const own = query.filter ? entries.filter(matching([query.text, ...query.ids].join(" "))) : entries;
   const multiRoot = workspaceFolders.value.length > 1 || !!workspaceFile();
   const recommendedRows = recommended
     .filter((r) => !entries.some((entry) => entry.key === extensionKey(r.id)) || query.filter === "recommended")
@@ -285,7 +304,7 @@ export function ExtensionsView() {
     disabled: { title: "Disabled", rows: own.filter((entry) => entry.off) },
     updates: { title: "Updates", rows: own.filter((entry) => entry.update) },
   };
-  const searches = !query.filter && !!(query.text || query.category || query.sort);
+  const searches = !query.filter && !!(query.text || query.ids.length || query.category || query.sort);
   return (
     <div class="extensions-view">
       <div class="extensions-search">

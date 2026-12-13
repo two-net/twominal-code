@@ -124,6 +124,7 @@ export const twominalLight: ColorTheme = {
     "debugTokenExpression.number": "#076d48",
     "debugTokenExpression.boolean": "#0000ff",
   },
+  semanticHighlighting: true,
   tokenColors: syntaxColors({
     text: INK,
     comment: "#007c00",

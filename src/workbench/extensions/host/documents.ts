@@ -15,7 +15,8 @@ import type { HostRun } from "../../../extension-host/client/hostClient";
 import type { RangeData, UriLike, WindowServices } from "../../../extension-host/protocol/services";
 import { settingValue } from "../../config/settingValue";
 import { saveAs, saveFile } from "../../editor/editorActions";
-import { applyEditData } from "./edits";
+import { editors } from "../../editor/editors";
+import { tryEditData } from "./edits";
 
 /** Extensions do not get to see texts that are longer. */
 const MAX_LENGTH = 50 * 1024 * 1024;
@@ -59,7 +60,7 @@ export class HostDocuments {
     store.add(
       registerSaveParticipant(async (model, reason) => {
         if (!this.followed.has(model.uri.toString())) return [];
-        const edits = await host.documents.willSave(model.uri, reason === "explicit" ? 1 : 2);
+        const edits = await host.documents.willSave(model.uri, { explicit: 1, delay: 2, focus: 3 }[reason]);
         return edits.map(({ range, text }) => ({ range: monacoRange(range), text }));
       }),
     );
@@ -250,7 +251,7 @@ export function documentServices({ host, store }: HostRun): WindowServices["docu
       versions.set(uri.toString(), (versions.get(uri.toString()) ?? 0) + 1);
       resources.changed([uri]);
     },
-    applyEdit: (edits, options) => applyEditData(edits, options),
+    applyEdit: (edits, options) => tryEditData(edits, { ...options, editor: editors.activeCodeEditor() }),
     encode: async (text, options) => encode(text, encodingOf(options)),
     decode: async (content, options) => decode(content, encodingOf(options)).text,
   };

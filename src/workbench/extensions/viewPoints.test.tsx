@@ -18,7 +18,7 @@ const { setOS } = await import("../../base/os");
 setOS("macos");
 const { startServices } = await import("../services");
 const { monacoNotificationBridge } = await import("../notifications/notifications");
-startServices(monacoNotificationBridge);
+startServices({ notificationService: monacoNotificationBridge });
 const { createContextKey } = await import("../context");
 const { executeCommand } = await import("../commands");
 const { startMenus } = await import("../menus");

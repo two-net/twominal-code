@@ -154,9 +154,9 @@ class TextFiles {
 
   private async saveFile(file: TextFile, reason: SaveReason): Promise<void> {
     try {
-      await file.save({ reason, cursorLines: reason === "auto" ? this.cursorLines(file) : [] });
+      await file.save({ reason, cursorLines: reason === "explicit" ? [] : this.cursorLines(file) });
     } catch (error) {
-      if (reason === "auto") this.failEmitter.fire({ file, error, reason });
+      if (reason !== "explicit") this.failEmitter.fire({ file, error, reason });
       throw error;
     }
   }
@@ -175,7 +175,7 @@ class TextFiles {
       file,
       setTimeout(() => {
         this.autoSaveTimers.delete(file);
-        if (file.dirty.value && !file.readonly.value) void this.saveFile(file, "auto").catch(() => undefined);
+        if (file.dirty.value && !file.readonly.value) void this.saveFile(file, "delay").catch(() => undefined);
       }, delay),
     );
   }
@@ -185,8 +185,8 @@ class TextFiles {
     for (const file of this.dirtyFiles.value) {
       if (file.isUntitled || file.readonly.value) continue;
       const mode = this.autoSaveMode(file);
-      if (mode === "onWindowChange" && event === "windowChange") void this.saveFile(file, "auto").catch(() => undefined);
-      if (mode === "onFocusChange") void this.saveFile(file, "auto").catch(() => undefined);
+      if (mode === "onWindowChange" && event === "windowChange") void this.saveFile(file, "focus").catch(() => undefined);
+      if (mode === "onFocusChange") void this.saveFile(file, "focus").catch(() => undefined);
     }
   }
 

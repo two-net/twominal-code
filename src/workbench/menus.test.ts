@@ -14,7 +14,7 @@ const { setOS } = await import("../base/os");
 setOS("macos");
 const { keybindingService, startServices } = await import("./services");
 const { monacoNotificationBridge } = await import("./notifications/notifications");
-startServices(monacoNotificationBridge);
+startServices({ notificationService: monacoNotificationBridge });
 const { createContextKey } = await import("./context");
 const { configuration } = await import("./config/configuration");
 const { registerSettings } = await import("./config/schema");

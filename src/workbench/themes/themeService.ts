@@ -14,6 +14,7 @@ import { configuration } from "../config/configuration";
 import { registerSettings } from "../config/schema";
 import { mainLog } from "../output/output";
 import { normalizeColors, slotOf, type ColorTheme, type Slot } from "./colorTheme";
+import { semanticColors, semanticVersion } from "./semanticColors";
 import { twominalDark } from "./twominalDark";
 import { twominalLight } from "./twominalLight";
 import { allColors, editorColors, resolveColor, themeCss } from "./workbenchColors";
@@ -158,7 +159,8 @@ export function startThemeService(): void {
   });
   effect(() => {
     const theme = activeTheme.value;
-    setEditorTheme({ type: theme.type, colors: editorColors(theme), tokenColors: theme.tokenColors, rules: theme.rules });
+    void semanticVersion.value;
+    setEditorTheme({ type: theme.type, colors: editorColors(theme), tokenColors: theme.tokenColors, rules: theme.rules, semantic: semanticColors(theme, resolveColor(theme, "editor.background").slice(0, 7)) });
   });
   // Also at the start: the settings may have changed while no window was open.
   effect(() => {

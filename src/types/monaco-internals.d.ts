@@ -10,6 +10,11 @@ declare module "monaco-editor/platform/instantiation/common/instantiation" {
     type: T;
   }
   export function createDecorator<T>(serviceId: string): ServiceIdentifier<T>;
+  export interface IInstantiationService {
+    /** Calls a function that gets its services from what it is given first. */
+    invokeFunction<A extends unknown[], R>(run: (accessor: never, ...args: A) => R, ...args: A): R;
+  }
+  export const IInstantiationService: ServiceIdentifier<IInstantiationService>;
 }
 
 declare module "monaco-editor/editor/standalone/browser/standaloneServices" {
@@ -220,6 +225,7 @@ declare module "monaco-editor/editor/standalone/common/standaloneTheme" {
   import type { IDisposable } from "monaco-editor/base/common/lifecycle";
   export interface IStandaloneThemeService {
     registerEditorContainer(domNode: HTMLElement): IDisposable;
+    getColorTheme(): object;
   }
   export const IStandaloneThemeService: ServiceIdentifier<IStandaloneThemeService>;
 }
@@ -231,29 +237,216 @@ declare module "monaco-editor/editor/standalone/common/themes" {
   export const vs_dark: editor.IStandaloneThemeData;
 }
 
-declare module "monaco-editor/editor/browser/services/codeEditorService" {
+declare module "monaco-editor/editor/contrib/format/browser/format" {
+  import type { CancellationToken, editor, languages, Range } from "monaco-editor";
+  import type { LanguageFeatureRegistry } from "monaco-editor/editor/common/languageFeatureRegistry";
+  import type { ExtensionIdentifier } from "monaco-editor/platform/extensions/common/extensions";
+  export interface Formatter {
+    extensionId?: ExtensionIdentifier;
+    displayName?: string;
+  }
+  type Whole = languages.DocumentFormattingEditProvider & Formatter;
+  type Part = languages.DocumentRangeFormattingEditProvider & Formatter;
+  type Target = editor.ICodeEditor | editor.ITextModel;
+  export namespace FormattingConflicts {
+    /** Chooses between the formatters of a text. The mode is 1 if the user asks for it, and 2 if not. */
+    function setFormatterSelector(selector: <F extends Formatter>(formatters: readonly F[], model: editor.ITextModel, mode: number) => Promise<F | undefined>): { dispose(): void };
+  }
+  /** Those for a whole text, and those for parts as if they were. */
+  export function getRealAndSyntheticDocumentFormattersOrdered(whole: LanguageFeatureRegistry<Whole>, part: LanguageFeatureRegistry<Part>, model: editor.ITextModel): Whole[];
+  export function formatDocumentWithSelectedProvider(accessor: never, target: Target, mode: number, progress: { report(item: unknown): void }, token: CancellationToken, userGesture: boolean): Promise<void>;
+  export function formatDocumentWithProvider(accessor: never, provider: Whole, target: Target, mode: number, token: CancellationToken, userGesture: boolean): Promise<boolean>;
+  export function formatDocumentRangesWithProvider(accessor: never, provider: Part, target: Target, ranges: readonly Range[], token: CancellationToken, userGesture: boolean): Promise<boolean>;
+}
+
+declare module "monaco-editor/editor/contrib/codeAction/browser/codeAction" {
+  import type { CancellationToken, editor, languages, Range } from "monaco-editor";
+  import type { HierarchicalKind } from "monaco-editor/base/common/hierarchicalKind";
+  import type { LanguageFeatureRegistry } from "monaco-editor/editor/common/languageFeatureRegistry";
+  import type { CodeActionProvider } from "monaco-editor/editor/common/services/languageFeatures";
+  export interface CodeActionItem {
+    action: languages.CodeAction;
+    provider?: CodeActionProvider;
+  }
+  export interface CodeActionSet {
+    /** Those that can be applied, the best first. */
+    readonly validActions: readonly CodeActionItem[];
+    dispose(): void;
+  }
+  export interface CodeActionTrigger {
+    /** 1 if the user asks for them, 2 if not. */
+    type: number;
+    triggerAction: string;
+    filter?: { include?: HierarchicalKind; excludes?: readonly HierarchicalKind[]; includeSourceActions?: boolean };
+  }
+  export function getCodeActions(registry: LanguageFeatureRegistry<CodeActionProvider>, model: editor.ITextModel, range: Range, trigger: CodeActionTrigger, progress: { report(item: unknown): void }, token: CancellationToken): Promise<CodeActionSet>;
+  export function applyCodeAction(accessor: never, item: CodeActionItem, reason: string, options: { editor?: editor.ICodeEditor; preview?: boolean }, token: CancellationToken): Promise<void>;
+}
+
+declare module "monaco-editor/platform/opener/common/opener" {
+  import type { Uri } from "monaco-editor";
+  import type { ServiceIdentifier } from "monaco-editor/platform/instantiation/common/instantiation";
+  export interface IOpenerService {
+    /** It is asked before those that were there, and says whether it has opened the target. */
+    registerOpener(opener: { open(target: string | Uri): Promise<boolean> }): { dispose(): void };
+    open(target: string | Uri, options?: { allowCommands?: boolean }): Promise<boolean>;
+  }
+  /** Takes a place in the text, such as `#L10,3`, off an address. */
+  export function extractSelection(uri: Uri): { uri: Uri; selection?: { startLineNumber: number; startColumn: number; endLineNumber?: number; endColumn?: number } };
+  export const IOpenerService: ServiceIdentifier<IOpenerService>;
+}
+
+declare module "monaco-editor/platform/undoRedo/common/undoRedo" {
+  import type { ServiceIdentifier } from "monaco-editor/platform/instantiation/common/instantiation";
+  export interface IUndoRedoService {
+    pushElement(element: object): void;
+  }
+  export const IUndoRedoService: ServiceIdentifier<IUndoRedoService>;
+}
+
+declare module "monaco-editor/editor/common/model/editStack" {
   import type { editor } from "monaco-editor";
+  export class SingleModelEditStackElement {
+    constructor(label: string, code: string, model: editor.ITextModel, beforeCursorState: null);
+  }
+  /** One step to undo for many texts. It takes their edits until it is closed. */
+  export class MultiModelEditStackElement {
+    constructor(label: string, code: string, elements: readonly SingleModelEditStackElement[]);
+    close(): void;
+  }
+}
+
+declare module "monaco-editor/editor/browser/services/codeEditorService" {
+  import type { editor, Uri } from "monaco-editor";
   import type { ServiceIdentifier } from "monaco-editor/platform/instantiation/common/instantiation";
   export interface ICodeEditorService {
     getActiveCodeEditor(): editor.ICodeEditor | null;
     getFocusedCodeEditor(): editor.ICodeEditor | null;
+    /** Opens places that are not in the text an editor shows. The last one added is asked first, and null means it does not. */
+    registerCodeEditorOpenHandler(
+      handler: (
+        input: { resource: Uri; options?: { selection?: { startLineNumber: number; startColumn: number; endLineNumber?: number; endColumn?: number }; pinned?: boolean } },
+        source: editor.ICodeEditor | null,
+        sideBySide?: boolean,
+      ) => Promise<editor.ICodeEditor | null>,
+    ): { dispose(): void };
   }
   export const ICodeEditorService: ServiceIdentifier<ICodeEditorService>;
 }
 
-declare module "monaco-editor/editor/common/services/languageFeatures" {
+declare module "monaco-editor/editor/common/languageFeatureRegistry" {
   import type { editor, languages } from "monaco-editor";
+  export class LanguageFeatureRegistry<T> {
+    register(selector: languages.LanguageSelector, provider: T): { dispose(): void };
+    has(model: editor.ITextModel): boolean;
+    /** Those for a model, the closest match first. */
+    ordered(model: editor.ITextModel): T[];
+    onDidChange(listener: () => void): { dispose(): void };
+  }
+}
+
+declare module "monaco-editor/base/common/hierarchicalKind" {
+  /** Kinds with dots in them: "refactor.extract" is one of "refactor". */
+  export class HierarchicalKind {
+    constructor(value: string);
+    readonly value: string;
+    contains(other: HierarchicalKind): boolean;
+  }
+}
+
+declare module "monaco-editor/base/common/dataTransfer" {
+  import type { Uri } from "monaco-editor";
+  export interface IDataTransferFile {
+    readonly name: string;
+    readonly uri?: Uri;
+    data(): Promise<Uint8Array>;
+  }
+  export interface IDataTransferItem {
+    asString(): Promise<string>;
+    asFile(): IDataTransferFile | undefined;
+  }
+  export function createStringDataTransferItem(text: string): IDataTransferItem;
+  export class VSDataTransfer {
+    append(type: string, item: IDataTransferItem): void;
+    replace(type: string, item: IDataTransferItem): void;
+    [Symbol.iterator](): IterableIterator<[type: string, item: IDataTransferItem]>;
+  }
+}
+
+declare module "monaco-editor/platform/extensions/common/extensions" {
+  export class ExtensionIdentifier {
+    constructor(value: string);
+    readonly value: string;
+  }
+}
+
+declare module "monaco-editor/editor/common/services/languageFeatures" {
+  import type { CancellationToken, editor, IDisposable, IRange, languages, Position, Range } from "monaco-editor";
+  import type { ExtensionIdentifier } from "monaco-editor/platform/extensions/common/extensions";
+  import type { HierarchicalKind } from "monaco-editor/base/common/hierarchicalKind";
+  import type { LanguageFeatureRegistry } from "monaco-editor/editor/common/languageFeatureRegistry";
+  import type { VSDataTransfer } from "monaco-editor/base/common/dataTransfer";
   import type { ServiceIdentifier } from "monaco-editor/platform/instantiation/common/instantiation";
+
+  interface OfExtension {
+    extensionId?: ExtensionIdentifier;
+    displayName?: string;
+  }
+  export interface CodeActionProvider extends languages.CodeActionProvider, languages.CodeActionProviderMetadata, OfExtension {}
+  export interface InsertionEdit {
+    title: string;
+    kind: HierarchicalKind;
+    insertText: string | { snippet: string };
+    additionalEdit?: languages.WorkspaceEdit;
+    yieldTo?: { kind: HierarchicalKind }[];
+  }
+  export interface InsertionSession<E> extends IDisposable {
+    edits: readonly E[];
+  }
+  export interface DocumentDropEditProvider {
+    id?: string;
+    dropMimeTypes?: readonly string[];
+    providedDropEditKinds?: readonly HierarchicalKind[];
+    provideDocumentDropEdits(model: editor.ITextModel, position: Position, data: VSDataTransfer, token: CancellationToken): Promise<InsertionSession<InsertionEdit> | undefined>;
+    resolveDocumentDropEdit?(edit: InsertionEdit, token: CancellationToken): Promise<InsertionEdit>;
+  }
+  export interface DocumentPasteEditProvider {
+    id?: string;
+    copyMimeTypes: readonly string[];
+    pasteMimeTypes: readonly string[];
+    providedPasteEditKinds: readonly HierarchicalKind[];
+    prepareDocumentPaste?(model: editor.ITextModel, ranges: readonly IRange[], data: VSDataTransfer, token: CancellationToken): Promise<VSDataTransfer | undefined>;
+    provideDocumentPasteEdits?(model: editor.ITextModel, ranges: readonly IRange[], data: VSDataTransfer, context: { only?: HierarchicalKind; triggerKind: number }, token: CancellationToken): Promise<InsertionSession<InsertionEdit> | undefined>;
+    resolveDocumentPasteEdit?(edit: InsertionEdit, token: CancellationToken): Promise<InsertionEdit>;
+  }
   export interface ILanguageFeaturesService {
-    documentFormattingEditProvider: {
-      ordered(model: editor.ITextModel): languages.DocumentFormattingEditProvider[];
-    };
-    documentRangeFormattingEditProvider: {
-      ordered(model: editor.ITextModel): languages.DocumentRangeFormattingEditProvider[];
-    };
-    documentSymbolProvider: {
-      ordered(model: editor.ITextModel): languages.DocumentSymbolProvider[];
-    };
+    readonly completionProvider: LanguageFeatureRegistry<languages.CompletionItemProvider>;
+    readonly inlineCompletionsProvider: LanguageFeatureRegistry<languages.InlineCompletionsProvider>;
+    readonly codeActionProvider: LanguageFeatureRegistry<CodeActionProvider>;
+    readonly codeLensProvider: LanguageFeatureRegistry<languages.CodeLensProvider>;
+    readonly definitionProvider: LanguageFeatureRegistry<languages.DefinitionProvider>;
+    readonly declarationProvider: LanguageFeatureRegistry<languages.DeclarationProvider>;
+    readonly typeDefinitionProvider: LanguageFeatureRegistry<languages.TypeDefinitionProvider>;
+    readonly implementationProvider: LanguageFeatureRegistry<languages.ImplementationProvider>;
+    readonly referenceProvider: LanguageFeatureRegistry<languages.ReferenceProvider>;
+    readonly hoverProvider: LanguageFeatureRegistry<languages.HoverProvider>;
+    readonly documentHighlightProvider: LanguageFeatureRegistry<languages.DocumentHighlightProvider>;
+    readonly documentSymbolProvider: LanguageFeatureRegistry<languages.DocumentSymbolProvider>;
+    readonly renameProvider: LanguageFeatureRegistry<languages.RenameProvider>;
+    readonly documentSemanticTokensProvider: LanguageFeatureRegistry<languages.DocumentSemanticTokensProvider>;
+    readonly documentRangeSemanticTokensProvider: LanguageFeatureRegistry<languages.DocumentRangeSemanticTokensProvider>;
+    readonly documentFormattingEditProvider: LanguageFeatureRegistry<languages.DocumentFormattingEditProvider & OfExtension>;
+    readonly documentRangeFormattingEditProvider: LanguageFeatureRegistry<languages.DocumentRangeFormattingEditProvider & OfExtension>;
+    readonly onTypeFormattingEditProvider: LanguageFeatureRegistry<languages.OnTypeFormattingEditProvider>;
+    readonly signatureHelpProvider: LanguageFeatureRegistry<languages.SignatureHelpProvider>;
+    readonly linkProvider: LanguageFeatureRegistry<languages.LinkProvider>;
+    readonly colorProvider: LanguageFeatureRegistry<languages.DocumentColorProvider>;
+    readonly inlayHintsProvider: LanguageFeatureRegistry<languages.InlayHintsProvider>;
+    readonly foldingRangeProvider: LanguageFeatureRegistry<languages.FoldingRangeProvider>;
+    readonly selectionRangeProvider: LanguageFeatureRegistry<languages.SelectionRangeProvider>;
+    readonly linkedEditingRangeProvider: LanguageFeatureRegistry<languages.LinkedEditingRangeProvider>;
+    readonly documentDropEditProvider: LanguageFeatureRegistry<DocumentDropEditProvider>;
+    readonly documentPasteEditProvider: LanguageFeatureRegistry<DocumentPasteEditProvider>;
   }
   export const ILanguageFeaturesService: ServiceIdentifier<ILanguageFeaturesService>;
 }
@@ -363,17 +556,19 @@ declare module "monaco-editor/editor/common/languages/language" {
 
 declare module "monaco-editor/editor/contrib/snippet/browser/snippetParser" {
   export class SnippetParser {
+    /** Text as it has to stand in a snippet to mean itself. */
+    static escape(value: string): string;
     /** Its `toString` is the text, with the defaults of its places. */
     parse(value: string, insertFinalTabstop?: boolean, enforceFinalTabstop?: boolean): { toString(): string };
   }
 }
 
 declare module "monaco-editor/editor/contrib/snippet/browser/snippetController2" {
-  import type { editor } from "monaco-editor";
+  import type { editor, IRange } from "monaco-editor";
   export class SnippetController2 {
     static get(editor: editor.ICodeEditor): SnippetController2 | null;
-    /** In place of what is selected. */
-    insert(template: string, options?: { overwriteBefore?: number; overwriteAfter?: number; undoStopBefore?: boolean; undoStopAfter?: boolean; adjustWhitespace?: boolean }): void;
+    /** In place of what is selected, or of each range given. */
+    insert(template: string | readonly { range: IRange; template: string; keepWhitespace?: boolean }[], options?: { overwriteBefore?: number; overwriteAfter?: number; undoStopBefore?: boolean; undoStopAfter?: boolean; adjustWhitespace?: boolean }): void;
   }
 }
 

@@ -1,0 +1,126 @@
+// The commands with which extensions, and links in their texts, open things:
+// `vscode.open`, `vscode.diff` and the others of VS Code's list of built-in
+// commands (SRS EXT-6). Addresses come as the window's own objects, or as
+// text in links and key bindings.
+
+import { extractSelection } from "monaco-editor/platform/opener/common/opener";
+import { basename } from "../../base/paths";
+import { monaco } from "../../editor-core/monaco";
+import { textFiles } from "../../editor-core/textFiles";
+import { newWindow, openPaths, recentRemove } from "../../platform/ipc";
+import { registerCommand, executeCommand } from "../commands";
+import { groupFor } from "../extensions/host/editors";
+import { openTargetHere } from "../window/windowContribution";
+import { editors, type DiffInput, type OpenOptions } from "./editors";
+import type { GridNode, LayoutSpec } from "./grid";
+import { openOutside } from "./monacoBridge";
+
+/** A column, or what `showTextDocument` takes. */
+type Where = number | { viewColumn?: number; preserveFocus?: boolean; preview?: boolean; selection?: monaco.IRange } | undefined | null;
+
+function addressOf(given: unknown): monaco.Uri {
+  if (typeof given === "string") return /^[a-z][a-z0-9+.-]+:/i.test(given) ? monaco.Uri.parse(given) : monaco.Uri.file(given);
+  if (monaco.Uri.isUri(given)) return given;
+  // In a link, an address is JSON.
+  if (typeof given === "object" && given !== null && "scheme" in given) return monaco.Uri.from(given as monaco.UriComponents);
+  throw new Error("This command needs the address of a file.");
+}
+
+function optionsOf(where: Where): OpenOptions {
+  const { viewColumn, preserveFocus, preview, selection } = typeof where === "object" && where !== null ? where : { viewColumn: where ?? undefined };
+  // Without a column, a locked group is passed over.
+  return { group: viewColumn === undefined ? undefined : groupFor(viewColumn), preserveFocus, preview, selection: monaco.Range.isIRange(selection) ? selection : undefined };
+}
+
+async function open(given: unknown, where?: Where): Promise<void> {
+  if (await openOutside(typeof given === "string" ? given : addressOf(given))) return;
+  const { uri, selection } = extractSelection(addressOf(given));
+  const options = optionsOf(where);
+  const range = selection && { startLineNumber: selection.startLineNumber, startColumn: selection.startColumn, endLineNumber: selection.endLineNumber ?? selection.startLineNumber, endColumn: selection.endColumn ?? selection.startColumn };
+  await editors.openPlace(uri, { ...options, selection: options.selection ?? range });
+}
+
+let comparisons = 0;
+
+/** Two files side by side. The right one can be changed. */
+export async function openDiff(left: unknown, right: unknown, title?: string, where?: Where): Promise<void> {
+  const [from, to] = [addressOf(left), addressOf(right)];
+  const original = await textFiles.openResource(from);
+  textFiles.acquire(original);
+  let modified;
+  try {
+    modified = await textFiles.openResource(to);
+  } catch (error) {
+    textFiles.release(original);
+    throw error;
+  }
+  const options = optionsOf(where);
+  const id = `diff:${from.toString()}:${to.toString()}`;
+  const existing = (options.group ?? editors.activeGroup.peek()).find(id);
+  // Monaco shows one text only once in a comparison.
+  const same = original.model === modified.model;
+  const copy = same ? monaco.editor.createModel(original.model.getValue(), original.model.getLanguageId(), from.with({ scheme: "twominal-diff", query: String(++comparisons) })) : undefined;
+  const input: DiffInput = {
+    kind: "diff",
+    id,
+    label: title || `${basename(from.path)} ↔ ${basename(to.path)}`,
+    original: copy ?? original.model,
+    modified,
+    dispose: () => {
+      copy?.dispose();
+      textFiles.release(original);
+    },
+  };
+  editors.openInput(existing?.input ?? input, options);
+  if (existing) input.dispose();
+}
+
+/** The API's form of a layout: 0 is side by side, 1 is stacked, and it alternates on the way in. */
+interface EditorLayout {
+  orientation?: number;
+  groups: { size?: number; groups?: EditorLayout["groups"] }[];
+}
+export function specOf({ orientation = 0, groups }: EditorLayout): LayoutSpec {
+  return {
+    orientation: orientation === 1 ? "column" : "row",
+    groups: groups.map(({ size, groups: inner }) => ({ ...(size !== undefined && { size }), ...(inner?.length && specOf({ orientation: orientation === 1 ? 0 : 1, groups: inner })) })),
+  };
+}
+export function layoutOf<G>(root: GridNode<G>): EditorLayout {
+  const inner = (node: GridNode<G>): EditorLayout["groups"] => (node.type === "leaf" ? [{}] : node.children.map(({ node: child, size }) => ({ size, ...(child.type === "branch" && { groups: inner(child) }) })));
+  return { orientation: root.type === "branch" && root.orientation === "column" ? 1 : 0, groups: inner(root) };
+}
+
+export function startOpenCommands(): void {
+  // Lists of commands leave these out: without arguments they do nothing.
+  const add = (id: string, title: string, run: (...args: any[]) => unknown) => registerCommand({ id, title, f1: false, run });
+  add("vscode.open", "Open", open);
+  add("vscode.openWith", "Open With", async (given: unknown, view: unknown, where?: Where) => {
+    if (view !== undefined && view !== "default") throw new Error(`There is no editor ${String(view)}.`);
+    const uri = addressOf(given);
+    const options = optionsOf(where);
+    if (uri.scheme === "file") await editors.openFile(uri.fsPath, { ...options, forceText: true });
+    else await editors.openResource(uri, options);
+  });
+  add("vscode.diff", "Compare", (left, right, title, where) => openDiff(left, right, typeof title === "string" ? title : undefined, where));
+  add("vscode.openFolder", "Open Folder", async (given?: unknown, options?: boolean | { forceNewWindow?: boolean }) => {
+    if (given === undefined || given === null) return executeCommand("workbench.action.files.openFolder");
+    const path = addressOf(given).fsPath;
+    // The window may load again, which ends the extension that asks.
+    if (options === true || (typeof options === "object" && options?.forceNewWindow)) await openPaths([path]);
+    else await openTargetHere(path);
+  });
+  add("vscode.newWindow", "New Window", () => newWindow());
+  add("vscode.removeFromRecentlyOpened", "Remove From Recently Opened", (given) => recentRemove(addressOf(given).fsPath));
+  add("vscode.setEditorLayout", "Set Editor Layout", (layout: EditorLayout) => {
+    if (!layout?.groups?.length) throw new Error("A layout needs groups.");
+    editors.setLayout(specOf(layout));
+  });
+  add("vscode.getEditorLayout", "Get Editor Layout", () => layoutOf(editors.root.peek()));
+  add("revealInExplorer", "Reveal in Explorer View", (given?: unknown) => executeCommand("workbench.files.action.showActiveFileInExplorer", given === undefined ? undefined : addressOf(given).fsPath));
+  add("workbench.action.openEditorAtIndex", "Open Editor at Index", (index: unknown) => {
+    const group = editors.activeGroup.peek();
+    const entry = typeof index === "number" ? group.editors.peek()[index] : undefined;
+    if (entry) group.activate(entry);
+  });
+}

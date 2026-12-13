@@ -169,7 +169,7 @@ export class TextFile {
 
   /**
    * Saves to disk. `overwrite` skips the check for a newer version on disk;
-   * `reason` "auto" keeps whitespace on cursor lines.
+   * a `reason` other than "explicit" keeps whitespace on cursor lines.
    */
   async save(options: { reason?: SaveReason; overwrite?: boolean; skipParticipants?: boolean; cursorLines?: number[] } = {}): Promise<void> {
     if (!this.store) throw new Error("An untitled file must be saved under a name.");

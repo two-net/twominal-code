@@ -20,18 +20,18 @@ import { configuration } from "./config/configuration";
 let started = false;
 
 /**
- * Starts the services, replacing Monaco's console-only notification service
- * with the workbench's, and giving `when` clauses the app's settings
+ * Starts the services with the workbench's own in place of some of Monaco's,
+ * such as for notifications, by their names there. It gives `when` clauses the app's settings
  * (`config.editor.tabSize`). Must run before anything creates an editor.
  */
-export function startServices(notificationService: object): void {
+export function startServices(overrides: Record<string, object>): void {
   if (started) return;
   started = true;
   const settings = {
     getValue: (key: string) => configuration.get(key),
     onDidChangeConfiguration: (listener: (e: { source: number; affectedKeys: readonly string[] }) => void) => configuration.onDidChange(({ keys }) => listener({ source: 2, affectedKeys: keys })),
   };
-  StandaloneServices.initialize({ notificationService, contextKeyService: new MonacoContextKeyService(settings) });
+  StandaloneServices.initialize({ ...overrides, contextKeyService: new MonacoContextKeyService(settings) });
   // Installs the codicon and theme CSS for the whole window, not only
   // inside editors: the workbench uses the same icons.
   StandaloneServices.get(IStandaloneThemeService).registerEditorContainer(document.body);
@@ -47,4 +47,9 @@ export const commandService = (): CommandService => StandaloneServices.get(IComm
  */
 export function reduceMonacoMotion(reduce: boolean): void {
   void StandaloneServices.get(IConfigurationService).updateValue("workbench.reduceMotion", reduce ? "on" : "off");
+}
+
+/** Whether tokens from a language's program are coloured. Monaco reads this from its own configuration as well. */
+export function setSemanticHighlighting(wanted: unknown): void {
+  void StandaloneServices.get(IConfigurationService).updateValue("editor.semanticHighlighting.enabled", wanted);
 }

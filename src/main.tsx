@@ -28,6 +28,7 @@ import { startTrustViews } from "./workbench/trust/trustContribution";
 import { mainLog, startMainLog } from "./workbench/output/output";
 import { startExplorer } from "./workbench/explorer/explorerContribution";
 import { registerDefaultKeybindings } from "./workbench/keybindings/defaults";
+import { formattingKeys } from "./workbench/editor/formatting";
 import defaultKeybindings from "./workbench/keybindings/defaultKeybindings.json";
 import { harnessKeys } from "./workbench/agents/harness/harnessKeys";
 import { startKeyboardDispatcher } from "./workbench/keybindings/dispatcher";
@@ -43,6 +44,7 @@ import { startWorkspace } from "./workbench/workspace";
 import { startEditors } from "./workbench/editor/editorContribution";
 import { startEditorStatus } from "./workbench/editor/editorStatus";
 import { editors } from "./workbench/editor/editors";
+import { monacoOverrides, startMonacoBridge } from "./workbench/editor/monacoBridge";
 import { startEditorHistory } from "./workbench/editor/history";
 import { startFilesQuickAccess } from "./workbench/quickinput/filesQuickAccess";
 import { startEditorQuickAccess } from "./workbench/quickinput/editorQuickAccess";
@@ -79,7 +81,7 @@ export async function start(): Promise<void> {
   setOS(context.os);
   setProduct(context);
 
-  startServices(monacoNotificationBridge);
+  startServices({ notificationService: monacoNotificationBridge, ...monacoOverrides });
   startGlobalContextKeys();
   startMenus();
   await startMainLog().catch((err) => console.error(err));
@@ -92,6 +94,7 @@ export async function start(): Promise<void> {
   await startTrust();
   await startWorkspace();
   startMonaco(() => editors.activeCodeEditor() ?? null);
+  startMonacoBridge();
   startMotion();
   startThemes();
   splash.stage("Restoring the session");
@@ -131,7 +134,7 @@ export async function start(): Promise<void> {
     await loadExtensions();
     splash.stage("Restoring the session");
   }
-  registerDefaultKeybindings([...defaultKeybindings, ...harnessKeys]);
+  registerDefaultKeybindings([...defaultKeybindings, ...harnessKeys, ...formattingKeys]);
   await startUserPreferences();
   startKeyboardDispatcher();
 

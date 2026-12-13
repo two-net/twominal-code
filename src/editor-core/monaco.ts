@@ -8,6 +8,7 @@ import CssWorker from "monaco-editor/language/css/css.worker?worker";
 import HtmlWorker from "monaco-editor/language/html/html.worker?worker";
 import TsWorker from "monaco-editor/language/typescript/ts.worker?worker";
 import { StandaloneServices } from "monaco-editor/editor/standalone/browser/standaloneServices";
+import { IStandaloneThemeService } from "monaco-editor/editor/standalone/common/standaloneTheme";
 import { ICodeEditorService } from "monaco-editor/editor/browser/services/codeEditorService";
 import { caretBlinks, motionLevel } from "../base/motion";
 import { featureSettingsFor } from "./fonts";
@@ -52,6 +53,22 @@ export interface EditorTheme {
   readonly tokenColors: readonly TokenColor[];
   /** The same for Monaco's own languages, over Monaco's colours for the type. */
   readonly rules: readonly monaco.editor.ITokenThemeRule[];
+  /** For what a language's program says about the text. */
+  readonly semantic?: {
+    readonly wanted: boolean;
+    /** All colours that `styleOf` gives; each a `#rrggbb`. */
+    readonly colors: readonly string[];
+    styleOf(type: string, modifiers: readonly string[], language: string): TokenStyle | undefined;
+  };
+}
+
+/** What a token looks like, as far as its kind decides about it. */
+export interface TokenStyle {
+  foreground?: string;
+  bold?: boolean;
+  italic?: boolean;
+  underline?: boolean;
+  strikethrough?: boolean;
 }
 
 const THEME_NAME = "twominal";
@@ -62,8 +79,35 @@ export function setEditorTheme(theme: EditorTheme): void {
   const dark = theme.type === "dark" || theme.type === "hcDark";
   const colour = (id: string, otherwise: string) => (theme.colors[id] ?? otherwise).slice(0, 7);
   const encodedTokensColors = setTokenColors(theme.tokenColors, colour("editor.foreground", dark ? "#d4d4d4" : "#000000"), colour("editor.background", dark ? "#1e1e1e" : "#ffffff"));
+  // A colour is known by its row in the table, and Monaco has each only once.
+  const rows = new Map(encodedTokensColors.map((color, i) => [color.toUpperCase(), i + 1]));
+  for (const color of theme.semantic?.colors ?? []) if (!rows.has(color.toUpperCase())) rows.set(color.toUpperCase(), encodedTokensColors.push(color));
+  semantic = { theme: theme.semantic, rows };
+  styleSemanticTokens();
   monaco.editor.defineTheme(THEME_NAME, { base: BASE_THEMES[theme.type], inherit: true, rules: [...theme.rules], colors: { ...theme.colors }, encodedTokensColors });
   monaco.editor.setTheme(THEME_NAME);
+}
+
+let semantic: { theme: EditorTheme["semantic"]; rows: ReadonlyMap<string, number> } = { theme: undefined, rows: new Map() };
+let styled = false;
+/**
+ * Monaco's own themes match semantic tokens with their rules for Monaco's
+ * languages, and never ask for any. All its themes answer with ours instead.
+ */
+function styleSemanticTokens(): void {
+  if (styled) return;
+  styled = true;
+  const prototype = Object.getPrototypeOf(StandaloneServices.get(IStandaloneThemeService).getColorTheme()) as object;
+  Object.defineProperties(prototype, {
+    // A theme sets its own to false when it is made.
+    semanticHighlighting: { get: () => semantic.theme?.wanted ?? false, set: () => undefined },
+    getTokenStyleMetadata: {
+      value: (type: string, modifiers: string[], language: string) => {
+        const style = semantic.theme?.styleOf(type, modifiers, language);
+        return style && { ...style, foreground: style.foreground && semantic.rows.get(style.foreground.toUpperCase()) };
+      },
+    },
+  });
 }
 
 let started = false;

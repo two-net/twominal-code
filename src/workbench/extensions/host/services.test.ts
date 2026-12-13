@@ -20,7 +20,7 @@ import { HostDecorations, searchExcludes } from "./files";
 import { plainText } from "./messages";
 import { quickInputServices } from "./quickInputs";
 import { changedLayers, settingsTarget } from "./settings";
-import { externalAddress } from "./surroundings";
+import { externalAddress } from "../../../base/address";
 
 const settled = () => new Promise((done) => setTimeout(done));
 const uri = (path: string) => ({ scheme: "file", authority: "", path, query: "", fragment: "", fsPath: path, toString: () => `file://${path}` });
@@ -54,10 +54,10 @@ describe("decorations", () => {
 });
 
 describe("addresses for the browser", () => {
-  const of = (query: string, path = "/", fragment = "") => externalAddress({ scheme: "https", authority: "x.org", path, query, fragment, fsPath: "", toString: () => "" });
+  const of = (query: string, path = "/", fragment = "") => externalAddress({ scheme: "https", authority: "x.org", path, query, fragment });
   it("are encoded where they have to be, and only there", () => {
     expect(of("redirect_uri=http://127.0.0.1:1/c&scope=a b&q=50%", "/a b#?")).toBe("https://x.org/a%20b%23%3F?redirect_uri=http://127.0.0.1:1/c&scope=a%20b&q=50%25");
-    expect(externalAddress({ scheme: "mailto", authority: "", path: "a@b.c", query: "", fragment: "", fsPath: "", toString: () => "" })).toBe("mailto:a@b.c");
+    expect(externalAddress({ scheme: "mailto", authority: "", path: "a@b.c", query: "", fragment: "" })).toBe("mailto:a@b.c");
     expect(of("", "/", "top")).toBe("https://x.org/#top");
   });
 });

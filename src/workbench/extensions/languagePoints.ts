@@ -9,6 +9,7 @@ import { errorMessage } from "../../platform/ipc";
 import { contributeJsonSchema } from "../jsonSchemas";
 import { contributeSnippets } from "../snippets/snippets";
 import { registerLanguageIcon } from "../themes/fileIcons";
+import { registerSemanticScopes, registerSemanticType } from "../themes/semanticColors";
 import { contributionPoint, isObject, objects, readExtensionFile, text, texts, type Contributor } from "./contributions";
 
 const record = (value: unknown): Record<string, string> | undefined =>
@@ -58,6 +59,26 @@ export function registerLanguagePoints(): void {
       const path = extension.file(language.configuration);
       if (path) store.add(configurationFile(extension, id, path));
       else if (language.configuration) extension.warn(`The configuration of ${id} is not a file of the extension.`);
+    }
+    return store;
+  });
+
+  // What these mean is for people who write themes. Only what they are kinds of matters here.
+  contributionPoint("semanticTokenTypes", (extension, value) => {
+    const store = new DisposableStore();
+    for (const type of objects(value)) {
+      const id = text(type.id);
+      if (id) store.add(registerSemanticType(id, text(type.superType)));
+      else extension.warn("A semantic token type has no id.");
+    }
+    return store;
+  });
+
+  contributionPoint("semanticTokenScopes", (extension, value) => {
+    const store = new DisposableStore();
+    for (const { language, scopes } of objects(value)) {
+      if (isObject(scopes)) store.add(registerSemanticScopes(Object.fromEntries(Object.entries(scopes).map(([selector, names]) => [selector, texts(names)])), text(language)));
+      else extension.warn("Semantic token scopes need an object of scopes.");
     }
     return store;
   });

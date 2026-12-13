@@ -1,17 +1,17 @@
 // Starts the real extension host for tests, with small extensions and with
 // the test in place of the window.
 
-import { spawn, type ChildProcess } from "node:child_process";
-import { randomBytes } from "node:crypto";
+import type { ChildProcess } from "node:child_process";
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
-import { createServer, type AddressInfo, type Socket } from "node:net";
+import { mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { join, resolve } from "node:path";
 import { build } from "vite";
 import { decode, MessageReader, type SharedTypes } from "../protocol/codec";
 import { Rpc, type Remote } from "../protocol/rpc";
-import type { ExtensionData, ExtensionStats, HostServices, InitData, WatchdogMessage, WindowServices } from "../protocol/services";
+import type { ExtensionStats, HostServices, InitData, WatchdogMessage, WindowServices } from "../protocol/services";
+import { launchProgram, type Launched } from "./launch.node";
+import { makeExtension, type TestExtension } from "./testFiles.node";
 import { sharedTypes } from "./sharedTypes";
 
 const root = resolve(import.meta.dirname, "../../..");
@@ -27,11 +27,8 @@ const buildHost = () =>
     return outDir;
   })());
 
-export interface TestExtension {
-  manifest?: Record<string, unknown>;
-  /** By path in the extension's folder. */
-  files?: Record<string, string>;
-}
+/** Starts the host as the app has it. */
+export const launchHost = async (on: Parameters<typeof launchProgram>[2]): Promise<Launched> => launchProgram(existsSync(bundled) ? bundled : process.execPath, join(await buildHost(), "main.mjs"), on);
 
 type Partials<T> = { [K in keyof T]?: Partial<T[K]> };
 
@@ -49,80 +46,6 @@ export interface TestHost {
   /** Ends the connection, as closing the window does. */
   leave(): void;
   dispose(): Promise<void>;
-}
-
-export async function writeFiles(folder: string, files: Record<string, string>): Promise<void> {
-  for (const [path, text] of Object.entries(files)) {
-    await mkdir(dirname(join(folder, path)), { recursive: true });
-    await writeFile(join(folder, path), text);
-  }
-}
-
-/** An extension for tests: `test.<name>`, with a program if it has an "extension.js" or a `main`. */
-export async function makeExtension(folder: string, name: string, { manifest = {}, files = {} }: TestExtension): Promise<ExtensionData> {
-  const path = join(folder, name);
-  const json = { publisher: "test", name, version: "1.0.0", engines: { vscode: "^1.80.0" }, ...(files["extension.js"] !== undefined && { main: "./extension" }), ...manifest };
-  await writeFiles(path, { "package.json": JSON.stringify(json), ...files });
-  return { id: `test.${name}`, path, builtin: false, manifest: json };
-}
-
-export interface Launched {
-  process: ChildProcess;
-  send(messages: Uint8Array): void;
-  exited: Promise<number | null>;
-  /** Ends the connection, as closing the window does. */
-  leave(): void;
-  dispose(): Promise<void>;
-}
-
-/** Starts the host's process and connects to it, as the app does. */
-export async function launchHost(on: { messages(bytes: Uint8Array): void; watchdog(bytes: Uint8Array): void; output(text: string): void }): Promise<Launched> {
-  const program = join(await buildHost(), "main.mjs");
-  const token = randomBytes(16).toString("hex");
-  const sockets: Socket[] = [];
-  let main!: Socket;
-  const server = createServer();
-  const connected = new Promise<void>((done) =>
-    server.on("connection", (socket) => {
-      sockets.push(socket);
-      socket.on("error", () => undefined);
-      let read: ((bytes: Uint8Array) => void) | undefined;
-      let hello = Buffer.alloc(0);
-      socket.on("data", (chunk) => {
-        if (read) return read(chunk);
-        hello = Buffer.concat([hello, chunk]);
-        const end = hello.indexOf(10);
-        if (end < 0) return;
-        const [said, role] = hello.subarray(0, end).toString().split(" ");
-        if (said !== token) return void socket.destroy();
-        read = role === "main" ? on.messages : on.watchdog;
-        if (role === "main") {
-          main = socket;
-          done();
-        }
-        read(hello.subarray(end + 1));
-      });
-    }),
-  );
-  await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
-  const { port } = server.address() as AddressInfo;
-  const child = spawn(existsSync(bundled) ? bundled : process.execPath, [program], { env: { ...process.env, TWOMINAL_EXTENSION_HOST: `${port}:${token}` }, stdio: ["ignore", "pipe", "pipe"] });
-  const output: string[] = [];
-  for (const stream of [child.stdout, child.stderr]) stream.on("data", (chunk: Buffer) => (output.push(chunk.toString()), on.output(chunk.toString())));
-  const exited = new Promise<number | null>((done) => child.once("exit", done));
-  await Promise.race([connected, exited.then((code) => Promise.reject(new Error(`The host ended with ${code}: ${output.join("")}`)))]);
-  return {
-    process: child,
-    send: (messages) => void main.write(messages),
-    exited,
-    leave: () => sockets.forEach((socket) => socket.destroy()),
-    dispose: async () => {
-      child.kill("SIGKILL");
-      await exited;
-      sockets.forEach((socket) => socket.destroy());
-      server.close();
-    },
-  };
 }
 
 export async function startTestHost(extensions: Record<string, TestExtension>, options: { services?: Partials<WindowServices>; init?: Partial<InitData>; types?: SharedTypes; open?(host: Remote<HostServices>): void } = {}): Promise<TestHost> {

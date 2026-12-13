@@ -13,6 +13,7 @@ import { notifications } from "../notifications/notifications";
 import { quickInput, type QuickPickItem } from "../quickinput/quickinput";
 import { removeStatusbarItem, setStatusbarItem } from "../statusbar/statusbar";
 import { editors, inputFile } from "./editors";
+import { startLanguageStatus } from "./languageStatus";
 import { errorMessage } from "../../platform/ipc";
 
 const IDS = ["status.editor.selection", "status.editor.indentation", "status.editor.encoding", "status.editor.eol", "status.editor.mode"];
@@ -215,4 +216,5 @@ export function startEditorStatus(): void {
   registerCommand({ id: "changeEditorIndentation", title: "Change Indentation", run: changeIndentation });
   trackActiveEditor();
   startItems();
+  startLanguageStatus();
 }

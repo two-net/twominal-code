@@ -15,6 +15,8 @@ import * as enums from "./enums";
 import { createEnv, createL10n, Secrets } from "./env";
 import { CancellationError, CancellationTokenSource, Disposable, EventEmitter } from "./events";
 import { ExtensionList } from "./extensions";
+import { languageCommands } from "./languageCommands";
+import { Languages } from "./languages";
 import * as language from "./languageTypes";
 import * as objects from "./objects";
 import { QuickInputs } from "./quickInput";
@@ -61,6 +63,7 @@ export class ApiParts {
   readonly extensions: ExtensionList;
   readonly documents: Documents;
   readonly editors: Editors;
+  readonly languages: Languages;
   readonly workspace: Workspace;
   readonly secrets: Secrets;
   private readonly inputs: QuickInputs;
@@ -72,6 +75,8 @@ export class ApiParts {
     this.extensions = new ExtensionList(host);
     this.documents = new Documents(host);
     this.editors = new Editors(host, this.documents);
+    this.languages = new Languages(host, this.documents, this.commands);
+    for (const [id, run] of languageCommands(host, this.documents, this.languages)) this.commands.builtIn.set(id, run);
     this.workspace = new Workspace(host, this.documents);
     this.secrets = new Secrets(host);
     this.inputs = new QuickInputs(host);
@@ -88,6 +93,7 @@ export class ApiParts {
       commands: this.commands.service,
       documents: this.documents.service,
       editors: this.editors.service,
+      languages: this.languages.service,
       configuration: this.workspace.configuration.service,
       workspace: this.workspace.service,
       files: this.workspace.files.service,
@@ -110,7 +116,7 @@ export class ApiParts {
       extensions: this.extensions.api(extension),
       window: this.window.api(extension),
       workspace: this.workspace.api(extension),
-      languages: unfinished<typeof vscode.languages>("languages"),
+      languages: this.languages.api(extension),
       env: this.env,
       l10n: createL10n(extension, this.host.init.app.language),
       debug: unfinished<typeof vscode.debug>("debug"),

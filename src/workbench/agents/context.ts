@@ -262,11 +262,12 @@ export async function findMentions(query: string): Promise<Mention[]> {
     if (!fuzzyMatch(query, basename(file))) found.push({ mention: mentionOf(file), score: -1 });
   }
   for (const symbol of symbols.slice(0, SHOWN)) {
-    const model = textFiles.get(symbol.path)?.model;
-    if (!model) continue;
+    const path = symbol.uri.scheme === "file" ? symbol.uri.fsPath : undefined;
+    const model = path === undefined ? undefined : textFiles.get(path)?.model;
+    if (path === undefined || !model) continue;
     const { startLineNumber: start, endLineNumber: end } = symbol.extent ?? symbol.range;
     const text = model.getValueInRange(new monaco.Range(start, 1, end, model.getLineMaxColumn(end)), monaco.editor.EndOfLinePreference.LF);
-    add({ attachment: { kind: "part", path: symbol.path, lines: { start, end }, text, name: symbol.name }, label: symbol.name, description: relativeLabel(symbol.path), icon: symbol.icon }, symbol.name);
+    add({ attachment: { kind: "part", path, lines: { start, end }, text, name: symbol.name }, label: symbol.name, description: relativeLabel(path), icon: symbol.icon }, symbol.name);
   }
   return found
     .sort((a, b) => b.score - a.score)

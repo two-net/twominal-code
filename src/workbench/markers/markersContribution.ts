@@ -24,6 +24,8 @@ export function startProblems(): void {
     },
   });
   registerCommand({ id: "workbench.actions.view.problems", title: "Focus on Problems View", category: "View", run: () => openPanel(PROBLEMS_VIEW_ID) });
+  // Its old name.
+  registerCommand({ id: "workbench.action.showErrorsWarnings", title: "Focus on Problems View", f1: false, run: () => openPanel(PROBLEMS_VIEW_ID) });
   registerCommand({ id: "workbench.actions.view.toggleProblems", title: "Toggle Problems (Errors, Warnings, Infos)", category: "View", run: () => togglePanelView(PROBLEMS_VIEW_ID) });
   registerCommand({ id: "workbench.panel.markers.view.focus", title: "Focus on Problems View", category: "Problems", f1: false, run: () => openPanel(PROBLEMS_VIEW_ID) });
   registerCommand({

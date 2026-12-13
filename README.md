@@ -25,7 +25,7 @@ Twominal Code is a local-first desktop code editor. It runs VS Code extensions, 
 - Vim mode, built in and off by default: modes, motions, operators, text objects, registers, macros and `:` commands, with Vim keys for the editor's language features and for moving in lists; see [Vim mode](#vim-mode)
 - snippets from your snippet files and `.vscode/*.code-snippets`
 - workspace trust: a folder runs nothing of its own until you say that you trust it; see [Workspace trust](#workspace-trust)
-- VS Code extensions, installed from [Open VSX](https://open-vsx.org) or a VSIX file, updated, and turned on and off for everything or one workspace. Themes, languages, snippets and settings work. Programs run, with the core of the API so far: files, editors, messages and settings, but no completions, views or debuggers yet. See [Extensions](#extensions)
+- VS Code extensions, installed from [Open VSX](https://open-vsx.org) or a VSIX file, updated, and turned on and off for everything or one workspace. Themes, languages, snippets and settings work. Programs run: what extensions know about a language (completions, problems, fixes, formatting) is in the editor, and they can use files, editors, messages and settings. Views and debuggers of extensions do not work yet. See [Extensions](#extensions)
 - importing your settings, keyboard shortcuts and snippets from VS Code (or VS Code Insiders, or VSCodium): offered on the first launch, and later with **Import Settings from VS Code...** in the Command Palette
 
 See [SRS.md](SRS.md) for what it will do, and the issues for progress.
@@ -94,7 +94,7 @@ You can still open a terminal, and it is an ordinary shell in that folder: what 
 
 Open the **Extensions** view (Shift+Cmd+X on macOS, Ctrl+Shift+X elsewhere) and type what you look for. Choose one to read about it, then **Install**. What an extension needs, and what belongs to its pack, is installed with it. The gear beside an installed extension disables it, everywhere or only in this workspace, installs another version or removes it.
 
-The search box knows VS Code's filters, such as `@installed`, `@disabled`, `@updates`, `@recommended`, `@category:themes` and `@sort:installs`. The filter button writes them for you.
+The search box knows VS Code's filters, such as `@installed`, `@disabled`, `@updates`, `@recommended`, `@category:themes`, `@id:esbenp.prettier-vscode` and `@sort:installs`. The filter button writes them for you.
 
 **Where they come from.** Extensions come from [Open VSX](https://open-vsx.org), or from any registry with the same API that you name in the setting `twominal.extensions.registry`. Only your user settings count for that, so a project cannot redirect it. Microsoft's Marketplace cannot be used: its terms allow only Microsoft's own products. If an extension is not on Open VSX, its author may offer a `.vsix` file. **Install from VSIX...** in the view's menu takes one.
 
@@ -105,6 +105,8 @@ The search box knows VS Code's filters, such as `@installed`, `@disabled`, `@upd
 **What comes with the app.** VS Code's own languages, with their grammars, snippets and typing rules, and its themes. Type `@builtin` in the search box to see them. They can be disabled, but not removed.
 
 **When they run.** An extension starts when something needs it: a command of its own, a file in its language, or a file in the folder that it looks for. All of a window's extensions run in one process beside the window, so a slow one does not hold up your typing. If one keeps the others waiting for three seconds, Twominal Code names it and offers to restart them all. If the process crashes, it is started again. After three crashes within five minutes it stays off until you choose **Restart Extensions**. **Developer: Show Running Extensions** in the Command Palette lists what has started, why, and how long each took. What extensions print is in **Output › Extension Host**. They run on a Node.js 24 that comes with the app, so you need none of your own.
+
+**Formatting and fixes.** If two extensions can format a language, Twominal Code asks once which one is to do it, and keeps the answer in `editor.defaultFormatter` for that language. **Format Document With...** uses another one for once. `editor.formatOnSave` formats what you save, and `editor.codeActionsOnSave` first applies fixes, such as `"source.fixAll": "explicit"` or `"source.organizeImports": "explicit"`. A save waits for them, but not for ever: if an extension takes too long, the file is saved without them and the log says so. What extensions say about a language, such as the version of a tool, is behind one item of the status bar.
 
 **Telemetry.** Twominal Code collects none, and tells every extension that telemetry is off. An extension that sends data all the same does so by itself, as any program could.
 

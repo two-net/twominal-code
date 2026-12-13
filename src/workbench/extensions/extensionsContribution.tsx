@@ -2,6 +2,7 @@
 // WB-12). The extensions themselves are in src/extension-host.
 
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
+import { openUrl } from "@tauri-apps/plugin-opener";
 import { onExtensionsChanged } from "../../platform/ipc";
 import { executeCommand, registerCommand } from "../commands";
 import { registerSettings } from "../config/schema";
@@ -13,7 +14,7 @@ import { workspaceMemento } from "../session/session";
 import { openViewContainer, registerViewContainer } from "../views/views";
 import { ExtensionPage } from "./ExtensionPage";
 import { openExtensionPage, setExtensionPage } from "./extensionPages";
-import { AUTO_CHECK_SETTING, AUTO_UPDATE_SETTING, UNTRUSTED_SETTING, checkDaily, checkForUpdates, extensionCatalog, installExtension, installFromVsix, loadExtensions, updateAll } from "./extensionsService";
+import { AUTO_CHECK_SETTING, AUTO_UPDATE_SETTING, UNTRUSTED_SETTING, checkDaily, checkForUpdates, extensionCatalog, installExtension, installFromVsix, loadExtensions, removeExtension, updateAll } from "./extensionsService";
 import { ExtensionsView, ExtensionsViewActions, focusExtensionSearch, searchExtensions } from "./ExtensionsView";
 import { restartExtensions } from "./host/hostService";
 import { openRunningExtensions } from "./host/RunningExtensions";
@@ -108,6 +109,46 @@ export function startExtensions(): void {
   registerCommand({ id: "workbench.extensions.search", title: "Search Extensions", f1: false, run: (text: unknown) => show(typeof text === "string" ? text : "") });
   registerCommand({ id: "extension.open", title: "Open Extension", f1: false, run: (id: unknown) => typeof id === "string" && openExtensionPage(id, false) });
   registerCommand({ id: "workbench.extensions.installExtension", title: "Install Extension", f1: false, run: (id: unknown) => typeof id === "string" && installExtension(id) });
+  registerCommand({
+    id: "workbench.extensions.uninstallExtension",
+    title: "Uninstall Extension",
+    f1: false,
+    run: async (id: unknown) => {
+      const entry = typeof id === "string" ? extensionCatalog.entry(id) : undefined;
+      if (!entry) throw new Error(`The extension ${String(id)} is not installed.`);
+      await removeExtension(entry);
+    },
+  });
+  // Both take a file or several, or ask for them.
+  registerCommand({
+    id: "workbench.extensions.command.installFromVSIX",
+    title: "Install Extension From a File",
+    f1: false,
+    run: async (files: unknown) => {
+      const paths = [files ?? []].flat().map((file) => (typeof file === "string" ? file : (file as { fsPath?: string }).fsPath)).filter((path) => path !== undefined);
+      if (!paths.length) return installFromVsix();
+      for (const path of paths) await installFromVsix(path);
+    },
+  });
+  registerCommand({
+    id: "workbench.extensions.action.showExtensionsWithIds",
+    title: "Show Extensions With Ids",
+    f1: false,
+    run: (ids: unknown) => Array.isArray(ids) && show(ids.map((id) => `@id:${id}`).join(" ")),
+  });
+  // An extension asks with its id, or with more about the problem, which is left to the user to send.
+  registerCommand({
+    id: "workbench.action.openIssueReporter",
+    title: "Report Issue",
+    f1: false,
+    run: async (about: unknown) => {
+      const id = typeof about === "string" ? about : (about as { extensionId?: string } | undefined)?.extensionId;
+      const entry = id ? extensionCatalog.entry(id) : undefined;
+      if (!entry) throw new Error("An issue needs the extension that it is about.");
+      if (entry.manifest?.bugs) await openUrl(entry.manifest.bugs);
+      else notifications.info(`${entry.name} does not say where to report issues.`, { source: CATEGORY });
+    },
+  });
   watchRecommendations();
   void onExtensionsChanged(() => void extensionCatalog.load().catch((error) => mainLog.error(`Cannot read the installed extensions: ${error?.message ?? error}`)));
 }

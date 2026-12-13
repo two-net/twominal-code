@@ -24,6 +24,7 @@ import { commandServices, followAwaitedCommands } from "./commands";
 import { documentServices, HostDocuments } from "./documents";
 import { editorServices, HostEditors } from "./editors";
 import { fileServices, followFiles } from "./files";
+import { languageServices } from "./languages";
 import { LOG_CHANNEL, logLine } from "./log";
 import { messageServices, outputServices, progressServices, statusBarServices } from "./messages";
 import { quickInputServices } from "./quickInputs";
@@ -107,6 +108,7 @@ export const extensionHost = new ExtensionHostClient({
     configuration: settingsServices,
     workspace: workspaceServices,
     files: fileServices(run),
+    languages: languageServices(run, openIn(run).documents),
     messages: messageServices(run),
     progress: progressServices(run),
     quickInput: quickInputServices(run),

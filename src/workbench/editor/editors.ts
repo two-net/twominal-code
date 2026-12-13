@@ -136,6 +136,8 @@ export class EditorGroup {
   mru: EditorEntry[] = [];
   /** Keyboard focus should move here when the view can take it. */
   focusRequested = false;
+  /** Only what is opened in it on purpose goes here, for a group that stands for something, such as a chat. */
+  readonly locked = signal(false);
   /** Bumped when the group's view mounts or unmounts. */
   readonly viewVersion = signal(0);
   /** Set by the group's view while it is mounted. */
@@ -145,6 +147,8 @@ export class EditorGroup {
     /** All that show text: a diff has two, the original first. */
     codeEditors(): monaco.editor.ICodeEditor[];
     saveViewState(): void;
+    /** Shows `input` no more, if it is a comparison that the view still has. */
+    letGo(input: DiffInput): void;
     /** Applies the shown entry's `pendingSelection`, if it has one. */
     applyPendingSelection(): void;
   };
@@ -206,6 +210,8 @@ function retain(input: EditorInput): void {
 }
 
 function releaseInput(input: EditorInput): void {
+  // A diff editor has to let go of its texts before they are gone.
+  if (input.kind === "diff") for (const group of editors.groups.peek()) group.view?.letGo(input);
   const file = inputFile(input);
   if (file) textFiles.release(file);
   if (input.kind === "diff") input.dispose();
@@ -271,7 +277,7 @@ class Editors {
 
   /** Opens a file: text, image, or the binary placeholder. */
   async openFile(path: string, options: OpenOptions & { forceText?: boolean; allowMissing?: boolean } = {}): Promise<EditorEntry> {
-    const group = options.group ?? this.activeGroup.value;
+    const group = options.group ?? this.groupToOpenIn((one) => !!this.findInGroup(one, path));
     const existing = this.findInGroup(group, path);
     if (existing && !options.forceText) return this.openInput(existing.input, options);
     if (isImagePath(path) && !options.forceText) {
@@ -294,12 +300,24 @@ class Editors {
     return this.openInput({ kind: "text", id: file.resource.toString(), file }, options);
   }
 
+  /** Opens what is at an address, as a click on a link or "Go to Definition" does. */
+  openPlace(uri: monaco.Uri, options: OpenOptions = {}): Promise<EditorEntry> {
+    return uri.scheme === "file" ? this.openFile(uri.fsPath, options) : this.openResource(uri, options);
+  }
+
+  /** The active group, or another one if that is locked and does not have the editor already. */
+  private groupToOpenIn(has: (group: EditorGroup) => boolean): EditorGroup {
+    const active = this.activeGroup.value;
+    if (!active.locked.peek() || has(active)) return active;
+    return this.groups.peek().find((group) => !group.locked.peek()) ?? this.splitGroup(active, "right", false);
+  }
+
   private findInGroup(group: EditorGroup, path: string): EditorEntry | undefined {
     return group.editors.value.find((e) => e.input.kind !== "diff" && inputPath(e.input) === path);
   }
 
   openInput(input: EditorInput, options: OpenOptions = {}): EditorEntry {
-    const group = (isSingle(input) && this.groups.value.find((g) => g.find(input.id))) || (options.group ?? this.activeGroup.value);
+    const group = (isSingle(input) && this.groups.value.find((g) => g.find(input.id))) || (options.group ?? this.groupToOpenIn((one) => !!one.find(input.id)));
     const enablePreview = settingValue<boolean>("workbench.editor.enablePreview", true);
     const preview = (options.preview ?? true) && enablePreview;
     let entry = group.find(input.id);
@@ -388,7 +406,7 @@ class Editors {
   async reopenClosed(): Promise<void> {
     const last = this.closed.pop();
     if (!last) return;
-    const group = this.groups.value.find((g) => g.id === last.groupId) ?? this.activeGroup.value;
+    const group = this.groups.value.find((g) => g.id === last.groupId);
     await this.openFile(last.path, { group, preview: false, index: last.index });
   }
 

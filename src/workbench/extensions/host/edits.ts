@@ -3,6 +3,10 @@
 // moved and deleted, in the extension's order.
 
 import { message } from "@tauri-apps/plugin-dialog";
+import { StandaloneServices } from "monaco-editor/editor/standalone/browser/standaloneServices";
+import { MultiModelEditStackElement, SingleModelEditStackElement } from "monaco-editor/editor/common/model/editStack";
+import { SnippetController2 } from "monaco-editor/editor/contrib/snippet/browser/snippetController2";
+import { IUndoRedoService } from "monaco-editor/platform/undoRedo/common/undoRedo";
 import { SnippetParser } from "monaco-editor/editor/contrib/snippet/browser/snippetParser";
 import { monaco } from "../../../editor-core/monaco";
 import { textFiles } from "../../../editor-core/textFiles";
@@ -18,6 +22,8 @@ import { keepForAWhile, monacoRange, monacoUri } from "./documents";
 
 type TextData = Exclude<EditData, { kind: "file" }>;
 type FileData = Extract<EditData, { kind: "file" }>;
+
+const UNDO_CODE = "undoredo.workspaceEdit";
 
 const exists = (path: string): Promise<boolean> =>
   stat(path).then(
@@ -59,8 +65,25 @@ async function changeFile({ from, to, options }: FileData): Promise<void> {
 /** A snippet as plain text: only an editor can have its places to fill in. */
 const plain = (snippet: string): string => new SnippetParser().parse(snippet).toString();
 
-/** One step to undo for each document. */
-async function changeTexts(edits: readonly TextData[], changed: Set<TextFile>): Promise<void> {
+type CodeEditor = monaco.editor.ICodeEditor;
+
+/** With its places to fill in, if the editor shows the text. */
+function changeWithSnippets(editor: CodeEditor, edits: readonly TextData[]): boolean {
+  const controller = SnippetController2.get(editor);
+  if (!controller || !edits.some(({ kind }) => kind === "snippet")) return false;
+  controller.insert(
+    edits.map((edit) => ({
+      range: monacoRange(edit.range),
+      template: edit.kind === "snippet" ? edit.snippet : SnippetParser.escape(edit.text),
+      keepWhitespace: edit.kind === "snippet" ? edit.keepWhitespace : true,
+    })),
+    { undoStopBefore: true, undoStopAfter: true },
+  );
+  return true;
+}
+
+/** One step to undo for all of them together. */
+async function changeTexts(edits: readonly TextData[], changed: Set<TextFile>, label: string, editor: CodeEditor | undefined): Promise<void> {
   const byFile = new Map<TextFile, TextData[]>();
   for (const edit of edits) {
     const file = await textFiles.openResource(monacoUri(edit.uri));
@@ -68,10 +91,14 @@ async function changeTexts(edits: readonly TextData[], changed: Set<TextFile>): 
     byFile.set(file, [...(byFile.get(file) ?? []), edit]);
   }
   for (const file of byFile.keys()) if (file.readonly.peek()) throw new Error(`${file.name.peek()} is read-only.`);
+  const models = [...byFile.keys()].map(({ model }) => model);
+  models.forEach((model) => model.pushStackElement());
+  const together = models.length > 1 ? new MultiModelEditStackElement(label, UNDO_CODE, models.map((model) => new SingleModelEditStackElement(label, UNDO_CODE, model, null))) : undefined;
+  if (together) StandaloneServices.get(IUndoRedoService).pushElement(together);
   for (const [file, own] of byFile) {
     const { model } = file;
     changed.add(file);
-    model.pushStackElement();
+    if (editor?.getModel() === model && changeWithSnippets(editor, own)) continue;
     model.pushEditOperations(
       [],
       own.map((edit) => ({ range: monacoRange(edit.range), text: edit.kind === "snippet" ? plain(edit.snippet) : edit.text })),
@@ -79,8 +106,9 @@ async function changeTexts(edits: readonly TextData[], changed: Set<TextFile>): 
     );
     const eol = own.findLast((edit) => edit.kind === "text" && edit.eol);
     if (eol?.kind === "text") model.pushEOL(eol.eol === "\r\n" ? monaco.editor.EndOfLineSequence.CRLF : monaco.editor.EndOfLineSequence.LF);
-    model.pushStackElement();
   }
+  together?.close();
+  models.forEach((model) => model.pushStackElement());
 }
 
 /** Some edits say that the user has to agree. */
@@ -91,37 +119,63 @@ async function confirmed(edits: readonly EditData[], label: string | undefined):
   return answer === "Apply" || answer === "Ok";
 }
 
-/** False if it could not be done, or the user did not want it. What was changed is not saved, except for a refactoring. */
-export async function applyEditData(edits: readonly EditData[], options: { isRefactoring?: boolean; label?: string } = {}): Promise<boolean> {
-  if (!(await confirmed(edits, options.label))) return false;
+export interface EditOptions {
+  isRefactoring?: boolean;
+  label?: string;
+  /** Snippets are filled in here, if it shows their text. */
+  editor?: CodeEditor;
+}
+
+/** Not applied if the user did not want it; it fails if it cannot be done. What was changed is not saved, except for a refactoring. */
+export async function applyEditData(edits: readonly EditData[], options: EditOptions = {}): Promise<{ applied: boolean; files: number; count: number }> {
+  if (!(await confirmed(edits, options.label))) return { applied: false, files: 0, count: 0 };
   const changed = new Set<TextFile>();
   const wasDirty = new Set(textFiles.dirtyFiles.peek());
+  let files = 0;
   try {
     for (let i = 0; i < edits.length; ) {
       const edit = edits[i]!;
       if (edit.kind === "file") {
         await changeFile(edit);
+        files++;
         i++;
         continue;
       }
       const texts: TextData[] = [];
       for (let next = edits[i]; next && next.kind !== "file"; next = edits[++i]) texts.push(next);
-      await changeTexts(texts, changed);
+      await changeTexts(texts, changed, options.label ?? "Changes of an extension", options.editor);
     }
+  } finally {
+    await settle(changed, options.isRefactoring ? wasDirty : undefined);
+  }
+  return { applied: true, files: files + changed.size, count: edits.length };
+}
+
+/** The same for an extension, which only hears whether it was done. */
+export async function tryEditData(edits: readonly EditData[], options: EditOptions = {}): Promise<boolean> {
+  try {
+    return (await applyEditData(edits, options)).applied;
   } catch (error) {
     mainLog.warn(`An extension's edit could not be applied: ${errorMessage(error)}`);
     return false;
   }
+}
+
+/** Saves what a refactoring has changed, if it had no unsaved changes before, and shows the rest. */
+async function settle(changed: ReadonlySet<TextFile>, wasDirty: ReadonlySet<TextFile> | undefined): Promise<void> {
   const open = [...changed].filter((file) => !file.model.isDisposed() && file.dirty.peek());
-  if (options.isRefactoring && settingValue("files.refactoring.autoSave", true)) {
+  if (wasDirty && settingValue("files.refactoring.autoSave", true)) {
     for (const file of open) if (!wasDirty.has(file) && !file.isUntitled) await file.save().catch((error: unknown) => mainLog.warn(`Cannot save ${file.name.peek()}: ${errorMessage(error)}`));
   }
-  // What is not saved has to be where the user sees it.
+  showUnsaved(open);
+}
+
+/** What is not saved has to be where the user sees it. */
+export function showUnsaved(files: readonly TextFile[]): void {
   const shown = new Set(editors.groups.peek().flatMap((group) => group.editors.peek().map(({ input }) => input.id)));
   // Each goes beside the one that is shown, so the last comes first.
-  for (const file of open.reverse()) {
+  for (const file of [...files].reverse()) {
     const id = file.resource.toString();
     if (file.dirty.peek() && !shown.has(id)) editors.openInput({ kind: "text", id, file }, { background: true, preview: false });
   }
-  return true;
 }

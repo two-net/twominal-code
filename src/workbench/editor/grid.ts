@@ -183,14 +183,16 @@ export function evenSizes<G>(node: GridNode<G>): GridNode<G> {
 /** A layout description, as VS Code's `vscode.setEditorLayout` takes. */
 export interface LayoutSpec {
   orientation: Orientation;
-  groups: (LayoutSpec | Record<string, never>)[];
+  /** The sizes of those that say one are parts of the whole, and count if all do and they make 1. */
+  groups: (Partial<LayoutSpec> & { size?: number })[];
 }
 
 /** Builds a tree for `spec`, taking groups from `take` in visual order. */
 export function fromSpec<G>(spec: LayoutSpec, take: () => G): GridNode<G> {
+  const sized = Math.abs(spec.groups.reduce((sum, { size = NaN }) => sum + size, 0) - 1) < 0.01;
   const children = spec.groups.map((g) => ({
-    node: "groups" in g ? fromSpec(g as LayoutSpec, take) : leaf(take()),
-    size: 1 / spec.groups.length,
+    node: g.groups && g.orientation ? fromSpec({ orientation: g.orientation, groups: g.groups }, take) : leaf(take()),
+    size: sized ? g.size! : 1 / spec.groups.length,
   }));
   if (children.length === 1) return children[0].node;
   return { type: "branch", orientation: spec.orientation, children };

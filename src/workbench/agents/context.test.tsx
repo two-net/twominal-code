@@ -108,7 +108,7 @@ describe("mentions", () => {
     expect((await findMentions("shape")).map((m) => m.attachment)).toEqual([{ kind: "file", path: "/work/shapes.md" }]);
     world.index = ["src/shapes/circle.ts", "src/shapes.ts"];
     world.files.set("/work/src/shapes.ts", { dirty: signal(false), model });
-    world.symbols = [{ name: "shapeOf", path: "/work/src/shapes.ts", icon: "symbol-function", range: new Range(2, 10, 2, 17), extent: new Range(2, 1, 3, 2) }];
+    world.symbols = [{ name: "shapeOf", uri: { scheme: "file", fsPath: "/work/src/shapes.ts" }, icon: "symbol-function", range: new Range(2, 10, 2, 17), extent: new Range(2, 1, 3, 2) }];
     const found = await findMentions("shape");
     const iconName = (icon: (typeof found)[number]["icon"]) => (typeof icon === "string" ? icon : "kind" in icon ? icon.kind : "");
     expect(found.map((m) => `${iconName(m.icon)} ${m.label}`).sort()).toEqual(["file circle.ts", "file shapes.ts", "folder shapes", "symbol-function shapeOf"]);

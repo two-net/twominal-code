@@ -123,6 +123,7 @@ export const twominalDark: ColorTheme = {
     "debugTokenExpression.number": "#b5cea8",
     "debugTokenExpression.boolean": "#68a4d5",
   },
+  semanticHighlighting: true,
   tokenColors: syntaxColors({
     text: CREAM,
     comment: "#6d945c",

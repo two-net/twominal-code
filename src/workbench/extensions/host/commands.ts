@@ -6,12 +6,28 @@ import { DisposableStore, type Disposable } from "../../../base/event";
 import type { ExtensionEntry } from "../../../extension-host/client/catalog";
 import type { HostRun } from "../../../extension-host/client/hostClient";
 import type { WindowServices } from "../../../extension-host/protocol/services";
-import { commandService } from "../../services";
+import { commandService, contextKeyService } from "../../services";
 import { awaitedCommands, declaredCommands, type CommandRunner } from "../commandPoints";
 import { objects } from "../contributions";
 
+/** `setContext`: extensions make up keys for the `when` clauses of their menus, keys and views. */
+function contextCommand(): DisposableStore {
+  const store = new DisposableStore();
+  const keys = new Map<string, ReturnType<ReturnType<typeof contextKeyService>["createKey"]>>();
+  const set = (_accessor: unknown, name: unknown, value: unknown) => {
+    if (typeof name !== "string" || !name) throw new Error("setContext needs the name of a key.");
+    if (!keys.has(name)) keys.set(name, contextKeyService().createKey(name, undefined));
+    keys.get(name)!.set(value);
+  };
+  for (const id of ["setContext", "_setContext"]) store.add(CommandsRegistry.registerCommand(id, set));
+  // The next host starts without them.
+  store.add({ dispose: () => keys.forEach((key) => key.reset()) });
+  return store;
+}
+
 export function commandServices({ host, store }: HostRun): WindowServices["commands"] {
   const registered = new Map<string, Disposable>();
+  store.add(contextCommand());
   return {
     onRegistered: (id) => {
       // What a manifest declares gets to the host already, and has a title.

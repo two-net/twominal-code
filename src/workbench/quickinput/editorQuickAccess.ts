@@ -117,7 +117,7 @@ interface FlatSymbol {
 
 interface SymbolItem extends QuickPickItem {
   symbol?: FlatSymbol;
-  file?: string;
+  found?: WorkspaceSymbol;
 }
 
 /** The document's symbols, flattened in document order. */
@@ -191,9 +191,11 @@ export interface WorkspaceSymbol {
   name: string;
   kind: number;
   container?: string;
-  path: string;
+  uri: monaco.Uri;
   /** Its name in the file. */
   range: monaco.IRange;
+  /** Finds out where it is, if that is not known yet. */
+  locate?(): Promise<monaco.IRange | undefined>;
   /** All of it, if that is known. */
   extent?: monaco.IRange;
 }
@@ -204,7 +206,7 @@ export interface WorkspaceSymbolProvider {
 
 const workspaceProviders: WorkspaceSymbolProvider[] = [];
 
-/** Language support (extensions, #11) adds its providers here. */
+/** Extensions add theirs here (SRS EXT-6). */
 export function registerWorkspaceSymbolProvider(provider: WorkspaceSymbolProvider): () => void {
   workspaceProviders.push(provider);
   return () => {
@@ -213,7 +215,7 @@ export function registerWorkspaceSymbolProvider(provider: WorkspaceSymbolProvide
   };
 }
 
-/** Until language extensions arrive: the symbols of the files open here. */
+/** The symbols of the files that are open here, which no extension may know. */
 const openFilesProvider: WorkspaceSymbolProvider = {
   async provideWorkspaceSymbols(query, token) {
     const result: WorkspaceSymbol[] = [];
@@ -221,18 +223,27 @@ const openFilesProvider: WorkspaceSymbolProvider = {
       if (!file.path || token.cancelled) continue;
       const symbols = await documentSymbols(file.model);
       for (const s of symbols ?? []) {
-        if (!query || fuzzyMatch(query, s.name)) result.push({ name: s.name, kind: s.kind, container: s.container, path: file.path, range: s.selectionRange, extent: s.range });
+        if (!query || fuzzyMatch(query, s.name)) result.push({ name: s.name, kind: s.kind, container: s.container, uri: file.resource, range: s.selectionRange, extent: s.range });
       }
     }
     return result;
   },
 };
 
-const provided = (query: string, token: CancellationToken) => Promise.all([openFilesProvider, ...workspaceProviders].map((p) => p.provideWorkspaceSymbols(query, token).catch(() => [])));
+/** Each symbol once: what is open here is known to its extension as well. */
+async function provided(query: string, token: CancellationToken): Promise<WorkspaceSymbol[]> {
+  const all = await Promise.all([...workspaceProviders, openFilesProvider].map((p) => p.provideWorkspaceSymbols(query, token).catch(() => [])));
+  const seen = new Set<string>();
+  return all.flat().filter(({ uri, name, range, locate }) => {
+    const key = `${uri.toString()}#${range.startLineNumber}#${name}`;
+    if (seen.has(key) && !locate) return false;
+    return seen.add(key);
+  });
+}
 
 /** The symbols with names like `query`, each with its icon. */
 export async function workspaceSymbols(query: string): Promise<(WorkspaceSymbol & { icon: string })[]> {
-  return (await provided(query, { cancelled: false })).flat().map((symbol) => ({ ...symbol, icon: kindIcon(symbol.kind) }));
+  return (await provided(query, { cancelled: false })).map((symbol) => ({ ...symbol, icon: kindIcon(symbol.kind) }));
 }
 
 async function provideWorkspaceSymbols(filter: string, token: CancellationToken): Promise<SymbolItem[]> {
@@ -240,17 +251,17 @@ async function provideWorkspaceSymbols(filter: string, token: CancellationToken)
   const results = await provided(query, token);
   if (token.cancelled) return [];
   const scored: { item: SymbolItem; score: number }[] = [];
-  for (const symbol of results.flat()) {
+  for (const symbol of results) {
     const match = query ? fuzzyMatch(query, symbol.name) : undefined;
     if (query && !match) continue;
+    const place = symbol.uri.scheme === "file" ? relativeLabel(symbol.uri.fsPath) : symbol.uri.path;
     scored.push({
       item: {
         label: symbol.name,
-        description: symbol.container ? `${symbol.container} • ${relativeLabel(symbol.path)}` : relativeLabel(symbol.path),
+        description: symbol.container ? `${symbol.container} • ${place}` : place,
         icon: kindIcon(symbol.kind),
         highlights: match ? { label: match.ranges } : undefined,
-        file: symbol.path,
-        symbol: { name: symbol.name, kind: symbol.kind, range: symbol.range, selectionRange: symbol.range },
+        found: symbol,
       },
       score: match?.score ?? 0,
     });
@@ -361,11 +372,11 @@ export function startEditorQuickAccess(): void {
     help: "Go to Symbol in Workspace",
     provide: (filter, token) => provideWorkspaceSymbols(filter, token),
     accept: (item, { sideways }) => {
-      const { file, symbol } = item as SymbolItem;
-      if (!file || !symbol) return;
+      const { found } = item as SymbolItem;
+      if (!found) return;
       let group = editors.activeGroup.value;
       if (sideways) group = editors.neighbourOf(group, "right") ?? editors.splitGroup(group, "right", false);
-      void editors.openFile(file, { group, selection: symbol.selectionRange, preview: false });
+      void (async () => editors.openPlace(found.uri, { group, selection: (await found.locate?.()) ?? found.range, preview: false }))();
     },
   });
 

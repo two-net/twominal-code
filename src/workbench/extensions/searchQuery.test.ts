@@ -13,10 +13,11 @@ describe("the search box of the Extensions view", () => {
     ["theme @sort:installs", { text: "theme", sort: "downloadCount" }],
     ["@sort:nonsense x", { text: "x" }],
     ["@popular", { text: "", sort: "downloadCount" }],
-    ["@id:ms-python.python", { text: "ms-python.python" }],
+    ["@id:ms-python.python @id:a.b", { text: "", ids: ["ms-python.python", "a.b"] }],
+    ["@id: x", { text: "x" }],
     ["@someone", { text: "@someone" }],
   ])("%s", (text, expected) => {
-    expect(parseQuery(text)).toEqual({ filter: undefined, category: undefined, sort: undefined, ...expected });
+    expect(parseQuery(text)).toEqual({ ids: [], filter: undefined, category: undefined, sort: undefined, ...expected });
   });
 
   it("changes one part", () => {

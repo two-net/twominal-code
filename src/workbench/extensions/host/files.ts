@@ -17,7 +17,7 @@ import { excludeSpecs, type GlobExpression } from "../../quickinput/queries";
 import { themeColor } from "../../themes/themeService";
 import { onDidFilesChange, workspaceFolders } from "../../workspace";
 import { monacoUri } from "./documents";
-import { applyEditData } from "./edits";
+import { tryEditData } from "./edits";
 import { logLine } from "./log";
 
 /** The API's numbers. */
@@ -201,7 +201,7 @@ export function followFiles({ host, store }: HostRun): void {
         }, NOTICE_TIME);
         try {
           const edits = await host.files.willRun(operation, files, source.token);
-          if (edits.length) await applyEditData(edits, { isRefactoring: true });
+          if (edits.length) await tryEditData(edits, { isRefactoring: true });
         } catch (error) {
           if (!source.token.isCancellationRequested) throw error;
         } finally {

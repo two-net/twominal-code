@@ -8,6 +8,8 @@ export type LocalFilter = "installed" | "builtin" | "enabled" | "disabled" | "up
 
 export interface ExtensionQuery {
   text: string;
+  /** Asked for by name, each with `@id:`. */
+  ids: string[];
   filter: LocalFilter | undefined;
   category: string | undefined;
   sort: ExtensionSort | undefined;
@@ -57,7 +59,7 @@ export const CATEGORIES = [
 ] as const;
 
 export function parseQuery(text: string): ExtensionQuery {
-  const query: ExtensionQuery = { text: "", filter: undefined, category: undefined, sort: undefined };
+  const query: ExtensionQuery = { text: "", ids: [], filter: undefined, category: undefined, sort: undefined };
   const words = text.replace(/@(\w+)(?::(?:"([^"]*)"?|(\S*)))?/g, (whole, name: string, quoted?: string, plain?: string) => {
     const value = (quoted ?? plain ?? "").trim();
     const key = name.toLowerCase();
@@ -66,8 +68,7 @@ export function parseQuery(text: string): ExtensionQuery {
     else if (key === "sort") query.sort = SORTS[value.toLowerCase()] ?? query.sort;
     else if (key === "category") query.category = CATEGORIES.find((c) => c.toLowerCase() === value.toLowerCase()) ?? (value || undefined);
     else if (key === "popular") query.sort = "downloadCount";
-    // Its id is what the registry finds an extension by, too.
-    else if (key === "id") return value;
+    else if (key === "id") query.ids.push(...(value ? [value] : []));
     else return whole;
     return " ";
   });

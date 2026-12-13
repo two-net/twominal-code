@@ -19,7 +19,7 @@ setOS("macos");
 setProduct({ paths: { homeDir: "/home", userDir: "/user" }, target: { kind: "folder", path: "/work" } } as never);
 const { startServices } = await import("../../services");
 const { monacoNotificationBridge, notificationList } = await import("../../notifications/notifications");
-startServices(monacoNotificationBridge);
+startServices({ notificationService: monacoNotificationBridge });
 const { startGlobalContextKeys } = await import("../../context");
 startGlobalContextKeys();
 const { configuration } = await import("../../config/configuration");

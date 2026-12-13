@@ -20,6 +20,7 @@ Extensions plug into registries that the workbench has for itself, too:
 - commands, key bindings and context keys;
 - the settings schema;
 - Output channels, and Problems markers by owner;
+- language features: completions, hovers, diagnostics and the others, in Monaco's registries (`editor-core/languageFeatures.ts`);
 - symbol providers;
 - debug adapters.
 
@@ -114,6 +115,10 @@ Draw the icon of a file or folder with `<FileIcon path=… />`, never with a cod
 `src/editor-core/languages.ts` says which language a file is in. Languages that extensions contribute, VS Code's own included, come first. Monaco's are what is left: for safe mode, and for files that no extension knows. Ask this module, not `monaco.languages.getLanguages()`.
 
 `textmate.ts` colours text with the grammars of extensions. Monaco keeps a theme's colours in a table, and a token holds the number of a row. Both the grammar engine and Monaco need the same numbers, so the engine makes the table and Monaco's theme starts with it (`setEditorTheme`). Monaco keeps only `#rrggbb` apart: any other form of colour in a theme would shift every number after it. `themeFile.ts` sees to that.
+
+Colours by meaning (semantic tokens) come from extensions as types and modifiers, such as a `variable` that is `readonly`. `themes/semanticColors.ts` finds the style for them: the theme's own rule that says the most about the token, or else the colour of the TextMate scope that stands for it.
+
+**Formatting and saving.** `workbench/editor/formatting.ts` decides which extension formats a language. `saveFlow.ts` in the editor core calls what is to happen before a save, and `workbench/editor/saveActions.ts` is that: fixes, then formatting, each with a limit.
 
 `monacoServices.ts` joins VS Code's languages to Monaco's own help with JSON and TypeScript, until the extensions with that job can run.
 
@@ -276,9 +281,13 @@ Call an extension's code only through `Extension.run`, `wrap` or `event`. They k
 
 A thread beside the host's (`watchdog.ts`) sees whether the host still answers. When it does not for three seconds, the thread has the debugger tell what runs, and so knows whose fault it is. It also ends a host whose window is gone and whose extensions do not let it end.
 
+**Language features.** A provider in an extension gets one in Monaco's registry (`host/languages.ts`), which asks the host with a cancellation token and a time limit. A provider that fails or is late counts as one with no answer. What an answer belongs to, such as the completion that is looked up further, stays in the host (`node/kept.ts`) under a number until Monaco lets go of it. Kinds travel as the numbers of VS Code's API, and `languageData.ts` turns them into Monaco's. The other way, an extension asks for all providers' answers with commands such as `vscode.executeHoverProvider`: `node/api/languageCommands.ts` has them, and `host/languageQueries.ts` has Monaco put the answers together. `vscode.open`, `vscode.diff` and the others that open things are in `workbench/editor/openCommands.ts`.
+
+`workbench/editor/monacoBridge.ts` has Monaco do through the workbench what it would otherwise do by itself: open another file for a definition, apply an edit to several files (through `workspaceEdit.ts`, as one step to undo), ask a question, follow a link.
+
 Secrets are in `secrets.json`, encrypted with a key from the system's keychain (`secrets.rs`). There is one keychain entry however many secrets there are, and the name of the extension is part of what is encrypted, so one extension's secret cannot be passed off as another's.
 
-Tests start the real host with small extensions (`testHost.node.ts`). `window.node.test.ts` connects it to the real window services and editors.
+Tests start the real host with small extensions (`testHost.node.ts`). `testWindow.node.ts` is a window without its Rust side: the real services, editors and settings on the real disk, in happy-dom. The tests `host/*.node.test.ts` connect it to the real host.
 
 ## Files on disk
 

@@ -122,6 +122,9 @@ export function EditorGroupView({ group }: { group: EditorGroup }) {
         return kind === "diff" && diffRef.current ? [diffRef.current.getOriginalEditor(), diffRef.current.getModifiedEditor()] : [];
       },
       saveViewState,
+      letGo: (input) => {
+        if (diffRef.current?.getModel()?.original === input.original) diffRef.current.setModel(null);
+      },
       applyPendingSelection: () => applyPendingSelection(shown.current, true),
     };
     group.viewVersion.value++;

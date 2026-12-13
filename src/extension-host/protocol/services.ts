@@ -6,6 +6,7 @@
 // and ranges in it go through `SharedTypes`. Where this file says what is
 // sent, ranges are plain numbers.
 
+import type { HostLanguages, WindowLanguages } from "./languages";
 import type { Token } from "./rpc";
 
 /** One extension, as the window found it. */
@@ -324,6 +325,7 @@ export interface HostServices {
     /** The text of a document that an extension makes up. */
     content(provider: number, uri: UriLike, token?: Token): Promise<string | undefined>;
   };
+  languages: HostLanguages;
   editors: {
     /** Which are on the screen, all of them. */
     onEditors(visible: EditorData[], active: string | undefined): void;
@@ -409,6 +411,7 @@ export interface WindowServices {
     encode(text: string, options: { encoding?: string; uri?: UriLike }): Promise<Uint8Array>;
     decode(content: Uint8Array, options: { encoding?: string; uri?: UriLike }): Promise<string>;
   };
+  languages: WindowLanguages;
   editors: {
     /** Gives the editor's id, which the host knows by then. */
     show(uri: UriLike, options: { column?: number; preserveFocus?: boolean; preview?: boolean; selection?: RangeData }): Promise<string | undefined>;

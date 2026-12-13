@@ -272,6 +272,11 @@ function EditorActions({ group, active }: { group: EditorGroup; active: EditorEn
   const args = resource ? [resource, { groupId: editors.groups.value.indexOf(group) }] : [];
   return (
     <div class="editor-actions">
+      {group.locked.value && (
+        <button class="action-button" title="Unlock Group: files open in it only when you open them there" aria-label="Unlock Group" onClick={() => (group.locked.value = false)}>
+          <Codicon name="lock" />
+        </button>
+      )}
       <RunActions menu="editor/title/run" context={context} base={base} args={args} />
       <MenuActions
         menu="editor/title"
@@ -288,6 +293,7 @@ function EditorActions({ group, active }: { group: EditorGroup; active: EditorEn
           { label: "Split Left", command: "workbench.action.splitEditorLeft" },
           { label: "Split Right", command: "workbench.action.splitEditorRight" },
           { group: "8_group" },
+          { label: "Lock Group", checked: group.locked.value, run: () => void (group.locked.value = !group.locked.value) },
           { label: "Close Group", run: () => closeGroup(group), enabled: editors.groups.value.length > 1 || group.editors.value.length > 0 },
         ]}
       >

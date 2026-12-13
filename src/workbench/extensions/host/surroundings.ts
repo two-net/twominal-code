@@ -5,9 +5,10 @@ import { effect } from "@preact/signals";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { readText, writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { openUrl } from "@tauri-apps/plugin-opener";
+import { externalAddress } from "../../../base/address";
 import { join } from "../../../base/paths";
 import type { HostRun } from "../../../extension-host/client/hostClient";
-import type { UriLike, WindowServices } from "../../../extension-host/protocol/services";
+import type { WindowServices } from "../../../extension-host/protocol/services";
 import { errorMessage, isPlatformError, onSecretsChanged, readTextFile, secretGet, secretKeys, secretSet, writeTextFile } from "../../../platform/ipc";
 import { mainLog } from "../../output/output";
 import { product } from "../../product";
@@ -39,16 +40,6 @@ export function followSurroundings({ host, store }: HostRun): void {
       trusted = workspaceTrusted.value;
     }),
   });
-}
-
-/**
- * An address for the browser. Extensions give it taken apart and decoded, so
- * what an address cannot have is encoded again, and nothing else: "=" and
- * "&" in a query mean something.
- */
-export function externalAddress({ scheme, authority, path, query, fragment }: UriLike): string {
-  const part = (text: string, others: RegExp) => encodeURI(text).replace(others, encodeURIComponent);
-  return `${scheme}:${authority || scheme === "file" ? `//${authority}` : ""}${part(path, /[?#]/g)}${query ? `?${part(query, /#/g)}` : ""}${fragment ? `#${part(fragment, /#/g)}` : ""}`;
 }
 
 export const envServices: WindowServices["env"] = {

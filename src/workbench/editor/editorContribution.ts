@@ -9,9 +9,10 @@ import { isMac, isWindows } from "../../base/os";
 import { textFiles } from "../../editor-core/textFiles";
 import { monaco } from "../../editor-core/monaco";
 import { recentAdd } from "../../platform/ipc";
-import { registerCommand } from "../commands";
+import { executeCommand, registerCommand } from "../commands";
 import { createContextKey } from "../context";
 import { configuration } from "../config/configuration";
+import { setSemanticHighlighting } from "../services";
 import { contextOfEditor, setActiveContext } from "../menus";
 import { product } from "../product";
 import { resourceContext } from "../resourceContext";
@@ -25,6 +26,9 @@ import { closeEntries, compareWithSaved, revertFile, saveAll, saveAs, saveFile }
 import type { Direction } from "./grid";
 import { settingValue } from "../config/settingValue";
 import { registerEditorSettings } from "./editorSettings";
+import { startFormatting } from "./formatting";
+import { startOpenCommands } from "./openCommands";
+import { startSaveActions } from "./saveActions";
 import { wordWrapOverrides } from "./wordWrap";
 
 
@@ -143,6 +147,11 @@ function registerEditorCommands(): void {
     const file = activeFile();
     if (file) await revertFile(file);
   });
+  cmd("workbench.action.revertAndCloseActiveEditor", "Revert and Close Editor", "View", async () => {
+    const file = activeFile();
+    if (file) await revertFile(file);
+    await executeCommand("workbench.action.closeActiveEditor");
+  });
   cmd("workbench.action.toggleAutoSave", "Toggle Auto Save", "File", () =>
     configuration.update("files.autoSave", configuration.get<string>("files.autoSave") === "off" ? "afterDelay" : "off"),
   );
@@ -243,6 +252,9 @@ function registerEditorCommands(): void {
   cmd("workbench.action.splitEditorLeft", "Split Editor Left", "View", () => editors.splitGroup(activeGroup(), "left"));
   cmd("workbench.action.splitEditorUp", "Split Editor Up", "View", () => editors.splitGroup(activeGroup(), "up"));
   cmd("workbench.action.splitEditorDown", "Split Editor Down", "View", () => editors.splitGroup(activeGroup(), "down"));
+  for (const [side, direction] of [["Left", "left"], ["Right", "right"], ["Above", "up"], ["Below", "down"]] as const) {
+    cmd(`workbench.action.newGroup${side}`, `New Editor Group ${side === "Left" || side === "Right" ? `to the ${side}` : side}`, "View", () => editors.focusGroup(editors.splitGroup(activeGroup(), direction, false)));
+  }
   const ordinals = ["First", "Second", "Third", "Fourth", "Fifth", "Sixth", "Seventh", "Eighth"];
   ordinals.forEach((ordinal, index) =>
     cmd(`workbench.action.focus${ordinal}EditorGroup`, `Focus ${ordinal} Editor Group`, "View", () => focusGroupAt(index)),
@@ -259,6 +271,9 @@ function registerEditorCommands(): void {
     const groups = editors.groups.value;
     editors.focusGroup(groups[(groups.indexOf(activeGroup()) + step + groups.length) % groups.length]);
   };
+  for (const [name, title, wanted] of [["lock", "Lock Editor Group", () => true], ["unlock", "Unlock Editor Group", () => false], ["toggle", "Toggle Editor Group Lock", (now: boolean) => !now]] as const) {
+    cmd(`workbench.action.${name === "toggle" ? "toggleEditorGroupLock" : `${name}EditorGroup`}`, title, "View", () => void (activeGroup().locked.value = wanted(activeGroup().locked.peek())));
+  }
   cmd("workbench.action.focusNextGroup", "Focus Next Editor Group", "View", () => cycleGroup(1));
   cmd("workbench.action.focusPreviousGroup", "Focus Previous Editor Group", "View", () => cycleGroup(-1));
   cmd("workbench.action.moveEditorLeftInGroup", "Move Editor Left", "View", () => {
@@ -325,6 +340,7 @@ function startContextKeys(): void {
   const multipleGroups = createContextKey("multipleEditorGroups", false);
   const groupIndex = createContextKey("activeEditorGroupIndex", 1);
   const groupLast = createContextKey("activeEditorGroupLast", true);
+  const groupLocked = createContextKey("activeEditorGroupLocked", false);
   const groupCount = createContextKey("groupEditorsCount", 0);
   const dirty = createContextKey("activeEditorIsDirty", false);
   const notPreview = createContextKey("activeEditorIsNotPreview", false);
@@ -341,6 +357,7 @@ function startContextKeys(): void {
     multipleGroups.set(groups.length > 1);
     groupIndex.set(index + 1);
     groupLast.set(index === groups.length - 1);
+    groupLocked.set(group.locked.value);
     groupCount.set(group.editors.value.length);
     const file = entry ? inputFile(entry.input) : undefined;
     dirty.set(file?.dirty.value ?? false);
@@ -397,6 +414,13 @@ export function startEditors(): void {
   startContextKeys();
   startWindowTitle();
   startRecentFiles();
+  startFormatting();
+  startSaveActions();
+  startOpenCommands();
+  effect(() => {
+    void configuration.version.value;
+    setSemanticHighlighting(configuration.get("editor.semanticHighlighting.enabled"));
+  });
   editorAreaContent.value = () => h(EditorArea, {});
   // Automatic saves that fail say so, once per file until it saves.
   const reported = new Set<string>();

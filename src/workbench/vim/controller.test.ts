@@ -403,12 +403,16 @@ describe("the command line", () => {
   });
 
   it("splits and closes groups", async () => {
+    // A new group has the keyboard once it is drawn, which takes as long as it takes.
+    const focused = () => vi.waitFor(() => expect(editor().hasTextFocus()).toBe(true), { timeout: 5000 });
     await open("/work/a.txt", "one");
     disk.set("/work/b.txt", "two");
     await ex("vs b.txt");
+    await focused();
     expect([editors.groups.peek().length, text(), controller().mode]).toEqual([2, "two", "normal"]);
     press("x");
     await ex("sp");
+    await focused();
     expect([editors.groups.peek().length, text()]).toEqual([3, "wo"]);
     press("x");
     expect(text()).toBe("o");

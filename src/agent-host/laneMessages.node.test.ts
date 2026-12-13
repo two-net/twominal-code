@@ -152,7 +152,8 @@ describe("a lane that does not answer (HAR-8)", () => {
   it("never got the message, as the user took it out of the queue", async () => {
     const { threads } = withLanes("bypass", "bypass");
     const [one, two] = threads;
-    await two.prompt([{ type: "text", text: "wait 400" }]);
+    // Busy for longer than the test takes, so that the message has to wait.
+    await two.prompt([{ type: "text", text: "wait 5000" }]);
     await one.prompt([{ type: "text", text: "tell Scripted-2 say hi" }]);
     await until(one, "waiting");
     const [item] = two.queue.items.value;
@@ -160,7 +161,8 @@ describe("a lane that does not answer (HAR-8)", () => {
     two.queue.remove(item.id);
     expect(one.status.value).toBe("idle");
     expect(notices(one)).toContain("The message to Scripted-2 was removed, so there is no answer to it.");
-    await until(two, "idle");
+    two.cancel();
+    await until(two, "idle", "stopped");
     expect(told(two)).toEqual([]);
   });
 

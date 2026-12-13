@@ -24,7 +24,7 @@ const { executeCommand } = await import("../commands");
 const { startMenus } = await import("../menus");
 const { layout } = await import("../layout/layout");
 const { containersIn, isViewContainer, panelViews, registerViewContainer } = await import("../views/views");
-const { commandOfLink, isHidden, onDidShowPane, paneBusy, paneOf, panesIn, paneStates, parseWelcome, setPaneContent } = await import("../views/paneRegistry");
+const { commandOfLink, isHidden, onDidShowPane, paneBusy, paneOf, panesIn, paneStates, parseWelcome, revealPane, setPaneContent, shownPanes } = await import("../views/paneRegistry");
 const { Panes } = await import("../views/Panes");
 const { registerCommandPoints, setCommandRunner } = await import("./commandPoints");
 const { registerViewPoints } = await import("./viewPoints");
@@ -118,6 +118,26 @@ describe("views of extensions (EXT-5)", () => {
     act(() => busy.set(true));
     expect(root.textContent).toBe("Busy");
     listener.dispose();
+  });
+
+  it("can be seen from the moment that they are asked for", () => {
+    ready.set(true);
+    more.set(true);
+    const shown = () => [...shownPanes.peek()];
+    expect(shown()).toEqual([]);
+    revealPane("ext.list", false);
+    expect(shown()).toEqual(["ext.list"]); // before anything is drawn
+    layout.activeViewContainer.value = "workbench.view.explorer";
+    expect(shown()).toEqual([]);
+    revealPane("ext.tree", false);
+    draw(<Panes container={BOX} />);
+    expect(shown()).toEqual(["ext.tree", "ext.list"]);
+    act(() => render(null, root));
+    expect(shown()).toEqual([]);
+    ready.set(false);
+    revealPane("ext.tree", false); // its `when` does not hold
+    expect(shown()).toEqual([]);
+    layout.activeViewContainer.value = "workbench.view.explorer";
   });
 
   it("show their content, title and actions", () => {

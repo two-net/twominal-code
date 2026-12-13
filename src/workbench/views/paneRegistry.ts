@@ -2,13 +2,13 @@
 // container shows several under one another, also beside what the app itself
 // has in the Explorer, Source Control and Run and Debug.
 
-import { computed, signal, type ReadonlySignal } from "@preact/signals";
+import { batch, computed, signal, type ReadonlySignal } from "@preact/signals";
 import type { ComponentChildren } from "preact";
 import { DisposableStore, Emitter, toDisposable, type Disposable } from "../../base/event";
 import { registerCommand } from "../commands";
 import { createContextKey } from "../context";
 import { holds, menusVersion, watchContextKeys } from "../menus";
-import { focusPart, openViewContainer, viewContainers } from "./views";
+import { focusPart, openViewContainer, viewContainers, viewContainerVisible } from "./views";
 
 /** What a view shows. It comes from the extension's program. */
 export interface PaneContent {
@@ -59,13 +59,27 @@ export function setPaneState(id: string, change: PaneState): void {
 const opened = new Emitter<string>();
 /** A view came on the screen: its extension starts with that. */
 export const onDidShowPane = opened.event;
-/** The views that are on the screen. */
-export const shownPanes = signal<ReadonlySet<string>>(new Set());
+const drawn = signal<ReadonlySet<string>>(new Set());
+/** The view that was asked for last, until it is drawn. */
+const coming = signal<string | undefined>(undefined);
+/**
+ * The views that are on the screen, or are with the next frame: an extension
+ * that asks for its view goes to something in it only if it can be seen, and
+ * may be faster than the frame.
+ */
+export const shownPanes = computed<ReadonlySet<string>>(() => {
+  const pane = coming.value === undefined ? undefined : paneOf(coming.value);
+  const soon = pane && !isCollapsed(pane) && viewContainerVisible(pane.container) && panesIn(pane.container).includes(pane);
+  return soon ? new Set(drawn.value).add(pane.id) : drawn.value;
+});
 /** For a view that is drawn. Gives what to do when it is not any more. */
 export function paneShown(id: string): () => void {
-  shownPanes.value = new Set(shownPanes.peek()).add(id);
+  batch(() => {
+    drawn.value = new Set(drawn.peek()).add(id);
+    if (coming.peek() === id) coming.value = undefined;
+  });
   opened.fire(id);
-  return () => (shownPanes.value = new Set([...shownPanes.peek()].filter((other) => other !== id)));
+  return () => (drawn.value = new Set([...drawn.peek()].filter((other) => other !== id)));
 }
 
 const contents = signal<ReadonlyMap<string, PaneContent>>(new Map());
@@ -114,8 +128,11 @@ export function paneBadge(container: string): { value: number; tooltip: string }
 export function revealPane(id: string, focus = true): void {
   const pane = paneOf(id);
   if (!pane) return;
-  setPaneState(id, { hidden: false, collapsed: false });
-  openViewContainer(pane.container, false);
+  batch(() => {
+    setPaneState(id, { hidden: false, collapsed: false });
+    openViewContainer(pane.container, false);
+    if (!drawn.peek().has(id)) coming.value = id;
+  });
   if (!focus) return;
   requestAnimationFrame(() => {
     const take = contents.peek().get(id)?.focus;

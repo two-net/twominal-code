@@ -399,6 +399,7 @@ The targets are in SRS 5.1, and `npm run perf` measures them (see [Tests](#tests
 
 - **Nothing that grows with a file happens on the page's thread.** Change bars are compared in a worker (`scm/comparing.worker.ts`, with the client in `scm/comparison.ts`). It keeps Git's lines, so only the text goes there. A result for a text that has changed since is thrown away.
 - **A text is read in pieces.** `textBytes` (`editor-core/textBytes.ts`) turns a model into UTF-8 from a snapshot and lets keys in between. Backups use it: one line of JSON says whose the backup is, and the text follows as it is, so neither side has to parse 50 MB. Backups of one editor are written one after the other.
+- **Of a transcript, only a range is drawn** (`agents/TranscriptView.tsx`): its end, or what is around the place the user scrolled to. Scrolling adds a few entries per frame on one side and drops others on the far one, and the entry in view stays where it is. So an entry can be drawn anew at any time: what the user opened in it belongs in `useChoice`, not in `useState`.
 
 ## Files on disk
 

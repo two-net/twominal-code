@@ -1,6 +1,7 @@
 // What happened in a thread, in order. Each entry is drawn again only when it
-// changes itself, and only the newest are drawn until the user scrolls up, so
-// that a long transcript stays quick (SRS PERF-5).
+// changes itself, and of a long transcript only a part is drawn: the newest
+// entries, or those around what the user scrolled to. So it stays quick, also
+// with thousands of them (SRS PERF-3, PERF-5).
 
 import { useComputed } from "@preact/signals";
 import { useLayoutEffect, useReducer, useRef, useState } from "preact/hooks";
@@ -15,8 +16,16 @@ import { openLink, openPath } from "./agentsService";
 import { DiffPreview, ExactText, Markdown, ToolTitle } from "./parts";
 import { TurnChangesView } from "./review/ThreadChanges";
 
-/** How many entries are drawn at first, and added each time the user reaches the top. */
-const PAGE = 200;
+/** How many entries are drawn at first, and added when the user asks for earlier ones. */
+const PAGE = 60;
+/** How many are added when the user scrolls towards them. They have to fit into one frame. */
+const STEP = 3;
+/** The same when the last one drawn is nearly in view, as after a quick flick. Then it matters more that there is something. */
+const HURRY = 20;
+/** If more are drawn, those far out of view go. */
+const MOST = 200;
+/** What is far: that many times the height of the view. Closer than that, more are added. */
+const FAR = 2;
 
 /** Scrolls a transcript that does not have the focus, as a key would in it. */
 export function scrollTranscript(element: HTMLElement, key: "PageUp" | "PageDown" | "Home" | "End"): void {
@@ -33,28 +42,67 @@ export function TranscriptView({ thread }: { thread: AgentSession }) {
   const stick = useRef(true);
   /** When the user last did something that scrolls, and how high things were then. */
   const moved = useRef({ at: -Infinity, height: 0, view: 0 });
-  const grownFrom = useRef<number | undefined>(undefined);
-  /** The first entry drawn. It moves on only with the end in view: what the user reads stays put. */
-  const start = useRef(0);
-  if (stick.current || start.current > length) start.current = Math.max(0, length - PAGE);
-  const first = start.current;
+  /** The first entry that is drawn, and the one after the last. Without that, all up to the end are, also new ones. */
+  const range = useRef<{ from: number; to?: number }>({ from: 0 });
+  /** What has to be in view once others are drawn: the beginning, the end, or an entry where it was. */
+  const keep = useRef<{ at: "start" | "end" | Element; top: number; focus: boolean } | undefined>(undefined);
+  if (stick.current || range.current.from > length) range.current = { from: Math.max(0, length - PAGE) };
+  const { from, to = length } = range.current;
 
-  const grow = () => {
-    if (first === 0 || grownFrom.current !== undefined) return;
-    grownFrom.current = list.current!.scrollHeight - list.current!.scrollTop;
-    stick.current = false;
-    start.current = Math.max(0, first - PAGE);
+  /** Draws other entries: those of the beginning or the end, or these, and then what is in view stays there. */
+  const show = (next: "start" | "end" | { from: number; to: number }) => {
+    const el = list.current!;
+    const count = transcript.length.peek();
+    const focus = el.contains(document.activeElement);
+    if (typeof next === "string") keep.current = { at: next, top: 0, focus };
+    else {
+      const { top } = el.getBoundingClientRect();
+      const entry = [...el.querySelectorAll(".agent-entry")].find((one) => one.getBoundingClientRect().bottom > top);
+      keep.current = { at: entry ?? "start", top: entry ? entry.getBoundingClientRect().top - top : 0, focus };
+    }
+    stick.current = next === "end";
+    if (next !== "end") {
+      const { from, to } = next === "start" ? { from: 0, to: PAGE } : next;
+      range.current = { from, to: to < count ? to : undefined };
+    }
     redraw();
   };
+  const earlier = () => show({ from: Math.max(0, from - PAGE), to });
 
-  useLayoutEffect(() => {
+  /** Whether nothing of these entries is near what is in view. */
+  const isFar = (first: number, end: number): boolean => {
     const el = list.current!;
-    if (grownFrom.current !== undefined) {
-      // What was in view stays there, under what came above it.
-      el.scrollTop = el.scrollHeight - grownFrom.current;
-      grownFrom.current = undefined;
+    const view = el.getBoundingClientRect();
+    const items = el.querySelectorAll(".agent-item");
+    for (let i = first; i < end; i++) {
+      const box = items[i - range.current.from]?.firstElementChild?.getBoundingClientRect();
+      if (box && box.bottom > view.top - FAR * view.height && box.top < view.bottom + FAR * view.height) return false;
     }
-  }, [first]);
+    return true;
+  };
+
+  /** Adds entries where the user comes near the last one drawn, and drops others. */
+  const slide = () => {
+    const el = list.current;
+    // Without a height it is hidden.
+    if (!el?.clientHeight || stick.current || keep.current) return;
+    const count = transcript.length.peek();
+    const now = { from: range.current.from, to: range.current.to ?? count };
+    const next = { ...now };
+    const above = el.scrollTop;
+    const below = el.scrollHeight - above - el.clientHeight;
+    const step = Math.min(above, below) < el.clientHeight ? HURRY : STEP;
+    if (above < FAR * el.clientHeight) next.from = Math.max(0, now.from - step);
+    else if (below < FAR * el.clientHeight) next.to = Math.min(count, now.to + step);
+    const extra = next.to - next.from - MOST;
+    const selection = getSelection();
+    // What is selected has to stay.
+    if (extra > 0 && (!selection || selection.isCollapsed || !el.contains(selection.anchorNode))) {
+      if (above < below && isFar(now.to - extra, now.to)) next.to = Math.min(next.to, now.to - extra);
+      else if (above >= below && isFar(now.from, now.from + extra)) next.from = Math.max(next.from, now.from + extra);
+    }
+    if (next.from !== now.from || next.to !== now.to) show(next);
+  };
 
   const follow = () => {
     const el = list.current!;
@@ -62,9 +110,24 @@ export function TranscriptView({ thread }: { thread: AgentSession }) {
   };
 
   useLayoutEffect(() => {
+    const el = list.current!;
+    const kept = keep.current;
+    if (!kept) return;
+    keep.current = undefined;
+    if (kept.at === "start") el.scrollTop = 0;
+    else if (kept.at === "end") follow();
+    else if (kept.at.isConnected) el.scrollTop += kept.at.getBoundingClientRect().top - el.getBoundingClientRect().top - kept.top;
+    // The keys still go to the transcript if what had the focus is gone.
+    if (kept.focus && !el.contains(document.activeElement)) el.focus({ preventScroll: true });
+    // One step may not have been enough.
+    requestAnimationFrame(slide);
+  });
+
+  useLayoutEffect(() => {
     // Who sends a message wants to see what comes of it.
-    if (transcript.items.at(-1)?.entry.peek().type === "user") stick.current = true;
+    if (!stick.current && transcript.items.at(-1)?.entry.peek().type === "user") show("end");
     follow();
+    slide();
   }, [length]);
 
   useLayoutEffect(() => {
@@ -85,7 +148,9 @@ export function TranscriptView({ thread }: { thread: AgentSession }) {
     const by = { ArrowDown: 40, ArrowUp: -40, PageDown: el.clientHeight - 40, " ": el.clientHeight - 40, PageUp: 40 - el.clientHeight, Home: -el.scrollHeight, End: el.scrollHeight }[key];
     if (by === undefined) return false;
     acted();
-    el.scrollTop += by;
+    if (key === "Home" && range.current.from > 0) show("start");
+    else if (key === "End" && range.current.to !== undefined) show("end");
+    else el.scrollTop += by;
     return true;
   };
   useLayoutEffect(() => void steppers.set(list.current!, step), []);
@@ -106,10 +171,10 @@ export function TranscriptView({ thread }: { thread: AgentSession }) {
         // Entries get their real height only when they come into view, which
         // moves things too. That is not the user leaving the end.
         const settled = last.height === el.scrollHeight && last.view === el.clientHeight;
-        if (el.scrollTop + el.clientHeight >= el.scrollHeight - 8) stick.current = true;
+        if (range.current.to === undefined && el.scrollTop + el.clientHeight >= el.scrollHeight - 8) stick.current = true;
         else if (settled || performance.now() - last.at < 400) stick.current = false;
         moved.current = { at: last.at, height: el.scrollHeight, view: el.clientHeight };
-        if (el.scrollTop < 200 && !stick.current) grow();
+        slide();
       }}
       onKeyDown={(e) => {
         acted();
@@ -118,13 +183,15 @@ export function TranscriptView({ thread }: { thread: AgentSession }) {
       }}
     >
       <div class="agent-entries">
-        {first > 0 && (
-          <button class="link-button agent-earlier" onClick={grow}>
-            Show {Math.min(PAGE, first)} of {first} earlier entries
+        {from > 0 && (
+          <button class="link-button agent-earlier" onClick={earlier}>
+            Show {Math.min(PAGE, from)} of {from} earlier entries
           </button>
         )}
-        {transcript.items.slice(first).map((item, index) => (
-          <EntryView key={item.id} item={item} index={first + index} thread={thread} />
+        {transcript.items.slice(from, to).map((item, index) => (
+          <div key={item.id} class="agent-item">
+            <EntryView item={item} index={from + index} thread={thread} />
+          </div>
         ))}
       </div>
     </div>
@@ -145,9 +212,9 @@ function EntryView({ item, index, thread }: { item: Item; index: number; thread:
     case "agent":
       return <AgentMessage parts={entry.parts} index={index} thread={thread} />;
     case "thought":
-      return <Thought parts={entry.parts} index={index} thread={thread} />;
+      return <Thought item={item} parts={entry.parts} index={index} thread={thread} />;
     case "tool":
-      return <ToolView entry={entry} thread={thread} />;
+      return <ToolView item={item} entry={entry} thread={thread} />;
     case "permission":
       return <PermissionLine entry={entry} thread={thread} />;
     case "access":
@@ -180,6 +247,13 @@ function FromLane({ from }: { from: Sender }) {
   );
 }
 
+/** What the user opened or closed, also while it is not drawn. */
+const choices = new WeakMap<Item, boolean>();
+function useChoice(item: Item): [boolean | undefined, (open: boolean) => void] {
+  const [choice, choose] = useState(choices.get(item));
+  return [choice, (open) => (choices.set(item, open), choose(open))];
+}
+
 /** The last entry may still grow while the agent works. Draws again only when that changes. */
 function useStreaming(index: number, thread: AgentSession): boolean {
   return useComputed(() => index === thread.transcript.length.value - 1 && thread.status.value === "busy").value;
@@ -194,9 +268,9 @@ function AgentMessage({ parts, index, thread }: { parts: ContentPart[]; index: n
   );
 }
 
-function Thought({ parts, index, thread }: { parts: ContentPart[]; index: number; thread: AgentSession }) {
+function Thought({ item, parts, index, thread }: { item: Item; parts: ContentPart[]; index: number; thread: AgentSession }) {
   const streaming = useStreaming(index, thread);
-  const [open, setOpen] = useState(false);
+  const [open = false, setOpen] = useChoice(item);
   return (
     <div class="agent-entry agent-thought">
       <button class="agent-disclosure" aria-expanded={open} onClick={() => setOpen(!open)}>
@@ -293,9 +367,9 @@ const TOOL_STATUS: Record<ToolStatus, { icon: string; label: string }> = {
   cancelled: { icon: "circle-slash", label: "Cancelled" },
 };
 
-function ToolView({ entry, thread }: { entry: ToolEntry; thread: AgentSession }) {
+function ToolView({ item, entry, thread }: { item: Item; entry: ToolEntry; thread: AgentSession }) {
   const { call, strayed, unasked } = entry;
-  const [choice, setOpen] = useState<boolean | undefined>(undefined);
+  const [choice, setOpen] = useChoice(item);
   // What a command says can be followed while it runs.
   const open = choice ?? (call.kind === "execute" && call.status === "in_progress");
   const status = TOOL_STATUS[call.status];

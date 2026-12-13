@@ -259,12 +259,168 @@ describe("a long transcript", () => {
     for (let i = 0; i < 10_000; i++) thread.transcript.notice("info", `entry ${i}`);
     draw(<TranscriptView thread={thread} />);
     const texts = () => [...root.querySelectorAll(".agent-entry")].map((e) => e.textContent);
-    expect([texts().length, texts()[0], texts().at(-1)]).toEqual([200, "entry 9800", "entry 9999"]);
+    expect([texts().length, texts()[0], texts().at(-1)]).toEqual([60, "entry 9940", "entry 9999"]);
     act(() => root.querySelector<HTMLElement>(".agent-earlier")!.click());
-    expect([texts().length, texts()[0]]).toEqual([400, "entry 9600"]);
+    expect([texts().length, texts()[0]]).toEqual([120, "entry 9880"]);
     // What the user went back to read stays where it is.
     act(() => thread.transcript.notice("info", "new"));
-    expect([texts().length, texts()[0], texts().at(-1)]).toEqual([401, "entry 9600", "new"]);
+    expect([texts().length, texts()[0], texts().at(-1)]).toEqual([121, "entry 9880", "new"]);
+  });
+
+  describe("that is scrolled (PERF-5)", () => {
+    const HEIGHT = 50;
+    const VIEW = 500;
+    const drawn = () => [...root.querySelectorAll<HTMLElement>(".agent-entry")];
+    const view = () => root.querySelector<HTMLElement>(".agent-transcript")!;
+    const number = (e: Element | undefined) => Number(e?.textContent?.replace(/\D/g, ""));
+    /** The first entry in view, and how far it is cut off. */
+    const inView = () => [number(drawn()[Math.floor(view().scrollTop / HEIGHT)]), view().scrollTop % HEIGHT];
+    const frame = () => act(() => void vi.advanceTimersByTime(20));
+    const settled = () => Array.from({ length: 30 }, frame);
+    const scrollTo = (top: number) => {
+      view().scrollTop = top;
+      act(() => void view().dispatchEvent(new Event("scroll")));
+    };
+
+    beforeEach(() => {
+      vi.useFakeTimers();
+      // Nothing has a size here, so each entry gets one.
+      vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockImplementation(function (this: HTMLElement) {
+        return this.matches(".agent-transcript") ? VIEW : 0;
+      });
+      vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockImplementation(() => drawn().length * HEIGHT);
+      const tops = new WeakMap<Element, number>();
+      vi.spyOn(Element.prototype, "scrollTop", "get").mockImplementation(function (this: Element) {
+        return Math.max(0, Math.min(tops.get(this) ?? 0, this.scrollHeight - this.clientHeight));
+      });
+      vi.spyOn(Element.prototype, "scrollTop", "set").mockImplementation(function (this: Element, top: number) {
+        tops.set(this, top);
+      });
+      vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+        const top = this.matches(".agent-entry") ? drawn().indexOf(this as HTMLElement) * HEIGHT - view().scrollTop : 0;
+        return new DOMRect(0, top, 100, this.matches(".agent-entry") ? HEIGHT : VIEW);
+      });
+    });
+    afterEach(() => {
+      vi.restoreAllMocks();
+      vi.useRealTimers();
+    });
+
+    const long = (count: number) => {
+      const thread = fakeThread();
+      for (let i = 0; i < count; i++) thread.transcript.notice("info", `entry ${i}`);
+      draw(<TranscriptView thread={thread} />);
+      settled();
+      return thread;
+    };
+
+    it("draws a part of it, and moves nothing that is read", () => {
+      const thread = long(1000);
+      expect(drawn()).toHaveLength(60);
+      expect(view().scrollTop + VIEW).toBe(60 * HEIGHT);
+      // Up to the beginning, with the wheel.
+      let most = 0;
+      let last = 1000 * HEIGHT;
+      for (let i = 0; i < 5000 && (inView()[0] > 0 || view().scrollTop > 0); i++) {
+        act(() => void view().dispatchEvent(new WheelEvent("wheel")));
+        scrollTo(view().scrollTop - 90);
+        const [entry, cut] = inView();
+        const at = entry * HEIGHT + cut;
+        // Never more than the wheel moved it.
+        expect(last - at).toBeLessThanOrEqual(i === 0 ? last : 90);
+        expect(at).toBeLessThan(last);
+        last = at;
+        frame();
+        expect(inView()).toEqual([entry, cut]);
+        most = Math.max(most, drawn().length);
+      }
+      expect(inView()).toEqual([0, 0]);
+      expect(most).toBeLessThanOrEqual(220);
+      expect(root.querySelector(".agent-earlier")).toBeNull();
+
+      // What comes meanwhile does not move it, and is not drawn in the end.
+      scrollTo(5 * HEIGHT + 7);
+      for (let i = 1000; i < 1600; i++) act(() => thread.transcript.notice("info", `entry ${i}`));
+      settled();
+      expect(inView()).toEqual([5, 7]);
+      expect(drawn().length).toBeLessThanOrEqual(220);
+
+      // Down to the end, which then stays in view.
+      for (let i = 0; i < 5000 && number(drawn().at(-1)) < 1599; i++) {
+        scrollTo(view().scrollTop + 400);
+        frame();
+        expect(drawn().length).toBeLessThanOrEqual(220);
+      }
+      scrollTo(Infinity);
+      act(() => thread.transcript.notice("info", "entry 1600"));
+      settled();
+      expect([number(drawn().at(-1)), drawn().length, view().scrollTop + VIEW]).toEqual([1600, 60, 60 * HEIGHT]);
+    });
+
+    it("has something to show after a quick flick", () => {
+      long(1000);
+      let short = 0;
+      // A whole view with each frame.
+      for (let i = 0; i < 12; i++) {
+        act(() => void view().dispatchEvent(new WheelEvent("wheel")));
+        const before = view().scrollTop;
+        scrollTo(before - VIEW);
+        if (before < VIEW) short++;
+        frame();
+      }
+      expect(short).toBe(0);
+    });
+
+    it("goes to its beginning and its end with the keys", () => {
+      const thread = long(3000);
+      const key = (name: string) => {
+        act(() => void view().dispatchEvent(new KeyboardEvent("keydown", { key: name, bubbles: true, cancelable: true })));
+        settled();
+      };
+      key("Home");
+      expect(inView()).toEqual([0, 0]);
+      act(() => thread.transcript.notice("info", "entry 3000"));
+      settled();
+      expect(inView()).toEqual([0, 0]);
+      key("End");
+      expect([number(drawn().at(-1)), view().scrollTop + VIEW]).toEqual([3000, drawn().length * HEIGHT]);
+      // Who sends a message sees it.
+      key("Home");
+      act(() => void thread.transcript.add({ type: "user", parts: [{ type: "text", text: "3001" }] }));
+      settled();
+      expect([number(drawn().at(-1)), view().scrollTop + VIEW]).toEqual([3001, drawn().length * HEIGHT]);
+    });
+
+    it("keeps what was opened, what is selected, and the focus", () => {
+      const thread = fakeThread();
+      thread.transcript.add({ type: "thought", parts: [{ type: "text", text: "hm" }] });
+      for (let i = 1; i < 2000; i++) thread.transcript.notice("info", `entry ${i}`);
+      draw(<TranscriptView thread={thread} />);
+      settled();
+      const key = (name: string) => {
+        act(() => void view().dispatchEvent(new KeyboardEvent("keydown", { key: name, bubbles: true, cancelable: true })));
+        settled();
+      };
+      key("Home");
+      const button = () => root.querySelector<HTMLElement>(".agent-thought button");
+      act(() => button()!.click());
+      button()!.focus();
+      key("End");
+      expect(button()).toBeNull();
+      expect(document.activeElement).toBe(view());
+      key("Home");
+      expect(button()!.getAttribute("aria-expanded")).toBe("true");
+      // A selection keeps all that is drawn.
+      getSelection()!.selectAllChildren(drawn()[3]!);
+      const selected = drawn()[3];
+      for (let i = 0; i < 100; i++) {
+        scrollTo(view().scrollTop + 400);
+        frame();
+      }
+      expect(drawn().length).toBeGreaterThan(220);
+      expect(selected!.isConnected).toBe(true);
+      getSelection()!.removeAllRanges();
+    });
   });
 
   it("draws only what is new while the agent works", () => {

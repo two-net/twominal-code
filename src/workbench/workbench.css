@@ -5468,6 +5468,11 @@ body.repl-nowrap .repl-text {
   padding: 8px 12px;
 }
 
+/* Says which entry it is, and has no box of its own. */
+.agent-item {
+  display: contents;
+}
+
 /* What is out of view is not laid out. */
 .agent-entry {
   margin-bottom: 8px;

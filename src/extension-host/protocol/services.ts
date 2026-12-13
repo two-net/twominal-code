@@ -13,6 +13,7 @@ import type { HostCustomEditors, WindowCustomEditors } from "./customEditors";
 import type { HostDebug, WindowDebug } from "./debug";
 import type { HostAccounts, HostLinks, WindowAccounts } from "./accounts";
 import type { HostScm, WindowScm } from "./scm";
+import type { HostTests, WindowTests } from "./tests";
 import type { HostTasks, WindowTasks } from "./tasks";
 import type { EnvironmentData, HostTerminals, WindowTerminals } from "./terminals";
 import type { HostWebviews, WindowWebviews } from "./webviews";
@@ -346,6 +347,7 @@ export interface HostServices {
   scm: HostScm;
   accounts: HostAccounts;
   links: HostLinks;
+  tests: HostTests;
   customEditors: HostCustomEditors;
   editors: {
     /** Which are on the screen, all of them. */
@@ -440,6 +442,7 @@ export interface WindowServices {
   debug: WindowDebug;
   scm: WindowScm;
   accounts: WindowAccounts;
+  tests: WindowTests;
   customEditors: WindowCustomEditors;
   editors: {
     /** Gives the editor's id, which the host knows by then. */

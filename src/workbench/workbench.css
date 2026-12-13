@@ -4228,6 +4228,204 @@ body.debugging .statusbar {
   background: var(--wb-debug-focused-line);
 }
 
+/* ---- Testing (testing/) ---- */
+
+.testing-view {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.testing-filter {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+}
+
+.testing-filter .input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.testing-summary {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 12px 6px;
+  color: var(--wb-fg-muted);
+  font-size: 12px;
+}
+
+.testing-passed {
+  color: var(--wb-test-passed);
+}
+
+.testing-failed,
+.testing-errored {
+  color: var(--wb-test-failed);
+}
+
+.testing-queued,
+.testing-running {
+  color: var(--wb-test-queued);
+}
+
+.testing-skipped,
+.testing-none {
+  color: var(--wb-fg-muted);
+}
+
+.testing-outdated {
+  opacity: 0.5;
+}
+
+.testing-results {
+  display: flex;
+  height: 100%;
+  min-height: 0;
+}
+
+.testing-detail {
+  flex: 1 1 60%;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.testing-runs {
+  display: flex;
+  flex: 0 1 40%;
+  flex-direction: column;
+  min-width: 160px;
+  border-left: 1px solid var(--wb-border);
+}
+
+.testing-output {
+  box-sizing: border-box;
+  height: 100%;
+  margin: 0;
+  padding: 4px 12px;
+  overflow: auto;
+  font-family: var(--tc-font-code);
+  font-feature-settings: var(--tc-code-features);
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.testing-message {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  height: 100%;
+  padding: 6px 12px;
+  overflow: auto;
+}
+
+.testing-message-text {
+  display: flex;
+  flex: none;
+  align-items: flex-start;
+  user-select: text;
+}
+
+.testing-message-text > :first-child {
+  flex: 1 1 auto;
+  min-width: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.testing-message.differs .testing-message-text {
+  max-height: 40%;
+  overflow: auto;
+}
+
+.testing-stack {
+  flex: none;
+  margin: 6px 0;
+  padding-left: 20px;
+  font-size: 12px;
+}
+
+.testing-diff-titles {
+  display: flex;
+  flex: none;
+  margin-top: 6px;
+  color: var(--wb-fg-muted);
+  font-size: 12px;
+}
+
+.testing-diff-titles > span {
+  flex: 1 1 50%;
+}
+
+.testing-diff {
+  flex: 1 1 auto;
+  min-height: 80px;
+  border: 1px solid var(--wb-border);
+}
+
+.testing-coverage-part {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.testing-coverage-bar {
+  width: 48px;
+  height: 8px;
+}
+
+.monaco-editor .testing-glyph {
+  display: flex !important;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px !important;
+  cursor: pointer;
+}
+
+.monaco-editor .testing-glyph.testing-run {
+  color: var(--wb-test-passed);
+}
+
+.monaco-editor .testing-failed-line {
+  background: color-mix(in srgb, var(--wb-test-failed) 12%, transparent);
+}
+
+.monaco-editor .testing-inline-message {
+  color: var(--wb-test-failed);
+  opacity: 0.85;
+}
+
+.monaco-editor .testing-coverage {
+  width: 4px !important;
+  margin-left: 2px;
+}
+
+.monaco-editor .testing-coverage-covered {
+  background: var(--wb-test-passed);
+}
+
+.monaco-editor .testing-coverage-partial {
+  background: repeating-linear-gradient(45deg, var(--wb-test-passed) 0 3px, var(--wb-test-failed) 3px 6px);
+}
+
+.monaco-editor .testing-coverage-uncovered {
+  background: var(--wb-test-failed);
+}
+
+.monaco-editor .testing-line-uncovered {
+  background: color-mix(in srgb, var(--wb-test-failed) 8%, transparent);
+}
+
 /* The floating toolbar. */
 .debug-toolbar {
   position: absolute;

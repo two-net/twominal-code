@@ -40,6 +40,8 @@ export interface PanelView {
   actions?: () => ComponentChildren;
   /** A count on the tab (Problems shows its problems). */
   badge?: () => number;
+  /** While false, it has no tab. */
+  available?: () => boolean;
 }
 
 const registeredContainers = signal<readonly ViewContainer[]>([]);
@@ -54,7 +56,7 @@ const locationOf = (container: ViewContainer): ViewLocation => container.locatio
 export const containersIn = (location: ViewLocation): ViewContainer[] => viewContainers.value.filter((container) => locationOf(container) === location);
 
 /** The panel's own views, then the containers that are in the panel. */
-export const panelViews = computed<PanelView[]>(() => [...registeredPanelViews.value, ...containersIn("panel")]);
+export const panelViews = computed<PanelView[]>(() => [...registeredPanelViews.value.filter((view) => view.available?.() ?? true), ...containersIn("panel")]);
 
 const visibleAt = (id: string, location: ViewLocation): boolean =>
   location === "sideBar"

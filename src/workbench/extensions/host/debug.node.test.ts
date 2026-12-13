@@ -19,6 +19,9 @@ import { repl } from "../../debug/repl";
 import { editors, inputPath } from "../../editor/editors";
 import { notificationList } from "../../notifications/notifications";
 import { currentQuickInput, type QuickPickItem } from "../../quickinput/quickinput";
+import { results } from "../../testing/results";
+import { runTests } from "../../testing/runTests";
+import { controllers } from "../../testing/tests";
 
 let home: string;
 let folder: string;
@@ -292,6 +295,25 @@ describe("extensions that debug", () => {
     await executeCommand("workbench.action.debug.stop");
     await vi.waitFor(() => expect(sessions.value).toEqual([]), settled);
     expect(await ext("return seen.filter(([what]) => what === 'Termi').length")).toBe(2);
+  });
+
+  it("end a session with the test run that it belongs to", async () => {
+    await ext(`
+      const tests = vscode.tests.createTestController("debugged", "Debugged"); const one = tests.createTestItem("one", "One"); tests.items.add(one);
+      tests.createRunProfile("Debug", vscode.TestRunProfileKind.Debug, async (request) => {
+        const run = tests.createTestRun(request); run.started(one);
+        const over = new Promise((done) => vscode.debug.onDidTerminateDebugSession(done));
+        await vscode.debug.startDebugging(undefined, { type: "toy", request: "launch", name: "a test", program: args.folder + "/a.toy" }, { testRun: run });
+        await over; run.skipped(one); run.end(); tests.dispose();
+      });`);
+    await vi.waitFor(() => expect(controllers.value[0]?.profiles).toHaveLength(1), settled);
+    const running = runTests("debug");
+    await vi.waitFor(() => expect(sessions.value.map((session) => session.title.value)).toEqual(["a test"]), settled);
+    const [result] = results.value;
+    result!.cancel();
+    await running;
+    await vi.waitFor(() => expect([sessions.value, result!.ended]).toEqual([[], true]), settled);
+    expect([...result!.tests.values()].map(({ state }) => state)).toEqual(["skipped"]);
   });
 
   it("hear what is said between the app and any adapter", async () => {

@@ -101,6 +101,9 @@ export const twominalDark: ColorTheme = {
     "terminal.findMatchBackground": "#ffb547e6",
     "terminal.findMatchHighlightBackground": "#ffb54766",
 
+    "testing.iconPassed": "#81b88b",
+    "testing.iconFailed": "#ff8a80",
+    "testing.iconQueued": "#e2c08d",
     "gitDecoration.addedResourceForeground": "#81b88b",
     "gitDecoration.modifiedResourceForeground": "#e2c08d",
     "gitDecoration.deletedResourceForeground": "#da897b",

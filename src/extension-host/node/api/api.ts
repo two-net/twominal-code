@@ -29,6 +29,7 @@ import { Trees } from "./trees";
 import { unfinished } from "./unfinished";
 import { Tasks } from "./tasks";
 import { Terminals } from "./terminals";
+import { Tests } from "./tests";
 import { Webviews } from "./webviews";
 import { WindowPart } from "./window";
 import { Workspace } from "./workspace";
@@ -83,6 +84,7 @@ export class ApiParts {
   private readonly scm: Scm;
   private readonly accounts: Accounts;
   private readonly links: Links;
+  private readonly tests: Tests;
   readonly customEditors: CustomEditors;
   private readonly inputs: QuickInputs;
   private readonly window: WindowPart;
@@ -103,7 +105,8 @@ export class ApiParts {
     this.customEditors = new CustomEditors(host, this.documents, this.webviews);
     this.terminals = new Terminals(host);
     this.tasks = new Tasks(host, this.workspace, this.terminals);
-    this.debug = new Debug(host, this.workspace);
+    this.tests = new Tests(host);
+    this.debug = new Debug(host, this.workspace, this.tests);
     this.scm = new Scm(host, this.commands);
     this.accounts = new Accounts(host);
     this.links = new Links(host);
@@ -129,6 +132,7 @@ export class ApiParts {
       scm: this.scm.service,
       accounts: this.accounts.service,
       links: this.links.service,
+      tests: this.tests.service,
       customEditors: this.customEditors.service,
       configuration: this.workspace.configuration.service,
       workspace: this.workspace.service,
@@ -159,7 +163,7 @@ export class ApiParts {
       tasks: this.tasks.api(extension),
       scm: this.scm.api(extension),
       comments: unfinished<typeof vscode.comments>("comments"),
-      tests: unfinished<typeof vscode.tests>("tests"),
+      tests: this.tests.api(extension),
       notebooks: unfinished<typeof vscode.notebooks>("notebooks"),
       authentication: this.accounts.api(extension),
       chat: unfinished<typeof vscode.chat>("chat"),

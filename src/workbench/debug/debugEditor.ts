@@ -157,6 +157,9 @@ export async function editBreakpoint(target: { breakpoint?: SourceBreakpoint; pa
   else breakpoints.add(target.path, target.line, { ...(target.column ? { column: target.column } : {}), ...(value ? { [field]: value } : {}) });
 }
 
+/** What can be done about breakpoints at a line. */
+export const breakpointItems = (model: monaco.editor.ITextModel, line: number): ContextMenuItem[] => (canSetBreakpointsIn(model) ? glyphMenu(model, line) : []);
+
 function glyphMenu(model: monaco.editor.ITextModel, line: number): ContextMenuItem[] {
   const path = pathOf(model);
   const here = breakpoints.forPath(path).filter((b) => b.line === line);
@@ -202,6 +205,8 @@ function attach(editor: monaco.editor.ICodeEditor): void {
       const model = editor.getModel();
       const line = e.target.position?.lineNumber;
       if (e.target.type !== monaco.editor.MouseTargetType.GUTTER_GLYPH_MARGIN || !line || !canSetBreakpointsIn(model)) return;
+      // A test has its button there.
+      if (e.target.element?.classList.contains("testing-glyph")) return;
       const path = pathOf(model!);
       if (e.event.rightButton || (e.event.ctrlKey && e.event.leftButton && navigator.platform.startsWith("Mac"))) {
         e.event.preventDefault();

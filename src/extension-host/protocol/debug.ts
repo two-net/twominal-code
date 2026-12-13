@@ -57,6 +57,8 @@ export interface StartData {
   hideToolbar?: boolean;
   hideStatus?: boolean;
   hideView?: boolean;
+  /** The run of tests that it is a part of. */
+  testRun?: number;
 }
 
 /** `first`: variables are as they are written. `last`: they have their values. */

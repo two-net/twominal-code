@@ -75,6 +75,8 @@ export interface SessionOptions {
   hideToolbar?: boolean;
   hideStatus?: boolean;
   hideView?: boolean;
+  /** The run of an extension's tests that it is a part of. */
+  testRun?: number;
 }
 
 /** Events of the protocol that nothing here has a use for. */

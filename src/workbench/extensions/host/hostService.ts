@@ -41,6 +41,7 @@ import { setExtensionNames } from "../../accounts/accountsContribution";
 import { setLinkHandlers } from "../../links/links";
 import { accountServices } from "./accounts";
 import { scmServices } from "./scm";
+import { testServices } from "./tests";
 import { followTasks, taskProviders, taskServices } from "./tasks";
 import { followTerminals, keptEnvironment, openProfile, startEnvironment, terminalServices } from "./terminals";
 import { followWebviews, webviewServices } from "./webviews";
@@ -132,6 +133,7 @@ export const extensionHost = new ExtensionHostClient({
     debug: debugServices(run),
     scm: scmServices(run),
     accounts: accountServices(run),
+    tests: testServices(run),
     messages: messageServices(run),
     progress: progressServices(run),
     quickInput: quickInputServices(run),

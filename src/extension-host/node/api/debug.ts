@@ -14,6 +14,7 @@ import { Location, Position, Uri } from "./basics";
 import { DebugConfigurationProviderTriggerKind } from "./enums";
 import { Disposable, EventEmitter, reportError } from "./events";
 import { Breakpoint, DebugAdapterExecutable, DebugAdapterInlineImplementation, DebugAdapterNamedPipeServer, DebugAdapterServer, DebugStackFrame, DebugThread, FunctionBreakpoint, SourceBreakpoint } from "./objects";
+import type { Tests } from "./tests";
 import type { Workspace } from "./workspace";
 
 /** For every type. */
@@ -100,6 +101,7 @@ export class Debug {
   constructor(
     private readonly host: Host,
     private readonly workspace: Workspace,
+    private readonly tests: Tests,
   ) {}
 
   private folder(path: string | undefined): vscode.WorkspaceFolder | undefined {
@@ -375,6 +377,7 @@ export class Debug {
           hideToolbar: options.suppressDebugToolbar,
           hideStatus: options.suppressDebugStatusbar,
           hideView: options.suppressDebugView,
+          testRun: this.tests.idOfRun(options.testRun),
         });
       },
       stopDebugging: (session) => window.debug.stop(session?.id),

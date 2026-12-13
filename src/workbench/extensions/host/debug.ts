@@ -14,6 +14,7 @@ import type { DebugSession } from "../../debug/debugSession";
 import type { LaunchConfig } from "../../debug/launchConfig";
 import { repl } from "../../debug/repl";
 import { placeOf, placeUri } from "../../debug/sources";
+import { onDidCancel } from "../../testing/results";
 import { monacoUri } from "./documents";
 
 const sessionOf = (id: string): DebugSession => {
@@ -92,6 +93,12 @@ function linkOf(run: HostRun): Link {
 export function debugServices(run: HostRun): WindowDebug {
   const link = linkOf(run);
   const tellBreakpoints = () => run.host.debug.onBreakpoints(untracked(breakpointData), link.seen);
+  // Its extension waits for the program, which would go on without the tests.
+  run.store.add(
+    onDidCancel((result) => {
+      for (const session of sessions.peek()) if (session.options.testRun !== undefined && result.known.has(session.options.testRun)) void stopSession(session);
+    }),
+  );
   return {
     start: async (folder, what, { parent, ...options }) => {
       const given = typeof what === "string" ? { name: what } : { config: what as LaunchConfig };

@@ -23,7 +23,7 @@ import { CoverageView, followCoverage } from "./CoverageView";
 import { clearResults, failedTests, lastOutcome, results, resultsVersion } from "./results";
 import { continuousFor, hooks, runAgain, runTests, startContinuous } from "./runTests";
 import { startTestEditor } from "./testEditor";
-import { badgeCount, followTests, model, TestingActions, TestingView } from "./TestingView";
+import { badgeCount, followTests, model, TestingActions, TestingView, registerFilterCommands } from "./TestingView";
 import { goToFailure, showResult, TestResults, TestResultsActions } from "./TestResults";
 import { anyProfile, canRun, controllers, findTest, profilesOf, testAt, testsIn, testsVersion, type Profile, type TestNode } from "./tests";
 
@@ -183,21 +183,21 @@ function registerCommands(): void {
     await profile?.controller.actions.configure(profile.handle);
   });
   add("testing.toggleContinuousRun", "Run All Tests Again When Something Changes", () => toggleContinuous(undefined));
-  add("testing.toggleContinuousRunForTest", "Run the Test Again When Something Changes", (key) => {
+  add("testing.toggleContinuousRunForTest", "Run the Selected Test Again When Something Changes", (key) => {
     const test = testOf(key);
     if (test) return toggleContinuous(test);
-  }, false);
-  add("testing.editFocusedTest", "Go to Test", async (key, keep) => {
+  });
+  add("testing.editFocusedTest", "Go to the Selected Test", async (key, keep) => {
     const test = testOf(key);
     if (test?.info.uri) await editors.openPlace(test.info.uri, { preserveFocus: keep === true, preview: true, selection: test.info.range && monaco.Range.fromPositions(test.info.range.getStartPosition()) });
-  }, false);
-  add("testing.showOutput", "Show Output of the Test", async (key) => {
+  });
+  add("testing.showOutput", "Show Output of the Selected Test", async (key) => {
     const test = testOf(key);
     const last = test && lastOutcome(test.key);
     if (!last) return;
     openPanel(PANEL, false);
     await showResult(last.result, test.key);
-  }, false);
+  });
   add("testing.showMostRecentOutput", "Show Output", async () => {
     openPanel(PANEL, true);
     const [last] = results.peek();
@@ -253,6 +253,7 @@ async function toggleContinuous(test: TestNode | undefined): Promise<void> {
 export function startTesting(): void {
   registerTestingSettings();
   registerCommands();
+  registerFilterCommands();
   const has = () => controllers.value.length > 0;
   registerViewContainer({
     id: CONTAINER,

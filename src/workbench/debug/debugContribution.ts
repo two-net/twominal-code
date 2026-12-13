@@ -3,6 +3,7 @@
 // debug.* settings, context keys and the status bar.
 
 import { computed, effect } from "@preact/signals";
+import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { h } from "preact";
 import { dapKillWindow } from "../../platform/ipc";
 import { executeCommand, registerCommand } from "../commands";
@@ -10,13 +11,15 @@ import { configuration } from "../config/configuration";
 import { registerSettings } from "../config/schema";
 import { settingValue } from "../config/settingValue";
 import { createContextKey } from "../context";
+import { registerDefaultKeybindings } from "../keybindings/defaults";
 import { mainOverlays } from "../layout/Workbench";
 import { quickInput, type QuickPickItem } from "../quickinput/quickinput";
 import { removeStatusbarItem, setStatusbarItem } from "../statusbar/statusbar";
 import { openPanel, registerPanelView, registerViewContainer } from "../views/views";
 import { onDidFilesChange } from "../workspace";
 import { adapterSettingsChanged, findDebuggers, type Debugger } from "./adapters";
-import { activeLocation, canSetBreakpointsIn, editBreakpoint, startDebugEditor } from "./debugEditor";
+import { activeLocation, canSetBreakpointsIn, editBreakpoint, startDebugEditor, type LineOfFile } from "./debugEditor";
+import { focusGiven, registerDebugRowCommands } from "./debugRows";
 import {
   addConfiguration,
   addWatch,
@@ -147,7 +150,11 @@ function registerDebugSettings(): void {
 
 // ---- Editor commands ----
 
-function toggleBreakpoint(inline: boolean): void {
+/** A line that a menu beside the text is about. */
+const isLine = (arg: unknown): arg is LineOfFile => !!arg && typeof arg === "object" && typeof (arg as LineOfFile).path === "string" && typeof (arg as LineOfFile).line === "number";
+
+function toggleBreakpoint(inline: boolean, given?: unknown): void {
+  if (isLine(given)) return void breakpoints.toggle(given.path, given.line);
   const at = activeLocation();
   if (!at || !canSetBreakpointsIn(at.model)) return;
   const lines = new Set<number>();
@@ -166,12 +173,23 @@ function toggleBreakpoint(inline: boolean): void {
   }
 }
 
-function editAtCursor(field?: "condition" | "logMessage"): void {
+function lineOf(given: unknown): LineOfFile | undefined {
+  if (isLine(given)) return given;
   const at = activeLocation();
-  if (!at || !canSetBreakpointsIn(at.model)) return;
-  const line = at.selections[0]?.positionLineNumber ?? 1;
-  const existing = breakpoints.forPath(at.path).find((b) => b.line === line);
-  void editBreakpoint({ breakpoint: existing, path: at.path, line }, existing && !field ? undefined : (field ?? "condition"));
+  return at && canSetBreakpointsIn(at.model) ? { path: at.path, line: at.selections[0]?.positionLineNumber ?? 1 } : undefined;
+}
+
+function editAt(given: unknown, field?: "condition" | "logMessage"): void {
+  const at = lineOf(given);
+  if (!at) return;
+  const existing = breakpoints.forPath(at.path).find((b) => b.line === at.line);
+  void editBreakpoint({ breakpoint: existing, ...at }, existing && !field ? undefined : (field ?? "condition"));
+}
+
+function enableOrDisable(given: unknown): void {
+  const at = lineOf(given);
+  const here = at ? breakpoints.forPath(at.path).filter((b) => b.line === at.line) : [];
+  if (here.length) breakpoints.setEnabled(here, !here[0]!.enabled);
 }
 
 function selectedText(): string | undefined {
@@ -207,27 +225,29 @@ function registerDebugCommands(): void {
     { id: "workbench.action.debug.run", title: "Start Without Debugging", run: (arg) => startDebugging({ ...startArgs(arg), noDebug: true }) },
     { id: "debug.startFromConfig", title: "Start Debugging from Configuration", f1: false, run: (config) => startDebugging({ config: config as LaunchConfig }) },
     { id: "workbench.action.debug.selectandstart", title: "Select and Start Debugging", run: () => selectAndStart() },
-    { id: "workbench.action.debug.stop", title: "Stop", precondition: inDebug, run: () => stopSession() },
-    { id: "workbench.action.debug.disconnect", title: "Disconnect", precondition: inDebug, run: () => stopSession(undefined, true) },
-    { id: "workbench.action.debug.restart", title: "Restart", precondition: inDebug, run: () => restartSession() },
-    { id: "workbench.action.debug.continue", title: "Continue", precondition: stopped, run: () => continueOrPause("continue") },
-    { id: "workbench.action.debug.pause", title: "Pause", precondition: "debugState == 'running'", run: () => continueOrPause("pause") },
-    { id: "workbench.action.debug.stepOver", title: "Step Over", precondition: stopped, run: () => step("next") },
-    { id: "workbench.action.debug.stepInto", title: "Step Into", precondition: stopped, run: () => step("stepIn") },
-    { id: "workbench.action.debug.stepOut", title: "Step Out", precondition: stopped, run: () => step("stepOut") },
+    { id: "workbench.action.debug.stop", title: "Stop", precondition: inDebug, run: (row) => stopSession(focusGiven(row)?.session) },
+    { id: "workbench.action.debug.disconnect", title: "Disconnect", precondition: inDebug, run: (row) => stopSession(focusGiven(row)?.session, true) },
+    { id: "workbench.action.debug.restart", title: "Restart", precondition: inDebug, run: (row) => restartSession(focusGiven(row)?.session) },
+    { id: "workbench.action.debug.continue", title: "Continue", precondition: stopped, run: (row) => (focusGiven(row), continueOrPause("continue")) },
+    { id: "workbench.action.debug.pause", title: "Pause", precondition: "debugState == 'running'", run: (row) => (focusGiven(row), continueOrPause("pause")) },
+    { id: "workbench.action.debug.stepOver", title: "Step Over", precondition: stopped, run: (row) => (focusGiven(row), step("next")) },
+    { id: "workbench.action.debug.stepInto", title: "Step Into", precondition: stopped, run: (row) => (focusGiven(row), step("stepIn")) },
+    { id: "workbench.action.debug.stepOut", title: "Step Out", precondition: stopped, run: (row) => (focusGiven(row), step("stepOut")) },
     { id: "workbench.action.debug.configure", title: "Open 'launch.json'", run: () => openLaunchJson() },
     { id: "debug.addConfiguration", title: "Add Configuration...", run: () => addConfiguration() },
-    { id: "editor.debug.action.toggleBreakpoint", title: "Toggle Breakpoint", run: () => toggleBreakpoint(false) },
+    { id: "editor.debug.action.toggleBreakpoint", title: "Toggle Breakpoint", run: (line) => toggleBreakpoint(false, line) },
     { id: "editor.debug.action.toggleInlineBreakpoint", title: "Inline Breakpoint", run: () => toggleBreakpoint(true) },
-    { id: "editor.debug.action.conditionalBreakpoint", title: "Add Conditional Breakpoint...", run: () => editAtCursor("condition") },
-    { id: "editor.debug.action.addLogPoint", title: "Add Logpoint...", run: () => editAtCursor("logMessage") },
-    { id: "editor.debug.action.editBreakpoint", title: "Edit Breakpoint", run: () => editAtCursor() },
+    { id: "editor.debug.action.conditionalBreakpoint", title: "Add Conditional Breakpoint...", run: (line) => editAt(line, "condition") },
+    { id: "editor.debug.action.addLogPoint", title: "Add Logpoint...", run: (line) => editAt(line, "logMessage") },
+    { id: "editor.debug.action.editBreakpoint", title: "Edit Breakpoint", run: (line) => editAt(line) },
+    { id: "debug.enableOrDisableBreakpoint", title: "Enable or Disable Breakpoint", run: (line) => enableOrDisable(line) },
     {
       id: "editor.debug.action.runToCursor",
       title: "Run to Cursor",
       precondition: stopped,
-      run: () => {
+      run: (line) => {
         const at = activeLocation();
+        if (isLine(line)) return runToCursor(line.path, line.line);
         if (at) return runToCursor(at.path, at.selections[0]?.positionLineNumber ?? 1);
       },
     },
@@ -259,6 +279,7 @@ function registerDebugCommands(): void {
     { id: "workbench.debug.viewlet.action.addWatchExpression", title: "Add Expression", run: () => addWatchExpression() },
     { id: "workbench.debug.viewlet.action.removeAllWatchExpressions", title: "Remove All Expressions", run: () => removeWatch() },
     { id: "workbench.debug.panel.action.clearReplAction", title: "Clear Console", run: () => repl.clear() },
+    { id: "workbench.debug.action.copyAll", title: "Copy All of Debug Console", run: () => writeText(repl.items.peek().map((item) => item.text).join("\n")) },
     {
       id: "workbench.debug.action.focusRepl",
       title: "Focus on Debug Console",
@@ -275,6 +296,9 @@ function registerDebugCommands(): void {
     },
   ];
   for (const command of commands) registerCommand({ ...command, category: "Debug" });
+  registerDebugRowCommands();
+  // On a Mac, VS Code has only ⌘⌫. These keys worked here before.
+  registerDefaultKeybindings(["delete", "backspace"].map((key) => ({ command: "debug.removeBreakpoint", key, when: "breakpointsFocused && !inputFocus" })));
 }
 
 /** A start command's argument: a configuration or its name, as keybindings and other commands pass it. */

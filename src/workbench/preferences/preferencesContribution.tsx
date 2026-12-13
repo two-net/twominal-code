@@ -26,7 +26,7 @@ import { product } from "../product";
 import { keybindingService } from "../services";
 import { workbenchState, workspaceFolders } from "../workspace";
 import { pickWorkspaceFolder } from "../workspacePicker";
-import { focusSettingsSearch, SettingsEditor, settingsFolder, settingsQuery, settingsTarget } from "./SettingsEditor";
+import { focusSettingsSearch, SettingsEditor, settingsFolder, settingsQuery, settingsTarget, registerSettingCommands } from "./SettingsEditor";
 
 const SETTINGS_EDITOR_ID = "workbench.editor.settings2";
 const KEYBINDINGS_EDITOR_ID = "workbench.editor.keybindings";
@@ -164,6 +164,7 @@ function registerCommands(): void {
   registerCommand({ id: "workbench.action.openGlobalKeybindings", title: "Open Keyboard Shortcuts", category: "Preferences", run: (query?: string) => openKeybindingsEditor(typeof query === "string" ? query : undefined) });
   registerCommand({ id: "workbench.action.openGlobalKeybindingsFile", title: "Open Keyboard Shortcuts (JSON)", category: "Preferences", run: () => openKeybindingsFile() });
   registerKeybindingsEditorCommands();
+  registerSettingCommands();
   const inKeybindings = createContextKey("inKeybindings", false);
   effect(() => {
     const input = editors.activeEntry.value?.input;

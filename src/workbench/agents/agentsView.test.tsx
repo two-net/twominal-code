@@ -30,6 +30,7 @@ import { Composer, focusComposer } from "./Composer";
 import { usageText, Markdown } from "./parts";
 import { PermissionCard } from "./PermissionCard";
 import { QueueView } from "./QueueView";
+import { threadOf } from "./threadRows";
 import { TranscriptView } from "./TranscriptView";
 
 let root: HTMLElement;
@@ -88,14 +89,13 @@ describe("the list of threads", () => {
     press("ArrowDown");
     expect(document.activeElement).toBe(rows[1]);
     press("Enter");
-    press("F2");
+    // What commands such as "Rename Thread..." act on.
+    expect(threadOf(undefined)).toBe(threads[1]);
     press("End");
-    press("Delete");
+    expect(threadOf(undefined)).toBe(threads[2]);
     // What the command for it does.
     document.activeElement!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
     expect(service.showThread).toHaveBeenCalledWith(threads[1]);
-    expect(service.renameThread).toHaveBeenCalledWith(threads[1]);
-    expect(worktree.deleteThread).toHaveBeenCalledWith(threads[2]);
     expect(menu.showContextMenu).toHaveBeenCalledOnce();
   });
 });

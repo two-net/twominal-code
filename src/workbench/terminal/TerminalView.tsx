@@ -205,10 +205,6 @@ function FindWidget({ instance }: { instance: TerminalInstance }) {
   }, []);
   const options = instance.findOptions.value;
   const results = instance.findResults.value;
-  const toggle = (key: keyof typeof options) => {
-    instance.findOptions.value = { ...options, [key]: !options[key] };
-    instance.find(false, true);
-  };
   const query = instance.findQuery.value;
   const label = !query ? "No results" : !results || results.count === 0 ? "No results" : results.index < 0 ? `${results.count}+ results` : `${results.index + 1} of ${results.count}`;
   return (
@@ -241,13 +237,13 @@ function FindWidget({ instance }: { instance: TerminalInstance }) {
             }
           }}
         />
-        <button class={`search-toggle${options.caseSensitive ? " checked" : ""}`} title="Match Case" aria-pressed={options.caseSensitive} onClick={() => toggle("caseSensitive")}>
+        <button class={`search-toggle${options.caseSensitive ? " checked" : ""}`} title="Match Case" aria-pressed={options.caseSensitive} onClick={() => instance.toggleFindOption("caseSensitive")}>
           <Codicon name="case-sensitive" />
         </button>
-        <button class={`search-toggle${options.wholeWord ? " checked" : ""}`} title="Match Whole Word" aria-pressed={options.wholeWord} onClick={() => toggle("wholeWord")}>
+        <button class={`search-toggle${options.wholeWord ? " checked" : ""}`} title="Match Whole Word" aria-pressed={options.wholeWord} onClick={() => instance.toggleFindOption("wholeWord")}>
           <Codicon name="whole-word" />
         </button>
-        <button class={`search-toggle${options.regex ? " checked" : ""}`} title="Use Regular Expression" aria-pressed={options.regex} onClick={() => toggle("regex")}>
+        <button class={`search-toggle${options.regex ? " checked" : ""}`} title="Use Regular Expression" aria-pressed={options.regex} onClick={() => instance.toggleFindOption("regex")}>
           <Codicon name="regex" />
         </button>
       </div>

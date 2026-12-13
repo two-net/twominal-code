@@ -9,7 +9,9 @@ import { configuration } from "../config/configuration";
 import { activeEditorTick, trackActiveEditor } from "../editor/activeEditor";
 import { editors } from "../editor/editors";
 import { EditorZone } from "../editor/editorZone";
+import { notifications } from "../notifications/notifications";
 import { quickInput } from "../quickinput/quickinput";
+import { plainText } from "../ui/hover";
 import { compareThreads, controllers, lineOf, threads, threadsVersion, type Commentable, type CommentController, type CommentThread } from "./comments";
 import { ThreadBox, titleOf } from "./parts";
 
@@ -178,6 +180,7 @@ class EditorComments {
         thread={thread}
         begun={this.begun}
         onWrite={() => zone.revealEnd()}
+        onLeave={() => this.editor.focus()}
         onClose={() => {
           thread.setOpen(false);
           this.editor.focus();
@@ -225,6 +228,25 @@ class EditorComments {
     this.begun.value = thread;
     thread.setOpen(true);
     this.shown.get(thread)?.zone?.reveal();
+  }
+
+  /** The thread on the cursor's line, else the next one. */
+  nearest(): CommentThread | undefined {
+    const here = [...this.shown.keys()].sort(compareThreads);
+    const line = this.editor.getPosition()?.lineNumber ?? 1;
+    return here.find((thread) => Math.max(1, this.lineOf(thread)) >= line) ?? here.at(-1);
+  }
+
+  /** Into a thread, to read it or to answer. */
+  enter(thread: CommentThread, answer: boolean): void {
+    if (answer && thread.info.peek().canReply !== false) this.begun.value = thread;
+    thread.setOpen(true);
+    this.sync();
+    const zone = this.shown.get(thread)?.zone;
+    zone?.reveal();
+    if (answer) return;
+    // It can only take the focus once the editor has placed it.
+    requestAnimationFrame(() => zone?.node.querySelector<HTMLElement>(".comment-list")?.focus({ preventScroll: true }));
   }
 
   /** The next thread from the cursor on, or the one before. */
@@ -276,6 +298,21 @@ export async function commentHere(): Promise<void> {
 }
 export const commentOnFile = async (): Promise<void> => active()?.begin(undefined);
 export const goToThread = (step: 1 | -1): void => active()?.go(step);
+
+export function enterThread(answer: boolean, thread = active()?.nearest()): void {
+  if (thread) active()?.enter(thread, answer);
+}
+
+export async function reactHere(): Promise<void> {
+  const thread = active()?.nearest();
+  if (!thread) return;
+  const items = thread.info.peek().comments.flatMap((comment) =>
+    comment.reactions.map((reaction, i) => ({ label: reaction.label, description: reaction.mine ? "Yours" : undefined, separator: i ? undefined : `${comment.author.name}: ${plainText(comment.body).trim().split("\n")[0]!.slice(0, 80)}`, comment, reaction })),
+  );
+  if (!thread.controller.reactions || !items.length) return void notifications.info("These comments take no reactions.");
+  const picked = await quickInput.pick(items, { placeholder: "Choose a reaction, or one of yours to take it back", keepOrder: true });
+  if (picked) await thread.react(picked.comment, picked.reaction);
+}
 
 /** For the context keys: what can be done in the active editor. */
 export function activeFacts(): { commentable: boolean; file: boolean; commented: boolean } {

@@ -151,7 +151,7 @@ function Inputs() {
           title="Toggle Replace"
           aria-label="Toggle Replace"
           aria-expanded={replaceActive}
-          onClick={() => (model.replaceActive.value = !replaceActive)}
+          onClick={() => void executeCommand("twominal.search.toggleReplace")}
         >
           <Codicon name={replaceActive ? "chevron-down" : "chevron-right"} />
         </button>
@@ -214,11 +214,11 @@ function Inputs() {
         <div class="search-details">
           <label class="search-details-label">files to include</label>
           <TextBox value={model.includes.value} placeholder="e.g. *.ts, src/**/include" ariaLabel="files to include" onInput={(v) => (model.includes.value = v)} onEnter={run}>
-            <Toggle icon="book" title="Search Only in Open Editors" checked={model.onlyOpenEditors.value} onToggle={() => (model.onlyOpenEditors.value = !model.onlyOpenEditors.peek())} />
+            <Toggle icon="book" title="Search Only in Open Editors" command="twominal.search.toggleOnlyOpenEditors" checked={model.onlyOpenEditors.value} onToggle={() => (model.onlyOpenEditors.value = !model.onlyOpenEditors.peek())} />
           </TextBox>
           <label class="search-details-label">files to exclude</label>
           <TextBox value={model.excludes.value} placeholder="e.g. *.ts, src/**/exclude" ariaLabel="files to exclude" onInput={(v) => (model.excludes.value = v)} onEnter={run}>
-            <Toggle icon="exclude" title="Use Exclude Settings and Ignore Files" checked={model.useExcludeSettings.value} onToggle={() => (model.useExcludeSettings.value = !model.useExcludeSettings.peek())} />
+            <Toggle icon="exclude" title="Use Exclude Settings and Ignore Files" command="twominal.search.toggleExcludeSettings" checked={model.useExcludeSettings.value} onToggle={() => (model.useExcludeSettings.value = !model.useExcludeSettings.peek())} />
           </TextBox>
         </div>
       )}

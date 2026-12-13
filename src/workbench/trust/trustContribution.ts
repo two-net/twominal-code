@@ -9,8 +9,11 @@ import { settingValue } from "../config/settingValue";
 import { createContextKey } from "../context";
 import { editors, registerCustomEditor, type CustomInput } from "../editor/editors";
 import { removeStatusbarItem, setStatusbarItem } from "../statusbar/statusbar";
-import { workspaceTrusted } from "./trust";
-import { TrustPage } from "./TrustPage";
+import { notifications } from "../notifications/notifications";
+import { quickInput } from "../quickinput/quickinput";
+import { tildify } from "../ui/paths";
+import { askForTrust, forgetPaths, trustedPaths, workspaceTrusted } from "./trust";
+import { addFolder, TrustPage } from "./TrustPage";
 
 const PAGE_ID = "twominal.editor.trust";
 const STATUS_ID = "status.workspaceTrust";
@@ -21,6 +24,20 @@ const pageInput = (): CustomInput => ({ kind: "custom", id: PAGE_ID, title: "Wor
 export function startTrustViews(): void {
   registerCustomEditor(PAGE_ID, pageInput);
   registerCommand({ id: MANAGE, title: "Manage Workspace Trust", category: "Workspaces", run: () => void editors.openInput(pageInput(), { preview: false }) });
+  // An extension can run commands, too: trust is given only in a dialog.
+  registerCommand({ id: "twominal.trust.trustWorkspace", title: "Trust This Workspace...", category: "Workspaces", precondition: "!isWorkspaceTrusted", run: () => askForTrust(true) });
+  registerCommand({ id: "twominal.trust.addFolder", title: "Add Trusted Folder...", category: "Workspaces", run: addFolder });
+  registerCommand({
+    id: "twominal.trust.removeFolder",
+    title: "Stop Trusting a Folder...",
+    category: "Workspaces",
+    run: async () => {
+      const items = trustedPaths.peek().map((path) => ({ label: tildify(path), path }));
+      if (!items.length) return void notifications.info("You have not trusted any folder.");
+      const picked = await quickInput.pick(items, { placeholder: "Choose a folder that you do not trust any more" });
+      if (picked) await forgetPaths([picked.path]);
+    },
+  });
   const trusted = createContextKey("isWorkspaceTrusted", workspaceTrusted.peek());
   const enabled = createContextKey("isWorkspaceTrustEnabled", true);
   effect(() => {

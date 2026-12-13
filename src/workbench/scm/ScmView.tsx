@@ -21,6 +21,7 @@ import { FileIcon } from "../ui/FileIcon";
 import { Codicon } from "../ui/labels";
 import { moveBetweenRows } from "../ui/rowKeys";
 import { branchLabel, statusColor, statusLetter, statusText, type GitResource, type GroupId } from "./gitModel";
+import { changeRows } from "./changeRows";
 import type { Repository } from "./repository";
 import { action, GroupHeader, isCollapsed, MessageBox, SectionHeader } from "./parts";
 import { gitColorVar, openChange, openFile, scm } from "./scmService";
@@ -269,6 +270,7 @@ function ResourceRow({ repository, resource }: { repository: Repository; resourc
   };
   return (
     <div
+      ref={changeRows.row(resource)}
       class="scm-row scm-resource"
       role="treeitem"
       tabIndex={0}
@@ -316,8 +318,8 @@ function resourceMenu(repository: Repository, resource: GitResource): ContextMen
   const staged = resource.group === "index";
   const deleted = resource.type === "DELETED" || resource.type === "INDEX_DELETED";
   const own: ContextMenuItem[] = [
-    { label: "Open Changes", run: () => openChange(repository, resource, { preview: false }) },
-    { label: "Open File", run: () => openFile(repository, resource, { preview: false }), enabled: !deleted },
+    { label: "Open Changes", command: "git.openChange", args: [resource] },
+    { label: "Open File", command: "git.openFile", args: [resource], enabled: !deleted },
     { group: "1_modification" },
     staged ? { label: "Unstage Changes", command: "git.unstage", args: [resource] } : { label: "Stage Changes", command: "git.stage", args: [resource] },
     ...(staged ? [] : [{ label: "Discard Changes", command: "git.clean", args: [resource] }]),

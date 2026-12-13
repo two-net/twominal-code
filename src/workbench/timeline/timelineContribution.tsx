@@ -7,11 +7,12 @@ import { monaco } from "../../editor-core/monaco";
 import { registerCommand } from "../commands";
 import { registerSettings } from "../config/schema";
 import { createContextKey } from "../context";
+import { focusedPaths } from "../ui/focusedPaths";
 import { startGitTexts } from "../scm/gitTexts";
 import { registerPane, revealPane, setPaneContent } from "../views/paneRegistry";
 import { startGitTimeline } from "./gitTimeline";
 import { awaitsTimeline, following, followTimeline, forWorkspace, hasWorkspaceSource, model, reading, refresh, showTimeline, sources, target, VIEW } from "./timeline";
-import { TimelineActions, TimelineView } from "./TimelineView";
+import { filterTimeline, registerTimelineItemCommands, TimelineActions, TimelineView } from "./TimelineView";
 
 export function startTimeline(): void {
   registerSettings([
@@ -36,15 +37,22 @@ export function startTimeline(): void {
     focus: () => model.viewport?.focus(),
   });
   registerCommand({ id: "files.openTimeline", title: "Open Timeline", category: "File", precondition: "timelineHasProvider", run: (resource?: string | { fsPath: string }) => {
-    if (resource) showTimeline(typeof resource === "string" ? monaco.Uri.file(resource) : monaco.Uri.from(resource as monaco.Uri));
+    const of = resource ?? focusedPaths()[0];
+    if (of) showTimeline(typeof of === "string" ? monaco.Uri.file(of) : monaco.Uri.from(of as monaco.Uri));
     revealPane(VIEW);
   } });
-  registerCommand({ id: "timeline.refresh", title: "Refresh Timeline", category: "Timeline", f1: false, run: refresh });
-  registerCommand({ id: "timeline.toggleFollowActiveEditor", title: "Pin the Current Timeline", category: "Timeline", f1: false, run: () => void (following.value = !following.peek()) });
+  registerCommand({ id: "timeline.refresh", title: "Refresh Timeline", category: "Timeline", precondition: "timelineHasProvider", run: refresh });
+  registerCommand({ id: "timeline.toggleFollowActiveEditor", title: "Pin or Unpin the Current Timeline", category: "Timeline", precondition: "timelineHasProvider", run: () => void (following.value = !following.peek()) });
   registerCommand({ id: "timeline.showWorkspace", title: "Show the Timeline of the Workspace", category: "Timeline", precondition: "timelineHasProvider", run: () => {
     if (hasWorkspaceSource.peek()) forWorkspace.value = true;
     revealPane(VIEW);
   } });
+  registerCommand({ id: "twominal.timeline.showActiveFile", title: "Show the Timeline of the Active File", category: "Timeline", precondition: "timelineForWorkspace", run: () => {
+    forWorkspace.value = false;
+    revealPane(VIEW);
+  } });
+  registerCommand({ id: "twominal.timeline.filter", title: "Filter Timeline...", category: "Timeline", precondition: "timelineHasProvider", run: filterTimeline });
+  registerTimelineItemCommands();
   startGitTimeline();
   followTimeline();
 }

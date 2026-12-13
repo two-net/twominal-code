@@ -398,6 +398,31 @@ export async function removeAgent(id: string): Promise<void> {
   }
 }
 
+/** An agent of the registry that this computer can have, or a newer version of one that it has. */
+export async function chooseToInstall(): Promise<void> {
+  const { catalog } = agentHost();
+  openAgentsPage();
+  await catalog.loadRegistry(false).catch(() => undefined);
+  const items = catalog.entries.peek().flatMap((entry) => {
+    const { id, name, installed, registry, update, setting } = entry;
+    if (setting?.command !== undefined || !registry?.source || (installed && !update)) return [];
+    return [{ label: name, description: update ? `${installed?.version} → ${update}` : registry.version, detail: entry.description, id }];
+  });
+  if (!items.length) return void notifications.info("There is no agent to install or update.");
+  const picked = await quickInput.pick(items, { placeholder: "Choose an agent to install or update" });
+  if (picked) await installAgent(picked.id);
+}
+
+export async function chooseToRemove(): Promise<void> {
+  const items = agentHost().catalog.entries.peek().flatMap((entry) => {
+    const custom = entry.setting?.command !== undefined;
+    return custom || entry.installed ? [{ label: entry.name, description: custom ? "Custom" : entry.installed!.version, id: entry.id, custom }] : [];
+  });
+  if (!items.length) return void notifications.info("No agent is installed.");
+  const picked = await quickInput.pick(items, { placeholder: "Choose an agent to remove" });
+  if (picked) await (picked.custom ? removeCustomAgent(picked.id) : removeAgent(picked.id));
+}
+
 export async function chooseMethod(name: string, methods: readonly AuthMethod[]): Promise<AuthMethod | undefined> {
   if (methods.length < 2) return methods[0];
   const items = methods.map((method) => ({ label: method.name, detail: method.description, description: method.type === "terminal" ? "In the terminal" : undefined, icon: method.type === "terminal" ? "terminal" : "account", method }));

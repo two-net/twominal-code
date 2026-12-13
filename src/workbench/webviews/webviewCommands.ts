@@ -11,7 +11,7 @@ import { autoSaveOn } from "../editor/documents";
 import { registerDefaultKeybindings } from "../keybindings/defaults";
 import { contextMenu } from "../menus";
 import { showContextMenu, type ContextMenuItem } from "../ui/contextMenu";
-import { allWebviews, focusedWebview, type PageMenu, type Webview } from "./webview";
+import { allWebviews, focusedWebview, Webview, type PageMenu } from "./webview";
 
 /** Above all that Monaco does with its own editors and with text fields. */
 const FIRST = 100_000;
@@ -24,9 +24,9 @@ export function showPageMenu(webview: Webview, id: string, { context, editable, 
     ? []
     : [
         { group: "5_cutcopypaste" },
-        ...(editable ? [{ label: "Cut", run: () => webview.do("cut"), enabled: selected }] : []),
-        ...(editable || selected ? [{ label: "Copy", run: () => webview.do("copy"), enabled: selected }] : []),
-        ...(editable ? [{ label: "Paste", run: () => paste(webview) }] : []),
+        ...(editable ? [{ label: "Cut", command: "editor.action.clipboardCutAction", args: [webview], enabled: selected }] : []),
+        ...(editable || selected ? [{ label: "Copy", command: "editor.action.clipboardCopyAction", args: [webview], enabled: selected }] : []),
+        ...(editable ? [{ label: "Paste", command: "editor.action.clipboardPasteAction", args: [webview] }] : []),
       ];
   const items = contextMenu("webview/context", own, { context: { ...context, webviewId: id }, args: [{ ...context, webview: id }] });
   if (items.length) void showContextMenu(items);
@@ -45,8 +45,9 @@ export function startWebviews(): void {
   });
 
   const does = (command: MultiCommand | undefined, what: (webview: Webview) => void) =>
-    command?.addImplementation(FIRST, "webview", () => {
-      const webview = focusedWebview.peek();
+    command?.addImplementation(FIRST, "webview", (_accessor, given) => {
+      // Its menu says which one it is for.
+      const webview = given instanceof Webview ? given : focusedWebview.peek();
       if (webview) what(webview);
       return !!webview;
     });
@@ -61,8 +62,8 @@ export function startWebviews(): void {
     const webview = focusedWebview.peek();
     if (webview) run(webview);
   };
-  registerCommand({ id: "editor.action.webvieweditor.showFind", title: "Show Find", f1: false, run: onFocused((webview) => webview.canFind && (webview.searching.value = true)) });
-  registerCommand({ id: "editor.action.webvieweditor.hideFind", title: "Hide Find", f1: false, run: onFocused((webview) => (webview.searching.value = false)) });
+  registerCommand({ id: "editor.action.webvieweditor.showFind", title: "Find in the Page", category: "View", precondition: "webviewCanFind", run: onFocused((webview) => webview.canFind && (webview.searching.value = true)) });
+  registerCommand({ id: "editor.action.webvieweditor.hideFind", title: "Close Find in the Page", category: "View", precondition: "webviewCanFind", run: onFocused((webview) => (webview.searching.value = false)) });
   registerDefaultKeybindings([{ command: "editor.action.webvieweditor.showFind", key: { mac: "cmd+f", win: "ctrl+f", linux: "ctrl+f" }, when: "webviewCanFind" }]);
   registerCommand({ id: "workbench.action.webview.reloadWebviewAction", title: "Reload Webviews", category: "Developer", run: () => allWebviews.forEach((webview) => webview.reload()) });
 }

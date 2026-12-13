@@ -2,11 +2,12 @@
 // buttons that the extension gave it, what to ask next, and to say whether
 // it helped.
 
-import { useState } from "preact/hooks";
+import { signal } from "@preact/signals";
 import type { AgentSession } from "../../agent-host/session";
 import type { FollowupData } from "../../extension-host/protocol/ai";
 import { errorMessage } from "../../platform/ipc";
 import { notifications } from "../notifications/notifications";
+import { quickInput } from "../quickinput/quickinput";
 import { Codicon } from "../ui/labels";
 import { newThread } from "./agentsService";
 import { agentOfParticipant, extrasOf, participants, type AnswerExtras } from "./participants";
@@ -20,6 +21,27 @@ async function follow(thread: AgentSession, { prompt, command, participant }: Fo
   } catch (error) {
     notifications.error(errorMessage(error));
   }
+}
+
+type Rate = NonNullable<AnswerExtras["rate"]>;
+/** What the user said of each answer. It can be said once, and the other way after that. */
+const said = signal<ReadonlyMap<Rate, boolean>>(new Map());
+function say(rate: Rate, helpful: boolean): void {
+  if (said.peek().get(rate) === helpful) return;
+  said.value = new Map(said.peek()).set(rate, helpful);
+  rate(helpful);
+}
+
+/** All that the bar offers, to choose from. */
+export async function chooseAnswerAction(thread: AgentSession): Promise<void> {
+  const { buttons, followups, rate } = extrasOf(thread).peek();
+  const items = [
+    ...buttons.map(({ title, tooltip, run }) => ({ label: title, description: tooltip, run })),
+    ...followups.map((one) => ({ label: one.label ?? one.prompt, description: one.label && one.prompt, icon: "sparkle", run: () => void follow(thread, one) })),
+    ...(rate ? [{ label: "This Helped", icon: "thumbsup", run: () => say(rate, true) }, { label: "This Did Not Help", icon: "thumbsdown", run: () => say(rate, false) }] : []),
+  ];
+  if (!items.length) return void notifications.info("Nothing is offered for the last answer.");
+  (await quickInput.pick(items, { placeholder: "What to do with the answer", keepOrder: true }))?.run();
 }
 
 export function AnswerBar({ thread }: { thread: AgentSession }) {
@@ -39,26 +61,20 @@ export function AnswerBar({ thread }: { thread: AgentSession }) {
           {one.label ?? one.prompt}
         </button>
       ))}
-      {rate && <Rating key={thread.id} rate={rate} />}
+      {rate && <Rating rate={rate} />}
     </div>
   );
 }
 
-/** Each answer can be rated once, and the other way after that. */
-function Rating({ rate }: { rate: NonNullable<AnswerExtras["rate"]> }) {
-  const [said, setSaid] = useState<{ rate: typeof rate; helpful: boolean } | undefined>(undefined);
-  const now = said?.rate === rate ? said.helpful : undefined;
+function Rating({ rate }: { rate: Rate }) {
+  const now = said.value.get(rate);
   const button = (helpful: boolean, icon: string, label: string) => (
     <button
       class={`action-button${now === helpful ? " checked" : ""}`}
       title={label}
       aria-label={label}
       aria-pressed={now === helpful}
-      onClick={() => {
-        if (now === helpful) return;
-        setSaid({ rate, helpful });
-        rate(helpful);
-      }}
+      onClick={() => say(rate, helpful)}
     >
       <Codicon name={icon} />
     </button>

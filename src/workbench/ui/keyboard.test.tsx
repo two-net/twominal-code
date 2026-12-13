@@ -34,6 +34,7 @@ const { showContextMenu, startContextMenus } = await import("./contextMenu");
 const { hover, HoverLayer, startHovers } = await import("./hover");
 const { startListCommands } = await import("./listCommands");
 const { drawnRows, moveBetweenRows } = await import("./rowKeys");
+const { rowKind, startRowKinds } = await import("./rowKind");
 const { Tree } = await import("./Tree");
 const { TreeModel } = await import("./treeModel");
 
@@ -41,6 +42,7 @@ startGlobalContextKeys();
 startMenus();
 startFocusKeys();
 startListCommands();
+startRowKinds();
 startContextMenus();
 startHovers();
 startCommandsQuickAccess();
@@ -65,6 +67,60 @@ afterEach(() => {
   hideQuickInput();
   act(() => render(null, root));
   root.remove();
+});
+
+describe("commands about a row", () => {
+  const things = rowKind<string>("thingFocused");
+  const took = vi.fn();
+  registerCommand({ id: "test.copyThing", title: "Copy Thing", precondition: "thingFocused", run: things.on(took) });
+  const offered = () => paletteCommands(contextBeforeQuickInput()).some(({ id }) => id === "test.copyThing");
+
+  it("take the one with the focus, or the one that a menu names", async () => {
+    draw(
+      <>
+        <div id="first" tabIndex={0} ref={things.row("first")}>
+          <button id="inside" />
+        </div>
+        <input id="elsewhere" />
+      </>,
+    );
+    const go = async (id: string) => (act(() => document.getElementById(id)!.focus()), await frame());
+    took.mockClear();
+    await go("elsewhere");
+    expect(offered()).toBe(false);
+    await executeCommand("test.copyThing");
+    expect(took).not.toHaveBeenCalled();
+    await go("first");
+    expect(offered()).toBe(true);
+    await executeCommand("test.copyThing");
+    expect(took).toHaveBeenLastCalledWith("first");
+    await executeCommand("test.copyThing", "second");
+    expect(took).toHaveBeenLastCalledWith("second");
+    // A button of the row is in the row.
+    await go("inside");
+    expect(things.focused()).toBe("first");
+  });
+
+  it("are in the palette while the row had the focus, and run on it", async () => {
+    draw(
+      <>
+        <div id="first" tabIndex={0} ref={things.row("first")} />
+        <input id="box" />
+      </>,
+    );
+    act(() => document.getElementById("first")!.focus());
+    await frame();
+    took.mockClear();
+    void act(() => void quickInput.show(">Copy Thing"));
+    // Its box takes the focus.
+    act(() => document.getElementById("box")!.focus());
+    await frame();
+    expect(things.focused()).toBeUndefined();
+    expect(offered()).toBe(true);
+    await act(() => executeCommand("workbench.action.acceptSelectedQuickOpenItem"));
+    await frame();
+    expect(took).toHaveBeenCalledWith("first");
+  });
 });
 
 describe("the keys of lists", () => {
@@ -138,7 +194,7 @@ describe("a context menu", () => {
     asked.mockClear();
     draw(
       <div id="list" tabIndex={0} aria-activedescendant="row">
-        <div id="row" onContextMenu={() => (asked(), void showContextMenu([{ label: "One" }]))}>
+        <div id="row" onContextMenu={() => (asked(), void showContextMenu([{ label: "One", choice: () => undefined }]))}>
           <span />
         </div>
       </div>,
@@ -153,7 +209,7 @@ describe("a context menu", () => {
   });
 
   it("opens at the pointer after a click", async () => {
-    draw(<button id="button" onClick={() => void showContextMenu([{ label: "One" }])} />);
+    draw(<button id="button" onClick={() => void showContextMenu([{ label: "One", choice: () => undefined }])} />);
     const button = document.getElementById("button")!;
     button.getBoundingClientRect = () => box;
     button.focus();

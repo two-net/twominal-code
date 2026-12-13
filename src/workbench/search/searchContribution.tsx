@@ -140,7 +140,8 @@ function registerSearchCommands(): void {
   registerCommand({
     id: "filesExplorer.findInFolder",
     title: "Find in Folder...",
-    f1: false,
+    category: "Search",
+    precondition: "filesExplorerFocus",
     run: (path?: string) => {
       const target = typeof path === "string" ? path : explorer.focused.peek()?.path;
       const folder = target ? folderOf(target) : undefined;
@@ -158,6 +159,9 @@ function registerSearchCommands(): void {
   registerCommand({ id: "toggleSearchRegex", title: "Toggle Use Regular Expression", category: "Search", run: toggle(searchModel.isRegExp) });
   registerCommand({ id: "toggleSearchPreserveCase", title: "Toggle Preserve Case", category: "Search", run: toggle(searchModel.preserveCase) });
   registerCommand({ id: "workbench.action.search.toggleQueryDetails", title: "Toggle Query Details", category: "Search", run: toggle(searchModel.showDetails) });
+  registerCommand({ id: "twominal.search.toggleReplace", title: "Show or Hide Replace", category: "Search", run: toggle(searchModel.replaceActive) });
+  registerCommand({ id: "twominal.search.toggleOnlyOpenEditors", title: "Toggle Search Only in Open Editors", category: "Search", run: toggle(searchModel.onlyOpenEditors) });
+  registerCommand({ id: "twominal.search.toggleExcludeSettings", title: "Toggle Use Exclude Settings and Ignore Files", category: "Search", run: toggle(searchModel.useExcludeSettings) });
   registerCommand({ id: "search.action.refreshSearchResults", title: "Refresh", category: "Search", run: () => searchModel.search() });
   registerCommand({
     id: "search.action.clearSearchResults",
@@ -170,13 +174,13 @@ function registerSearchCommands(): void {
   });
   registerCommand({ id: "search.action.collapseSearchResults", title: "Collapse All", category: "Search", run: () => searchView.setAllExpanded(false) });
   registerCommand({ id: "search.action.expandSearchResults", title: "Expand All", category: "Search", run: () => searchView.setAllExpanded(true) });
-  registerCommand({ id: "search.action.cancel", title: "Cancel Search", category: "Search", f1: false, run: () => searchModel.cancel() });
+  registerCommand({ id: "search.action.cancel", title: "Cancel Search", category: "Search", precondition: "searchState != '0'", run: () => searchModel.cancel() });
   registerCommand({ id: "search.action.replaceAll", title: "Replace All", category: "Search", precondition: "replaceActive && hasSearchResult", run: () => searchModel.replaceAll() });
   registerCommand({
     id: "search.action.replaceAllInFile",
     title: "Replace All in File",
     category: "Search",
-    f1: false,
+    precondition: "replaceActive && fileMatchFocus",
     run: () => {
       const row = searchView.focusedRow.peek();
       if (row) return searchModel.replaceFile(row.result.path);
@@ -186,7 +190,7 @@ function registerSearchCommands(): void {
     id: "search.action.replace",
     title: "Replace",
     category: "Search",
-    f1: false,
+    precondition: "replaceActive && matchFocus",
     run: () => {
       const row = searchView.focusedRow.peek();
       if (row?.kind !== "match") return;
@@ -201,7 +205,7 @@ function registerSearchCommands(): void {
     id: "search.action.remove",
     title: "Dismiss",
     category: "Search",
-    f1: false,
+    precondition: "fileMatchOrMatchFocus",
     run: () => {
       const row = searchView.focusedRow.peek();
       if (!row) return;
@@ -221,7 +225,8 @@ function registerSearchCommands(): void {
   registerCommand({
     id: "search.action.openResult",
     title: "Open Result",
-    f1: false,
+    category: "Search",
+    precondition: "matchFocus",
     run: () => {
       const row = searchView.focusedRow.peek();
       if (row?.kind === "match") return openMatch(row.result, row.match);

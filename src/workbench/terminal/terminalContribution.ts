@@ -442,6 +442,20 @@ function registerTerminalCommands(): void {
   command("workbench.action.terminal.findNext", "Find Next", () => target()?.find(false));
   command("workbench.action.terminal.findPrevious", "Find Previous", () => target()?.find(true));
   command("workbench.action.terminal.hideFind", "Hide Find", () => target()?.hideFind());
+  const toggleFind = (name: "regex" | "wholeWord" | "caseSensitive") => () => target()?.toggleFindOption(name);
+  command("workbench.action.terminal.toggleFindRegex", "Toggle Find Using Regex", toggleFind("regex"));
+  command("workbench.action.terminal.toggleFindWholeWord", "Toggle Find Using Whole Word", toggleFind("wholeWord"));
+  command("workbench.action.terminal.toggleFindCaseSensitive", "Toggle Find Using Case Sensitive", toggleFind("caseSensitive"));
+  command("workbench.action.terminal.openDetectedLink", "Open Detected Link...", async () => {
+    const links = await target()?.detectedLinks();
+    if (!links?.length) return void notifications.info("There are no links in the terminal");
+    const icons = { web: "globe", file: "file", other: "link" };
+    const picked = await quickInput.pick(links.map((link) => ({ label: link.text, icon: icons[link.kind], link })), { placeholder: "Select the link to open, type to filter all links", keepOrder: true });
+    picked?.link.open();
+  });
+  const openLast = (kind: "web" | "file") => async () => (await target()?.detectedLinks())?.find((link) => link.kind === kind)?.open();
+  command("workbench.action.terminal.openUrlLink", "Open Last URL Link", openLast("web"));
+  command("workbench.action.terminal.openFileLink", "Open Last Local File Link", openLast("file"));
   command("workbench.action.terminal.resizePaneLeft", "Resize Terminal Left", () => resizePane("left"));
   command("workbench.action.terminal.resizePaneRight", "Resize Terminal Right", () => resizePane("right"));
   command("workbench.action.terminal.resizePaneUp", "Resize Terminal Up", () => resizePane("up"));

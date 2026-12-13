@@ -11,10 +11,12 @@ import { newWindow, openPaths, recentRemove } from "../../platform/ipc";
 import { registerCommand, executeCommand } from "../commands";
 import { ACTIVE, groupFor } from "../extensions/host/editors";
 import { openTargetHere } from "../window/windowContribution";
-import { changesInput, type ChangeOfFile } from "./ChangesPage";
+import { changedFiles, changesInput, foldChanges, type ChangeOfFile } from "./ChangesPage";
 import { editors, OWN_EDITOR, type DiffInput, type OpenOptions } from "./editors";
 import type { GridNode, LayoutSpec } from "./grid";
 import { openOutside } from "./monacoBridge";
+
+const SEVERAL = "activeEditor == 'multiDiffEditor'";
 
 /** A column, or what `showTextDocument` takes. */
 type Where = number | { viewColumn?: number; preserveFocus?: boolean; preview?: boolean; selection?: monaco.IRange } | undefined | null;
@@ -118,6 +120,12 @@ export function startOpenCommands(): void {
   add("_workbench.openMultiDiffEditor", "Show Changes", ({ title, resources = [] }: { title?: string; resources?: { originalUri?: unknown; modifiedUri?: unknown }[] }) =>
     openSeveral(title, resources.map(({ originalUri, modifiedUri }) => ({ label: addressOf(modifiedUri ?? originalUri), original: maybeAddress(originalUri), modified: maybeAddress(modifiedUri) }))),
   );
+  // Of the page with several changes.
+  for (const [id, title, fold] of [["collapseAll", "Collapse All Diffs", true], ["expandAll", "Expand All Diffs", false]] as const) {
+    registerCommand({ id: `multiDiffEditor.${id}`, title, precondition: SEVERAL, run: () => foldChanges(editors.activeEntry.peek()?.input ?? {}, fold) });
+  }
+  registerCommand({ id: "multiDiffEditor.goToFile", title: "Open File", category: "Changes", precondition: "twominal.changedFileFocused", run: changedFiles.on(({ label, modified }) => editors.openPlace(modified ?? label, { preview: false })) });
+  registerCommand({ id: "twominal.changes.openChanges", title: "Open Changes", category: "Changes", precondition: "twominal.changedFileFocused", run: changedFiles.on(({ original, modified }) => original && modified && openDiff(original, modified, undefined, { preview: false })) });
   add("vscode.openFolder", "Open Folder", async (given?: unknown, options?: boolean | { forceNewWindow?: boolean }) => {
     if (given === undefined || given === null) return executeCommand("workbench.action.files.openFolder");
     const path = addressOf(given).fsPath;

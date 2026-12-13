@@ -143,7 +143,8 @@ export function menuItems(menu: string, context?: MenuContext, base?: IContextKe
 /** Items as a context menu shows them, with a line between the groups. */
 export function asContextMenu(items: readonly ResolvedItem[], args: readonly unknown[]): ContextMenuItem[] {
   return items.flatMap((item, i): ContextMenuItem[] => {
-    const one: ContextMenuItem = { label: item.label, command: item.command, args: [...args], enabled: item.enabled, items: item.items && asContextMenu(item.items, args) };
+    const look = { label: item.label, enabled: item.enabled };
+    const one: ContextMenuItem = item.items ? { ...look, items: asContextMenu(item.items, args) } : { ...look, command: item.command!, args: [...args] };
     return i > 0 && items[i - 1]!.group !== item.group ? ["-", one] : [one];
   });
 }

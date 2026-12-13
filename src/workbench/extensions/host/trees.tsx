@@ -113,8 +113,8 @@ class HostTree {
         if (now && this.stale) this.load();
       }),
     });
-    this.store.add(registerCommand({ id: `workbench.actions.treeView.${view}.collapseAll`, title: "Collapse All", f1: false, run: () => this.model.collapseAll() }));
-    this.store.add(registerCommand({ id: `workbench.actions.treeView.${view}.refresh`, title: "Refresh", f1: false, run: () => this.load() }));
+    this.store.add(registerCommand({ id: `workbench.actions.treeView.${view}.collapseAll`, title: `Collapse All in ${paneOf(view)?.name ?? view}`, category: "View", precondition: `view.${view}.visible`, run: () => this.model.collapseAll() }));
+    this.store.add(registerCommand({ id: `workbench.actions.treeView.${view}.refresh`, title: `Refresh ${paneOf(view)?.name ?? view}`, category: "View", precondition: `view.${view}.visible`, run: () => this.load() }));
   }
 
   private load(): Promise<void> {

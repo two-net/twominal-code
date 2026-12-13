@@ -16,7 +16,7 @@ import { canDebugLanguage } from "./adapters";
 import { cellTexts, followCells } from "./cellBreakpoints";
 import { expressionAt } from "./expressions";
 import { breakpointIcon, breakpointMessage, type SourceBreakpoint } from "./breakpoints";
-import { breakpoints, debugState, focusedFrame, focusedSession, focusedThread, runToCursor } from "./debugService";
+import { breakpoints, debugState, focusedFrame, focusedSession, focusedThread } from "./debugService";
 import type { DebugSession } from "./debugSession";
 import type { Variable } from "./protocol";
 import { placeOf, sourceUri } from "./sources";
@@ -159,24 +159,31 @@ export async function editBreakpoint(target: { breakpoint?: SourceBreakpoint; pa
 /** What can be done about breakpoints at a line. */
 export const breakpointItems = (model: monaco.editor.ITextModel, line: number): ContextMenuItem[] => (canSetBreakpointsIn(model) ? glyphMenu(model, line) : []);
 
+/** What the commands for breakpoints take instead of the line with the cursor. */
+export interface LineOfFile {
+  path: string;
+  line: number;
+}
+
 function glyphMenu(model: monaco.editor.ITextModel, line: number): ContextMenuItem[] {
   const path = pathOf(model);
   const here = breakpoints.forPath(path).filter((b) => b.line === line);
+  const args: [LineOfFile] = [{ path, line }];
   if (!here.length) {
     const items: ContextMenuItem[] = [
-      { label: "Add Breakpoint", run: () => breakpoints.add(path, line) },
-      { label: "Add Conditional Breakpoint...", run: () => void editBreakpoint({ path, line }, "condition") },
-      { label: "Add Logpoint...", run: () => void editBreakpoint({ path, line }, "logMessage") },
+      { label: "Add Breakpoint", command: "editor.debug.action.toggleBreakpoint", args },
+      { label: "Add Conditional Breakpoint...", command: "editor.debug.action.conditionalBreakpoint", args },
+      { label: "Add Logpoint...", command: "editor.debug.action.addLogPoint", args },
     ];
-    if (debugState.peek() === "stopped") items.push("-", { label: "Run to Line", run: () => void runToCursor(path, line) });
+    if (debugState.peek() === "stopped") items.push("-", { label: "Run to Line", command: "editor.debug.action.runToCursor", args });
     return items;
   }
   const b = here[0]!;
   const noun = b.logMessage ? "Logpoint" : "Breakpoint";
   return [
-    { label: `Remove ${noun}`, run: () => breakpoints.remove(here) },
-    { label: `Edit ${noun}...`, run: () => void editBreakpoint({ breakpoint: b, path, line }) },
-    { label: b.enabled ? `Disable ${noun}` : `Enable ${noun}`, run: () => breakpoints.setEnabled(here, !b.enabled) },
+    { label: `Remove ${noun}`, command: "editor.debug.action.toggleBreakpoint", args },
+    { label: `Edit ${noun}...`, command: "editor.debug.action.editBreakpoint", args },
+    { label: b.enabled ? `Disable ${noun}` : `Enable ${noun}`, command: "debug.enableOrDisableBreakpoint", args },
   ];
 }
 

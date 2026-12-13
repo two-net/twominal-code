@@ -483,7 +483,7 @@ declare module "monaco-editor/editor/browser/editorExtensions" {
   }
   /** A command that does something else by where the focus is: the first that says it did something wins. */
   export interface MultiCommand {
-    addImplementation(priority: number, name: string, implementation: () => boolean): { dispose(): void };
+    addImplementation(priority: number, name: string, implementation: (accessor: unknown, ...args: unknown[]) => boolean): { dispose(): void };
   }
   export const UndoCommand: MultiCommand;
   export const RedoCommand: MultiCommand;

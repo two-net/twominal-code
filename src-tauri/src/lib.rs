@@ -159,6 +159,8 @@ pub fn run() {
             platform::session::backup_delete,
             platform::session::backup_list,
             platform::session::app_quit,
+            shell_command::shell_command_install,
+            shell_command::shell_command_uninstall,
             platform::session::restart_safe_mode,
             platform::session::quit_ack,
             platform::session::quit_reply,

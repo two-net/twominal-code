@@ -190,7 +190,7 @@ export function registerPane(pane: Pane): Disposable {
   store.add(registerCommand({ id: `${pane.id}.focus`, title: `Focus on ${pane.name} View`, category, precondition: pane.when, run: (options?: { preserveFocus?: boolean }) => revealPane(pane.id, options?.preserveFocus !== true) }));
   store.add(registerCommand({ id: `${pane.id}.open`, title: `Open ${pane.name} View`, f1: false, run: (options?: { preserveFocus?: boolean }) => revealPane(pane.id, options?.preserveFocus !== true) }));
   store.add(registerCommand({ id: `${pane.id}.removeView`, title: `Hide ${pane.name}`, f1: false, run: () => setPaneState(pane.id, { hidden: true }) }));
-  store.add(registerCommand({ id: `${pane.id}.toggleVisibility`, title: `Toggle ${pane.name}`, f1: false, run: () => setPaneState(pane.id, { hidden: !isHidden(pane) }) }));
+  store.add(registerCommand({ id: `${pane.id}.toggleVisibility`, title: `Show or Hide ${pane.name} View`, category, precondition: pane.when, run: () => setPaneState(pane.id, { hidden: !isHidden(pane) }) }));
   return store;
 }
 

@@ -17,18 +17,21 @@ import { registerSettings } from "../config/schema";
 import { settingValue } from "../config/settingValue";
 import { createContextKey } from "../context";
 import { editors, registerCustomEditor, type CustomInput } from "../editor/editors";
+import { registerDefaultKeybindings } from "../keybindings/defaults";
 import { notifications } from "../notifications/notifications";
 import { mainLog } from "../output/output";
 import { quickInput } from "../quickinput/quickinput";
 import { registerFlushParticipant, registerLeaveParticipant } from "../session/session";
 import { workspaceTrusted } from "../trust/trust";
+import { focusedPaths } from "../ui/focusedPaths";
 import { registerViewContainer } from "../views/views";
 import { onDidFilesChange } from "../workspace";
 import { AgentsActions, AgentsView } from "./AgentsView";
-import { AgentsPage } from "./AgentsPage";
+import { AgentsPage, loadRegistry } from "./AgentsPage";
+import { chooseAnswerAction } from "./AnswerBar";
 import { acceptAssist, discardAssist, startAssistViews } from "./assist/AssistBox";
 import { ASSIST_AGENT_SETTING, startInlineAssist } from "./assist/inlineAssist";
-import { addCustomAgent, agentHost, AGENTS_VIEW_ID, agentsLocation, confirm, currentThread, forgetToolServers, LOCATION_SETTING, newThread, openAgentsPage, renameThread, resumeFromAgent, SERVERS_SETTING, setAgentsPage, showThread, signInToAgent, stepThread, surface, switchThread, waitingCount } from "./agentsService";
+import { addCustomAgent, agentHost, AGENTS_VIEW_ID, agentsLocation, chooseToInstall, chooseToRemove, confirm, currentThread, forgetToolServers, LOCATION_SETTING, newThread, openAgentsPage, renameThread, resumeFromAgent, SERVERS_SETTING, setAgentsPage, showThread, signInToAgent, stepThread, surface, switchThread, waitingCount } from "./agentsService";
 import { registerChatCommands } from "./chatCommands";
 import { focusComposer } from "./Composer";
 import { activeFileAttachment, attach, pathAttachments, selectionAttachment, terminalAttachment, type Attachment } from "./context";
@@ -41,7 +44,9 @@ import { answerShown, focusCard } from "./PermissionCard";
 import { NOTIFICATIONS_SETTING, startNotifying } from "./notify";
 import { activeReview, startEditorReview } from "./review/editorReview";
 import { ReviewPage } from "./review/ReviewPage";
-import { deleteThread, discardWorktree, mergeWorktree, useNewWorktree, watchWorktrees } from "./worktree";
+import { hasBegun, togglePlan } from "./ThreadParts";
+import { onThread } from "./threadRows";
+import { deleteThread, discardWorktree, mergeWorktree, openWorktreeTerminal, useNewWorktree, watchWorktrees } from "./worktree";
 import { repositoryFor } from "../scm/scmService";
 import { accept, acceptAll, lastTurn, openChange, openReview, pageFocus, redoTurn, reject, rejectAll, REVIEW_PAGE_ID, setReviewPage, threadsWithChanges, undoTurn } from "./review/reviewService";
 
@@ -141,7 +146,11 @@ async function chooseOption(thread: AgentSession): Promise<void> {
 
 function registerCommands(): void {
   const command = (id: string, title: string, run: (arg?: unknown) => unknown, precondition?: string) => registerCommand({ id: `twominal.agents.${id}`, title, category: CATEGORY, run, ...(precondition ? { precondition } : {}) });
+  // In the list of threads, the one of the focused row.
+  const thread = "twominal.agents.threadShown || twominal.agents.threadFocused";
+  const worktree = "twominal.agents.inWorktree || twominal.agents.threadFocused";
   command("newThread", "New Thread", () => newThread());
+  command("openThread", "Open Thread", onThread((one) => showThread(one)), "twominal.agents.threadFocused");
   command("newThreadInWorktree", "New Thread in a Worktree...", async () => {
     const thread = await newThread();
     if (!thread) return;
@@ -152,7 +161,7 @@ function registerCommands(): void {
   command("switchThread", "Switch Thread...", switchThread);
   command("nextThread", "Next Thread", () => stepThread(1));
   command("previousThread", "Previous Thread", () => stepThread(-1));
-  command("renameThread", "Rename Thread...", () => currentThread.peek() && renameThread(currentThread.peek()!), "twominal.agents.threadShown");
+  command("renameThread", "Rename Thread...", onThread(renameThread), thread);
   command("manage", "Manage Agents", openAgentsPage);
   command("resume", "Resume Session From Agent...", resumeFromAgent);
   command("signIn", "Sign In to an Agent...", () => signInToAgent());
@@ -161,14 +170,28 @@ function registerCommands(): void {
   command("resetToolServers", "Ask Again About This Workspace's Tool Servers", forgetToolServers);
   command("toggleFollow", "Follow the Agent in the Editor", toggleFollow, "twominal.agents.threadShown");
   command("stop", "Stop the Turn or the Wait", () => currentThread.peek() && agentHost().halt(currentThread.peek()!), "twominal.agents.threadShown");
-  command("deleteThread", "Delete Thread...", () => currentThread.peek() && deleteThread(currentThread.peek()!), "twominal.agents.threadShown");
-  command("openAsLane", "Open the Thread as a Lane in the Harness", () => currentThread.peek() && openAsLane(currentThread.peek()!), "twominal.agents.threadShown");
-  command("saveHandoff", "Save a Handoff", () => currentThread.peek() && saveHandoff(currentThread.peek()!), "twominal.agents.threadShown");
+  command("deleteThread", "Delete Thread...", onThread(deleteThread), thread);
+  command("openAsLane", "Open the Thread as a Lane in the Harness", onThread(openAsLane), thread);
+  command("saveHandoff", "Save a Handoff", onThread(saveHandoff), thread);
+  command("stopAgent", "Stop the Agent of the Thread", onThread((one) => one.stop()), thread);
+  command("restart", "Restart the Agent of the Thread", onThread((one) => one.restart()), thread);
+  command("sendQueue", "Send the Waiting Messages Now", onThread((one) => one.queue.items.peek().length && one.resumeQueue()), thread);
+  command("togglePlan", "Show or Hide the Plan", onThread(togglePlan), thread);
+  command("chooseAnswerAction", "Choose What to Do With the Answer...", onThread(chooseAnswerAction), thread);
+  command("moveToWorktree", "Move the Thread to a New Worktree...", onThread((one) => {
+    if (hasBegun(one)) notifications.info("This thread has begun. It stays where it works.");
+    else if (!repositoryFor(one.home)) notifications.info("A worktree needs a Git repository, and this folder is in none.");
+    else return useNewWorktree(one);
+  }), thread);
+  command("openWorktreeTerminal", "Open Terminal in Worktree", onThread((one) => one.worktree.peek() && openWorktreeTerminal(one)), worktree);
+  command("install", "Install or Update an Agent...", chooseToInstall);
+  command("remove", "Remove an Agent...", chooseToRemove);
+  command("refreshRegistry", "Look for New Agents and Versions", () => loadRegistry(true));
   command("resumeFromHandoff", "Resume From a Handoff...", resumeFromHandoff);
   command("deleteHandoff", "Delete a Handoff...", deleteHandoff);
-  command("openInView", "Open the Lane in the Agents View", () => currentThread.peek() && showThread(currentThread.peek()), "twominal.agents.threadShown");
-  command("mergeWorktree", "Merge Worktree Back...", () => currentThread.peek() && mergeWorktree(currentThread.peek()!), "twominal.agents.inWorktree");
-  command("discardWorktree", "Discard Worktree...", () => currentThread.peek() && discardWorktree(currentThread.peek()!), "twominal.agents.inWorktree");
+  command("openInView", "Open the Lane in the Agents View", onThread((one) => showThread(one)), thread);
+  command("mergeWorktree", "Merge Worktree Back...", onThread(mergeWorktree), worktree);
+  command("discardWorktree", "Discard Worktree...", onThread(discardWorktree), worktree);
   command("focusPermission", "Go to the Permission Request", focusPermission, "twominal.agents.permissionWaits");
   command("allowOnce", "Allow Once", () => answer("once"), "twominal.agents.permissionWaits");
   command("allowForTurn", "Allow for This Turn", () => answer("turn"), "twominal.agents.permissionWaits");
@@ -192,6 +215,14 @@ function registerCommands(): void {
   command("setOption", "Choose Model, Effort and Other Options...", () => currentThread.peek() && chooseOption(currentThread.peek()!), "twominal.agents.threadShown");
 }
 
+// What the list of threads always had.
+const registerThreadKeys = () =>
+  registerDefaultKeybindings([
+    { command: "twominal.agents.renameThread", key: "f2", when: "twominal.agents.threadFocused" },
+    { command: "twominal.agents.deleteThread", key: "delete", when: "twominal.agents.threadFocused" },
+    { command: "twominal.agents.deleteThread", key: { mac: "cmd+backspace" }, when: "twominal.agents.threadFocused" },
+  ]);
+
 /** Adding to the message of the thread that the user works with, or of a new one (AP-3). */
 function registerContextCommands(): void {
   const add = async (items: readonly Attachment[], nothing: string) => {
@@ -206,7 +237,10 @@ function registerContextCommands(): void {
   const list = (item: Attachment | undefined) => (item ? [item] : []);
   const command = (id: string, title: string, run: (arg?: unknown) => unknown, f1 = true) => registerCommand({ id: `twominal.agents.${id}`, title, category: CATEGORY, f1, run });
   command("addSelection", "Add Selection to Thread", () => add(list(selectionAttachment() ?? activeFileAttachment()), "There is nothing to add: no file is open."));
-  command("addFile", "Add File to Thread", async (path) => add(typeof path === "string" ? await pathAttachments([path]) : list(activeFileAttachment()), "There is nothing to add: no file is open."));
+  command("addFile", "Add File to Thread", async (path) => {
+    const paths = typeof path === "string" ? [path] : focusedPaths();
+    await add(paths.length ? await pathAttachments(paths) : list(activeFileAttachment()), "There is nothing to add: no file is open.");
+  });
   command("addTerminal", "Add Terminal Output to Thread", () => add(list(terminalAttachment()), "There is nothing to add: no terminal shows any output."));
   MenuRegistry.appendMenuItem(MenuId.EditorContext, { command: { id: "twominal.agents.addSelection", title: "Add Selection to Thread" }, when: ContextKeyExpr.deserialize("editorHasSelection"), group: "1_agents" });
   MenuRegistry.appendMenuItem(MenuId.EditorContext, { command: { id: "twominal.agents.addFile", title: "Add File to Thread" }, when: ContextKeyExpr.deserialize("!editorHasSelection"), group: "1_agents" });
@@ -274,6 +308,7 @@ function registerAssistCommands(): void {
 
 export function startAgents(): void {
   registerCommands();
+  registerThreadKeys();
   registerChatCommands();
   registerAssistCommands();
   registerReviewCommands();

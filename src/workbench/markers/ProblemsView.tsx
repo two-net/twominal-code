@@ -12,6 +12,7 @@ import { showContextMenu } from "../ui/contextMenu";
 import { FileIcon } from "../ui/FileIcon";
 import { Codicon } from "../ui/labels";
 import { moveBetweenRows } from "../ui/rowKeys";
+import { rowKind } from "../ui/rowKind";
 import { vimActive } from "../vim/vimMode";
 import { relativeLabel, workspaceRelative } from "../workspace";
 import { markerPath, markersVersion, MarkerSeverity, readMarkers, PROBLEMS_VIEW_ID, type Marker } from "./markers";
@@ -25,6 +26,8 @@ export const problemsFilter = {
   activeFileOnly: signal(false),
 };
 const collapsed = signal<ReadonlySet<string>>(new Set());
+/** The problems of a row: one, or all those of a file. */
+export const problemRows = rowKind<readonly Marker[]>("problemFocus");
 let filterInput: HTMLInputElement | null = null;
 
 export function focusProblemsFilter(): void {
@@ -126,7 +129,7 @@ export function ProblemsView() {
         ) : (
           <>
             No results found with provided filter criteria.{" "}
-            <button type="button" class="link-button" onClick={clearFilters}>
+            <button type="button" class="link-button" onClick={() => void executeCommand("twominal.problems.clearFilters")}>
               Clear Filters
             </button>
           </>
@@ -143,7 +146,7 @@ export function ProblemsView() {
   );
 }
 
-function clearFilters(): void {
+export function clearFilters(): void {
   problemsFilter.text.value = "";
   problemsFilter.showErrors.value = true;
   problemsFilter.showWarnings.value = true;
@@ -163,6 +166,7 @@ function FileGroup({ group, first }: { group: MarkerGroup; first: boolean }) {
   return (
     <div class="problems-group" role="group">
       <div
+        ref={problemRows.row(group.markers)}
         class="problems-row problems-file"
         data-autofocus={first || undefined}
         role="treeitem"
@@ -170,6 +174,13 @@ function FileGroup({ group, first }: { group: MarkerGroup; first: boolean }) {
         tabIndex={0}
         title={group.path}
         onClick={toggle}
+        onContextMenu={(e) => {
+          e.preventDefault();
+          void showContextMenu([
+            { label: "Copy", command: "problems.action.copy", args: [group.markers] },
+            { label: "Copy Message", command: "problems.action.copyMessage", args: [group.markers] },
+          ]);
+        }}
         onKeyDown={(e) => {
           if (e.key === "Enter" || e.key === " " || e.key === (isCollapsed ? "ArrowRight" : "ArrowLeft")) {
             e.preventDefault();
@@ -195,6 +206,7 @@ function MarkerRow({ marker }: { marker: Marker }) {
   const open = (preview: boolean) => void openMarker(marker, { preview, preserveFocus: preview });
   return (
     <div
+      ref={problemRows.row([marker])}
       class="problems-row problems-marker"
       role="treeitem"
       tabIndex={0}
@@ -210,8 +222,8 @@ function MarkerRow({ marker }: { marker: Marker }) {
       onContextMenu={(e) => {
         e.preventDefault();
         void showContextMenu([
-          { label: "Copy", run: () => void navigator.clipboard.writeText(copyText(marker)) },
-          { label: "Copy Message", run: () => void navigator.clipboard.writeText(marker.message) },
+          { label: "Copy", command: "problems.action.copy", args: [[marker]] },
+          { label: "Copy Message", command: "problems.action.copyMessage", args: [[marker]] },
         ]);
       }}
     >
@@ -225,9 +237,10 @@ function MarkerRow({ marker }: { marker: Marker }) {
   );
 }
 
-function copyText(m: Marker): string {
-  return JSON.stringify(
-    {
+/** As VS Code copies them, for programs. */
+export const copyText = (markers: readonly Marker[]): string =>
+  JSON.stringify(
+    markers.map((m) => ({
       resource: m.resource.toString(),
       owner: m.owner,
       code: codeOf(m),
@@ -238,11 +251,10 @@ function copyText(m: Marker): string {
       startColumn: m.startColumn,
       endLineNumber: m.endLineNumber,
       endColumn: m.endColumn,
-    },
+    })),
     null,
     "\t",
   );
-}
 
 function onListKey(e: KeyboardEvent): void {
   if (e.key === "/" && vimActive.peek()) {
@@ -286,11 +298,11 @@ export function ProblemsActions() {
         aria-label="More Filters"
         onClick={() =>
           void showContextMenu([
-            { label: "Show Errors", checked: f.showErrors.peek(), run: () => (f.showErrors.value = !f.showErrors.peek()) },
-            { label: "Show Warnings", checked: f.showWarnings.peek(), run: () => (f.showWarnings.value = !f.showWarnings.peek()) },
-            { label: "Show Infos", checked: f.showInfos.peek(), run: () => (f.showInfos.value = !f.showInfos.peek()) },
+            { label: "Show Errors", checked: f.showErrors.peek(), command: `workbench.actions.${PROBLEMS_VIEW_ID}.toggleErrors` },
+            { label: "Show Warnings", checked: f.showWarnings.peek(), command: `workbench.actions.${PROBLEMS_VIEW_ID}.toggleWarnings` },
+            { label: "Show Infos", checked: f.showInfos.peek(), command: `workbench.actions.${PROBLEMS_VIEW_ID}.toggleInfos` },
             "-",
-            { label: "Show Active File Only", checked: f.activeFileOnly.peek(), run: () => (f.activeFileOnly.value = !f.activeFileOnly.peek()) },
+            { label: "Show Active File Only", checked: f.activeFileOnly.peek(), command: `workbench.actions.${PROBLEMS_VIEW_ID}.toggleActiveFile` },
           ])
         }
       >

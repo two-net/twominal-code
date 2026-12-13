@@ -355,7 +355,11 @@ They apply while the Harness has the focus, and can be changed like all others.
 
 ## Without a mouse
 
-You can reach all parts of the window, and everything in them, with the keyboard. The default keys are VS Code's:
+You can reach all parts of the window, and everything in them, with the keyboard.
+
+Every action is a command. You find it in the Command Palette (**⇧⌘P**), and can give it a key in the Keyboard Shortcuts editor (**⌘K ⌘S**). Commands about a row, such as **Debug: Copy Value**, are in the palette while that row has the focus.
+
+The default keys are VS Code's:
 
 | Keys | What they do |
 | --- | --- |
@@ -364,6 +368,7 @@ You can reach all parts of the window, and everything in them, with the keyboard
 | **⇧F10** or the Menu key | Open the context menu of what has the focus |
 | **⌘K ⌘I** | Show what a hover says about it, and go there. Escape goes back |
 | **⌥↑**, **⌥↓** in a list | Move the focus and keep the selection. **⇧⌘↩** adds the row to it |
+| **⇧⌘O** in a terminal | Choose a link in its output, and open it |
 | **⌘K ⇧⌘N** | Go to the notifications. **⌘⌫** clears one, Escape closes the list |
 
 Dividers move with **Increase Current View Size** and **Decrease Current View Size**, and with commands of the same kind for the width and the height. They act on what has the focus, and have no keys until you give them some.

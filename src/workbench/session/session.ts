@@ -13,8 +13,7 @@ import { effect } from "@preact/signals";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { backups } from "../../editor-core/backups";
-import { appQuit, errorMessage, quitAck, quitReply, workspaceStateRead, workspaceStateWrite } from "../../platform/ipc";
-import { registerCommand } from "../commands";
+import { errorMessage, quitAck, quitReply, workspaceStateRead, workspaceStateWrite } from "../../platform/ipc";
 import { registerSettings } from "../config/schema";
 import { settingValue } from "../config/settingValue";
 import { activeEditorTick } from "../editor/activeEditor";
@@ -367,6 +366,4 @@ export function startSession(): void {
     }
     await quitReply(proceed);
   });
-
-  registerCommand({ id: "workbench.action.quit", title: "Quit", run: () => appQuit() });
 }

@@ -4,6 +4,7 @@ import { effect, signal, untracked } from "@preact/signals";
 import { basename } from "../../base/paths";
 import type { monaco } from "../../editor-core/monaco";
 import { ago } from "../agents/agentText";
+import { executeCommand } from "../commands";
 import { editors } from "../editor/editors";
 import { FileIcon } from "../ui/FileIcon";
 import { plainText } from "../ui/hover";
@@ -11,6 +12,7 @@ import { Codicon } from "../ui/labels";
 import { Tree, type TreeRow } from "../ui/Tree";
 import { TreeModel, type TreeNode } from "../ui/treeModel";
 import { relativeLabel } from "../workspace";
+import { enterThread } from "./commentEditor";
 import { compareThreads, lineOf, threads, threadsVersion, written, type CommentThread } from "./comments";
 
 type Item = { id: string; uri: monaco.Uri; thread?: CommentThread };
@@ -20,6 +22,7 @@ export const showResolved = signal(true);
 
 const listed = (): CommentThread[] => written().filter((thread) => showResolved.value || !thread.info.peek().resolved).sort(compareThreads);
 
+export const collapseFiles = (): void => model.collapseAll();
 const model = new TreeModel<Item>({
   children: async (parent) => {
     const all = untracked(listed);
@@ -68,6 +71,7 @@ async function open({ value: { uri, thread } }: TreeNode<Item>, keep: boolean): 
   const line = Math.max(1, lineOf({ range }));
   await editors.openPlace(uri, { preserveFocus: keep, selection: { startLineNumber: line, startColumn: 1, endLineNumber: line, endColumn: 1 } });
   thread.setOpen(true);
+  if (!keep) enterThread(false, thread);
 }
 
 export function CommentsView() {
@@ -79,10 +83,10 @@ export function CommentsActions() {
   const all = showResolved.value;
   return (
     <>
-      <button type="button" class={`action-button${all ? "" : " checked"}`} title="Show Only Unresolved Comments" aria-label="Show Only Unresolved Comments" aria-pressed={!all} onClick={() => (showResolved.value = !all)}>
+      <button type="button" class={`action-button${all ? "" : " checked"}`} title="Show Only Unresolved Comments" aria-label="Show Only Unresolved Comments" aria-pressed={!all} onClick={() => void executeCommand("twominal.comments.toggleResolved")}>
         <Codicon name="filter" />
       </button>
-      <button type="button" class="action-button" title="Collapse All" aria-label="Collapse All" onClick={() => model.collapseAll()}>
+      <button type="button" class="action-button" title="Collapse All" aria-label="Collapse All" onClick={() => void executeCommand("twominal.comments.collapseFiles")}>
         <Codicon name="collapse-all" />
       </button>
     </>

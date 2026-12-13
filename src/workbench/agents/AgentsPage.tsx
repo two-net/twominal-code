@@ -14,7 +14,7 @@ import { Codicon } from "../ui/labels";
 import { workspaceFolders } from "../workspace";
 import { addCustomAgent, agentHost, installAgent, installErrors, newThread, removeAgent, removeCustomAgent, SERVERS_SETTING, signInToAgent } from "./agentsService";
 
-const loadRegistry = (refresh: boolean) =>
+export const loadRegistry = (refresh: boolean) =>
   agentHost()
     .catalog.loadRegistry(refresh)
     .catch((error) => notifications.error(`Cannot read the registry of agents: ${errorMessage(error)}`));

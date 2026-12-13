@@ -1,7 +1,6 @@
 // The Extensions view, its settings and its commands (SRS EXT-2, EXT-14,
 // WB-12). The extensions themselves are in src/extension-host.
 
-import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { onExtensionsChanged } from "../../platform/ipc";
 import { executeCommand, registerCommand } from "../commands";
@@ -13,9 +12,10 @@ import { product } from "../product";
 import { workspaceMemento } from "../session/session";
 import { openViewContainer, registerViewContainer } from "../views/views";
 import { ExtensionPage } from "./ExtensionPage";
-import { openExtensionPage, setExtensionPage } from "./extensionPages";
-import { AUTO_CHECK_SETTING, AUTO_UPDATE_SETTING, UNTRUSTED_SETTING, checkDaily, checkForUpdates, extensionCatalog, installExtension, installFromVsix, loadExtensions, removeExtension, updateAll } from "./extensionsService";
-import { ExtensionsView, ExtensionsViewActions, focusExtensionSearch, searchExtensions } from "./ExtensionsView";
+import { registerExtensionActions } from "./extensionCommands";
+import { setExtensionPage } from "./extensionPages";
+import { AUTO_CHECK_SETTING, AUTO_UPDATE_SETTING, UNTRUSTED_SETTING, checkDaily, checkForUpdates, extensionCatalog, installFromVsix, loadExtensions, updateAll } from "./extensionsService";
+import { ExtensionsView, ExtensionsViewActions, filterBy, focusExtensionSearch, searchExtensions, showExtensionFilters } from "./ExtensionsView";
 import { startEditorPoints } from "./editorPoints";
 import { manageModelAccess } from "./host/ai";
 import { restartExtensions } from "./host/hostService";
@@ -88,6 +88,7 @@ export function startExtensions(): void {
     ["showInstalledExtensions", "Show Installed Extensions", () => show("@installed ")],
     ["showEnabledExtensions", "Show Enabled Extensions", () => show("@enabled ")],
     ["showDisabledExtensions", "Show Disabled Extensions", () => show("@disabled ")],
+    ["listBuiltInExtensions", "Show Built-in Extensions", () => show("@builtin ")],
     ["listOutdatedExtensions", "Show Extensions with Updates", () => show("@updates ")],
     ["showPopularExtensions", "Show Popular Extensions", () => show("@popular ")],
     ["installExtensions", "Install Extensions", () => (show(""), requestAnimationFrame(focusExtensionSearch))],
@@ -105,24 +106,32 @@ export function startExtensions(): void {
     ["updateAllExtensions", "Update All Extensions", async () => void ((await checkForUpdates()) ? await updateAll() : notifications.info("All extensions are up to date.", { source: CATEGORY }))],
   ];
   for (const [id, title, run] of commands) registerCommand({ id: `workbench.extensions.action.${id}`, title, category: CATEGORY, run });
-  registerCommand({ id: "workbench.extensions.action.copyExtensionId", title: "Copy Extension ID", f1: false, run: (id: string) => writeText(id) });
+  const filter = (part: "sort" | "category", value: string) => {
+    openViewContainer(EXTENSIONS_ID, true);
+    filterBy(part, value);
+  };
+  for (const [id, title, value] of [
+    ["installs", "Sort by Install Count", "installs"],
+    ["rating", "Sort by Rating", "rating"],
+    ["updateDate", "Sort by Updated Date", "updatedDate"],
+  ] as const) {
+    registerCommand({ id: `extensions.sort.${id}`, title, category: CATEGORY, run: () => filter("sort", value) });
+  }
+  registerCommand({
+    id: "twominal.extensions.filter",
+    title: "Filter Extensions...",
+    category: CATEGORY,
+    run: () => {
+      openViewContainer(EXTENSIONS_ID, true);
+      showExtensionFilters();
+    },
+  });
   registerCommand({ id: "workbench.action.chat.manageLanguageModelAccess", title: "Manage Access to Agents as Language Models...", category: CATEGORY, run: manageModelAccess });
   registerCommand({ id: "workbench.action.showRuntimeExtensions", title: "Show Running Extensions", category: "Developer", run: openRunningExtensions });
   registerCommand({ id: "workbench.action.restartExtensionHost", title: "Restart Extension Host", category: "Developer", run: () => restartExtensions() });
   // Other features and settings open these by VS Code's names.
   registerCommand({ id: "workbench.extensions.search", title: "Search Extensions", f1: false, run: (text: unknown) => show(typeof text === "string" ? text : "") });
-  registerCommand({ id: "extension.open", title: "Open Extension", f1: false, run: (id: unknown) => typeof id === "string" && openExtensionPage(id, false) });
-  registerCommand({ id: "workbench.extensions.installExtension", title: "Install Extension", f1: false, run: (id: unknown) => typeof id === "string" && installExtension(id) });
-  registerCommand({
-    id: "workbench.extensions.uninstallExtension",
-    title: "Uninstall Extension",
-    f1: false,
-    run: async (id: unknown) => {
-      const entry = typeof id === "string" ? extensionCatalog.entry(id) : undefined;
-      if (!entry) throw new Error(`The extension ${String(id)} is not installed.`);
-      await removeExtension(entry);
-    },
-  });
+  registerExtensionActions();
   // Both take a file or several, or ask for them.
   registerCommand({
     id: "workbench.extensions.command.installFromVSIX",

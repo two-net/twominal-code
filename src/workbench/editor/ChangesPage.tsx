@@ -2,17 +2,19 @@
 // a section with its difference, as high as it needs to be. Only those near
 // the part in view have an editor.
 
-import { signal } from "@preact/signals";
+import { signal, type Signal } from "@preact/signals";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { basename } from "../../base/paths";
 import { editorOptions, monaco } from "../../editor-core/monaco";
 import type { TextFile } from "../../editor-core/textFile";
 import { textFiles } from "../../editor-core/textFiles";
 import { errorMessage } from "../../platform/ipc";
+import { executeCommand } from "../commands";
 import { configuration } from "../config/configuration";
 import { FileIcon } from "../ui/FileIcon";
 import { Codicon } from "../ui/labels";
 import { folderOf } from "../ui/paths";
+import { rowKind } from "../ui/rowKind";
 import { workspaceFolders } from "../workspace";
 import type { CustomInput } from "./editors";
 
@@ -32,16 +34,29 @@ const FIRST_HEIGHT = 120;
 /** How high one can get. It scrolls in itself from there. */
 const MAX_HEIGHT = 20_000;
 
+/** The file whose header has the focus. */
+export const changedFiles = rowKind<ChangeOfFile>("twominal.changedFileFocused");
+
+/** Which files of a page are folded. */
+const pagesFolded = new WeakMap<object, { count: number; folded: Signal<ReadonlySet<number>> }>();
+export const isChangesPage = (input: object) => pagesFolded.has(input);
+export function foldChanges(input: object, fold: boolean): void {
+  const page = pagesFolded.get(input);
+  if (page) page.folded.value = new Set(fold ? Array(page.count).keys() : []);
+}
+
 let pages = 0;
 /** The tab with these changes. */
 export function changesInput(title: string, changes: readonly ChangeOfFile[]): CustomInput {
   const folded = signal<ReadonlySet<number>>(new Set());
   const key = changes.map(({ label, original, modified }) => [label, original, modified].join(" ")).join("\n");
-  return { kind: "custom", id: `changes:${title}:${key || ++pages}`, title, icon: "diff-multiple", type: "multiDiffEditor", render: () => <ChangesPage title={title} changes={changes} folded={folded} /> };
+  const input: CustomInput = { kind: "custom", id: `changes:${title}:${key || ++pages}`, title, icon: "diff-multiple", type: "multiDiffEditor", render: () => <ChangesPage title={title} changes={changes} folded={folded} /> };
+  pagesFolded.set(input, { count: changes.length, folded });
+  return input;
 }
 
-function ChangesPage({ title, changes, folded }: { title: string; changes: readonly ChangeOfFile[]; folded: ReturnType<typeof signal<ReadonlySet<number>>> }) {
-  const shut = folded.value!;
+function ChangesPage({ title, changes, folded }: { title: string; changes: readonly ChangeOfFile[]; folded: Signal<ReadonlySet<number>> }) {
+  const shut = folded.value;
   const all = shut.size === changes.length;
   return (
     <div class="changes-page" tabIndex={0} data-autofocus aria-label={title}>
@@ -71,16 +86,10 @@ function ChangesPage({ title, changes, folded }: { title: string; changes: reado
 function Section({ change, folded, toggle }: { change: ChangeOfFile; folded: boolean; toggle: () => void }) {
   const { label, original, modified } = change;
   const folder = folderOf(label.scheme === "file" ? label.fsPath : label.path, workspaceFolders.value);
-  // Loaded only when it is used: the commands that open things know this page.
-  const open = async (what: "file" | "diff") => {
-    const { openDiff } = await import("./openCommands");
-    if (what === "diff") return openDiff(original, modified, undefined, { preview: false });
-    const { editors } = await import("./editors");
-    await editors.openPlace(modified ?? label, { preview: false });
-  };
   return (
     <section class="changes-file" aria-label={basename(label.path)}>
       <div
+        ref={changedFiles.row(change)}
         class="changes-file-header"
         role="button"
         tabIndex={0}
@@ -98,12 +107,12 @@ function Section({ change, folded, toggle }: { change: ChangeOfFile; folded: boo
         <span class={modified ? undefined : "deleted"}>{basename(label.path)}</span>
         <span class="changes-file-folder">{[folder, !modified ? "Deleted" : !original ? "Added" : ""].filter(Boolean).join(" • ")}</span>
         {modified && original && (
-          <button class="action-button" title="Open Changes" aria-label="Open Changes" onClick={(e) => (e.stopPropagation(), void open("diff"))}>
+          <button class="action-button" title="Open Changes" aria-label="Open Changes" onClick={(e) => (e.stopPropagation(), void executeCommand("twominal.changes.openChanges", change))}>
             <Codicon name="git-compare" />
           </button>
         )}
         {modified && (
-          <button class="action-button" title="Open File" aria-label="Open File" onClick={(e) => (e.stopPropagation(), void open("file"))}>
+          <button class="action-button" title="Open File" aria-label="Open File" onClick={(e) => (e.stopPropagation(), void executeCommand("multiDiffEditor.goToFile", change))}>
             <Codicon name="go-to-file" />
           </button>
         )}

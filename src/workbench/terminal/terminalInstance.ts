@@ -36,7 +36,7 @@ import { keybindingService } from "../services";
 import { activeTheme } from "../themes/themeService";
 import { resolveColor } from "../themes/workbenchColors";
 import type { ItemIcon } from "../ui/FileIcon";
-import { findPathCandidates, formatTerminalMessage, formatTitle, programName, resolveOutputPath } from "./terminalModel";
+import { findPathCandidates, formatTerminalMessage, formatTitle, programName, resolveOutputPath, WEB_LINK, webLinksIn } from "./terminalModel";
 import { fontWithFeatures, redrawNewAtlas, renderers } from "./terminalGlyphs";
 import { LigatureFinder, longestLigature } from "./terminalLigatures";
 import { changesFor } from "./environment";
@@ -198,7 +198,7 @@ export class TerminalInstance {
     this.xterm.loadAddon(this.search);
     this.xterm.loadAddon(new Unicode11Addon());
     this.xterm.unicode.activeVersion = "11";
-    this.xterm.loadAddon(new WebLinksAddon((event, uri) => this.openLink(event, () => void openUrl(uri))));
+    this.xterm.loadAddon(new WebLinksAddon((event, uri) => this.openLink(event, () => void openUrl(uri)), { urlRegex: WEB_LINK }));
     this.xterm.registerLinkProvider({ provideLinks: (line, callback) => void this.fileLinks(line).then(callback) });
     this.xterm.registerLinkProvider({ provideLinks: (line, callback) => void this.otherLinks(line).then(callback, () => callback(undefined)) });
     this.xterm.attachCustomKeyEventHandler((e) => this.onKey(e));
@@ -529,27 +529,49 @@ export class TerminalInstance {
     const line = this.xterm.buffer.active.getLine(lineNumber - 1);
     if (!line) return undefined;
     const text = line.translateToString(true);
+    const links = (await this.filesIn(text)).map(
+      ({ start, length, open }): ILink => ({
+        range: { start: { x: start + 1, y: lineNumber }, end: { x: start + length, y: lineNumber } },
+        text: text.slice(start, start + length),
+        decorations: { pointerCursor: true, underline: true },
+        activate: (event) => this.openLink(event, open),
+      }),
+    );
+    return links.length ? links : undefined;
+  }
+
+  private async filesIn(text: string): Promise<FoundLink[]> {
     const base = this.cwd.peek() ?? this.launch.cwd;
-    const links: ILink[] = [];
+    const links: FoundLink[] = [];
     for (const match of findPathCandidates(text).slice(0, 10)) {
       const path = resolveOutputPath(match.path, base);
       if (!path || !(await isFile(path))) continue;
-      links.push({
-        range: { start: { x: match.start + 1, y: lineNumber }, end: { x: match.end, y: lineNumber } },
-        text: match.text,
-        decorations: { pointerCursor: true, underline: true },
-        activate: (event) =>
-          this.openLink(event, () => {
-            const line = match.line ?? 1;
-            const column = match.column ?? 1;
-            void editors.openFile(path, {
-              preview: false,
-              selection: { startLineNumber: line, startColumn: column, endLineNumber: line, endColumn: column },
-            });
-          }),
-      });
+      const { start, end, line = 1, column = 1 } = match;
+      const selection = { startLineNumber: line, startColumn: column, endLineNumber: line, endColumn: column };
+      links.push({ start, length: end - start, open: () => void editors.openFile(path, { preview: false, selection }) });
     }
-    return links.length ? links : undefined;
+    return links;
+  }
+
+  /** The links in the last lines of the output, the newest first. Each text is there once. */
+  async detectedLinks(): Promise<DetectedLink[]> {
+    const buffer = this.xterm.buffer.active;
+    const lines: string[] = [];
+    for (let row = buffer.length - 1; row >= 0 && buffer.length - row <= LINES_WITH_LINKS; row--) {
+      if (buffer.getLine(row)?.isWrapped) continue;
+      const { text } = wrappedLine(buffer, row);
+      if (text) lines.push(text);
+    }
+    const found = await Promise.all(
+      lines.map(async (text) => {
+        const web = webLinksIn(text).map(({ start, url }) => ({ start, length: url.length, kind: "web" as const, open: () => void openUrl(url) }));
+        const files = (await this.filesIn(text)).map((link) => ({ ...link, kind: "file" as const }));
+        const others = (await Promise.all([...linkSources].map((source) => source(this, text).catch(() => [])))).flat().map((link) => ({ ...link, kind: "other" as const }));
+        return [...web, ...files, ...others].sort((a, b) => b.start - a.start).map(({ start, length, kind, open }) => ({ text: text.slice(start, start + length), kind, open }));
+      }),
+    );
+    const seen = new Set<string>();
+    return found.flat().filter(({ text }) => !seen.has(text) && seen.add(text));
   }
 
   /** Links that others find in a line, which may go over several rows. */
@@ -606,6 +628,11 @@ export class TerminalInstance {
       if (selected.trim() && !selected.includes("\n")) this.findQuery.value = selected;
     }
     this.findVisible.value = true;
+  }
+
+  toggleFindOption(name: "regex" | "wholeWord" | "caseSensitive"): void {
+    this.findOptions.value = { ...this.findOptions.peek(), [name]: !this.findOptions.peek()[name] };
+    if (this.findVisible.peek()) this.find(false, true);
   }
 
   hideFind(): void {
@@ -782,6 +809,14 @@ export interface FoundLink {
   tooltip?: string;
   open(): void;
 }
+/** A link in the output, to choose from a list. */
+export interface DetectedLink {
+  text: string;
+  kind: "web" | "file" | "other";
+  open(): void;
+}
+/** How many rows of the output are searched for a list of links. */
+const LINES_WITH_LINKS = 1000;
 /** Who looks for links, besides the terminal. */
 export const linkSources = new Set<(terminal: TerminalInstance, line: string) => Promise<FoundLink[]>>();
 

@@ -7,6 +7,7 @@ import { settingValue } from "../config/settingValue";
 import { editors, inputPath } from "../editor/editors";
 import { layout } from "../layout/layout";
 import { Panes, Welcomes } from "../views/Panes";
+import { addFocusedPaths, focusedPaths } from "../ui/focusedPaths";
 import { openViewContainer, registerViewContainer } from "../views/views";
 import { folderOf, onDidFilesChange, workbenchState, workspaceFolders, workspaceName } from "../workspace";
 import { explorer } from "./explorer";
@@ -59,20 +60,22 @@ function ExplorerPanes() {
 }
 
 function registerExplorerCommands(): void {
+  addFocusedPaths(() => (explorer.viewFocused.peek() ? explorer.targets().map(({ path }) => path) : []));
   const ifFolder = (run: () => unknown) => () => (explorer.model ? run() : undefined);
-  registerCommand({ id: "explorer.newFile", title: "New File...", category: "File", run: ifFolder(() => revealThen(() => explorer.startNew(false))) });
-  registerCommand({ id: "explorer.newFolder", title: "New Folder...", category: "File", run: ifFolder(() => revealThen(() => explorer.startNew(true))) });
-  registerCommand({ id: "renameFile", title: "Rename...", f1: false, run: ifFolder(() => explorer.startRename()) });
-  registerCommand({ id: "moveFileToTrash", title: "Delete", f1: false, run: ifFolder(() => explorer.delete(true)) });
-  registerCommand({ id: "deleteFile", title: "Delete Permanently", f1: false, run: ifFolder(() => explorer.delete(false)) });
-  registerCommand({ id: "filesExplorer.cut", title: "Cut", f1: false, run: ifFolder(() => explorer.setClipboard(true)) });
-  registerCommand({ id: "filesExplorer.copy", title: "Copy", f1: false, run: ifFolder(() => explorer.setClipboard(false)) });
-  registerCommand({ id: "filesExplorer.paste", title: "Paste", f1: false, run: ifFolder(() => explorer.paste()) });
-  registerCommand({ id: "filesExplorer.cancelCut", title: "Cancel Cut", f1: false, run: () => (explorer.clipboard.value = undefined) });
+  registerCommand({ id: "explorer.newFile", title: "New File...", category: "Explorer", run: ifFolder(() => revealThen(() => explorer.startNew(false))) });
+  registerCommand({ id: "explorer.newFolder", title: "New Folder...", category: "Explorer", run: ifFolder(() => revealThen(() => explorer.startNew(true))) });
+  registerCommand({ id: "renameFile", title: "Rename...", category: "File", precondition: "filesExplorerFocus", run: ifFolder(() => explorer.startRename()) });
+  registerCommand({ id: "moveFileToTrash", title: "Delete", category: "File", precondition: "filesExplorerFocus", run: ifFolder(() => explorer.delete(true)) });
+  registerCommand({ id: "deleteFile", title: "Delete Permanently", category: "File", precondition: "filesExplorerFocus", run: ifFolder(() => explorer.delete(false)) });
+  registerCommand({ id: "filesExplorer.cut", title: "Cut", category: "File", precondition: "filesExplorerFocus", run: ifFolder(() => explorer.setClipboard(true)) });
+  registerCommand({ id: "filesExplorer.copy", title: "Copy", category: "File", precondition: "filesExplorerFocus", run: ifFolder(() => explorer.setClipboard(false)) });
+  registerCommand({ id: "filesExplorer.paste", title: "Paste", category: "File", precondition: "filesExplorerFocus", run: ifFolder(() => explorer.paste()) });
+  registerCommand({ id: "filesExplorer.cancelCut", title: "Cancel Cut", category: "File", precondition: "explorerResourceCut", run: () => (explorer.clipboard.value = undefined) });
   registerCommand({
     id: "explorer.openToSide",
     title: "Open to the Side",
-    f1: false,
+    category: "File",
+    precondition: "filesExplorerFocus",
     run: async () => {
       for (const item of explorer.targets()) {
         if (item.isDirectory) continue;
@@ -109,7 +112,7 @@ function registerExplorerCommands(): void {
     category: "File",
     run: async (arg?: unknown) => {
       const input = editors.activeInput;
-      const path = typeof arg === "string" ? arg : input ? inputPath(input) : undefined;
+      const path = typeof arg === "string" ? arg : (focusedPaths()[0] ?? (input && inputPath(input)));
       if (!path) return;
       openViewContainer(EXPLORER_ID, false);
       sectionExpanded.value = true;

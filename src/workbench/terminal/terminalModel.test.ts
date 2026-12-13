@@ -14,7 +14,16 @@ import {
   resizePanes,
   resolveOutputPath,
   startingFolder,
+  webLinksIn,
 } from "./terminalModel";
+
+it("finds the pages that a line links to", () => {
+  expect(webLinksIn("Local: http://localhost:5173/, docs at (https://example.com/a?b=c).")).toEqual([
+    { start: 7, url: "http://localhost:5173/" },
+    { start: 40, url: "https://example.com/a?b=c" },
+  ]);
+  expect(webLinksIn("no link, only http://")).toEqual([]);
+});
 
 describe("profiles", () => {
   it("lists a platform's profiles, hiding null entries", () => {

@@ -46,16 +46,16 @@ const titleOf = ({ asker, service, signedIn }: Wish) => (signedIn ? `Grant acces
 async function showMenu(): Promise<void> {
   const all = await accounts();
   const items: ContextMenuItem[] = [
-    ...wishes.peek().map((wish) => ({ label: titleOf(wish), run: () => report(() => grant(wish)) })),
+    ...wishes.peek().map((wish) => ({ label: titleOf(wish), choice: () => report(() => grant(wish)) })),
     "-",
     ...all.map((one) => ({
       label: `${one.account.label} (${one.service.label})`,
       items: [
-        { label: "Manage Trusted Extensions", run: () => report(() => manage(one)) },
-        { label: "Sign Out", run: () => report(() => signOut(one)) },
+        { label: "Manage Trusted Extensions", choice: () => report(() => manage(one)) },
+        { label: "Sign Out", choice: () => report(() => signOut(one)) },
       ],
     })),
-    ...(all.length ? [] : [{ label: "You are not signed in to any accounts", enabled: false }]),
+    ...(all.length ? [] : [{ label: "You are not signed in to any accounts", enabled: false as const }]),
   ];
   await showContextMenu(items);
 }
@@ -88,6 +88,18 @@ async function signOut({ service, account }: Account): Promise<void> {
 
 export function startAccounts(): void {
   registerCommand({ id: "workbench.action.showAccountsMenu", title: "Show Accounts Menu", category: CATEGORY, run: showMenu });
+  registerCommand({
+    id: "twominal.accounts.grant",
+    title: "Answer an Extension That Asks for an Account...",
+    category: CATEGORY,
+    run: () =>
+      report(async () => {
+        const items = wishes.peek().map((wish) => ({ label: titleOf(wish), wish }));
+        if (!items.length) return void notifications.info("No extension asks for an account.");
+        const picked = await quickInput.pick(items, { placeholder: "Choose what to answer" });
+        if (picked) await grant(picked.wish);
+      }),
+  });
   registerCommand({
     id: "workbench.action.manageTrustedExtensionsForAccount",
     title: "Manage Trusted Extensions For Account",

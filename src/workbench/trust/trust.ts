@@ -158,11 +158,11 @@ export async function requestTrust(reason: string): Promise<boolean> {
   return (answer === ok || answer === "Ok") && (await trustWorkspace());
 }
 
-/** Once the window is up: asks whether the user trusts a folder they have not been asked about. */
-export async function askForTrust(): Promise<void> {
+/** Once the window is up: asks whether the user trusts a folder they have not been asked about. `wanted`: the user wants to be asked. */
+export async function askForTrust(wanted = false): Promise<void> {
   if (workspaceTrusted.peek() || !pathsToTrust.peek().length) return;
   const when = settingValue<string>(STARTUP_PROMPT, "once");
-  if (when === "never" || (when === "once" && workspaceMemento.get(ASKED_KEY))) return;
+  if (!wanted && (when === "never" || (when === "once" && workspaceMemento.get(ASKED_KEY)))) return;
   const parent = parentToTrust();
   const yes = pathsToTrust.peek().length === 1 ? "Trust Folder" : "Trust Workspace";
   const no = "Restricted Mode";

@@ -108,7 +108,7 @@ export function PaneActions({ pane }: { pane: Pane }) {
 export function showPaneMenu(container: string): void {
   const all = possiblePanes(container);
   const shown = all.filter((pane) => !isHidden(pane)).length;
-  void showContextMenu(all.map((pane) => ({ label: pane.name, checked: !isHidden(pane), enabled: isHidden(pane) || shown > 1, run: () => setPaneState(pane.id, { hidden: !isHidden(pane) }) })));
+  void showContextMenu(all.map((pane) => ({ label: pane.name, checked: !isHidden(pane), enabled: isHidden(pane) || shown > 1, command: `${pane.id}.toggleVisibility` })));
 }
 
 interface Shown {

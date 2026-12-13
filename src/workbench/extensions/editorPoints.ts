@@ -11,6 +11,8 @@ import { matchGlob } from "../../base/glob";
 import { basename, extname } from "../../base/paths";
 import { monaco } from "../../editor-core/monaco";
 import { registerCommand } from "../commands";
+import { activateGiven } from "../editor/editorArgs";
+import { focusedPaths } from "../ui/focusedPaths";
 import { configuration } from "../config/configuration";
 import { registerSettings } from "../config/schema";
 import { settingValue } from "../config/settingValue";
@@ -209,11 +211,14 @@ export function startEditorPoints(): void {
       category: "Workbench › Editor Management",
     },
   ]);
-  registerCommand({ id: "workbench.action.reopenWithEditor", title: "Reopen Editor With...", category: "View", run: (type?: unknown) => reopenWith(typeof type === "string" ? type : undefined) });
+  registerCommand({ id: "workbench.action.reopenWithEditor", title: "Reopen Editor With...", category: "View", run: (...args: unknown[]) => {
+    activateGiven(args);
+    return reopenWith(args.find((arg) => typeof arg === "string"));
+  } });
   // The name that extensions use.
   registerCommand({ id: "reopenActiveEditorWith", title: "Reopen Editor With", f1: false, run: (type: unknown) => reopenWith(typeof type === "string" ? type : undefined) });
   registerCommand({ id: "workbench.action.reopenTextEditor", title: "Reopen Editor with Text Editor", category: "View", run: () => reopenWith(OWN_EDITOR) });
-  registerCommand({ id: "explorer.openWith", title: "Open With...", f1: false, run: (given: unknown) => openWith(given) });
+  registerCommand({ id: "explorer.openWith", title: "Open With...", category: "File", precondition: "filesExplorerFocus && !explorerResourceIsFolder", run: (given: unknown) => openWith(given ?? focusedPaths()[0]) });
   // Extensions offer their own buttons for switching with it.
   const available = createContextKey("activeEditorAvailableEditorIds", "");
   effect(() => {

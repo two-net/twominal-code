@@ -2,9 +2,11 @@
 // changed, and one on an item of an extension does what the extension says.
 
 import { basename } from "../../base/paths";
+import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { monaco } from "../../editor-core/monaco";
 import { errorMessage } from "../../platform/ipc";
 import { ago } from "../agents/agentText";
+import { executeCommand, registerCommand } from "../commands";
 import { settingValue } from "../config/settingValue";
 import { fileDecoration } from "../decorations/decorations";
 import { openDiff } from "../editor/openCommands";
@@ -16,15 +18,18 @@ import { showContextMenu, type ContextMenuItem } from "../ui/contextMenu";
 import { AnyIcon } from "../ui/FileIcon";
 import { Codicon } from "../ui/labels";
 import { MenuActions } from "../ui/MenuActions";
+import { rowKind } from "../ui/rowKind";
 import { Tree, type TreeRow } from "../ui/Tree";
 import type { TreeNode } from "../ui/treeModel";
 import { compareWithFile, hashOf, openAt, openCommit, textAt, titleOf, type OpenWhere } from "./gitTimeline";
-import { following, forWorkspace, hasWorkspaceSource, hiddenSources, model, reading, readMore, refresh, sources, target, timeline, toggleSource, type TimelineItem } from "./timeline";
+import { following, forWorkspace, hasWorkspaceSource, hiddenSources, model, reading, readMore, sources, target, timeline, toggleSource, type TimelineItem } from "./timeline";
 
 type Shown = Exclude<TimelineItem, { kind: "more" }>;
 
 const tell = (work: Promise<unknown>) => void work.catch((error: unknown) => notifications.error(errorMessage(error)));
-const copy = (text: string) => tell(navigator.clipboard.writeText(text));
+const copy = (text: string) => tell(writeText(text));
+
+const timelineRows = rowKind<TimelineItem>("timelineItemFocused");
 
 function rowOf({ value }: TreeNode<TimelineItem>): TreeRow {
   if (value.kind === "more") return { label: "Load more", text: "Load more", icon: <Codicon name="more" /> };
@@ -82,9 +87,16 @@ function compareItems(item: Shown): ContextMenuItem[] {
   const other = selected && textOf(selected);
   return [
     { group: "3_compare" },
-    ...(other && other.toString() !== text.toString() ? [{ label: "Compare with Selected", run: () => tell(openDiff(other, text, `${basename(other.path)} (${nameOf(selected!)}) ↔ ${basename(text.path)} (${nameOf(item)})`)) }] : []),
-    { label: "Select for Compare", run: () => void (selected = item) },
+    ...(other && other.toString() !== text.toString() ? [{ label: "Compare with Selected", command: "git.timeline.compareWithSelected", args: [item] }] : []),
+    { label: "Select for Compare", command: "git.timeline.selectForCompare", args: [item] },
   ];
+}
+
+function compareWithSelected(item: Shown): void {
+  const text = textOf(item);
+  const other = selected && textOf(selected);
+  if (!text || !other) return void notifications.info("Select something for the comparison first, with 'Select for Compare'.");
+  tell(openDiff(other, text, `${basename(other.path)} (${nameOf(selected!)}) ↔ ${basename(text.path)} (${nameOf(item)})`));
 }
 
 /** Items of Git give extensions what VS Code's Git gives them. */
@@ -100,14 +112,12 @@ function argumentOf(item: Shown): { context: string | undefined; argument: unkno
 }
 
 function ownItems(item: Shown): ContextMenuItem[] {
-  if (item.kind !== "commit") return item.kind === "change" || item.open ? [{ group: "1_actions" }, { label: item.kind === "change" ? "Open Changes" : "Open", run: () => tell(openItem(item, { preview: false })) }] : [];
-  const { repository, commit } = item;
-  const file = timeline.peek()?.resource;
+  if (item.kind !== "commit") return item.kind === "change" || item.open ? [{ group: "1_actions" }, { label: item.kind === "change" ? "Open Changes" : "Open", command: "git.timeline.openDiff", args: [item] }] : [];
   return [
     { group: "1_actions" },
-    { label: "Open Changes", run: () => tell(openCommit(repository, commit, { preview: false })) },
-    ...(file ? [{ label: "Compare with the File on Disk", run: () => tell(compareWithFile(repository, commit, file)) }] : []),
-    { label: "Open File at This Commit", enabled: !commit.deleted, run: () => tell(openAt(repository, commit)) },
+    { label: "Open Changes", command: "git.timeline.openDiff", args: [item] },
+    ...(timeline.peek()?.resource ? [{ label: "Compare with the File on Disk", command: "twominal.timeline.compareWithFile", args: [item] }] : []),
+    { label: "Open File at This Commit", enabled: !item.commit.deleted, command: "twominal.timeline.openFile", args: [item] },
   ];
 }
 
@@ -115,11 +125,26 @@ function menuOf({ value }: TreeNode<TimelineItem>): void {
   const now = timeline.peek();
   if (!now || value.kind === "more") return;
   const own: ContextMenuItem[] = [...ownItems(value), ...compareItems(value)];
-  if (value.kind === "commit") own.push({ group: "5_copy" }, { label: "Copy Commit ID", run: () => copy(value.commit.hash) }, { label: "Copy Commit Message", run: () => copy(value.commit.message) });
+  if (value.kind === "commit") own.push({ group: "5_copy" }, { label: "Copy Commit ID", command: "git.timeline.copyCommitId", args: [value] }, { label: "Copy Commit Message", command: "git.timeline.copyCommitMessage", args: [value] });
   const { context, argument } = argumentOf(value);
   const source = value.source.id;
   const items = contextMenu("timeline/item/context", own, { context: { timelineItem: context, timelineSource: source, timelineFollowActiveEditor: following.peek(), listMultiSelection: false }, args: [argument, now.resource, source] });
   if (items.length) void showContextMenu(items);
+}
+
+export function registerTimelineItemCommands(): void {
+  const add = (id: string, title: string, run: (item: Shown) => void) =>
+    registerCommand({ id, title, category: "Timeline", precondition: "timelineItemFocused", run: timelineRows.on((item) => (item.kind === "more" ? undefined : run(item))) });
+  add("git.timeline.openDiff", "Open Changes", (item) => tell(openItem(item, { preview: false })));
+  add("twominal.timeline.compareWithFile", "Compare with the File on Disk", (item) => {
+    const file = timeline.peek()?.resource;
+    if (item.kind === "commit" && file) tell(compareWithFile(item.repository, item.commit, file));
+  });
+  add("twominal.timeline.openFile", "Open File at This Commit", (item) => item.kind === "commit" && !item.commit.deleted && tell(openAt(item.repository, item.commit)));
+  add("git.timeline.selectForCompare", "Select for Compare", (item) => textOf(item) && void (selected = item));
+  add("git.timeline.compareWithSelected", "Compare with Selected", compareWithSelected);
+  add("git.timeline.copyCommitId", "Copy Commit ID", (item) => item.kind === "commit" && copy(item.commit.hash));
+  add("git.timeline.copyCommitMessage", "Copy Commit Message", (item) => item.kind === "commit" && copy(item.commit.message));
 }
 
 export function TimelineView() {
@@ -127,13 +152,13 @@ export function TimelineView() {
   if (!now && !forWorkspace.value && !target.value) return <div class="view-empty">The active editor has no file whose timeline could be shown.</div>;
   if (!now?.items.length) return <div class="view-empty">{reading.value ? "Reading the timeline…" : forWorkspace.value ? "There is no timeline for this workspace yet." : "Nothing is known about the history of this file yet."}</div>;
   const open = (node: TreeNode<TimelineItem>, where: OpenWhere) => tell(openItem(node.value, where));
-  return <Tree model={model} label="Timeline" row={rowOf} onOpen={(node, keep) => open(node, { preview: keep, preserveFocus: keep })} onMenu={(node) => node && menuOf(node)} />;
+  return <Tree model={model} kind={timelineRows} label="Timeline" row={rowOf} onOpen={(node, keep) => open(node, { preview: keep, preserveFocus: keep })} onMenu={(node) => node && menuOf(node)} />;
 }
 
 /** Which sources are shown. One can have a timeline for files and one for the workspace. */
-function filter(): void {
+export function filterTimeline(): void {
   const all = new Map(sources.peek().map(({ id, label }) => [id, label]));
-  void showContextMenu([...all].map(([id, label]) => ({ label, checked: !hiddenSources.peek().includes(id), run: () => toggleSource(id) })));
+  void showContextMenu([...all].map(([id, label]) => ({ label, checked: !hiddenSources.peek().includes(id), choice: () => toggleSource(id) })));
 }
 
 export function TimelineActions() {
@@ -142,21 +167,21 @@ export function TimelineActions() {
   return (
     <MenuActions menu="timeline/title" context={{ timelineForWorkspace: whole, timelineFollowActiveEditor: follows }} args={[whole ? undefined : target.value]}>
       {hasWorkspaceSource.value && (
-        <button type="button" class="action-button" title={whole ? "Show the Timeline of the Active File" : "Show the Timeline of the Workspace"} aria-label="Timeline of the Workspace" aria-pressed={whole} onClick={() => (forWorkspace.value = !whole)}>
+        <button type="button" class="action-button" title={whole ? "Show the Timeline of the Active File" : "Show the Timeline of the Workspace"} aria-label="Timeline of the Workspace" aria-pressed={whole} onClick={() => void executeCommand(whole ? "twominal.timeline.showActiveFile" : "timeline.showWorkspace")}>
           <Codicon name="root-folder" />
         </button>
       )}
       {!whole && (
-        <button type="button" class="action-button" title={follows ? "Pin the Current Timeline" : "Unpin the Current Timeline"} aria-label="Pin the Current Timeline" aria-pressed={!follows} onClick={() => (following.value = !follows)}>
+        <button type="button" class="action-button" title={follows ? "Pin the Current Timeline" : "Unpin the Current Timeline"} aria-label="Pin the Current Timeline" aria-pressed={!follows} onClick={() => void executeCommand("timeline.toggleFollowActiveEditor")}>
           <Codicon name={follows ? "pin" : "pinned"} />
         </button>
       )}
       {(sources.value.length > 1 || hiddenSources.value.length > 0) && (
-        <button type="button" class="action-button" title="Filter Timeline" aria-label="Filter Timeline" aria-haspopup="menu" onClick={filter}>
+        <button type="button" class="action-button" title="Filter Timeline" aria-label="Filter Timeline" aria-haspopup="menu" onClick={() => void executeCommand("twominal.timeline.filter")}>
           <Codicon name={hiddenSources.value.length ? "filter-filled" : "filter"} />
         </button>
       )}
-      <button type="button" class="action-button" title="Refresh" aria-label="Refresh" onClick={() => void refresh()}>
+      <button type="button" class="action-button" title="Refresh" aria-label="Refresh" onClick={() => void executeCommand("timeline.refresh")}>
         <Codicon name="refresh" />
       </button>
     </MenuActions>

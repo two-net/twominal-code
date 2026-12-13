@@ -23,7 +23,7 @@ vi.mock("./extensionsService", async () => {
 });
 
 import { extensionCatalog, installErrors } from "./extensionsService";
-import { extensionMenu, ExtensionsView, ExtensionsViewActions, searchExtensions, searchText } from "./ExtensionsView";
+import { extensionMenu, ExtensionsView, ExtensionsViewActions, searchExtensions, searchText, filterBy } from "./ExtensionsView";
 
 const installed = (id: string) => ({
   id,
@@ -141,9 +141,11 @@ describe("the Extensions view (EXT-2)", () => {
   it("changes the search from the filter menu", async () => {
     await draw(<ExtensionsViewActions />);
     button("Filter Extensions…")!.click();
-    const items = () => menu.showContextMenu.mock.lastCall![0] as { label: string; checked?: boolean; run: () => void }[];
-    items().find((i) => i.label === "Themes")!.run();
-    items().find((i) => i.label === "Sort by Installs")!.run();
+    const items = () => menu.showContextMenu.mock.lastCall![0] as { label: string; checked?: boolean; choice?: () => void; command?: string }[];
+    items().find((i) => i.label === "Themes")!.choice!();
+    // What the command does that the menu names.
+    expect(items().find((i) => i.label === "Sort by Installs")!.command).toBe("extensions.sort.installs");
+    filterBy("sort", "installs");
     expect(searchText.value).toBe("@category:themes @sort:installs");
     button("Filter Extensions…")!.click();
     expect(items().filter((i) => i.checked).map((i) => i.label)).toEqual(["Sort by Installs", "Themes"]);

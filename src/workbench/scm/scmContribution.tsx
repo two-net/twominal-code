@@ -24,6 +24,8 @@ import type { Repository } from "./repository";
 import { showGitError, showGitLog } from "./repository";
 import { ScmActions, ScmView } from "./ScmView";
 import { activeSource, RUN_STATUS, sources, sourcesCount, startSourceStatus } from "./sources";
+import { addFocusedPaths, focusedPaths } from "../ui/focusedPaths";
+import { changeRows } from "./changeRows";
 import { initRepository, openChange, openRepositories, pickRepository, repositoryFor, scm, startScmService } from "./scmService";
 
 export const SCM_ID = "workbench.view.scm";
@@ -129,20 +131,28 @@ function isResource(value: unknown): value is GitResource {
   return !!value && typeof value === "object" && "rel" in value && "group" in value;
 }
 
-/** The changes a command acts on: those passed, else the active editor's file. */
+/** The files a command acts on when it is given none: those of the focused rows, else the active editor's. */
+function targetPaths(): readonly string[] {
+  const focused = focusedPaths();
+  if (focused.length) return focused;
+  const input = editors.activeInput;
+  return [(input && inputPath(input)) ?? []].flat();
+}
+
+/** The changes a command acts on: those passed, else those of the files that it is about. */
 function targetResources(repository: Repository, args: unknown[], prefer: GitResource["group"][]): GitResource[] {
   const passed = args.flat().filter(isResource);
   if (passed.length) return passed;
-  const input = editors.activeInput;
-  const path = input ? inputPath(input) : undefined;
-  const rel = path ? repository.rel(path) : undefined;
-  if (rel === undefined) return [];
   const groups = repository.groups.peek();
-  for (const id of prefer) {
-    const found = groups[id].find((r) => r.rel === rel);
-    if (found) return [found];
-  }
-  return [];
+  return targetPaths().flatMap((path) => {
+    const rel = repository.rel(path);
+    if (rel === undefined) return [];
+    for (const id of prefer) {
+      const found = groups[id].find((r) => r.rel === rel);
+      if (found) return [found];
+    }
+    return [];
+  });
 }
 
 async function confirm(text: string, ok: string): Promise<boolean> {
@@ -325,9 +335,14 @@ function givenRepository(args: unknown[]): Repository | undefined {
 }
 
 function registerScmCommands(): void {
+  addFocusedPaths(() => {
+    const change = changeRows.focused();
+    const repository = change && givenRepository([change]);
+    return repository ? [repository.abs(change.rel)] : [];
+  });
   /**
-   * A Git command. Without a repository given, one acting on a file uses the
-   * active editor's; others use the only repository, or ask which.
+   * A Git command. Without a repository given, one acting on a file uses that
+   * of the focused row or the active editor; others use the only repository, or ask which.
    */
   const git = (id: string, title: string, run: (repository: Repository, ...args: unknown[]) => unknown, options: { file?: boolean } = {}) =>
     registerCommand({
@@ -335,10 +350,11 @@ function registerScmCommands(): void {
       title,
       category: "Git",
       run: async (...args: unknown[]) => {
+        const change = options.file && !args.length ? changeRows.focused() : undefined;
+        if (change) args = [change];
         let repository = givenRepository(args);
         if (!repository && options.file) {
-          const input = editors.activeInput;
-          const path = input ? inputPath(input) : undefined;
+          const [path] = targetPaths();
           repository = path ? repositoryFor(path) : undefined;
         }
         repository ??= await pickRepository();
@@ -438,7 +454,7 @@ function registerScmCommands(): void {
     id: "scm.acceptInput",
     title: "Commit",
     category: "Source Control",
-    f1: false,
+    precondition: "scmRepository",
     // The message box focused last is the active repository's.
     run: () => {
       const source = activeSource.peek();

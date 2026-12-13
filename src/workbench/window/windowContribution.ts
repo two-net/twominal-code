@@ -2,11 +2,13 @@
 // files (in its editors), Open Recent, Close Folder; and the bridges from
 // the native menu and the launcher to this window.
 
+import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { open } from "@tauri-apps/plugin-dialog";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
-import { isMac } from "../../base/os";
+import { isMac, os } from "../../base/os";
 import { basename, dirname } from "../../base/paths";
 import {
+  appQuit,
   closeWindow,
   newWindow,
   openPaths,
@@ -15,6 +17,8 @@ import {
   recentList,
   recentRemove,
   setWindowFolder,
+  shellCommandInstall,
+  shellCommandUninstall,
   stat,
   type Recent,
 } from "../../platform/ipc";
@@ -25,6 +29,7 @@ import { editors } from "../editor/editors";
 import { notifications } from "../notifications/notifications";
 import { product } from "../product";
 import { quickInput, type QuickPickItem } from "../quickinput/quickinput";
+import { ask } from "../ui/ask";
 import { tildify } from "../ui/paths";
 import { confirmLeaveWorkspace, flushSession } from "../session/session";
 import { recentName, startActions } from "../welcome/Welcome";
@@ -49,6 +54,11 @@ export async function openTargetHere(path: string | null): Promise<void> {
   if (!(await confirmLeaveWorkspace())) return;
   const result = await setWindowFolder(path);
   if (result === "reload") location.reload();
+}
+
+async function showAbout(): Promise<void> {
+  const facts = `Version: ${product.version}\nOS: ${os()}\nWeb view: ${navigator.userAgent}`;
+  if ((await ask(`${product.name}\n\n${facts}`, "info", ["Copy", "OK"])) === 0) await writeText(facts);
 }
 
 async function openFiles(paths: readonly string[], allowMissing = false): Promise<void> {
@@ -126,6 +136,10 @@ export function startWindowCommands(): void {
     },
   });
   registerCommand({ id: "workbench.action.closeWindow", title: "Close Window", run: () => closeWindow() });
+  registerCommand({ id: "workbench.action.quit", title: "Quit", run: () => appQuit() });
+  registerCommand({ id: "workbench.action.showAboutDialog", title: "About", category: "Help", run: showAbout });
+  registerCommand({ id: "workbench.action.installCommandLine", title: "Install 'twc' Command in PATH", category: "Shell Command", run: () => shellCommandInstall() });
+  registerCommand({ id: "workbench.action.uninstallCommandLine", title: "Uninstall 'twc' Command from PATH", category: "Shell Command", run: () => shellCommandUninstall() });
   registerCommand({
     id: "workbench.action.files.openFolder",
     title: "Open Folder...",

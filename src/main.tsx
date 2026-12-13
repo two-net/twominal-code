@@ -15,6 +15,7 @@ import { startFocusKeys } from "./workbench/views/focus";
 import { startContextMenus } from "./workbench/ui/contextMenu";
 import { startHovers } from "./workbench/ui/hover";
 import { startListCommands } from "./workbench/ui/listCommands";
+import { startRowKinds } from "./workbench/ui/rowKind";
 import { startNotifications } from "./workbench/notifications/notificationsContribution";
 import { startWebviews } from "./workbench/webviews/webviewCommands";
 import { startMenus } from "./workbench/menus";
@@ -100,6 +101,7 @@ export async function start(): Promise<void> {
   startMenus();
   startFocusKeys();
   startListCommands();
+  startRowKinds();
   startContextMenus();
   startHovers();
   await startMainLog().catch((err) => console.error(err));

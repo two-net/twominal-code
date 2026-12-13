@@ -202,6 +202,9 @@ export const backupList = <M = Record<string, unknown>>() => invoke<Backup<M>[]>
 
 /** Quits the app; every window saves first. */
 export const appQuit = () => invoke<void>("app_quit");
+/** Puts `twc` on the user's PATH, or takes it away. A dialog says how it went. */
+export const shellCommandInstall = () => invoke<void>("shell_command_install");
+export const shellCommandUninstall = () => invoke<void>("shell_command_uninstall");
 /** Every other window saves, as for a quit, and the app starts over in safe mode. */
 export const restartSafeMode = () => invoke<void>("restart_safe_mode");
 /** Shows the app log in the file manager. */

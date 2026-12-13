@@ -9,7 +9,7 @@ import { Codicon } from "../ui/labels";
 import { tildify } from "../ui/paths";
 import { forgetPaths, parentToTrust, pathsToTrust, trustedBy, trustedPaths, trustPaths, trustWorkspace, workspaceTrusted } from "./trust";
 
-async function addFolder(): Promise<void> {
+export async function addFolder(): Promise<void> {
   const chosen = await open({ directory: true, multiple: true, title: "Trust a Folder" });
   const paths = [chosen ?? []].flat();
   if (paths.length) await trustPaths(paths);

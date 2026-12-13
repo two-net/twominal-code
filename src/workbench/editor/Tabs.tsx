@@ -15,6 +15,7 @@ import { resourceContext } from "../resourceContext";
 import { showContextMenu, type ContextMenuItem } from "../ui/contextMenu";
 import { MenuActions, RunActions } from "../ui/MenuActions";
 import { editors, inputFile, inputName, inputPath, inputResource, isDirty, type EditorEntry, type EditorGroup } from "./editors";
+import type { EditorPlace } from "./editorArgs";
 import { closeEntries } from "./editorActions";
 import { AnyIcon } from "../ui/FileIcon";
 import { dirname, basename } from "../../base/paths";
@@ -57,42 +58,37 @@ function tabTooltip(entry: EditorEntry): string {
   return text;
 }
 
-/** The command is about the active editor, so this one becomes it. */
-async function reopen(group: EditorGroup, entry: EditorEntry): Promise<void> {
-  editors.openInput(entry.input, { group, preview: entry.preview });
-  await executeCommand("workbench.action.reopenWithEditor");
-}
-
 function tabMenu(group: EditorGroup, entry: EditorEntry): ContextMenuItem[] {
   const list = group.editors.value;
   const index = group.indexOf(entry);
   const path = inputPath(entry.input);
-  const close = (entries: EditorEntry[]) => () => closeEntries(group, entries);
+  const { resource, context } = editorContext(entry);
+  const args = [resource, { groupId: editors.groups.peek().indexOf(group), editorIndex: index } satisfies EditorPlace];
+  const item = (label: string, command: string, enabled = true): ContextMenuItem => ({ label, command, args, enabled });
   const own: ContextMenuItem[] = [
     { group: "1_close" },
-    { label: "Close", run: close([entry]) },
-    { label: "Close Others", run: close(list.filter((e) => e !== entry)), enabled: list.length > 1 },
-    { label: "Close to the Right", run: close(list.slice(index + 1)), enabled: index < list.length - 1 },
-    { label: "Close Saved", run: close(list.filter((e) => !isDirty(e.input))) },
-    { label: "Close All", run: close([...list]) },
+    item("Close", "workbench.action.closeActiveEditor"),
+    item("Close Others", "workbench.action.closeOtherEditors", list.length > 1),
+    item("Close to the Right", "workbench.action.closeEditorsToTheRight", index < list.length - 1),
+    item("Close Saved", "workbench.action.closeUnmodifiedEditors"),
+    item("Close All", "workbench.action.closeEditorsInGroup"),
     { group: "1_cutcopypaste" },
-    { label: "Copy Path", run: () => executeCommand("copyFilePath", path), enabled: !!path },
-    { label: "Copy Relative Path", run: () => executeCommand("copyRelativeFilePath", path), enabled: !!path },
+    { label: "Copy Path", command: "copyFilePath", args: [path], enabled: !!path },
+    { label: "Copy Relative Path", command: "copyRelativeFilePath", args: [path], enabled: !!path },
     { group: "1_open" },
-    { label: "Reopen Editor With...", run: () => reopen(group, entry), enabled: entry.input.kind !== "diff" && !!inputResource(entry.input) },
+    item("Reopen Editor With...", "workbench.action.reopenWithEditor", entry.input.kind !== "diff" && !!resource),
     { group: "2_files" },
-    { label: "Reveal in Finder", run: () => executeCommand("revealFileInOS", path), enabled: !!path },
-    { label: "Reveal in Explorer View", run: () => executeCommand("workbench.files.action.showActiveFileInExplorer", path), enabled: !!path },
+    { label: "Reveal in Finder", command: "revealFileInOS", args: [path], enabled: !!path },
+    { label: "Reveal in Explorer View", command: "workbench.files.action.showActiveFileInExplorer", args: [path], enabled: !!path },
     { group: "3_preview" },
-    { label: "Keep Open", run: () => editors.pin(group, entry), enabled: entry.preview },
+    item("Keep Open", "workbench.action.keepEditor", entry.preview),
     { group: "5_split" },
-    { label: "Split Up", run: () => splitWith(group, entry, "up") },
-    { label: "Split Down", run: () => splitWith(group, entry, "down") },
-    { label: "Split Left", run: () => splitWith(group, entry, "left") },
-    { label: "Split Right", run: () => splitWith(group, entry, "right") },
+    item("Split Up", "workbench.action.splitEditorUp"),
+    item("Split Down", "workbench.action.splitEditorDown"),
+    item("Split Left", "workbench.action.splitEditorLeft"),
+    item("Split Right", "workbench.action.splitEditorRight"),
   ];
-  const { resource, context } = editorContext(entry);
-  return contextMenu("editor/title/context", own, { context, args: resource ? [resource, { groupId: editors.groups.peek().indexOf(group), editorIndex: index }] : [] });
+  return contextMenu("editor/title/context", own, { context, args: resource ? args : [] });
 }
 
 /** What the menus of an editor are about. */
@@ -102,11 +98,6 @@ function editorContext(entry: EditorEntry | undefined): { resource: monaco.Uri |
   const isDiff = entry?.input.kind === "diff";
   const own = entry?.input.kind === "custom" ? entry.input.context : undefined;
   return { resource, context: { ...resourceContext(resource, file?.language.value), ...own, isInDiffEditor: isDiff, textCompareEditorActive: isDiff, textCompareEditorVisible: isDiff } };
-}
-
-function splitWith(group: EditorGroup, entry: EditorEntry, direction: "up" | "down" | "left" | "right") {
-  group.activate(entry);
-  editors.splitGroup(group, direction);
 }
 
 export function Tabs({ group }: { group: EditorGroup }) {
@@ -271,11 +262,12 @@ function EditorActions({ group, active }: { group: EditorGroup; active: EditorEn
   // The editor's own keys, such as `editorLangId`, count here too.
   void group.viewVersion.value;
   const base = contextOfEditor(active ? group.view?.codeEditor() : undefined);
-  const args = resource ? [resource, { groupId: editors.groups.value.indexOf(group) }] : [];
+  const here = [resource, { groupId: editors.groups.value.indexOf(group) } satisfies EditorPlace];
+  const args = resource ? here : [];
   return (
     <div class="editor-actions">
       {group.locked.value && (
-        <button class="action-button" title="Unlock Group: files open in it only when you open them there" aria-label="Unlock Group" onClick={() => (group.locked.value = false)}>
+        <button class="action-button" title="Unlock Group: files open in it only when you open them there" aria-label="Unlock Group" onClick={() => void executeCommand("workbench.action.unlockEditorGroup", ...here)}>
           <Codicon name="lock" />
         </button>
       )}
@@ -287,16 +279,16 @@ function EditorActions({ group, active }: { group: EditorGroup; active: EditorEn
         args={args}
         more={() => [
           { group: "5_close" },
-          { label: "Close All", run: () => closeEntries(group, [...group.editors.value]) },
-          { label: "Close Saved", run: () => closeEntries(group, group.editors.value.filter((e) => !isDirty(e.input))) },
+          { label: "Close All", command: "workbench.action.closeEditorsInGroup", args: here },
+          { label: "Close Saved", command: "workbench.action.closeUnmodifiedEditors", args: here },
           { group: "6_split" },
-          { label: "Split Up", command: "workbench.action.splitEditorUp" },
-          { label: "Split Down", command: "workbench.action.splitEditorDown" },
-          { label: "Split Left", command: "workbench.action.splitEditorLeft" },
-          { label: "Split Right", command: "workbench.action.splitEditorRight" },
+          { label: "Split Up", command: "workbench.action.splitEditorUp", args: here },
+          { label: "Split Down", command: "workbench.action.splitEditorDown", args: here },
+          { label: "Split Left", command: "workbench.action.splitEditorLeft", args: here },
+          { label: "Split Right", command: "workbench.action.splitEditorRight", args: here },
           { group: "8_group" },
-          { label: "Lock Group", checked: group.locked.value, run: () => void (group.locked.value = !group.locked.value) },
-          { label: "Close Group", run: () => closeGroup(group), enabled: editors.groups.value.length > 1 || group.editors.value.length > 0 },
+          { label: "Lock Group", checked: group.locked.value, command: "workbench.action.toggleEditorGroupLock", args: here },
+          { label: "Close Group", command: "workbench.action.closeGroup", args: here, enabled: editors.groups.value.length > 1 || group.editors.value.length > 0 },
         ]}
       >
         <button class="action-button" title="Split Editor Right" aria-label="Split Editor Right" onClick={() => editors.splitGroup(group, "right")} disabled={!active}>
@@ -305,8 +297,4 @@ function EditorActions({ group, active }: { group: EditorGroup; active: EditorEn
       </MenuActions>
     </div>
   );
-}
-
-async function closeGroup(group: EditorGroup) {
-  if (await closeEntries(group, [...group.editors.value])) editors.removeGroup(group);
 }

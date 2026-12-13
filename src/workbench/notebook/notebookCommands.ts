@@ -290,7 +290,7 @@ export function startNotebookCommands(): void {
 
   add("notebook.cell.clearOutputs", "Clear Cell Outputs", on(({ notebook, cells }) => notebook.clearOutputs(cells)));
   add("notebook.clearAllCellsOutputs", "Clear All Outputs", on(({ notebook }) => notebook.clearOutputs()));
-  add("notebook.cell.outputActions", "Output Actions", on(({ cells }) => cells[0] && showContextMenu([...outputMenu(cells[0]), "-", { label: "Collapse Cell Output", command: "notebook.cell.collapseCellOutput" }, { label: "Clear Cell Outputs", command: "notebook.cell.clearOutputs" }])), { f1: false });
+  add("notebook.cell.outputActions", "Show Cell Output Actions", on(({ cells }) => cells[0] && showContextMenu([...outputMenu(cells[0]), "-", { label: "Collapse Cell Output", command: "notebook.cell.collapseCellOutput" }, { label: "Clear Cell Outputs", command: "notebook.cell.clearOutputs" }])), { precondition: "notebookCellHasOutputs" });
 
   const hide = (what: "inputs" | "outputs", hidden: boolean, whole = false) => on(({ notebook, view, cells }) => view?.setHidden(what, (whole ? notebook.cells.peek() : cells).filter((cell) => (what === "inputs" ? cell.isCode : cell.outputs.peek().length)), hidden));
   add("notebook.cell.collapseCellInput", "Collapse Cell Input", hide("inputs", true));
@@ -333,18 +333,24 @@ export function startNotebookCommands(): void {
     return !!view;
   };
   add("notebook.find", "Find in Notebook", find((view) => view.find.show()));
-  add("notebook.findNext", "Find Next in Notebook", find((view) => view.find.go(1)), { f1: false });
-  add("notebook.findPrevious", "Find Previous in Notebook", find((view) => view.find.go(-1)), { f1: false });
-  add("notebook.hideFind", "Hide Find in Notebook", find((view) => view.find.hide()), { f1: false });
+  add("notebook.findNext", "Find Next in Notebook", find((view) => view.find.go(1)), { precondition: "notebookFindWidgetVisible" });
+  add("notebook.findPrevious", "Find Previous in Notebook", find((view) => view.find.go(-1)), { precondition: "notebookFindWidgetVisible" });
+  add("notebook.hideFind", "Hide Find in Notebook", find((view) => view.find.hide()), { precondition: "notebookFindWidgetVisible" });
+  add("twominal.notebook.find.toggleReplace", "Show or Hide Replace in Notebook Find", find((view) => (view.find.replacing.value = !view.find.replacing.peek())), { precondition: "notebookFindWidgetVisible" });
+  for (const [option, title] of [["matchCase", "Match Case"], ["wholeWord", "Match Whole Word"], ["regex", "Use Regular Expression"]] as const) {
+    add(`twominal.notebook.find.${option}`, `Toggle ${title} in Notebook Find`, find((view) => view.find.setOption(option)), { precondition: "notebookFindWidgetVisible" });
+  }
+  add("twominal.notebook.find.replace", "Replace in Notebook", find((view) => view.find.replace()), { precondition: "notebookFindWidgetVisible" });
+  add("twominal.notebook.find.replaceAll", "Replace All in Notebook", find((view) => view.find.replaceAll()), { precondition: "notebookFindWidgetVisible" });
   // The app's menu has those of texts, which do nothing without one.
   for (const [id, replacing] of [["actions.find", false], ["editor.action.startFindReplaceAction", true]] as const) {
     const ofTexts = CommandsRegistry.getCommand(id);
     CommandsRegistry.registerCommand(id, (accessor, ...args) => find((view) => view.find.show(replacing))() || ofTexts?.handler(accessor, ...args));
   }
-  add("notebook.focusNextCell", "Focus Next Cell", go(1), { f1: false });
-  add("notebook.focusPreviousCell", "Focus Previous Cell", go(-1), { f1: false });
-  add("notebook.selectNextCell", "Add Next Cell to Selection", go(1, true), { f1: false });
-  add("notebook.selectPreviousCell", "Add Previous Cell to Selection", go(-1, true), { f1: false });
+  add("notebook.focusNextCell", "Focus Next Cell", go(1));
+  add("notebook.focusPreviousCell", "Focus Previous Cell", go(-1));
+  add("notebook.selectNextCell", "Add Next Cell to Selection", go(1, true));
+  add("notebook.selectPreviousCell", "Add Previous Cell to Selection", go(-1, true));
   startOutputActions(() => untracked(() => activeNotebookView()?.focused.value));
 
   registerDefaultKeybindings([

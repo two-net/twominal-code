@@ -29,6 +29,7 @@ startMenus();
 registerCommandPoints();
 
 const own = (id: string, title = id, more = {}) => registerCommand({ id, title, run: () => undefined, ...more });
+const item = (label: string) => ({ label, choice: () => undefined });
 const labels = (items: readonly unknown[]) => items.map((item) => (typeof item === "string" ? item : (item as { label: string }).label));
 
 describe("when clauses", () => {
@@ -65,7 +66,7 @@ describe("menus", () => {
         { command: "m.unknown" },
       ]),
     );
-    const menu = () => contextMenu("test/context", [{ label: "Open" }, { group: "5_edit" }, { label: "Copy" }, { group: "7_end" }, { label: "Delete" }], { context: { kind: "file" }, args: ["x"] });
+    const menu = () => contextMenu("test/context", [item("Open"), { group: "5_edit" }, item("Copy"), { group: "7_end" }, item("Delete")], { context: { kind: "file" }, args: ["x"] });
     expect(labels(menu())).toEqual(["-", "Open", "m.first", "-", "Copy", "m.cut", "-", "Delete", "-", "m.off", "m.late"]);
     expect(menu().find((item) => typeof item === "object" && "label" in item && item.label === "m.off")).toMatchObject({ enabled: false, command: "m.off", args: ["x"] });
     const before = menusVersion.value;
@@ -78,7 +79,7 @@ describe("menus", () => {
     const run = vi.fn();
     const added = [registerCommand({ id: "s.run", title: "Run It", run }), registerSubmenu({ id: "s.more", label: "More" }), registerSubmenu({ id: "s.empty", label: "Empty" })];
     added.push(registerMenuItems("s.more", [{ command: "s.run" }, { submenu: "s.more" }]), registerMenuItems("test/sub", [{ submenu: "s.more", group: "a" }, { submenu: "s.empty", group: "a" }]));
-    await showContextMenu(contextMenu("test/sub", [{ label: "Own" }], { args: [1, 2] }));
+    await showContextMenu(contextMenu("test/sub", [item("Own")], { args: [1, 2] }));
     expect(native.shown).toMatchObject([{ text: "Own" }, { item: "Separator" }, { text: "More", items: [{ text: "Run It" }] }]);
     (native.shown[2]!.items as { action: () => void }[])[0]!.action();
     await vi.waitFor(() => expect(run).toHaveBeenCalledWith(1, 2));

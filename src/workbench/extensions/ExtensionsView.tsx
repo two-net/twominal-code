@@ -8,15 +8,15 @@ import { offText } from "../../extension-host/client/catalog";
 import { knownProblem } from "../../extension-host/manifest/fits";
 import { extensionKey } from "../../extension-host/manifest/manifest";
 import { errorMessage, extensionsSearch, type RegistryExtension } from "../../platform/ipc";
-import { executeCommand } from "../commands";
 import { product } from "../product";
 import { showContextMenu, type ContextMenuItem } from "../ui/contextMenu";
 import { Codicon } from "../ui/labels";
 import { moveBetweenRows } from "../ui/rowKeys";
 import { workspaceFile, workspaceFolders } from "../workspace";
 import { RestartNote } from "./host/RunningExtensions";
+import { extensionAction, extensionRows } from "./extensionCommands";
 import { openExtensionPage } from "./extensionPages";
-import { checkingUpdates, extensionCatalog, installAnotherVersion, installErrors, installExtension, installFromVsix, removeExtension, setEnabled, switchPreRelease, updateAll, updateExtension } from "./extensionsService";
+import { checkingUpdates, extensionCatalog, installErrors, installExtension, removeExtension, setEnabled, updateAll, updateExtension } from "./extensionsService";
 import { iconOf } from "./pictures";
 import { recommendations } from "./recommendations";
 import { CATEGORIES, parseQuery, shortCount, withPart } from "./searchQuery";
@@ -114,27 +114,19 @@ async function lookUp(ids: readonly string[]): Promise<void> {
 // ---- Actions ----
 
 /** What can be done with an installed extension. */
-export function extensionMenu(entry: ExtensionEntry): ContextMenuItem[] {
-  const { off } = entry;
-  const usable = off?.kind !== "problem" && off?.kind !== "safeMode";
-  const on = !off || off.kind === "dependency" || off.kind === "untrusted";
-  const workspace = workspaceFolders.peek().length > 0;
-  const registry = entry.installed.source.kind === "registry";
-  const { preRelease } = entry.installed;
-  return [
-    ...(entry.update ? [{ label: `Update to ${entry.update}`, run: () => void updateExtension(entry) }, "-" as const] : []),
-    { label: "Enable", enabled: usable && (!on || off?.kind === "dependency"), run: () => void setEnabled(entry, true, "everywhere") },
-    { label: "Enable (Workspace)", enabled: usable && !on && workspace, run: () => void setEnabled(entry, true, "workspace") },
-    { label: "Disable", enabled: usable && on, run: () => void setEnabled(entry, false, "everywhere") },
-    { label: "Disable (Workspace)", enabled: usable && on && workspace, run: () => void setEnabled(entry, false, "workspace") },
-    "-",
-    { label: "Install Another Version…", enabled: registry, run: () => void installAnotherVersion(entry.id) },
-    { label: preRelease ? "Switch to Release Version" : "Switch to Pre-Release Version", enabled: registry, run: () => void switchPreRelease(entry, !preRelease) },
-    { label: "Copy Extension ID", run: () => void executeCommand("workbench.extensions.action.copyExtensionId", entry.id) },
-    "-",
-    { label: "Uninstall", enabled: !entry.builtin, run: () => void removeExtension(entry) },
-  ];
-}
+export const extensionMenu = (entry: ExtensionEntry): ContextMenuItem[] => [
+  ...(entry.update ? [extensionAction("update", entry, `Update to ${entry.update}`), "-" as const] : []),
+  extensionAction("enable", entry),
+  extensionAction("enableHere", entry),
+  extensionAction("disable", entry),
+  extensionAction("disableHere", entry),
+  "-",
+  extensionAction("anotherVersion", entry),
+  extensionAction("preRelease", entry, entry.installed.preRelease ? "Switch to Release Version" : "Switch to Pre-Release Version"),
+  extensionAction("copyId", entry),
+  "-",
+  extensionAction("uninstall", entry),
+];
 
 /** The buttons of an extension, in a row of the list and on its page. */
 export function ExtensionActions({ id, name, large }: { id: string; name: string; large?: boolean }) {
@@ -211,7 +203,7 @@ function ExtensionRow({ row }: { row: Row }) {
   const problem = entry ? "" : knownProblem(id);
   const error = installErrors.value.get(extensionKey(id));
   return (
-    <li class={`extensions-row${entry?.off ? " extensions-off" : ""}`} onContextMenu={(e) => (e.preventDefault(), entry && void showContextMenu(extensionMenu(entry)))}>
+    <li ref={extensionRows.row(id)} class={`extensions-row${entry?.off ? " extensions-off" : ""}`} onContextMenu={(e) => (e.preventDefault(), entry && void showContextMenu(extensionMenu(entry)))}>
       <button type="button" class="extensions-row-open" title={`${name} (${id})`} onClick={() => openExtensionPage(id, true, name)} onDblClick={() => openExtensionPage(id, false, name)}>
         {icon ? <img class="extensions-icon" src={icon} alt="" /> : <Codicon name="extensions" class="extensions-icon" />}
         <span class="extensions-text">
@@ -375,37 +367,42 @@ export function ExtensionsView() {
   );
 }
 
+export function filterBy(part: "sort" | "category", value: string | undefined): void {
+  const text = searchText.peek();
+  const filtered = parseQuery(text).filter;
+  searchExtensions(withPart(filtered ? "" : text, part, value), true);
+}
+
+/** What the Filter button offers. */
+export function showExtensionFilters(): void {
+  const checked = (part: "sort" | "category", value: string | undefined) => parseQuery(searchText.peek())[part] === value;
+  void showContextMenu([
+    { label: "Installed", command: "workbench.extensions.action.showInstalledExtensions" },
+    { label: "Built-in", command: "workbench.extensions.action.listBuiltInExtensions" },
+    { label: "Updates", command: "workbench.extensions.action.listOutdatedExtensions" },
+    { label: "Enabled", command: "workbench.extensions.action.showEnabledExtensions" },
+    { label: "Disabled", command: "workbench.extensions.action.showDisabledExtensions" },
+    { label: "Recommended", command: "workbench.extensions.action.showRecommendedExtensions" },
+    "-",
+    { label: "Sort by Installs", checked: checked("sort", "downloadCount"), command: "extensions.sort.installs" },
+    { label: "Sort by Rating", checked: checked("sort", "rating"), command: "extensions.sort.rating" },
+    { label: "Sort by Date", checked: checked("sort", "timestamp"), command: "extensions.sort.updateDate" },
+    "-",
+    ...CATEGORIES.map((category) => ({ label: category, checked: checked("category", category), choice: () => filterBy("category", category) })),
+  ]);
+}
+
 /** The buttons in the title of the view. */
 export function ExtensionsViewActions() {
-  const checked = (part: "sort" | "category", value: string | undefined) => parseQuery(searchText.peek())[part] === value;
-  const set = (part: "sort" | "category", value: string | undefined) => {
-    const text = searchText.peek();
-    const filtered = parseQuery(text).filter;
-    searchExtensions(withPart(filtered ? "" : text, part, value), true);
-  };
-  const filter = (): ContextMenuItem[] => [
-    { label: "Installed", run: () => searchExtensions("@installed ", true) },
-    { label: "Built-in", run: () => searchExtensions("@builtin ", true) },
-    { label: "Updates", run: () => searchExtensions("@updates ", true) },
-    { label: "Enabled", run: () => searchExtensions("@enabled ", true) },
-    { label: "Disabled", run: () => searchExtensions("@disabled ", true) },
-    { label: "Recommended", run: () => searchExtensions("@recommended ", true) },
-    "-",
-    { label: "Sort by Installs", checked: checked("sort", "downloadCount"), run: () => set("sort", "installs") },
-    { label: "Sort by Rating", checked: checked("sort", "rating"), run: () => set("sort", "rating") },
-    { label: "Sort by Date", checked: checked("sort", "timestamp"), run: () => set("sort", "updatedDate") },
-    "-",
-    ...CATEGORIES.map((category) => ({ label: category, checked: checked("category", category), run: () => set("category", category) })),
-  ];
   const more = (): ContextMenuItem[] => [
     { label: "Check for Extension Updates", enabled: !checkingUpdates.peek(), command: "workbench.extensions.action.checkForUpdates" },
     { label: "Update All Extensions", command: "workbench.extensions.action.updateAllExtensions" },
     "-",
-    { label: "Install from VSIX…", run: () => void installFromVsix() },
+    { label: "Install from VSIX…", command: "workbench.extensions.action.installVSIX" },
   ];
   return (
     <>
-      <button type="button" class="action-button" title="Filter Extensions…" aria-label="Filter Extensions…" aria-haspopup="menu" onClick={() => void showContextMenu(filter())}>
+      <button type="button" class="action-button" title="Filter Extensions…" aria-label="Filter Extensions…" aria-haspopup="menu" onClick={showExtensionFilters}>
         <Codicon name="filter" />
       </button>
       <button type="button" class="action-button" title="Views and More Actions…" aria-label="Views and More Actions…" aria-haspopup="menu" onClick={() => void showContextMenu(more())}>

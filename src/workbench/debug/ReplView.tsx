@@ -2,7 +2,6 @@
 // evaluates in the focused frame, with history on Up and Down.
 
 import { useEffect, useLayoutEffect, useRef } from "preact/hooks";
-import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { showContextMenu } from "../ui/contextMenu";
 import { Codicon } from "../ui/labels";
 import { focusedSession, evaluateInRepl, sessions } from "./debugService";
@@ -60,7 +59,7 @@ export function ReplView() {
   };
   return (
     <div class="repl" onContextMenu={(e) => (e.preventDefault(), void showContextMenu([
-      { label: "Copy All", run: () => writeText(repl.items.peek().map((i) => i.text).join("\n")) },
+      { label: "Copy All", command: "workbench.debug.action.copyAll" },
       "-",
       { label: "Clear Console", command: "workbench.debug.panel.action.clearReplAction" },
     ]))}>

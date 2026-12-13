@@ -11,9 +11,9 @@ import { editors } from "../editor/editors";
 import { registerDefaultKeybindings } from "../keybindings/defaults";
 import { notifications } from "../notifications/notifications";
 import { openPanel, registerPanelView } from "../views/views";
-import { commenting, commentHere, commentOnFile, activeFacts, goToThread, startCommentEditors } from "./commentEditor";
+import { commenting, commentHere, commentOnFile, activeFacts, enterThread, goToThread, reactHere, startCommentEditors } from "./commentEditor";
 import { controllers, threads, written, type CommentThread } from "./comments";
-import { CommentsActions, CommentsView, focusComments, followComments } from "./CommentsView";
+import { collapseFiles, CommentsActions, CommentsView, focusComments, followComments, showResolved } from "./CommentsView";
 import { leaveComment, sendComment } from "./parts";
 
 const PANEL = "workbench.panel.comments";
@@ -58,14 +58,19 @@ function registerCommentCommands(): void {
   const some = "workspaceHasCommenting";
   add("workbench.action.addComment", "Add Comment on Current Selection", commentHere, { precondition: "activeEditorHasCommentingRange" });
   add("twominal.comments.addOnFile", "Add Comment on the File", commentOnFile, { precondition: "activeEditorCanCommentOnFile" });
-  add("editor.action.submitComment", "Submit Comment", sendComment, { f1: false });
-  add("workbench.action.hideComment", "Leave Comment", leaveComment, { f1: false });
+  add("editor.action.submitComment", "Submit Comment", sendComment, { precondition: "commentEditorFocused" });
+  add("workbench.action.hideComment", "Leave Comment", leaveComment, { precondition: "commentEditorFocused" });
   add("editor.action.nextCommentThreadAction", "Go to Next Comment Thread", () => goToThread(1), { precondition: "activeEditorHasComment" });
   add("editor.action.previousCommentThreadAction", "Go to Previous Comment Thread", () => goToThread(-1), { precondition: "activeEditorHasComment" });
   add("workbench.action.toggleEditorCommenting", "Toggle Editor Commenting", () => void (commenting.value = !commenting.peek()), { precondition: some });
   add("workbench.action.collapseAllComments", "Collapse All Comments", () => openAll(false), { precondition: some });
   add("workbench.action.expandAllComments", "Expand All Comments", () => openAll(true), { precondition: some });
   add("workbench.action.expandUnresolvedComments", "Expand Unresolved Comments", () => openAll(true, (thread) => !thread.info.peek().resolved), { precondition: some });
+  add("twominal.comments.enterThread", "Go Into the Comment Thread at the Cursor", () => enterThread(false), { precondition: "activeEditorHasComment" });
+  add("twominal.comments.reply", "Reply to the Comment Thread at the Cursor", () => enterThread(true), { precondition: "activeEditorHasComment" });
+  add("twominal.comments.react", "React to a Comment at the Cursor...", reactHere, { precondition: "activeEditorHasComment" });
+  add("twominal.comments.toggleResolved", "Show or Hide Resolved Comments in the Panel", () => void (showResolved.value = !showResolved.peek()), { precondition: some });
+  add("twominal.comments.collapseFiles", "Collapse All in the Panel", collapseFiles, { precondition: some });
   add("workbench.action.focusCommentsPanel", "Focus on Comments View", () => {
     openPanel(PANEL);
     focusComments();

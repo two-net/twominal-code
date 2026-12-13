@@ -182,6 +182,10 @@ export function formatTitle(template: string, values: TitleValues): string {
     .join(" - ");
 }
 
+/** What counts as the address of a page, as the xterm.js addon for links has it. */
+export const WEB_LINK = /(https?|HTTPS?):[/]{2}[^\s"'!*(){}|\\^<>`]*[^\s"':,.!?{}|\\^~[\]`()<>]/;
+export const webLinksIn = (text: string): { start: number; url: string }[] => [...text.matchAll(new RegExp(WEB_LINK, "g"))].map(({ index, 0: url }) => ({ start: index, url }));
+
 /** `terminal.integrated.commandsToSkipShell`: adds to the defaults; "-id" takes one away. */
 export function commandsToSkipShell(setting: unknown): Set<string> {
   const commands = new Set<string>(skipShellDefaults as string[]);

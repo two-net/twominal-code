@@ -49,6 +49,17 @@ pub fn uninstall<R: Runtime>(app: AppHandle<R>) {
     run(app, platform::uninstall);
 }
 
+/// The same from the workbench, whose command palette has them too.
+#[tauri::command]
+pub fn shell_command_install<R: Runtime>(app: AppHandle<R>) {
+    install(app);
+}
+
+#[tauri::command]
+pub fn shell_command_uninstall<R: Runtime>(app: AppHandle<R>) {
+    uninstall(app);
+}
+
 fn run<R: Runtime>(app: AppHandle<R>, action: fn(&Dialogs<R>) -> Outcome) {
     std::thread::spawn(move || {
         let dialogs = Dialogs { app: &app };

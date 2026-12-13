@@ -7,6 +7,7 @@ import { isMac } from "../../base/os";
 import { hideHover, hover, type HoverText } from "./hover";
 import { Codicon } from "./labels";
 import { drawnRows } from "./rowKeys";
+import type { RowKind } from "./rowKind";
 import type { TreeModel, TreeNode } from "./treeModel";
 
 const ROW_HEIGHT = 22;
@@ -35,6 +36,8 @@ export interface TreeRow {
 
 export interface TreeProps<T> {
   model: TreeModel<T>;
+  /** For commands about the focused item. */
+  kind?: RowKind<T>;
   label: string;
   row(node: TreeNode<T>): TreeRow;
   /** A click or Enter. `keep`: the focus stays in the tree. */
@@ -51,7 +54,7 @@ export interface TreeProps<T> {
   onDrop?(e: DragEvent, node: TreeNode<T> | undefined): void;
 }
 
-export function Tree<T>({ model, label, row, onOpen, foldsOnClick = () => true, onCheck, onMenu, many = false, onDragStart, onDragEnd, canDrop, onDrop }: TreeProps<T>) {
+export function Tree<T>({ model, kind, label, row, onOpen, foldsOnClick = () => true, onCheck, onMenu, many = false, onDragStart, onDragEnd, canDrop, onDrop }: TreeProps<T>) {
   const rows = model.rows();
   const selection = model.selection.value;
   const focused = model.focused.value;
@@ -187,6 +190,7 @@ export function Tree<T>({ model, label, row, onOpen, foldsOnClick = () => true, 
           return (
             <div
               key={node.id}
+              ref={kind?.row(node.value)}
               id={idOf(node)}
               class={`tree-row${selected ? " selected" : ""}${node === focused ? " focused" : ""}${target === node.id ? " drop-target" : ""}${look.class ? ` ${look.class}` : ""}`}
               style={{ top: `${at * ROW_HEIGHT}px`, paddingLeft: `${node.depth * INDENT + 8}px` }}

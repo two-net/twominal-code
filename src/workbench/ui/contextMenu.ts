@@ -1,7 +1,6 @@
 // Context menus, shown as native menus (VS Code's default on macOS). Items
-// run workbench commands or their own action; a command's keybinding is
-// shown next to it. A menu opens at the pointer, or at what has the focus if
-// a key opened it.
+// run workbench commands, whose keybindings are shown next to them. A menu
+// opens at the pointer, or at what has the focus if a key opened it.
 
 import { LogicalPosition } from "@tauri-apps/api/dpi";
 import { Menu, type CheckMenuItemOptions, type MenuItemOptions, type PredefinedMenuItemOptions, type SubmenuOptions } from "@tauri-apps/api/menu";
@@ -10,18 +9,22 @@ import { zoomFactor, zoomLevel } from "../layout/layout";
 import { keybindingService } from "../services";
 import { focusedRow } from "./rowKeys";
 
+interface Look {
+  label: string;
+  enabled?: boolean;
+  /** A check mark: shown as a checkable item. */
+  checked?: boolean;
+}
+
 export type ContextMenuItem =
-  | {
-      label: string;
-      command?: string;
-      args?: unknown[];
-      run?: () => unknown;
-      enabled?: boolean;
-      /** A check mark: shown as a checkable item. */
-      checked?: boolean;
-      /** Those of a submenu. */
-      items?: ContextMenuItem[];
-    }
+  /** An action. It is a command, so that the palette has it too, and it can get a key. */
+  | (Look & { command: string; args?: unknown[]; items?: undefined })
+  /** One of several things to choose from, such as the names of sources. A command asks for the same. */
+  | (Look & { choice: () => unknown; command?: undefined; items?: undefined })
+  /** A submenu. */
+  | (Look & { items: ContextMenuItem[]; command?: undefined })
+  /** A note that cannot be chosen. */
+  | (Look & { enabled: false; command?: undefined; choice?: undefined; items?: undefined })
   | "-"
   /** Starts a group: a line, and where extensions add to it (see menus.ts). */
   | { group: string };
@@ -51,8 +54,8 @@ function nativeItems(items: readonly ContextMenuItem[]): NativeItem[] {
       accelerator,
       ...(item.checked !== undefined ? { checked: item.checked } : {}),
       action: () => {
-        if (item.run) void item.run();
-        else if (item.command) void executeCommand(item.command, ...(item.args ?? []));
+        if (item.command !== undefined) void executeCommand(item.command, ...(item.args ?? []));
+        else void item.choice?.();
       },
     });
   }

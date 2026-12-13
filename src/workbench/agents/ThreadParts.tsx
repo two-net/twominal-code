@@ -1,6 +1,7 @@
 // What the Agents view and the Harness both show of a thread: its plan, what
 // went wrong in it, its menu, and taking what is dropped on it.
 
+import { signal } from "@preact/signals";
 import { useCallback, useState } from "preact/hooks";
 import type { AgentSession } from "../../agent-host/session";
 import type { Problem } from "../../agent-host/problems";
@@ -9,14 +10,12 @@ import { notifications } from "../notifications/notifications";
 import { showContextMenu } from "../ui/contextMenu";
 import { Codicon } from "../ui/labels";
 import { useDragEnd } from "../ui/useDragEnd";
-import { agentHost, chooseMethod, newThread, openAgentsPage, renameThread, showThread } from "./agentsService";
+import { agentHost, chooseMethod, newThread, openAgentsPage } from "./agentsService";
 import { focusComposer, type ComposerPlace } from "./Composer";
 import { attach, droppedAttachments, pathAttachments } from "./context";
-import { addLane, closeLane, openAsLane } from "./harness/harnessService";
-import { reviewLane, saveHandoff } from "./harness/laneWork";
+import { addLane } from "./harness/harnessService";
 import { duration } from "./agentText";
 import { useSeconds } from "./parts";
-import { deleteThread, discardWorktree, mergeWorktree, openWorktreeTerminal } from "./worktree";
 
 export function Action({ icon, title, run }: { icon: string; title: string; run: () => void }) {
   return (
@@ -62,39 +61,29 @@ export function WaitView({ thread, back }: { thread: AgentSession; back: () => v
   );
 }
 
-/** `place` is where the menu opens: each surface leads to the other. `open` is for where the thread is only a row. */
-export function threadMenu(thread: AgentSession, place: ComposerPlace, open?: () => void): void {
+/** `place` is where the menu opens: each surface leads to the other. `listed`: the thread is only a row there. */
+export function threadMenu(thread: AgentSession, place: ComposerPlace, listed = false): void {
   const status = thread.status.peek();
   const { harness } = agentHost();
   const lane = harness.laneOf(thread);
   const last = harness.lanes.peek().length - 1;
   const at = harness.lanes.peek().findIndex((other) => other.thread === thread);
+  const args = [thread];
+  const item = (label: string, command: string, enabled = true) => ({ label, enabled, command: `twominal.${command}`, args });
   void showContextMenu([
-    ...(open ? [{ label: "Open", run: open }] : []),
-    place === "harness" ? { label: "Open in the Agents View", run: () => showThread(thread) } : { label: lane ? `Go to the Lane ${lane.name}` : "Open as a Lane in the Harness", run: () => openAsLane(thread) },
-    ...(place === "harness"
-      ? [
-          { label: "Move Left", enabled: at > 0, run: () => harness.move(thread, -1) },
-          { label: "Move Right", enabled: at < last, run: () => harness.move(thread, 1) },
-        ]
-      : []),
+    ...(listed ? [item("Open", "agents.openThread")] : []),
+    place === "harness" ? item("Open in the Agents View", "agents.openInView") : item(lane ? `Go to the Lane ${lane.name}` : "Open as a Lane in the Harness", "agents.openAsLane"),
+    ...(place === "harness" ? [item("Move Left", "harness.moveLaneLeft", at > 0), item("Move Right", "harness.moveLaneRight", at < last)] : []),
     "-",
-    ...(place === "harness" ? [{ label: "Let Another Lane Review the Changes…", run: () => void reviewLane(thread) }] : []),
-    { label: "Save Handoff", enabled: hasBegun(thread), run: () => void saveHandoff(thread) },
+    ...(place === "harness" ? [item("Let Another Lane Review the Changes…", "harness.review")] : []),
+    item("Save Handoff", "agents.saveHandoff", hasBegun(thread)),
     "-",
-    { label: "Rename…", run: () => renameThread(thread) },
-    { label: "Stop Agent", enabled: status !== "stopped" && status !== "error", run: () => thread.stop() },
-    ...(thread.worktree.peek()
-      ? [
-          "-" as const,
-          { label: "Merge Worktree Back…", run: () => mergeWorktree(thread) },
-          { label: "Open Terminal in Worktree", run: () => openWorktreeTerminal(thread) },
-          { label: "Discard Worktree…", run: () => discardWorktree(thread) },
-        ]
-      : []),
+    item("Rename…", "agents.renameThread"),
+    item("Stop Agent", "agents.stopAgent", status !== "stopped" && status !== "error"),
+    ...(thread.worktree.peek() ? ["-" as const, item("Merge Worktree Back…", "agents.mergeWorktree"), item("Open Terminal in Worktree", "agents.openWorktreeTerminal"), item("Discard Worktree…", "agents.discardWorktree")] : []),
     "-",
-    ...(place === "harness" ? [{ label: "Close Lane", run: () => closeLane(thread) }] : []),
-    { label: place === "harness" ? "Delete Thread…" : "Delete…", run: () => deleteThread(thread) },
+    ...(place === "harness" ? [item("Close Lane", "harness.closeLane")] : []),
+    item(place === "harness" ? "Delete Thread…" : "Delete…", "agents.deleteThread"),
   ]);
 }
 
@@ -146,24 +135,20 @@ const PLAN_STATUS = {
 } as const;
 
 /** Whether the user opened or closed the plan, by thread. */
-const planChoices = new WeakMap<AgentSession, boolean>();
+const planChoices = signal<ReadonlyMap<AgentSession, boolean>>(new Map());
+const planOpen = (thread: AgentSession) => planChoices.value.get(thread) ?? (thread.status.value === "busy" || thread.status.value === "permission");
+export const togglePlan = (thread: AgentSession): void => void (planChoices.value = new Map(planChoices.peek()).set(thread, !planOpen(thread)));
 
 /** What the agent is about to do and how far it is (AP-9). It is open while the agent works, unless the user closes it. */
 export function PlanView({ thread }: { thread: AgentSession }) {
   const plan = thread.transcript.plan.value;
-  const [choice, setChoice] = useState(planChoices.get(thread));
-  const status = thread.status.value;
+  const open = planOpen(thread);
   if (!plan.length) return null;
-  const open = choice ?? (status === "busy" || status === "permission");
-  const setOpen = (value: boolean) => {
-    planChoices.set(thread, value);
-    setChoice(value);
-  };
   const done = plan.filter((entry) => entry.status === "completed").length;
   const current = plan.find((entry) => entry.status === "in_progress");
   return (
     <div class="agent-plan">
-      <button class="agent-disclosure" aria-expanded={open} onClick={() => setOpen(!open)}>
+      <button class="agent-disclosure" aria-expanded={open} onClick={() => togglePlan(thread)}>
         <Codicon name={open ? "chevron-down" : "chevron-right"} />
         <span class="agent-tool-title">
           Plan, {done} of {plan.length} done{!open && current ? `: ${current.content}` : ""}

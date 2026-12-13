@@ -7,7 +7,7 @@ import { executeCommand } from "../commands";
 import { Codicon } from "../ui/labels";
 import { moveBetweenRows } from "../ui/rowKeys";
 import { workspaceFolders } from "../workspace";
-import { agentHost, newThread, openAgentsPage, renameThread, resumeFromAgent, showThread, shownThread, surface, switchThread } from "./agentsService";
+import { agentHost, newThread, openAgentsPage, resumeFromAgent, showThread, shownThread, surface, switchThread } from "./agentsService";
 import { ago, STATUS } from "./agentText";
 import { AnswerBar } from "./AnswerBar";
 import { Composer, focusComposer, useDrafts } from "./Composer";
@@ -18,8 +18,9 @@ import { PermissionCard } from "./PermissionCard";
 import { QueueView } from "./QueueView";
 import { ChangesBar } from "./review/ThreadChanges";
 import { Action, hasBegun, PlanView, ProblemView, threadMenu, useDrop, WaitView } from "./ThreadParts";
+import { threadRows } from "./threadRows";
 import { TranscriptView } from "./TranscriptView";
-import { deleteThread, PlaceChoice, WorktreeBadge } from "./worktree";
+import { PlaceChoice, WorktreeBadge } from "./worktree";
 
 export function AgentsActions() {
   const thread = shownThread.value;
@@ -101,10 +102,11 @@ function ThreadList({ threads }: { threads: readonly AgentSession[] }) {
 function ThreadRow({ thread, first }: { thread: AgentSession; first: boolean }) {
   const status = thread.status.value;
   const title = thread.title.value || "New Thread";
-  const menu = () => threadMenu(thread, "view", () => showThread(thread));
+  const menu = () => threadMenu(thread, "view", true);
   return (
     <div role="listitem">
       <div
+        ref={threadRows.row(thread)}
         class="agent-thread-row"
         role="button"
         tabIndex={0}
@@ -116,12 +118,6 @@ function ThreadRow({ thread, first }: { thread: AgentSession; first: boolean }) 
           if (e.key === "Enter" || e.key === " ") {
             e.preventDefault();
             showThread(thread);
-          } else if (e.key === "Delete" || (e.key === "Backspace" && e.metaKey)) {
-            e.preventDefault();
-            void deleteThread(thread);
-          } else if (e.key === "F2") {
-            e.preventDefault();
-            void renameThread(thread);
           }
         }}
       >

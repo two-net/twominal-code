@@ -7,12 +7,13 @@ import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useLayoutEffect, useRef, useState } from "preact/hooks";
 import { errorMessage } from "../../platform/ipc";
-import { executeCommand } from "../commands";
+import { executeCommand, registerCommand } from "../commands";
 import { configuration, type ConfigTarget } from "../config/configuration";
 import { allSettings, isForFolders, isUserOnly, typesOf, type SettingSchema } from "../config/schema";
 import { notifications } from "../notifications/notifications";
 import { showContextMenu } from "../ui/contextMenu";
 import { Codicon } from "../ui/labels";
+import { rowKind } from "../ui/rowKind";
 import { workbenchState, workspaceFolders } from "../workspace";
 import { filterSettings, parseSettingsQuery, settingLabel, tableOfContents, validateNumber } from "./settingsEditorModel";
 
@@ -199,23 +200,41 @@ function Control({ setting, value, onCommit }: { setting: SettingSchema; value: 
   );
 }
 
+/** A setting as the editor shows it: for whom, and for which language. */
+interface ShownSetting {
+  setting: SettingSchema;
+  target: ConfigTarget;
+  language?: string;
+  folder?: string;
+}
+const settingRows = rowKind<ShownSetting>("settingRowFocus");
+
+export function registerSettingCommands(): void {
+  const add = (id: string, title: string, run: (shown: ShownSetting) => unknown) => registerCommand({ id, title, category: "Preferences", precondition: "settingRowFocus", run: settingRows.on(run) });
+  add("settings.resetSetting", "Reset Setting", ({ setting, target, language, folder }) => configuration.update(setting.key, undefined, target, language, folder));
+  add("settings.copySettingId", "Copy Setting ID", ({ setting }) => writeText(setting.key));
+  add("settings.copySettingAsJSON", "Copy Setting as JSON", ({ setting, target, language, folder }) => writeText(`"${setting.key}": ${JSON.stringify(valuesFor(setting, target, language, folder).value, null, 2)}`));
+  add("twominal.settings.editInJson", "Edit Setting in settings.json", ({ setting, target, folder }) => executeCommand("workbench.action.openSettingsJson", { key: setting.key, target, folder }));
+}
+
 function SettingItem({ setting, target, language }: { setting: SettingSchema; target: ConfigTarget; language?: string }) {
   void configuration.version.value;
   const folder = target === "folder" ? settingsFolder.value : undefined;
   const { category, title } = settingLabel(setting.key);
   const { value, isSet, elsewhere } = valuesFor(setting, target, language, folder);
   const commit = (next: unknown) => void write(setting, next, target, language, folder);
+  const args: [ShownSetting] = [{ setting, target, language, folder }];
   const menu = () =>
     void showContextMenu([
-      { label: "Reset Setting", enabled: isSet, run: () => void configuration.update(setting.key, undefined, target, language, folder) },
+      { label: "Reset Setting", enabled: isSet, command: "settings.resetSetting", args },
       "-",
-      { label: "Copy Setting ID", run: () => void writeText(setting.key) },
-      { label: "Copy Setting as JSON", run: () => void writeText(`"${setting.key}": ${JSON.stringify(value, null, 2)}`) },
+      { label: "Copy Setting ID", command: "settings.copySettingId", args },
+      { label: "Copy Setting as JSON", command: "settings.copySettingAsJSON", args },
       "-",
-      { label: "Edit in settings.json", run: () => void executeCommand("workbench.action.openSettingsJson", { key: setting.key, target, folder }) },
+      { label: "Edit in settings.json", command: "twominal.settings.editInJson", args },
     ]);
   return (
-    <div class={`setting-item${isSet ? " modified" : ""}`} data-key={setting.key} data-category={setting.category}>
+    <div ref={settingRows.row(args[0])} class={`setting-item${isSet ? " modified" : ""}`} data-key={setting.key} data-category={setting.category} onContextMenu={(e) => e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || (e.preventDefault(), menu())}>
       <div class="setting-header">
         <span class="setting-title">
           <span class="setting-category">{category}: </span>
@@ -263,7 +282,7 @@ export function SettingsEditor() {
     void showContextMenu(
       folders.map((f) => ({
         label: f.name,
-        run: () => {
+        choice: () => {
           settingsFolder.value = f.path;
           settingsTarget.value = "folder";
         },

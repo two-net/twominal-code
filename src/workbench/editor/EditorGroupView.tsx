@@ -13,8 +13,8 @@ import { basename, extname } from "../../base/paths";
 import { Welcome } from "../welcome/Welcome";
 import { Tabs, EDITOR_DRAG_TYPE, RESOURCES_DRAG_TYPE, type EditorDragData } from "./Tabs";
 import { autoSaveOn } from "./documents";
+import { executeCommand } from "../commands";
 import { diffView, editors, inputFile, type CustomInput, type EditorEntry, type EditorGroup } from "./editors";
-import { closeEntries } from "./editorActions";
 import { vimActive } from "../vim/vimMode";
 import { wordWrapOverrides } from "./wordWrap";
 import type { Direction } from "./grid";
@@ -416,17 +416,12 @@ export function formatBytes(bytes: number): string {
 }
 
 function BinaryView({ group, entry }: { group: EditorGroup; entry: EditorEntry }) {
-  const path = (entry.input as { path: string }).path;
   return (
     <div class="editor-placeholder">
       <p>The file is not displayed in the text editor because it is either binary or uses an unsupported text encoding.</p>
       <button
         class="link-button"
-        onClick={async () => {
-          const index = group.indexOf(entry);
-          await editors.openFile(path, { group, forceText: true, preview: entry.preview, index: index + 1 });
-          await closeEntries(group, [entry]);
-        }}
+        onClick={() => void executeCommand("twominal.editor.openBinaryAsText", { groupId: editors.groups.peek().indexOf(group), editorIndex: group.indexOf(entry) })}
       >
         Open Anyway
       </button>

@@ -23,10 +23,12 @@ import { workspaceName, workspaceRelative } from "../workspace";
 import { EditorArea } from "./EditorArea";
 import { autoSaveOn } from "./documents";
 import { editors, inputDocument, inputFile, inputName, inputPath, inputResource, isDirty, type EditorGroup } from "./editors";
+import { activateGiven, editorOf } from "./editorArgs";
 import { closeEntries, compareWithSaved, revertFile, saveAll, saveFile, saveUnder } from "./editorActions";
 import type { Direction } from "./grid";
 import { settingValue } from "../config/settingValue";
 import { registerEditorSettings } from "./editorSettings";
+import { focusedPaths } from "../ui/focusedPaths";
 import { startFormatting } from "./formatting";
 import { startNewFile } from "./newFile";
 import { startOpenCommands } from "./openCommands";
@@ -46,13 +48,19 @@ const activeFile = () => {
 
 const activeGroup = () => editors.activeGroup.value;
 
-function pathArg(arg: unknown): string | undefined {
-  if (typeof arg === "string") return arg;
-  if (arg && typeof arg === "object" && "path" in arg && typeof (arg as { path: unknown }).path === "string") {
-    return (arg as { path: string }).path;
-  }
+const activePath = () => {
   const input = editors.activeInput;
-  return input ? inputPath(input) : undefined;
+  return input && inputPath(input);
+};
+
+/** The files that a command is about: the one given, those of the focused rows, or the active editor's. */
+function pathsOf(arg: unknown): readonly string[] {
+  if (typeof arg === "string") return [arg];
+  if (arg && typeof arg === "object" && "path" in arg && typeof (arg as { path: unknown }).path === "string") {
+    return [(arg as { path: string }).path];
+  }
+  const focused = focusedPaths();
+  return focused.length ? focused : [activePath() ?? []].flat();
 }
 
 function focusGroupAt(index: number): void {
@@ -167,34 +175,49 @@ function registerEditorCommands(): void {
     if (file?.path) await compareWithSaved(file);
   });
   cmd("workbench.action.files.copyPathOfActiveFile", "Copy Path of Active File", "File", async () => {
-    const path = pathArg(undefined);
+    const path = activePath();
     if (path) await writeText(path);
   });
   cmd("copyFilePath", "Copy Path", "File", async (arg?: unknown) => {
-    const path = pathArg(arg);
-    if (path) await writeText(path);
+    const paths = pathsOf(arg);
+    if (paths.length) await writeText(paths.join("\n"));
   });
   cmd("copyRelativeFilePath", "Copy Relative Path", "File", async (arg?: unknown) => {
-    const path = pathArg(arg);
-    if (path) await writeText(workspaceRelative(path) ?? path);
+    const paths = pathsOf(arg);
+    if (paths.length) await writeText(paths.map((path) => workspaceRelative(path) ?? path).join("\n"));
   });
   const revealTitle = isMac() ? "Reveal in Finder" : isWindows() ? "Reveal in File Explorer" : "Open Containing Folder";
-  const reveal = async (arg?: unknown) => {
-    const path = pathArg(arg);
+  cmd("revealFileInOS", revealTitle, "File", async (arg?: unknown) => {
+    const [path] = pathsOf(arg);
     if (path) await revealItemInDir(path);
-  };
-  cmd("revealFileInOS", revealTitle, "File", reveal);
-  cmd("workbench.action.files.revealActiveFileInWindows", `${revealTitle} (Active File)`, "File", reveal, false);
+  });
+  cmd("workbench.action.files.revealActiveFileInWindows", `${revealTitle} (Active File)`, "File", async () => {
+    const path = activePath();
+    if (path) await revealItemInDir(path);
+  });
+
+  registerCommand({
+    id: "twominal.editor.openBinaryAsText",
+    title: "Open Binary File as Text",
+    category: "File",
+    precondition: "activeEditor == 'workbench.editors.binaryResourceEditor'",
+    run: async (...args) => {
+      const { group, entry } = editorOf(args);
+      const path = entry && inputPath(entry.input);
+      if (!path) return;
+      await editors.openFile(path, { group, forceText: true, preview: entry.preview, index: group.indexOf(entry) + 1 });
+      await closeEntries(group, [entry]);
+    },
+  });
 
   // ---- Closing ----
-  cmd("workbench.action.closeActiveEditor", "Close Editor", "View", async () => {
-    const group = activeGroup();
-    const entry = group.active.value;
+  cmd("workbench.action.closeActiveEditor", "Close Editor", "View", async (...args) => {
+    const { group, entry } = editorOf(args);
     if (entry) await closeEntries(group, [entry]);
     else if (editors.groups.value.length > 1) editors.removeGroup(group);
   });
-  cmd("workbench.action.closeEditorsInGroup", "Close All Editors in Group", "View", () => {
-    const group = activeGroup();
+  cmd("workbench.action.closeEditorsInGroup", "Close All Editors in Group", "View", (...args) => {
+    const { group } = editorOf(args);
     return closeEntries(group, [...group.editors.value]);
   });
   cmd("workbench.action.closeAllEditors", "Close All Editors", "View", async () => {
@@ -213,28 +236,27 @@ function registerEditorCommands(): void {
       if (!(await closeEntries(group, [...group.editors.value]))) return;
     }
   });
-  cmd("workbench.action.closeOtherEditors", "Close Other Editors in Group", "View", () => {
-    const group = activeGroup();
-    return closeEntries(group, group.editors.value.filter((e) => e !== group.active.value));
+  cmd("workbench.action.closeOtherEditors", "Close Other Editors in Group", "View", (...args) => {
+    const { group, entry } = editorOf(args);
+    return closeEntries(group, group.editors.value.filter((e) => e !== entry));
   });
-  cmd("workbench.action.closeEditorsToTheRight", "Close Editors to the Right in Group", "View", () => {
-    const group = activeGroup();
-    const active = group.active.value;
-    if (!active) return;
-    return closeEntries(group, group.editors.value.slice(group.indexOf(active) + 1));
+  cmd("workbench.action.closeEditorsToTheRight", "Close Editors to the Right in Group", "View", (...args) => {
+    const { group, entry } = editorOf(args);
+    if (!entry) return;
+    return closeEntries(group, group.editors.value.slice(group.indexOf(entry) + 1));
   });
-  cmd("workbench.action.closeUnmodifiedEditors", "Close Saved Editors in Group", "View", () => {
-    const group = activeGroup();
+  cmd("workbench.action.closeUnmodifiedEditors", "Close Saved Editors in Group", "View", (...args) => {
+    const { group } = editorOf(args);
     return closeEntries(group, group.editors.value.filter((e) => !isDirty(e.input)));
   });
-  cmd("workbench.action.closeGroup", "Close Editor Group", "View", async () => {
-    const group = activeGroup();
+  cmd("workbench.action.closeGroup", "Close Editor Group", "View", async (...args) => {
+    const { group } = editorOf(args);
     if (await closeEntries(group, [...group.editors.value])) editors.removeGroup(group);
   });
   cmd("workbench.action.reopenClosedEditor", "Reopen Closed Editor", "View", () => editors.reopenClosed());
-  cmd("workbench.action.keepEditor", "Keep Editor", "View", () => {
-    const group = activeGroup();
-    if (group.active.value) editors.pin(group, group.active.value);
+  cmd("workbench.action.keepEditor", "Keep Editor", "View", (...args) => {
+    const { group, entry } = editorOf(args);
+    if (entry) editors.pin(group, entry);
   });
 
   // ---- Navigating editors ----
@@ -260,10 +282,14 @@ function registerEditorCommands(): void {
   cmd("workbench.action.splitEditorOrthogonal", "Split Editor Orthogonal", "View", () =>
     editors.splitGroup(activeGroup(), splitDefault() === "right" ? "down" : "right"),
   );
-  cmd("workbench.action.splitEditorRight", "Split Editor Right", "View", () => editors.splitGroup(activeGroup(), "right"));
-  cmd("workbench.action.splitEditorLeft", "Split Editor Left", "View", () => editors.splitGroup(activeGroup(), "left"));
-  cmd("workbench.action.splitEditorUp", "Split Editor Up", "View", () => editors.splitGroup(activeGroup(), "up"));
-  cmd("workbench.action.splitEditorDown", "Split Editor Down", "View", () => editors.splitGroup(activeGroup(), "down"));
+  const split = (direction: Direction) => (...args: unknown[]) => {
+    activateGiven(args);
+    editors.splitGroup(editorOf(args).group, direction);
+  };
+  cmd("workbench.action.splitEditorRight", "Split Editor Right", "View", split("right"));
+  cmd("workbench.action.splitEditorLeft", "Split Editor Left", "View", split("left"));
+  cmd("workbench.action.splitEditorUp", "Split Editor Up", "View", split("up"));
+  cmd("workbench.action.splitEditorDown", "Split Editor Down", "View", split("down"));
   for (const [side, direction] of [["Left", "left"], ["Right", "right"], ["Above", "up"], ["Below", "down"]] as const) {
     cmd(`workbench.action.newGroup${side}`, `New Editor Group ${side === "Left" || side === "Right" ? `to the ${side}` : side}`, "View", () => editors.focusGroup(editors.splitGroup(activeGroup(), direction, false)));
   }
@@ -287,7 +313,10 @@ function registerEditorCommands(): void {
     editors.focusGroup(groups[(groups.indexOf(activeGroup()) + step + groups.length) % groups.length]);
   };
   for (const [name, title, wanted] of [["lock", "Lock Editor Group", () => true], ["unlock", "Unlock Editor Group", () => false], ["toggle", "Toggle Editor Group Lock", (now: boolean) => !now]] as const) {
-    cmd(`workbench.action.${name === "toggle" ? "toggleEditorGroupLock" : `${name}EditorGroup`}`, title, "View", () => void (activeGroup().locked.value = wanted(activeGroup().locked.peek())));
+    cmd(`workbench.action.${name === "toggle" ? "toggleEditorGroupLock" : `${name}EditorGroup`}`, title, "View", (...args) => {
+      const { locked } = editorOf(args).group;
+      locked.value = wanted(locked.peek());
+    });
   }
   cmd("workbench.action.focusNextGroup", "Focus Next Editor Group", "View", () => cycleGroup(1));
   cmd("workbench.action.focusPreviousGroup", "Focus Previous Editor Group", "View", () => cycleGroup(-1));

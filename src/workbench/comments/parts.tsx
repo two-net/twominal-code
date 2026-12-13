@@ -135,7 +135,7 @@ function CommentBody({ thread, comment }: { thread: CommentThread; comment: Comm
                   title="Add Reaction..."
                   aria-label="Add Reaction"
                   aria-haspopup="menu"
-                  onClick={() => void showContextMenu(comment.reactions.map((reaction) => ({ label: reaction.label, checked: reaction.mine, run: () => void thread.react(comment, reaction) })))}
+                  onClick={() => void showContextMenu(comment.reactions.map((reaction) => ({ label: reaction.label, checked: reaction.mine, choice: () => void thread.react(comment, reaction) })))}
                 >
                   <Codicon name="reactions" />
                 </button>
@@ -194,10 +194,11 @@ interface ThreadBoxProps {
   begun: Signal<CommentThread | undefined>;
   /** The user is about to write, so the box has grown. */
   onWrite(): void;
+  onLeave(): void;
   onClose(): void;
 }
 
-export function ThreadBox({ thread, begun, onWrite, onClose }: ThreadBoxProps) {
+export function ThreadBox({ thread, begun, onWrite, onLeave, onClose }: ThreadBoxProps) {
   const { comments, canReply, resolved } = thread.info.value;
   const { controller } = thread;
   const context = thread.context();
@@ -215,7 +216,17 @@ export function ThreadBox({ thread, begun, onWrite, onClose }: ThreadBoxProps) {
     }
   };
   return (
-    <div class={`comment-thread${resolved ? " resolved" : ""}`} role="group" aria-label={titleOf(thread)}>
+    <div
+      class={`comment-thread${resolved ? " resolved" : ""}`}
+      role="group"
+      aria-label={titleOf(thread)}
+      onKeyDown={(e) => {
+        // Back to the text. The box stays open. In what is written, Escape has its own command.
+        if (e.key !== "Escape" || e.target instanceof HTMLTextAreaElement) return;
+        e.preventDefault();
+        onLeave();
+      }}
+    >
       <div class="comment-thread-head">
         <Codicon name={resolved ? "comment" : "comment-unresolved"} />
         <span class="comment-thread-title">{titleOf(thread)}</span>

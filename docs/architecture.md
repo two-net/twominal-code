@@ -88,6 +88,10 @@ Whatever the mouse can do, the keyboard can (WB-12). These parts see to it:
 - **Reading the clipboard may be shown to the user** by macOS. Read it when the user pastes, and not to find out whether a menu item makes sense.
 - **A drop from another program** names files without their folders. `pathsOfDrop` (`ui/systemDrop.ts`) reads the pasteboard that macOS keeps for drags, and takes only the files that this drop names. `main.tsx` refuses files where no view takes them, or the web view would open them in place of the workbench.
 
+## Telling the user who is elsewhere
+
+`notifyOutside` (`notifications/systemNotifications.ts`) shows a notification of the system, unless the window has the focus, and runs something when the user clicks it. The plugin tells every window of every click, so each notification has a number, and a window acts only on its own.
+
 ## Talking to Rust
 
 Two ways:

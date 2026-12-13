@@ -48,6 +48,7 @@ import {
   type TaskGroup,
   type TaskReference,
 } from "./taskConfig";
+import { taskFinished } from "./taskNotice";
 import { resolveString, resolveVariables, VariableCancelled, VariableError, type VariableContext } from "./variables";
 
 export interface TaskSet {
@@ -584,6 +585,13 @@ const sink: MarkerSink = {
 function watch(task: Task, id: string, key: string, terminal: TerminalInstance, matchers: ProblemMatcher[]): RunningTask {
   const collector = new ProblemCollector(matchers, sink);
   const background = task.isBackground && collector.isBackground;
+  // Until it is done, or ready for the first time.
+  let since: number | undefined = Date.now();
+  const finished = (code?: number) => {
+    if (since === undefined) return;
+    taskFinished(task.label, Date.now() - since, code, () => !terminal.isDisposed && revealTerminal(terminal, true));
+    since = undefined;
+  };
   const busy = signal(background);
   let ready!: (ok: boolean) => void;
   let exited!: (code: number | null) => void;
@@ -607,6 +615,7 @@ function watch(task: Task, id: string, key: string, terminal: TerminalInstance, 
     collector.onBackgroundEnd = (problems) => {
       busy.value = false;
       ready(true);
+      finished();
       revealProblems(problems);
     };
     collector.aboutToStart();
@@ -629,6 +638,8 @@ function watch(task: Task, id: string, key: string, terminal: TerminalInstance, 
       exitCodes.set(key, code);
       exited(code);
       ready(code === 0);
+      // Without a code it was stopped.
+      if (code !== null) finished(code);
       revealProblems(collector.problems);
       // A failure with nothing in Problems: show what it printed.
       if (code !== 0 && code !== null && collector.problems === 0 && presentation.reveal !== "never" && !terminal.isDisposed) revealTerminal(terminal, false);

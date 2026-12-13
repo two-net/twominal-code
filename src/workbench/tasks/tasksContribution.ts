@@ -8,6 +8,7 @@ import { createContextKey } from "../context";
 import { editors } from "../editor/editors";
 import { removeStatusbarItem, setStatusbarItem } from "../statusbar/statusbar";
 import { workspaceFile } from "../workspace";
+import { NOTIFY_SETTING } from "./taskNotice";
 import {
   busyTasks,
   configureDefault,
@@ -35,6 +36,14 @@ function registerTaskSettings(): void {
       enum: ["always", "never", "prompt"],
       enumDescriptions: ["Always saves all editors before running.", "Never saves editors before running.", "Prompts whether to save editors before running."],
       description: "Save all dirty editors before running a task.",
+      category: SECTION,
+    },
+    {
+      key: NOTIFY_SETTING,
+      type: "integer",
+      default: 60000,
+      minimum: -1,
+      description: "Controls the minimum task runtime in milliseconds before showing an OS notification when the task finishes while the window is not in focus. Set to -1 to disable notifications. Set to 0 to always show notifications.",
       category: SECTION,
     },
     {

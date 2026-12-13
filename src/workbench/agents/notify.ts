@@ -3,12 +3,11 @@
 // the user is in another program.
 
 import { effect, untracked } from "@preact/signals";
-import { getCurrentWindow } from "@tauri-apps/api/window";
-import { isPermissionGranted, requestPermission, sendNotification } from "@tauri-apps/plugin-notification";
 import type { AgentSession, SessionStatus } from "../../agent-host/session";
 import type { TurnEntry } from "../../agent-host/transcript";
 import { settingValue } from "../config/settingValue";
 import { notifications } from "../notifications/notifications";
+import { notifyOutside } from "../notifications/systemNotifications";
 import { viewContainerVisible } from "../views/views";
 import { agentHost, AGENTS_VIEW_ID, shownThread } from "./agentsService";
 import { harnessVisible, laneInView, reveal } from "./harness/harnessService";
@@ -47,11 +46,6 @@ function toldElsewhere(thread: AgentSession, turn: TurnEntry | undefined): boole
   return from !== undefined && (from.kind === undefined || from.kind === "handoff");
 }
 
-async function bySystem(title: string, body: string): Promise<void> {
-  if (!(await isPermissionGranted()) && (await requestPermission()) !== "granted") return;
-  sendNotification({ title, body });
-}
-
 export function startNotifying(): void {
   const before = new Map<string, SessionStatus>();
   const toasts = new Map<string, { id: number; news: News }>();
@@ -73,8 +67,9 @@ export function startNotifying(): void {
       toasts.set(thread.id, { id, news });
     }
     if (wanted !== "all") return;
-    const focused = await getCurrentWindow().isFocused().catch(() => true);
-    if (!focused) await bySystem(headline, title).catch(() => undefined);
+    // By then it may be deleted.
+    const show = () => agentHost().threads.peek().includes(thread) && reveal(thread);
+    await notifyOutside(headline, title, show).catch(() => undefined);
   };
 
   effect(() => {

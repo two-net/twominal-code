@@ -1,7 +1,7 @@
 import { signal, type Signal } from "@preact/signals";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const world = vi.hoisted(() => ({ setting: "all", focused: true, visible: true, threads: undefined as unknown, shown: undefined as unknown, lane: undefined as { name: string } | undefined, laneInView: false }));
+const world = vi.hoisted(() => ({ setting: "all", focused: true, visible: true, threads: undefined as unknown, shown: undefined as unknown, lane: undefined as { name: string } | undefined, laneInView: false, setFocus: undefined as unknown, clicked: undefined as ((event: unknown) => void) | undefined }));
 vi.mock("./agentsService", async () => {
   const { signal } = await import("@preact/signals");
   world.threads = signal([]);
@@ -11,8 +11,8 @@ vi.mock("./agentsService", async () => {
 vi.mock("./harness/harnessService", () => ({ harnessVisible: { value: true }, laneInView: () => world.laneInView, reveal: vi.fn() }));
 vi.mock("../config/settingValue", () => ({ settingValue: () => world.setting }));
 vi.mock("../views/views", () => ({ viewContainerVisible: () => world.visible }));
-vi.mock("@tauri-apps/api/window", () => ({ getCurrentWindow: () => ({ isFocused: async () => world.focused }) }));
-vi.mock("@tauri-apps/plugin-notification", () => ({ isPermissionGranted: async () => true, requestPermission: vi.fn(), sendNotification: vi.fn() }));
+vi.mock("@tauri-apps/api/window", () => ({ getCurrentWindow: () => ({ isFocused: async () => world.focused, unminimize: async () => undefined, setFocus: world.setFocus }) }));
+vi.mock("@tauri-apps/plugin-notification", () => ({ isPermissionGranted: async () => true, requestPermission: vi.fn(), sendNotification: vi.fn(), onAction: async (listener: (event: unknown) => void) => void (world.clicked = listener) }));
 vi.mock("../../editor-core/monaco", () => ({ monaco: {} }));
 
 import { sendNotification } from "@tauri-apps/plugin-notification";
@@ -87,7 +87,32 @@ describe("news of a thread (AP-11)", () => {
     world.focused = false;
     one.status.value = "idle";
     await settled();
-    expect([toasts(), vi.mocked(sendNotification).mock.calls]).toEqual([[], [[{ title: "Scripted has finished", body: "Fix it" }]]]);
+    expect([toasts(), vi.mocked(sendNotification).mock.calls]).toEqual([[], [[{ id: expect.any(Number), title: "Scripted has finished", body: "Fix it" }]]]);
+  });
+
+  it("comes to the thread at a click on what the system shows, unless it is gone", async () => {
+    const steps: string[] = [];
+    world.setFocus = async () => void steps.push("focus");
+    vi.mocked(reveal).mockImplementation(() => void steps.push("reveal"));
+    world.focused = false;
+    const one = thread();
+    threads.value = [one];
+    one.status.value = "permission";
+    await settled();
+    const { id } = vi.mocked(sendNotification).mock.lastCall![0] as { id: number };
+    const click = async (notification: unknown) => (world.clicked!({ actionId: "tap", notification }), await settled());
+    // Those of other windows come here, too.
+    await click({ id: id + 1 });
+    await click(null);
+    expect(steps).toEqual([]);
+    await click({ id });
+    expect(steps).toEqual(["focus", "reveal"]);
+    one.status.value = "busy";
+    one.status.value = "idle";
+    await settled();
+    threads.value = [];
+    await click({ id: (vi.mocked(sendNotification).mock.lastCall![0] as { id: number }).id });
+    expect(steps).toEqual(["focus", "reveal", "focus"]);
   });
 
   it("does not tell that a turn is done when the next one follows by itself", async () => {

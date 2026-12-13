@@ -1,9 +1,8 @@
-// The contribution points for what tasks print and where breakpoints can go
-// (SRS EXT-5), and the types of tasks. What a task of such a type runs, the
+// The contribution points for tasks (SRS EXT-5): what problems look like in
+// what they print, and their types. What a task of such a type runs, the
 // extension's program says.
 
 import { DisposableStore } from "../../base/event";
-import { contributeBreakpoints } from "../debug/adapters";
 import { contributeMatcher, contributePattern } from "../tasks/problemMatcher";
 import { contributeTaskType } from "../tasks/taskConfig";
 import { contributionPoint, isObject, objects, text, texts } from "./contributions";
@@ -34,15 +33,6 @@ export function registerTaskPoints(): void {
       const type = text(entry.type);
       if (type) store.add(contributeTaskType({ type, properties: isObject(entry.properties) ? Object.keys(entry.properties) : [], required: texts(entry.required) }));
       else extension.warn("A type of tasks needs a name.");
-    }
-    return store;
-  });
-
-  contributionPoint("breakpoints", (_extension, value) => {
-    const store = new DisposableStore();
-    for (const entry of objects(value)) {
-      const language = text(entry.language);
-      if (language) store.add(contributeBreakpoints(language));
     }
     return store;
   });

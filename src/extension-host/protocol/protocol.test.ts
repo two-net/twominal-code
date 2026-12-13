@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decode, encode, join, MessageReader, type SharedTypes } from "./codec";
+import { decode, describeError, encode, join, MessageReader, restoreError, type SharedTypes } from "./codec";
 import { isCancelled, Rpc, type Token } from "./rpc";
 
 class Place {
@@ -120,5 +120,14 @@ describe("calls", () => {
     await expect(waiting).rejects.toThrow("It has stopped.");
     await expect(a.remote.host.slow(3)).rejects.toThrow("It has stopped.");
     a.remote.host.onBad();
+  });
+});
+
+describe("errors", () => {
+  it("say what is wrong in their stack too, wherever they come from", () => {
+    const error = Object.assign(new TypeError("no file"), { code: "ENOENT" });
+    const restored = restoreError(describeError(error));
+    expect(restored).toMatchObject({ name: "TypeError", message: "no file", code: "ENOENT", stack: error.stack });
+    expect(restoreError({ name: "Error", message: "no file", stack: "read@tauri://localhost/main.js:1:2" }).stack).toBe("Error: no file\nread@tauri://localhost/main.js:1:2");
   });
 });

@@ -6,6 +6,7 @@ import { configuration } from "../config/configuration";
 import { settingValue } from "../config/settingValue";
 import { keybindingLabel } from "../keybindings/defaults";
 import { Codicon } from "../ui/labels";
+import { MenuActions } from "../ui/MenuActions";
 import { debugState, focus, focusedSession, sessions } from "./debugService";
 
 function Button({ icon, title, command, tone, disabled }: { icon: string; title: string; command: string; tone: string; disabled?: boolean }) {
@@ -22,7 +23,7 @@ function Button({ icon, title, command, tone, disabled }: { icon: string; title:
 export function DebugToolbar({ docked = false }: { docked?: boolean }) {
   void configuration.version.value;
   const list = sessions.value;
-  if (!list.length || settingValue<string>("debug.toolBarLocation", "floating") !== (docked ? "docked" : "floating")) return null;
+  if (list.every(({ options }) => options.hideToolbar) || settingValue<string>("debug.toolBarLocation", "floating") !== (docked ? "docked" : "floating")) return null;
   const state = debugState.value;
   const session = focusedSession.value;
   const stopped = state === "stopped";
@@ -40,6 +41,7 @@ export function DebugToolbar({ docked = false }: { docked?: boolean }) {
       <Button icon="debug-step-out" title="Step Out" command="workbench.action.debug.stepOut" tone="step" disabled={!stopped} />
       <Button icon="debug-restart" title="Restart" command="workbench.action.debug.restart" tone="start" />
       {attach ? <Button icon="debug-disconnect" title="Disconnect" command="workbench.action.debug.disconnect" tone="stop" /> : <Button icon="debug-stop" title="Stop" command="workbench.action.debug.stop" tone="stop" />}
+      <MenuActions menu="debug/toolBar" hideMore />
       {roots.length > 1 && (
         <select
           class="debug-toolbar-sessions"

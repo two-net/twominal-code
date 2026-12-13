@@ -30,8 +30,8 @@ export interface VariableContext {
   config(key: string, folder?: string): unknown;
   /** The value of an input; undefined when the person cancels. */
   input?(id: string): Promise<string | undefined>;
-  /** Runs a command for ${command:id}; throws if no such command. */
-  command?(id: string): Promise<unknown>;
+  /** Runs a command for ${command:id}; throws if no such command. `value`: what it stands in, as it is written. */
+  command?(id: string, value: unknown): Promise<unknown>;
 }
 
 /** A variable that cannot be resolved; the message is VS Code's. */
@@ -53,11 +53,11 @@ const VARIABLE = /\$\{(.*?)\}/g;
  */
 export async function resolveVariables<T>(value: T, context: VariableContext, asked = new Map<string, string>()): Promise<T> {
   // Inputs and commands first, in order, each asked once.
-  await collectInteractive(value, context, asked);
+  await collectInteractive(value, context, asked, value);
   return resolveAny(value, context, asked) as T;
 }
 
-async function collectInteractive(value: unknown, context: VariableContext, asked: Map<string, string>): Promise<void> {
+async function collectInteractive(value: unknown, context: VariableContext, asked: Map<string, string>, whole: unknown): Promise<void> {
   if (typeof value === "string") {
     for (const match of value.matchAll(VARIABLE)) {
       const id = match[1]!;
@@ -73,11 +73,11 @@ async function collectInteractive(value: unknown, context: VariableContext, aske
         if (!argument) continue;
         let result: unknown;
         try {
-          if (!context.command) throw new Error();
-          result = await context.command(argument);
+          if (!context.command) throw new Error("commands cannot be run here");
+          result = await context.command(argument, whole);
         } catch (error) {
           if (error instanceof VariableCancelled) throw error;
-          throw new VariableError(`Variable ${id} can not be resolved: the command ${argument} needs an extension, which Twominal Code cannot run yet.`);
+          throw new VariableError(`Variable ${id} can not be resolved: ${error instanceof Error ? error.message : String(error)}`);
         }
         if (result === undefined) throw new VariableCancelled();
         if (typeof result !== "string" && typeof result !== "number" && typeof result !== "boolean") {
@@ -87,9 +87,9 @@ async function collectInteractive(value: unknown, context: VariableContext, aske
       }
     }
   } else if (Array.isArray(value)) {
-    for (const item of value) await collectInteractive(item, context, asked);
+    for (const item of value) await collectInteractive(item, context, asked, whole);
   } else if (value && typeof value === "object") {
-    for (const item of Object.values(value)) await collectInteractive(item, context, asked);
+    for (const item of Object.values(value)) await collectInteractive(item, context, asked, whole);
   }
 }
 

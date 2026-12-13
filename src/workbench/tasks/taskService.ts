@@ -243,7 +243,7 @@ function contextFor(folder: TaskFolder | undefined, inputs: readonly InputConfig
     defaultBuildTask: build?.label,
     config: (key, folder) => configuration.get(key, folder ? { resource: folder } : undefined),
     input: (id) => askInput(id, inputs),
-    command: async (id) => commandService().executeCommand(id),
+    command: async (id, value) => commandService().executeCommand(id, value),
   };
 }
 

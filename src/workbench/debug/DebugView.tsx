@@ -21,6 +21,7 @@ import { breakpointIcon, type FunctionBreakpoint, type SourceBreakpoint } from "
 import {
   addWatch,
   breakpoints,
+  continueOrPause,
   copyValue,
   DEBUG_VIEW_ID,
   debugState,
@@ -33,14 +34,18 @@ import {
   launchChoices,
   openFrame,
   removeWatch,
+  restartSession,
   selectChoice,
   selectedChoice,
   sessions,
+  step,
+  stopSession,
   watchExpressions,
   type WatchExpression,
 } from "./debugService";
 import type { DebugSession, ThreadModel } from "./debugSession";
 import type { Scope, StackFrame, Variable } from "./protocol";
+import { placeUri, sourceUri } from "./sources";
 
 const withKey = (title: string, command: string) => {
   const key = keybindingLabel(command);
@@ -423,12 +428,13 @@ function WatchView() {
           { label: "Remove Expression", run: () => removeWatch(w) },
           { label: "Remove All Expressions", run: () => removeWatch() },
         ];
+        const showMenu = () => void showContextMenu(contextMenu("debug/watch/context", menu(), { context: { debugType: session?.configuration.type, watchItemType: "expression", viewItem: "expression" }, args: [{ name: w.expression, evaluateName: w.expression }] }));
         return (
           <div key={w.id} onDblClick={() => (editingWatch.value = w.id)}>
             {session && !session.ended.value ? (
-              <VariableTree session={session} item={item} depth={0} onContext={() => void showContextMenu(menu())} />
+              <VariableTree session={session} item={item} depth={0} onContext={showMenu} />
             ) : (
-              <div class="debug-row" tabIndex={0} style={{ paddingLeft: "4px" }} onContextMenu={(e) => (e.preventDefault(), void showContextMenu(menu()))}>
+              <div class="debug-row" tabIndex={0} style={{ paddingLeft: "4px" }} onContextMenu={(e) => (e.preventDefault(), showMenu())}>
                 <span class="debug-twistie" />
                 <span class="debug-name">{w.expression}</span>
                 <span class="debug-separator">: </span>
@@ -445,6 +451,41 @@ function WatchView() {
 
 // ---- Call stack ----
 
+const CALL_STACK_MENU = "debug/callstack/context";
+/** What menus of extensions are told of a row. */
+function callStackItem(type: "session" | "thread" | "stackFrame", session: DebugSession, thread?: ThreadModel, frame?: StackFrame) {
+  return {
+    context: { debugType: session.configuration.type, callStackItemType: type, callStackItemStopped: thread ? !!thread.stopped.peek() : session.state.peek() === "stopped", callStackSessionIsAttach: session.isAttach },
+    args: [
+      {
+        sessionId: session.id,
+        threadId: thread && `thread:${session.id}:${thread.id}`,
+        frameId: frame && `frame:${session.id}:${frame.id}`,
+        name: frame?.name ?? thread?.name ?? session.name,
+      },
+    ],
+  };
+}
+
+function threadMenu(session: DebugSession, thread: ThreadModel): ContextMenuItem[] {
+  const isStopped = !!thread.stopped.peek();
+  const run = (what: "continue" | "pause" | "next" | "stepIn" | "stepOut") => () => {
+    focus(session, thread);
+    return what === "continue" || what === "pause" ? continueOrPause(what) : step(what);
+  };
+  const own: ContextMenuItem[] = isStopped
+    ? [{ label: "Continue", run: run("continue") }, { label: "Step Over", run: run("next") }, { label: "Step Into", run: run("stepIn") }, { label: "Step Out", run: run("stepOut") }]
+    : [{ label: "Pause", run: run("pause") }];
+  return contextMenu(CALL_STACK_MENU, own, callStackItem("thread", session, thread));
+}
+function sessionMenu(session: DebugSession): ContextMenuItem[] {
+  const own: ContextMenuItem[] = [
+    { label: "Restart", run: () => restartSession(session) },
+    session.isAttach ? { label: "Disconnect", run: () => stopSession(session, true) } : { label: "Stop", run: () => stopSession(session) },
+  ];
+  return contextMenu(CALL_STACK_MENU, own, callStackItem("session", session));
+}
+
 const stoppedLabel = (reason: string | undefined, description?: string) => description ?? (reason ? `Paused on ${reason}` : "Paused");
 
 function FrameRow({ session, thread, frame, depth }: { session: DebugSession; thread: ThreadModel; frame: StackFrame; depth: number }) {
@@ -459,13 +500,14 @@ function FrameRow({ session, thread, frame, depth }: { session: DebugSession; th
       </div>
     );
   }
+  const hasSource = !!sourceUri(session, source);
   const open = (preserveFocus: boolean) => {
     focus(session, thread, frame);
-    void openFrame(frame, preserveFocus);
+    void openFrame(session, frame, preserveFocus);
   };
   return (
     <div
-      class={`debug-row debug-frame${focused ? " focused" : ""}${subtle || !source?.path ? " subtle" : ""}`}
+      class={`debug-row debug-frame${focused ? " focused" : ""}${subtle || !hasSource ? " subtle" : ""}`}
       role="treeitem"
       tabIndex={0}
       aria-selected={focused}
@@ -479,8 +521,7 @@ function FrameRow({ session, thread, frame, depth }: { session: DebugSession; th
       onContextMenu={(e) => {
         e.preventDefault();
         const own: ContextMenuItem[] = [{ label: "Copy Call Stack", run: () => writeText(thread.frames.peek().map((f) => `${f.name}${f.source?.path ? ` (${f.source.path}:${f.line})` : ""}`).join("\n")) }];
-        const context = { debugType: session.configuration.type, callStackItemType: "stackFrame", callStackItemStopped: true };
-        void showContextMenu(contextMenu("debug/callstack/context", own, { context, args: [{ sessionId: session.id, threadId: `thread:${session.id}:${thread.id}`, frameId: `frame:${session.id}:${frame.id}` }] }));
+        void showContextMenu(contextMenu(CALL_STACK_MENU, own, callStackItem("stackFrame", session, thread, frame)));
       }}
     >
       <span class="debug-twistie">{thread.frames.value[0] === frame && <Codicon name="debug-stackframe" class="debug-frame-arrow" />}</span>
@@ -518,7 +559,7 @@ function ThreadNode({ thread, depth, showRow }: { thread: ThreadModel; depth: nu
   return (
     <>
       {showRow && (
-        <div class={`debug-row debug-thread${focusedThread.value === thread ? " focused" : ""}`} role="treeitem" tabIndex={0} aria-expanded={!!stopped && expanded} style={{ paddingLeft: `${depth * 12 + 4}px` }} onClick={toggle}>
+        <div class={`debug-row debug-thread${focusedThread.value === thread ? " focused" : ""}`} role="treeitem" tabIndex={0} aria-expanded={!!stopped && expanded} style={{ paddingLeft: `${depth * 12 + 4}px` }} onClick={toggle} onContextMenu={(e) => (e.preventDefault(), void showContextMenu(threadMenu(session, thread)))}>
           <span class="debug-twistie">{stopped && <Codicon name={expanded ? "chevron-down" : "chevron-right"} />}</span>
           <span class="debug-thread-name">{thread.name}</span>
           <span class="debug-state-label">{stopped ? stoppedLabel(stopped.reason, stopped.description) : "Running"}</span>
@@ -538,10 +579,13 @@ function SessionNode({ session, depth, showRow }: { session: DebugSession; depth
   const threads = session.threads.value;
   const state = session.state.value;
   const children = sessions.value.filter((s) => s.parent === session);
+  // It is only there to have the other.
+  const [only] = children;
+  if (only && children.length === 1 && only.options.compact && !threads.length) return <SessionNode session={only} depth={depth} showRow={showRow} />;
   return (
     <>
       {showRow && (
-        <div class={`debug-row debug-session${focusedSession.value === session ? " focused" : ""}`} role="treeitem" tabIndex={0} style={{ paddingLeft: `${depth * 12 + 4}px` }} onClick={() => focus(session)}>
+        <div class={`debug-row debug-session${focusedSession.value === session ? " focused" : ""}`} role="treeitem" tabIndex={0} style={{ paddingLeft: `${depth * 12 + 4}px` }} onClick={() => focus(session)} onContextMenu={(e) => (e.preventDefault(), void showContextMenu(sessionMenu(session)))}>
           <span class="debug-twistie">
             <Codicon name="chevron-down" />
           </span>
@@ -575,7 +619,7 @@ function CallStackView() {
 
 function openBreakpoint(b: SourceBreakpoint, preserveFocus: boolean): void {
   const line = breakpoints.status.peek().get(b.id)?.line ?? b.line;
-  void editors.openFile(b.path, { selection: { startLineNumber: line, startColumn: b.column ?? 1, endLineNumber: line, endColumn: b.column ?? 1 }, preview: preserveFocus, preserveFocus });
+  void editors.openPlace(placeUri(b.path), { selection: { startLineNumber: line, startColumn: b.column ?? 1, endLineNumber: line, endColumn: b.column ?? 1 }, preview: preserveFocus, preserveFocus });
 }
 
 function breakpointMenu(b: SourceBreakpoint | FunctionBreakpoint): ContextMenuItem[] {

@@ -7,8 +7,10 @@ import { batch, computed, effect, signal } from "@preact/signals";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { message } from "@tauri-apps/plugin-dialog";
 import { parse, printParseErrorCode, type ParseError } from "jsonc-parser";
+import { Emitter } from "../../base/event";
 import { os } from "../../base/os";
 import { join } from "../../base/paths";
+import { until } from "../../base/until";
 import { textFiles } from "../../editor-core/textFiles";
 import { writeFileThroughEditor } from "../../editor-core/workspaceEdit";
 import { dapSend, dapStart, dapStop, errorMessage, readTextFile, type AdapterLaunch } from "../../platform/ipc";
@@ -24,6 +26,7 @@ import { quickInput, type QuickPickItem } from "../quickinput/quickinput";
 import { workspaceMemento } from "../session/session";
 import type { InputConfig, Os, TaskFolder } from "../tasks/taskConfig";
 import { configureTasks, launchVariableContext, runTaskForDebug } from "../tasks/taskService";
+import { setMadeJsonSchema } from "../jsonSchemas";
 import { resolveVariables, VariableCancelled, VariableError } from "../tasks/variables";
 import type { TerminalInstance, TerminalLaunch } from "../terminal/terminalInstance";
 import { automationShell, createTerminal, setActiveTerminal, TERMINAL_VIEW_ID } from "../terminal/terminalService";
@@ -31,19 +34,26 @@ import { requestTrust } from "../trust/trust";
 import { openPanel, openViewContainer } from "../views/views";
 import { workspaceData, workspaceFile, workspaceFolders } from "../workspace";
 import { pickWorkspaceFolder } from "../workspacePicker";
-import { debuggerFor, debuggers, unsupportedType, type Debugger } from "./adapters";
+import { executeCommand } from "../commands";
+import { insertIn } from "../snippets/snippets";
+import { debuggerFor, debuggers, offeredDebuggers, unsupportedType, type Debugger } from "./adapters";
 import { BreakpointModel, type SavedBreakpoints } from "./breakpoints";
 import type { DapTransport } from "./dapClient";
-import { DebugSession, type SessionHost, type ThreadModel } from "./debugSession";
+import { debugExtensions } from "./debugExtensions";
+import { DebugSession, type SessionHost, type SessionOptions, type ThreadModel } from "./debugSession";
 import { configProblem, parseLaunchFile, taskName, visibleAndSorted, type Compound, type CompoundEntry, type LaunchConfig, type LaunchEntry } from "./launchConfig";
 import type { OutputEventBody, RunInTerminalArguments, StackFrame, StartDebuggingArguments, StoppedEventBody, Variable } from "./protocol";
+import { launchSchema, placeForConfiguration, snippetsOf, snippetText } from "./launchSnippets";
 import { repl } from "./repl";
+import { forgetSources, sourceUri, startDebugSources } from "./sources";
 
 export const DEBUG_VIEW_ID = "workbench.view.debug";
 export const REPL_VIEW_ID = "workbench.panel.repl";
 const BREAKPOINTS_KEY = "debug.breakpoints";
 const WATCH_KEY = "debug.watchExpressions";
 const SELECTED_KEY = "debug.selectedConfiguration";
+/** How long an editor may take to be drawn, in ms. */
+const SHOW_LIMIT = 2000;
 
 // ---- State ----
 
@@ -56,6 +66,12 @@ export const focusedFrame = signal<StackFrame | undefined>(undefined);
 export const inspectionVersion = signal(0);
 /** A session has started in this window (for `debug.showInStatusBar` and the console). */
 export const hadSession = signal(false);
+
+/** For those who follow the sessions. */
+const started = new Emitter<DebugSession>();
+const ended = new Emitter<DebugSession>();
+const customEvents = new Emitter<{ session: DebugSession; event: string; body: unknown }>();
+export const sessionEvents = { onDidStart: started.event, onDidEnd: ended.event, onDidReceiveCustom: customEvents.event };
 
 /** VS Code's debugState: the focused session's, else initializing while one starts, else inactive. */
 export const debugState = computed(() => {
@@ -124,10 +140,14 @@ export interface LaunchChoice {
   compound: boolean;
   /** A configuration's debug type. */
   type?: string;
+  /** It is in no file: an extension made it for the workspace as it was. */
+  config?: LaunchConfig;
 }
 
 export const launchChoices = signal<readonly LaunchChoice[]>([]);
 export const selectedChoice = signal<{ name: string; source: string } | undefined>(undefined);
+/** The last one that an extension made. It can be started again. */
+const madeChoice = signal<LaunchChoice | undefined>(undefined);
 
 const sourceOf = (entry: { folder?: TaskFolder; inWorkspaceFile: boolean }) => (entry.inWorkspaceFile ? "workspace" : (entry.folder?.path ?? ""));
 
@@ -139,10 +159,12 @@ export async function refreshLaunchChoices(): Promise<LaunchSet> {
     ...set.configurations.map((e) => ({ name: e.config.name, where: where(e), source: sourceOf(e), compound: false, type: e.config.type, presentation: e.config.presentation })),
     ...set.compounds.map((e) => ({ name: e.compound.name, where: where(e), source: sourceOf(e), compound: true, presentation: e.compound.presentation })),
   ]);
-  launchChoices.value = items.map(({ presentation: _p, ...rest }) => (void _p, rest));
+  const made = madeChoice.peek();
+  const choices: LaunchChoice[] = [...items.map(({ presentation: _p, ...rest }) => (void _p, rest)), ...(made ? [made] : [])];
+  launchChoices.value = choices;
   const selected = selectedChoice.peek();
-  if (!selected || !items.some((c) => c.name === selected.name && c.source === selected.source)) {
-    const first = items[0];
+  if (!selected || !choices.some((c) => c.name === selected.name && c.source === selected.source)) {
+    const first = choices[0];
     selectedChoice.value = first ? { name: first.name, source: first.source } : undefined;
   }
   return set;
@@ -150,12 +172,47 @@ export async function refreshLaunchChoices(): Promise<LaunchSet> {
 
 export function selectChoice(choice: LaunchChoice | undefined): void {
   selectedChoice.value = choice ? { name: choice.name, source: choice.source } : undefined;
-  workspaceMemento.set(SELECTED_KEY, selectedChoice.peek());
+  if (!choice || choice.config) {
+    madeChoice.value = choice;
+    launchChoices.value = [...launchChoices.peek().filter(({ config }) => !config), ...(choice ? [choice] : [])];
+  }
+  workspaceMemento.set(SELECTED_KEY, choice?.config ? choice : selectedChoice.peek());
+}
+
+/** The debuggers whose extensions make configurations for the workspace as it is. */
+export async function dynamicDebuggers(): Promise<Debugger[]> {
+  const registered = await debugExtensions.dynamicTypes().catch((): string[] => []);
+  return offeredDebuggers().filter((d) => d.extension && (d.dynamic || registered.includes(d.type)));
+}
+
+/** Lets the user choose one of the configurations that an extension makes. */
+export async function pickDynamic(one: Debugger): Promise<LaunchChoice | undefined> {
+  const folder = activeFolder();
+  let configurations: LaunchConfig[];
+  try {
+    configurations = await debugExtensions.provide(one.type, true, folder?.path);
+  } catch (error) {
+    report(error);
+    return undefined;
+  }
+  if (!configurations.length) {
+    notifications.info(`${one.label} has no configurations for this workspace.`, { source: "Debug" });
+    return undefined;
+  }
+  const picked = await quickInput.pick(configurations.map((config) => ({ label: config.name, config })), { placeholder: "Select Launch Configuration", keepOrder: true });
+  return picked && { name: picked.config.name, where: one.label, source: `extension:${one.type}`, compound: false, type: picked.config.type, config: picked.config };
 }
 
 // ---- Starting ----
 
-type Target = { kind: "config"; entry: LaunchEntry; inputs: readonly InputConfig[] } | { kind: "compound"; entry: CompoundEntry; set: LaunchSet };
+interface ConfigTarget {
+  kind: "config";
+  entry: LaunchEntry;
+  inputs: readonly InputConfig[];
+  /** The debugger that was chosen, if there is no configuration yet. */
+  chosen?: Debugger;
+}
+type Target = ConfigTarget | { kind: "compound"; entry: CompoundEntry; set: LaunchSet };
 
 function findTarget(set: LaunchSet, name: string, source?: string): Target | undefined {
   const matches = (e: { folder?: TaskFolder; inWorkspaceFile: boolean }) => source === undefined || sourceOf(e) === source;
@@ -179,32 +236,45 @@ async function saveBeforeStart(): Promise<void> {
   }
 }
 
+/** How a session is to be. */
+export interface StartOptions extends Omit<SessionOptions, "id" | "folder"> {
+  noDebug?: boolean;
+}
+
 /**
- * F5: starts the selected configuration; with none, offers to debug the
- * active file with a debugger that can, or to create launch.json.
+ * F5: starts the selected configuration, or the one that is named or given;
+ * with none, offers to debug the active file with a debugger that can, or to
+ * create launch.json. Done when the program is on its way.
  */
-export async function startDebugging(options: { noDebug?: boolean; name?: string; source?: string } = {}): Promise<boolean> {
+export async function startDebugging({ name, source, config, folder, keepUnsaved, ...options }: StartOptions & { name?: string; source?: string; config?: LaunchConfig; folder?: string; /** What is not saved stays so. */ keepUnsaved?: boolean } = {}): Promise<boolean> {
   if (!(await requestTrust("Debugging runs programs of this workspace."))) return false;
+  // First, as launch.json may be one of them.
+  if (!keepUnsaved) await saveBeforeStart();
   const set = await refreshLaunchChoices();
-  reportIssues(set.issues);
-  const wanted = options.name !== undefined ? { name: options.name, source: options.source } : selectedChoice.peek();
-  if (wanted) {
-    const target = findTarget(set, wanted.name, wanted.source);
-    if (!target) {
-      notifications.error(`Could not find launch configuration '${wanted.name}' in the workspace.`, { source: "Debug" });
-      return false;
-    }
-    return start(target, !!options.noDebug);
+  if (config) {
+    const found = folder === undefined ? activeFolder() : folderAt(folder);
+    return start({ kind: "config", entry: { config, folder: found, inWorkspaceFile: false }, inputs: (found && set.inputs.get(found.path)) ?? [] }, options);
   }
-  return startWithoutConfiguration(!!options.noDebug);
+  reportIssues(set.issues);
+  const wanted = name !== undefined ? { name, source: source ?? folder } : selectedChoice.peek();
+  if (!wanted) return startWithoutConfiguration(options);
+  const made = madeChoice.peek();
+  if (made?.config && wanted.source === made.source && wanted.name === made.name) return start({ kind: "config", entry: { config: made.config, folder: activeFolder(), inWorkspaceFile: false }, inputs: [] }, options);
+  const target = findTarget(set, wanted.name, wanted.source) ?? (folder === undefined ? undefined : findTarget(set, wanted.name, "workspace"));
+  if (!target) {
+    notifications.error(`Could not find launch configuration '${wanted.name}' in the workspace.`, { source: "Debug" });
+    return false;
+  }
+  return start(target, options);
 }
 
 /** No launch.json: VS Code's "Select debugger", for the active file. */
-async function startWithoutConfiguration(noDebug: boolean): Promise<boolean> {
-  const available = debuggers.peek();
+async function startWithoutConfiguration(options: StartOptions): Promise<boolean> {
+  const available = offeredDebuggers();
   if (!available.length) {
-    notifications.info("No debugger was found on this machine. Twominal Code can debug with lldb-dap (C, C++, Rust, Swift), debugpy (Python) and Delve (Go), or with an adapter in the \"twominal.debug.adapters\" setting.", {
+    notifications.info("No debugger was found on this machine. Twominal Code can debug with lldb-dap (C, C++, Rust, Swift), debugpy (Python) and Delve (Go), with an extension for other languages, or with an adapter in the \"twominal.debug.adapters\" setting.", {
       source: "Debug",
+      actions: [findExtension("")],
     });
     return false;
   }
@@ -213,15 +283,20 @@ async function startWithoutConfiguration(noDebug: boolean): Promise<boolean> {
   const items = [...suggested, ...available.filter((d) => !suggested.includes(d))].map((d) => ({ label: d.label, debugger: d, description: suggested.includes(d) ? "suggested" : undefined }));
   const picked = items.length === 1 && suggested.length === 1 ? items[0] : await quickInput.pick(items, { placeholder: "Select debugger", keepOrder: true });
   if (!picked) return false;
-  const initial = picked.debugger.initialConfiguration?.();
-  if (!initial) {
-    await createLaunchJson(picked.debugger);
-    return false;
-  }
-  const folder = activeFolder();
-  return start({ kind: "config", entry: { config: initial, folder, inWorkspaceFile: false }, inputs: [] }, noDebug);
+  const chosen = picked.debugger;
+  // An extension gets an empty one, and fills in what debugs the active file.
+  const config = chosen.extension ? ({} as LaunchConfig) : chosen.initialConfiguration?.();
+  if (config) return start({ kind: "config", entry: { config, folder: activeFolder(), inWorkspaceFile: false }, inputs: [], chosen }, options);
+  await createLaunchJson(chosen);
+  return false;
 }
 
+const findExtension = (what: string) => ({ label: "Find an Extension", run: () => executeCommand("workbench.extensions.search", what && `${what} @category:debuggers`) });
+
+const folderAt = (path: string): TaskFolder | undefined => {
+  const folder = workspaceFolders.peek().find((one) => one.path === path);
+  return folder && { path: folder.path, name: folder.name };
+};
 function activeFolder(): TaskFolder | undefined {
   const input = editors.activeInput;
   const path = input ? inputPath(input) : undefined;
@@ -230,36 +305,62 @@ function activeFolder(): TaskFolder | undefined {
   return folder && { path: folder.path, name: folder.name };
 }
 
-async function start(target: Target, noDebug: boolean, parent?: DebugSession): Promise<boolean> {
-  await saveBeforeStart();
-  if (target.kind === "compound") return startCompound(target.entry, target.set, noDebug);
-  const { entry, inputs } = target;
-  const problem = configProblem(entry.config);
+/** Has extensions complete a configuration. Undefined: it is not to be started, and the user knows why. */
+async function resolveWith(step: "first" | "last", type: string, config: Partial<LaunchConfig>, entry: LaunchEntry, chosen?: Debugger): Promise<Partial<LaunchConfig> | undefined> {
+  try {
+    const result = await debugExtensions.resolve(step, type, entry.folder?.path, config);
+    if (result) return result;
+    if (result === null) await (chosen ? createLaunchJson(chosen, entry.folder?.path) : openLaunchJson(entry.folder?.path));
+  } catch (error) {
+    report(error);
+  }
+  return undefined;
+}
+
+/** A configuration with what extensions know and the values of its variables. Undefined: it cannot be started, or is not to be. */
+async function complete({ entry, inputs, chosen }: ConfigTarget, noDebug: boolean | undefined): Promise<LaunchConfig | undefined> {
+  const written = structuredClone(entry.config) as Partial<LaunchConfig>;
+  if (noDebug) written.noDebug = true;
+  const found = await resolveWith("first", written.type ?? chosen?.type ?? "", written, entry, chosen);
+  if (!found) return undefined;
+  if (chosen && !found.type && !found.request) {
+    // Its extension cannot tell from the active file what to do.
+    await createLaunchJson(chosen, entry.folder?.path);
+    return undefined;
+  }
+  const config = { ...found, name: found.name ?? chosen?.label ?? found.type } as LaunchConfig;
+  const problem = configProblem(config);
   if (problem) {
     notifications.error(problem, { source: "Debug", actions: [{ label: "Open 'launch.json'", run: () => void openLaunchJson(entry.folder?.path) }] });
-    return false;
+    return undefined;
   }
-  const asked = new Map<string, string>();
-  let config: LaunchConfig;
   try {
     const context = await launchVariableContext(entry.folder, inputs);
-    config = await resolveVariables(structuredClone(entry.config), context, asked);
+    // A debugger has names of its own for commands.
+    const own = debuggerFor(config.type)?.variables ?? {};
+    return await resolveVariables(config, { ...context, command: (id, value) => context.command!(own[id] ?? id, value) });
   } catch (error) {
-    if (error instanceof VariableCancelled) return false;
-    if (error instanceof VariableError) {
-      notifications.error(error.message, { source: "Debug" });
-      return false;
-    }
-    throw error;
+    if (error instanceof VariableError) notifications.error(error.message, { source: "Debug" });
+    else if (!(error instanceof VariableCancelled)) throw error;
+    return undefined;
   }
-  if (noDebug) config.noDebug = true;
-  const preLaunch = taskName(config.preLaunchTask);
-  if (preLaunch && !(await runPreLaunchTask(config.preLaunchTask!, entry.folder?.path))) return false;
-  return launchSession(config, entry, parent);
+}
+
+/** Its preLaunchTask, and then what only an extension can say: the task may have built the program. */
+async function makeReady(config: LaunchConfig, entry: LaunchEntry): Promise<LaunchConfig | undefined> {
+  if (taskName(config.preLaunchTask) && !(await runPreLaunchTask(config.preLaunchTask!, entry.folder?.path))) return undefined;
+  return (await resolveWith("last", config.type, config, entry)) as LaunchConfig | undefined;
+}
+
+async function start(target: Target, options: StartOptions): Promise<boolean> {
+  if (target.kind === "compound") return startCompound(target.entry, target.set, options);
+  const config = await complete(target, options.noDebug);
+  const ready = config && (await makeReady(config, target.entry));
+  return !!ready && launchSession(ready, target.entry, options);
 }
 
 /** A compound: its preLaunchTask, then each configuration. */
-async function startCompound(entry: CompoundEntry, set: LaunchSet, noDebug: boolean): Promise<boolean> {
+async function startCompound(entry: CompoundEntry, set: LaunchSet, options: StartOptions): Promise<boolean> {
   const compound: Compound = entry.compound;
   if (!compound.configurations.length) {
     notifications.error(`Compound must have "configurations" attribute set in order to start multiple configurations.`, { source: "Debug" });
@@ -279,7 +380,7 @@ async function startCompound(entry: CompoundEntry, set: LaunchSet, noDebug: bool
         return false;
       }
       compoundRoots.set(found.config.name + "\u0000" + sourceOf(found), root);
-      return start({ kind: "config", entry: found, inputs: set.inputs.get(sourceOf(found)) ?? [] }, noDebug);
+      return start({ kind: "config", entry: found, inputs: set.inputs.get(sourceOf(found)) ?? [] }, options);
     }),
   );
   return results.some(Boolean);
@@ -329,12 +430,11 @@ async function runPreLaunchTask(reference: NonNullable<LaunchConfig["preLaunchTa
   return false;
 }
 
-/** An adapter for a configuration: its debugServer port, else the registered debugger. */
-function adapterFor(config: LaunchConfig): { launch: AdapterLaunch; debugger?: Debugger } | string {
+/** How the app reaches the adapter for a configuration: its debugServer port, else its debugger. Undefined: an extension knows. */
+function adapterFor(config: LaunchConfig): { launch?: AdapterLaunch } | ReturnType<typeof unsupportedType> {
   if (typeof config.debugServer === "number") return { launch: { kind: "server", port: config.debugServer } };
   const found = debuggerFor(config.type);
-  if (!found) return unsupportedType(config.type);
-  return { launch: found.launch, debugger: found };
+  return found ? { launch: found.launch } : unsupportedType(config.type);
 }
 
 /** The transport to a started adapter. */
@@ -370,23 +470,28 @@ async function connect(launch: AdapterLaunch, label: string): Promise<DapTranspo
   };
 }
 
-const sessionFolders = new Map<DebugSession, { entry: LaunchEntry; unresolved: LaunchConfig }>();
+const sessionFolders = new Map<DebugSession, { entry: LaunchEntry; options: StartOptions }>();
 
-async function launchSession(config: LaunchConfig, entry: LaunchEntry, parent?: DebugSession): Promise<boolean> {
+async function launchSession(config: LaunchConfig, entry: LaunchEntry, options: StartOptions): Promise<boolean> {
+  const { parent } = options;
+  const folder = entry.folder?.path;
   const adapter = adapterFor(config);
-  if (typeof adapter === "string") {
-    notifications.error(adapter, { source: "Debug" });
+  if ("message" in adapter) {
+    notifications.error(adapter.message, { source: "Debug", actions: adapter.search ? [findExtension(adapter.search)] : [] });
     return false;
   }
-  let transport: DapTransport;
+  const { launch } = adapter;
+  const id = crypto.randomUUID();
+  let transport: DapTransport | undefined;
   try {
-    transport = await connect(adapter.launch, config.type);
+    transport = (await debugExtensions.connect({ id, type: config.type, name: config.name, parent: parent?.id, folder, configuration: config }, launch)) ?? (launch && (await connect(launch, config.type)));
+    if (!transport) throw new Error(`The debugger '${config.type}' is from an extension, and extensions do not run now.`);
   } catch (error) {
-    notifications.error(errorMessage(error), { source: "Debug" });
+    report(error);
     return false;
   }
-  const session = new DebugSession(config, transport, host, { parent, folder: entry.folder?.path });
-  sessionFolders.set(session, { entry, unresolved: entry.config });
+  const session = new DebugSession(config, transport, host, { ...options, id, folder });
+  sessionFolders.set(session, { entry, options });
   for (const [key, root] of compoundRoots) {
     if (key === entry.config.name + "\u0000" + sourceOf(entry)) {
       root.sessions.add(session);
@@ -402,9 +507,10 @@ async function launchSession(config: LaunchConfig, entry: LaunchEntry, parent?: 
   hadSession.value = true;
   const consoleOption = settingValue<string>("debug.internalConsoleOptions", "openOnFirstSessionStart");
   if (!parent && (consoleOption === "openOnSessionStart" || (consoleOption === "openOnFirstSessionStart" && first))) openPanel(REPL_VIEW_ID, false);
-  if (!parent && settingValue<string>("debug.openDebug", "openOnDebugBreak") === "openOnSessionStart") openViewContainer(DEBUG_VIEW_ID, false);
+  if (!parent && !options.hideView && settingValue<string>("debug.openDebug", "openOnDebugBreak") === "openOnSessionStart") openViewContainer(DEBUG_VIEW_ID, false);
   try {
     await session.start();
+    started.fire(session);
     return true;
   } catch (error) {
     if (!session.ended.peek()) {
@@ -424,7 +530,7 @@ const sessionRoots = new Map<DebugSession, { stopAll: boolean; sessions: Set<Deb
 /** The frame VS Code focuses in a thread: the first with source that is not de-emphasized. */
 function topFrame(thread: ThreadModel): StackFrame | undefined {
   const frames = thread.frames.peek();
-  return frames.find((f) => f.source?.path && f.source.presentationHint !== "deemphasize" && f.presentationHint !== "subtle") ?? frames[0];
+  return frames.find((f) => sourceUri(thread.session, f.source) && f.source?.presentationHint !== "deemphasize" && f.presentationHint !== "subtle") ?? frames[0];
 }
 
 export function focus(session: DebugSession | undefined, thread?: ThreadModel, frame?: StackFrame, reveal = false, preserveFocus = true): void {
@@ -440,20 +546,17 @@ export function focus(session: DebugSession | undefined, thread?: ThreadModel, f
     if (session) session.focusedThreadId.value = thread?.id;
     inspectionVersion.value++;
   });
-  if (reveal && frame) void openFrame(frame, preserveFocus);
+  if (reveal && session && frame) void openFrame(session, frame, preserveFocus);
 }
 
-export async function openFrame(frame: StackFrame, preserveFocus: boolean): Promise<void> {
-  const path = frame.source?.path;
-  if (!path) {
-    if (frame.source?.sourceReference) notifications.status(`Could not load source '${frame.source.name ?? frame.name}': only sources on disk can be shown.`, 5000);
-    return;
-  }
+export async function openFrame(session: DebugSession, frame: StackFrame, preserveFocus: boolean): Promise<void> {
+  const uri = sourceUri(session, frame.source);
+  if (!uri) return;
   const line = Math.max(1, frame.line);
   const column = Math.max(1, frame.column || 1);
   await editors
-    .openFile(path, { selection: { startLineNumber: line, startColumn: column, endLineNumber: line, endColumn: column }, preview: true, preserveFocus })
-    .catch((e: unknown) => notifications.error(`Could not load source '${path}': ${errorMessage(e)}.`, { source: "Debug" }));
+    .openPlace(uri, { selection: { startLineNumber: line, startColumn: column, endLineNumber: line, endColumn: column }, preview: true, preserveFocus })
+    .catch((e: unknown) => notifications.error(`Could not load source '${frame.source?.path ?? frame.source?.name}': ${errorMessage(e)}.`, { source: "Debug" }));
 }
 
 // ---- The session host ----
@@ -520,7 +623,8 @@ const host: SessionHost = {
     config.type ??= parent.configuration.type;
     config.name ??= parent.name;
     const entry: LaunchEntry = { config, folder: info?.entry.folder, inWorkspaceFile: info?.entry.inWorkspaceFile ?? false };
-    if (!(await launchSession(config, entry, parent))) throw new Error("The child session could not start.");
+    const { noDebug } = parent.configuration;
+    if (!(await start({ kind: "config", entry, inputs: [] }, { parent, managedByParent: true, noDebug: noDebug === true }))) throw new Error("The child session could not start.");
   },
   stopped(session, thread, details: StoppedEventBody) {
     const current = focusedSession.peek();
@@ -529,7 +633,7 @@ const host: SessionHost = {
     if (!keep) {
       const preserveFocus = details.preserveFocusHint || !settingValue<boolean>("debug.focusEditorOnBreak", true);
       focus(session, thread, undefined, true, !!preserveFocus);
-      if (settingValue<string>("debug.openDebug", "openOnDebugBreak") !== "neverOpen") openViewContainer(DEBUG_VIEW_ID, false);
+      if (!session.options.hideView && settingValue<string>("debug.openDebug", "openOnDebugBreak") !== "neverOpen") openViewContainer(DEBUG_VIEW_ID, false);
       if (settingValue<boolean>("debug.focusWindowOnBreak", true) && !details.preserveFocusHint) void getCurrentWindow().setFocus().catch(() => undefined);
     } else {
       inspectionVersion.value++;
@@ -554,6 +658,7 @@ const host: SessionHost = {
     }
     void sessionEnded(session);
   },
+  custom: (session, event, body) => customEvents.fire({ session, event, body }),
   log(session, text) {
     adapterChannel().appendLine(`[${session.configuration.type}] ${text}`);
   },
@@ -562,6 +667,7 @@ const host: SessionHost = {
 const restarting = new Set<DebugSession>();
 
 async function sessionEnded(session: DebugSession): Promise<void> {
+  forgetSources(session);
   const remaining = sessions.peek().filter((s) => s !== session);
   batch(() => {
     sessions.value = remaining;
@@ -571,6 +677,7 @@ async function sessionEnded(session: DebugSession): Promise<void> {
     }
     if (!remaining.length) breakpoints.clearStatus();
   });
+  ended.fire(session);
   const root = sessionRoots.get(session);
   sessionRoots.delete(session);
   if (root?.stopAll) {
@@ -616,11 +723,17 @@ export async function step(kind: "next" | "stepIn" | "stepOut"): Promise<void> {
   await target.session[kind](target.thread.id).catch(report);
 }
 
-/** Stop: the focused session's root, and the sessions under it. */
+/** The session that Stop and Restart are for. */
+function managerOf(session: DebugSession): DebugSession {
+  let manager = session;
+  while (manager.parent && manager.options.managedByParent) manager = manager.parent;
+  return manager;
+}
+
+/** Stop: the focused session, or the one that manages it, and the sessions under it. */
 export async function stopSession(session = focusedSession.peek(), disconnect = false): Promise<void> {
   if (!session) return;
-  let root = session;
-  while (root.parent) root = root.parent;
+  const root = managerOf(session);
   if (disconnect) await root.disconnect({ terminateDebuggee: false });
   else await root.terminate();
 }
@@ -632,25 +745,17 @@ export async function stopAll(): Promise<void> {
 /** Restart: its tasks again, then the adapter's restart if it has one, else stop and start. */
 export async function restartSession(session = focusedSession.peek()): Promise<void> {
   if (!session) return;
-  let root = session;
-  while (root.parent) root = root.parent;
+  const root = managerOf(session);
   const info = sessionFolders.get(root);
   if (!info) return;
   const set = await loadLaunch();
   const fresh = set.configurations.find((c) => c.config.name === info.entry.config.name && sourceOf(c) === sourceOf(info.entry)) ?? info.entry;
-  let config: LaunchConfig;
-  try {
-    const context = await launchVariableContext(fresh.folder, set.inputs.get(sourceOf(fresh)) ?? []);
-    config = await resolveVariables(structuredClone(fresh.config), context);
-  } catch (error) {
-    if (!(error instanceof VariableCancelled)) report(error);
-    return;
-  }
-  if (root.configuration.noDebug) config.noDebug = true;
-  const folder = fresh.folder?.path;
+  const completed = await complete({ kind: "config", entry: fresh, inputs: set.inputs.get(sourceOf(fresh)) ?? [] }, root.configuration.noDebug === true);
+  if (!completed) return;
   const post = taskName(root.configuration.postDebugTask);
-  if (post) await runTaskForDebug(post, folder).catch(report);
-  if (config.preLaunchTask && !(await runPreLaunchTask(config.preLaunchTask, folder))) return;
+  if (post) await runTaskForDebug(post, fresh.folder?.path).catch(report);
+  const config = await makeReady(completed, fresh);
+  if (!config) return;
   if (root.capabilities.supportsRestartRequest) {
     await root.restart(config).catch(report);
     return;
@@ -668,7 +773,7 @@ export async function restartSession(session = focusedSession.peek()): Promise<v
     setTimeout(resolve, 3000);
   });
   restarting.delete(root);
-  await launchSession(config, fresh);
+  await launchSession(config, fresh, info.options);
 }
 
 /** Run to Cursor: a breakpoint here until the next stop, as VS Code does. */
@@ -764,19 +869,23 @@ async function createLaunchJson(chosen?: Debugger, folder?: string): Promise<voi
     return;
   }
   const path = join(folder, ".vscode", "launch.json");
-  if ((await readTextFile(path).catch(() => undefined)) === undefined) {
-    let picked = chosen;
+  const isNew = (await readTextFile(path).catch(() => undefined)) === undefined;
+  let picked = chosen;
+  let configurations: LaunchConfig[] = [];
+  if (isNew) {
     if (!picked) {
-      const available = debuggers.peek();
-      const items: (QuickPickItem & { debugger?: Debugger })[] = available.map((d) => ({ label: d.label, debugger: d }));
+      const items: (QuickPickItem & { debugger?: Debugger })[] = offeredDebuggers().map((d) => ({ label: d.label, debugger: d }));
       const choice = items.length ? await quickInput.pick(items, { placeholder: "Select debugger" }) : undefined;
       if (items.length && !choice) return;
       picked = choice?.debugger;
     }
-    await writeFileThroughEditor(path, LAUNCH_TEMPLATE(picked?.configurationSnippets ?? []));
+    if (picked?.extension) configurations = await debugExtensions.provide(picked.type, false, folder).catch((error: unknown) => (report(error), []));
+    if (!configurations.length) configurations = picked?.configurations ?? [];
+    await writeFileThroughEditor(path, LAUNCH_TEMPLATE(configurations));
   }
   await editors.openFile(path, { preview: false });
   void refreshLaunchChoices();
+  if (isNew && !configurations.length && picked?.snippets?.length) await addConfiguration(picked, folder);
 }
 
 /** workbench.action.debug.configure: the selected configuration's launch.json (or the workspace file). */
@@ -790,28 +899,32 @@ export async function openLaunchJson(folder?: string): Promise<void> {
   await createLaunchJson(undefined, folder);
 }
 
-/** debug.addConfiguration: the starter configurations of a debugger, added to launch.json. */
-export async function addConfiguration(): Promise<void> {
-  const folder = await launchFolder();
+/** debug.addConfiguration: a starter configuration of a debugger goes into launch.json, with the cursor at what is to be filled in. */
+export async function addConfiguration(one?: Debugger, folder?: string): Promise<void> {
+  folder ??= await launchFolder();
   if (!folder) return;
   const path = join(folder, ".vscode", "launch.json");
-  const text = await readTextFile(path).catch(() => undefined);
-  if (text === undefined) return createLaunchJson(undefined, folder);
-  const available = debuggers.peek();
-  const items = available.flatMap((d) => d.configurationSnippets.map((s) => ({ label: `${d.label}: ${s.name}`, snippet: s })));
-  if (!items.length) {
-    await editors.openFile(path, { preview: false });
-    return;
-  }
+  if ((await readTextFile(path).catch(() => undefined)) === undefined) return createLaunchJson(one, folder);
+  await editors.openFile(path, { preview: false });
+  const items = (one ? [one] : offeredDebuggers()).flatMap((d) => snippetsOf(d).map((snippet) => ({ label: snippet.label, description: one ? undefined : d.label, detail: snippet.description, snippet })));
+  if (!items.length) return;
   const picked = await quickInput.pick(items, { placeholder: "Select a configuration to add" });
   if (!picked) return;
-  const { applyEdits, modify } = await import("jsonc-parser");
-  const json = parse(text, [], { allowTrailingComma: true }) as { configurations?: unknown[] } | undefined;
-  const index = Array.isArray(json?.configurations) ? json!.configurations.length : 0;
-  const edits = modify(text, ["configurations", index], picked.snippet, { formattingOptions: { insertSpaces: false, tabSize: 4 }, isArrayInsertion: true });
-  await writeFileThroughEditor(path, applyEdits(text, edits));
-  await editors.openFile(path, { preview: false });
-  void refreshLaunchChoices();
+  // It is drawn a moment after it was opened.
+  const shown = () => {
+    const found = editors.activeCodeEditor();
+    return found?.getModel()?.uri.fsPath === path ? found : undefined;
+  };
+  const editor = await until(shown, SHOW_LIMIT);
+  const model = editor?.getModel();
+  if (!editor || !model) return;
+  const place = placeForConfiguration(model.getValue());
+  if (!place) {
+    notifications.error(`${path} has no list of "configurations".`, { source: "Debug" });
+    return;
+  }
+  editor.setPosition(model.getPositionAt(place.offset));
+  insertIn(editor, place.before + snippetText(picked.snippet.body, "\t") + place.after);
 }
 
 function reportIssues(issues: readonly string[]): void {
@@ -838,8 +951,17 @@ export function startDebugService(): void {
   breakpoints.restore(workspaceMemento.get<SavedBreakpoints>(BREAKPOINTS_KEY));
   const watches = workspaceMemento.get<string[]>(WATCH_KEY) ?? [];
   watchExpressions.value = watches.filter((w) => typeof w === "string").map((expression) => ({ id: nextWatch++, expression }));
-  const selected = workspaceMemento.get<{ name: string; source: string }>(SELECTED_KEY);
-  if (selected && typeof selected.name === "string") selectedChoice.value = selected;
+  const selected = workspaceMemento.get<LaunchChoice>(SELECTED_KEY);
+  if (selected && typeof selected.name === "string") {
+    selectedChoice.value = { name: selected.name, source: selected.source };
+    if (selected.config) madeChoice.value = selected;
+  }
+  startDebugSources(() => sessions.peek());
+  // What debuggers say about their configurations completes and checks launch.json.
+  effect(() => {
+    void debuggers.value;
+    setMadeJsonSchema("twominal://schemas/launch", [".vscode/launch.json"], () => launchSchema(debuggers.peek()));
+  });
 
   breakpoints.onChange = (change) => {
     workspaceMemento.set(BREAKPOINTS_KEY, breakpoints.save());

@@ -45,7 +45,8 @@ export function describeError(error: unknown): SentError {
 export function restoreError(sent: SentError): Error {
   const error: Error & { code?: string } = new Error(sent.message);
   error.name = sent.name;
-  if (sent.stack !== undefined) error.stack = sent.stack;
+  // WebKit's stacks do not begin with the message, and extensions log only the stack.
+  if (sent.stack !== undefined) error.stack = sent.stack.includes(sent.message) ? sent.stack : `${sent.name}: ${sent.message}\n${sent.stack}`;
   if (sent.code !== undefined) error.code = sent.code;
   return error;
 }

@@ -17,6 +17,8 @@ export interface JsonSchema {
 }
 
 let own: readonly JsonSchema[] = [];
+/** Those that are made here, from what extensions say. */
+const made = new Map<string, { fileMatch: string[]; make: () => unknown }>();
 const contributed = new Set<{ fileMatch: string[]; path: string }>();
 /** Schemas by the path of their file. Undefined for one that cannot be read. */
 const files = new Map<string, Promise<unknown>>();
@@ -40,7 +42,7 @@ async function update(): Promise<void> {
   const entries = hasJson ? [...contributed] : [];
   const apply = (others: JsonSchema[]) => {
     const { jsonDefaults } = monaco.json;
-    jsonDefaults.setDiagnosticsOptions({ ...jsonDefaults.diagnosticsOptions, validate: true, schemas: [...own, ...others] });
+    jsonDefaults.setDiagnosticsOptions({ ...jsonDefaults.diagnosticsOptions, validate: true, schemas: [...own, ...(hasJson ? [...made] : []).map(([uri, { fileMatch, make }]) => ({ uri, fileMatch, schema: make() })), ...others] });
   };
   if (!entries.length) return apply([]);
   const schemas = await Promise.all(
@@ -69,17 +71,27 @@ export function setOwnJsonSchemas(schemas: readonly JsonSchema[]): void {
   void update();
 }
 
-export function contributeJsonSchema(entry: { fileMatch: string[]; path: string }): Disposable {
-  if (!following) {
-    following = true;
-    for (const language of ["json", "jsonc"]) {
-      monaco.languages.onLanguageEncountered(language, () => {
-        if (hasJson) return;
-        hasJson = true;
-        void update();
-      });
-    }
+/** A schema of the app that is made when there is JSON, and again when it is set again. */
+export function setMadeJsonSchema(uri: string, fileMatch: string[], make: () => unknown): void {
+  made.set(uri, { fileMatch, make });
+  follow();
+  if (hasJson) void update();
+}
+
+function follow(): void {
+  if (following) return;
+  following = true;
+  for (const language of ["json", "jsonc"]) {
+    monaco.languages.onLanguageEncountered(language, () => {
+      if (hasJson) return;
+      hasJson = true;
+      void update();
+    });
   }
+}
+
+export function contributeJsonSchema(entry: { fileMatch: string[]; path: string }): Disposable {
+  follow();
   contributed.add(entry);
   if (hasJson) void update();
   return toDisposable(() => {

@@ -25,6 +25,8 @@ export interface Contributor {
   file(path: unknown): string | undefined;
   /** The same for a full path, as from a file of the extension that names others. */
   owns(path: string): string | undefined;
+  /** Whether its manifest asks for this event to start it, word by word. */
+  startsOn(event: string): boolean;
   /** Tells the log that something in the manifest is wrong. The rest still counts. */
   warn(message: string): void;
 }
@@ -51,7 +53,7 @@ export async function readExtensionFile(path: string): Promise<string> {
   return found;
 }
 
-export function contributorOf(entry: Pick<ExtensionEntry, "id" | "name" | "builtin" | "installed">): Contributor {
+export function contributorOf(entry: Pick<ExtensionEntry, "id" | "name" | "builtin" | "installed"> & { manifest?: ExtensionEntry["manifest"] }): Contributor {
   const { path } = entry.installed;
   const owns = (full: string) => (isEqualOrParent(full, path) ? full : undefined);
   return {
@@ -64,6 +66,7 @@ export function contributorOf(entry: Pick<ExtensionEntry, "id" | "name" | "built
       return owns(resolvePath(path, inside.replace(/^\/+/, "")));
     },
     owns,
+    startsOn: (event) => !!entry.manifest?.activationEvents.includes(event),
     warn: (message) => mainLog.warn(`Extension ${entry.id}: ${message}`),
   };
 }

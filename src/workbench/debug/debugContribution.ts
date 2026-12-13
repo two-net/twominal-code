@@ -5,17 +5,17 @@
 import { computed, effect } from "@preact/signals";
 import { h } from "preact";
 import { dapKillWindow } from "../../platform/ipc";
-import { registerCommand } from "../commands";
+import { executeCommand, registerCommand } from "../commands";
 import { configuration } from "../config/configuration";
 import { registerSettings } from "../config/schema";
 import { settingValue } from "../config/settingValue";
 import { createContextKey } from "../context";
 import { mainOverlays } from "../layout/Workbench";
-import { quickInput } from "../quickinput/quickinput";
+import { quickInput, type QuickPickItem } from "../quickinput/quickinput";
 import { removeStatusbarItem, setStatusbarItem } from "../statusbar/statusbar";
 import { openPanel, registerPanelView, registerViewContainer } from "../views/views";
 import { onDidFilesChange } from "../workspace";
-import { adapterSettingsChanged, findDebuggers } from "./adapters";
+import { adapterSettingsChanged, findDebuggers, type Debugger } from "./adapters";
 import { activeLocation, canSetBreakpointsIn, editBreakpoint, startDebugEditor } from "./debugEditor";
 import {
   addConfiguration,
@@ -24,13 +24,16 @@ import {
   continueOrPause,
   DEBUG_VIEW_ID,
   debugState,
+  dynamicDebuggers,
   evaluateInRepl,
   focusedSession,
   focusedThread,
   hadSession,
+  type LaunchChoice,
   launchChoices,
   launchFilesChanged,
   openLaunchJson,
+  pickDynamic,
   refreshLaunchChoices,
   removeWatch,
   REPL_VIEW_ID,
@@ -45,6 +48,8 @@ import {
   stopSession,
 } from "./debugService";
 import { DebugToolbar } from "./DebugToolbar";
+import { startInlineValues } from "./inlineValues";
+import type { LaunchConfig } from "./launchConfig";
 import { addFunctionBreakpoint, addWatchExpression, DebugActions, DebugView } from "./DebugView";
 import { repl } from "./repl";
 import { focusReplInput, ReplActions, ReplView } from "./ReplView";
@@ -114,6 +119,19 @@ function registerDebugSettings(): void {
     { key: "debug.focusEditorOnBreak", type: "boolean", default: true, description: "Controls whether the editor should be focused when the debugger breaks.", category: SECTION },
     { key: "debug.openExplorerOnEnd", type: "boolean", default: false, description: "Automatically open the explorer view at the end of a debug session.", category: SECTION },
     { key: "debug.showBreakpointsInOverviewRuler", type: "boolean", default: false, description: "Controls whether breakpoints should be shown in the overview ruler.", category: SECTION },
+    {
+      key: "debug.inlineValues",
+      type: "string",
+      enum: ["on", "off", "auto"],
+      enumDescriptions: [
+        "Always show variable values inline in editor while debugging.",
+        "Never show variable values inline in editor while debugging.",
+        "Show variable values inline in editor while debugging when the language supports inline value locations.",
+      ],
+      default: "auto",
+      description: "Show variable values inline in editor while debugging.",
+      category: SECTION,
+    },
     { key: "debug.console.wordWrap", type: "boolean", default: true, description: "Controls if the lines should wrap in the debug console.", category: SECTION },
     {
       key: "twominal.debug.adapters",
@@ -167,14 +185,17 @@ function selectedText(): string | undefined {
 async function selectAndStart(): Promise<void> {
   await refreshLaunchChoices();
   const choices = launchChoices.peek();
-  const items = [
-    ...choices.map((c) => ({ label: c.name, description: c.where, choice: c })),
-    { label: "Add Configuration...", separator: choices.length ? " " : undefined, choice: undefined },
+  const dynamic = await dynamicDebuggers();
+  const items: (QuickPickItem & { choice?: LaunchChoice; maker?: Debugger })[] = [
+    ...choices.map((choice) => ({ label: choice.name, description: choice.where, choice })),
+    ...dynamic.map((maker, i) => ({ label: `${maker.label}...`, separator: i ? undefined : "contributed", maker })),
+    { label: "Add Configuration...", separator: choices.length || dynamic.length ? " " : undefined },
   ];
   const picked = await quickInput.pick(items, { placeholder: "Select a launch configuration", keepOrder: true });
   if (!picked) return;
-  if (!picked.choice) return addConfiguration();
-  selectChoice(picked.choice);
+  const choice = picked.choice ?? (picked.maker && (await pickDynamic(picked.maker)));
+  if (!choice) return picked.maker ? undefined : addConfiguration();
+  selectChoice(choice);
   await startDebugging();
 }
 
@@ -184,6 +205,7 @@ function registerDebugCommands(): void {
   const commands: { id: string; title: string; precondition?: string; f1?: boolean; run: (...args: unknown[]) => unknown }[] = [
     { id: "workbench.action.debug.start", title: "Start Debugging", run: (arg) => startDebugging(startArgs(arg)) },
     { id: "workbench.action.debug.run", title: "Start Without Debugging", run: (arg) => startDebugging({ ...startArgs(arg), noDebug: true }) },
+    { id: "debug.startFromConfig", title: "Start Debugging from Configuration", f1: false, run: (config) => startDebugging({ config: config as LaunchConfig }) },
     { id: "workbench.action.debug.selectandstart", title: "Select and Start Debugging", run: () => selectAndStart() },
     { id: "workbench.action.debug.stop", title: "Stop", precondition: inDebug, run: () => stopSession() },
     { id: "workbench.action.debug.disconnect", title: "Disconnect", precondition: inDebug, run: () => stopSession(undefined, true) },
@@ -238,6 +260,12 @@ function registerDebugCommands(): void {
     { id: "workbench.debug.viewlet.action.removeAllWatchExpressions", title: "Remove All Expressions", run: () => removeWatch() },
     { id: "workbench.debug.panel.action.clearReplAction", title: "Clear Console", run: () => repl.clear() },
     {
+      id: "workbench.debug.action.focusRepl",
+      title: "Focus on Debug Console",
+      f1: false,
+      run: () => executeCommand("workbench.panel.repl.view.focus"),
+    },
+    {
       id: "workbench.panel.repl.view.focus",
       title: "Focus on Debug Console View",
       run: () => {
@@ -249,12 +277,13 @@ function registerDebugCommands(): void {
   for (const command of commands) registerCommand({ ...command, category: "Debug" });
 }
 
-/** A start command's argument: a configuration name, as keybindings and other commands pass it. */
-function startArgs(arg: unknown): { name?: string } {
+/** A start command's argument: a configuration or its name, as keybindings and other commands pass it. */
+function startArgs(arg: unknown): { name?: string; config?: LaunchConfig } {
   if (typeof arg === "string") return { name: arg };
   if (arg && typeof arg === "object" && "config" in arg) {
     const config = (arg as { config: unknown }).config;
     if (typeof config === "string") return { name: config };
+    if (config && typeof config === "object" && "type" in config && "request" in config) return { config: config as LaunchConfig };
     if (config && typeof config === "object" && "name" in config) return { name: String((config as { name: unknown }).name) };
   }
   return {};
@@ -266,6 +295,11 @@ function startContextKeys(): void {
   const state = createContextKey<string>("debugState", "inactive");
   const inDebugMode = createContextKey("inDebugMode", false);
   createContextKey("debuggersAvailable", true);
+  // Those of VS Code that are always so here.
+  createContextKey("shellExecutionSupported", true);
+  createContextKey("processExecutionSupported", true);
+  createContextKey("customExecutionSupported", true);
+  const type = createContextKey<string | undefined>("debugType", undefined);
   const attach = createContextKey("focusedSessionIsAttach", false);
   const multipleFrames = createContextKey("threadHasMultipleStackFrames", false);
   const configType = createContextKey<string>("debugConfigurationType", "");
@@ -275,6 +309,7 @@ function startContextKeys(): void {
     state.set(s);
     inDebugMode.set(s !== "inactive");
     const session = focusedSession.value;
+    type.set(session?.configuration.type);
     attach.set(!!session && session.isAttach && !session.parent);
     const thread = focusedThread.value;
     multipleFrames.set(!!thread && (thread.frames.value.length > 1 || (thread.totalFrames ?? 0) > 1));
@@ -287,7 +322,7 @@ function startContextKeys(): void {
   document.addEventListener("focusin", (e) => inRepl.set(!!(e.target as HTMLElement | null)?.closest?.(".repl")));
 }
 
-const debugging = computed(() => sessions.value.length > 0);
+const debugging = computed(() => sessions.value.some(({ options }) => !options.hideStatus));
 
 function startStatus(): void {
   effect(() => {
@@ -338,6 +373,7 @@ export function startDebug(): void {
   startContextKeys();
   startDebugService();
   startDebugEditor();
+  startInlineValues();
   startStatus();
   void findDebuggers();
   configuration.onDidChange((e) => {

@@ -10,6 +10,7 @@ import type { HostLanguages, WindowLanguages } from "./languages";
 import type { Token } from "./rpc";
 import type { HostTrees, WindowTrees } from "./views";
 import type { HostCustomEditors, WindowCustomEditors } from "./customEditors";
+import type { HostDebug, WindowDebug } from "./debug";
 import type { HostTasks, WindowTasks } from "./tasks";
 import type { EnvironmentData, HostTerminals, WindowTerminals } from "./terminals";
 import type { HostWebviews, WindowWebviews } from "./webviews";
@@ -337,6 +338,7 @@ export interface HostServices {
   webviews: HostWebviews;
   terminals: HostTerminals;
   tasks: HostTasks;
+  debug: HostDebug;
   customEditors: HostCustomEditors;
   editors: {
     /** Which are on the screen, all of them. */
@@ -428,6 +430,7 @@ export interface WindowServices {
   webviews: WindowWebviews;
   terminals: WindowTerminals;
   tasks: WindowTasks;
+  debug: WindowDebug;
   customEditors: WindowCustomEditors;
   editors: {
     /** Gives the editor's id, which the host knows by then. */

@@ -3,6 +3,7 @@
 // diff count, and an editor that shows another file is another one.
 
 import { effect } from "@preact/signals";
+import { until } from "../../../base/until";
 import { SnippetController2 } from "monaco-editor/editor/contrib/snippet/browser/snippetController2";
 import { DisposableStore } from "../../../base/event";
 import { applyModelOptions, monaco } from "../../../editor-core/monaco";
@@ -229,15 +230,6 @@ const entriesOf = (ids: readonly string[]): Map<EditorGroup, EditorEntry[]> => {
   }
   return found;
 };
-
-async function until<T>(get: () => T | undefined, limit: number): Promise<T | undefined> {
-  const end = Date.now() + limit;
-  for (;;) {
-    const found = get();
-    if (found !== undefined || Date.now() > end) return found;
-    await new Promise((done) => setTimeout(done, 10));
-  }
-}
 
 async function closeAll(byGroup: Map<EditorGroup, EditorEntry[]>): Promise<boolean> {
   for (const [group, entries] of byGroup) if (!(await closeEntries(group, entries))) return false;

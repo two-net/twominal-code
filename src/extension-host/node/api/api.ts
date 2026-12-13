@@ -10,6 +10,7 @@ import type { Api, Host } from "../host";
 import * as basics from "./basics";
 import { Commands } from "./commands";
 import { CustomEditors } from "./customEditors";
+import { Debug } from "./debug";
 import { Documents } from "./documents";
 import { Editors } from "./editors";
 import * as enums from "./enums";
@@ -75,6 +76,7 @@ export class ApiParts {
   readonly webviews: Webviews;
   readonly terminals: Terminals;
   private readonly tasks: Tasks;
+  private readonly debug: Debug;
   readonly customEditors: CustomEditors;
   private readonly inputs: QuickInputs;
   private readonly window: WindowPart;
@@ -95,6 +97,7 @@ export class ApiParts {
     this.customEditors = new CustomEditors(host, this.documents, this.webviews);
     this.terminals = new Terminals(host);
     this.tasks = new Tasks(host, this.workspace, this.terminals);
+    this.debug = new Debug(host, this.workspace);
     this.window = new WindowPart(host, this.editors, this.inputs, this.workspace, this.trees, this.webviews, this.customEditors, this.terminals);
     this.env = createEnv(host);
     // A document in some language starts the extensions for that language.
@@ -113,6 +116,7 @@ export class ApiParts {
       webviews: this.webviews.service,
       terminals: this.terminals.service,
       tasks: this.tasks.service,
+      debug: this.debug.service,
       customEditors: this.customEditors.service,
       configuration: this.workspace.configuration.service,
       workspace: this.workspace.service,
@@ -139,7 +143,7 @@ export class ApiParts {
       languages: this.languages.api(extension),
       env: this.env,
       l10n: createL10n(extension, this.host.init.app.language),
-      debug: unfinished<typeof vscode.debug>("debug"),
+      debug: this.debug.api(extension),
       tasks: this.tasks.api(extension),
       scm: unfinished<typeof vscode.scm>("scm"),
       comments: unfinished<typeof vscode.comments>("comments"),

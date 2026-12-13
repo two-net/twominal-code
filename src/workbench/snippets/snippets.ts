@@ -133,7 +133,8 @@ interface SnippetController {
   insert(template: string): void;
 }
 
-function insertIn(editor: monaco.editor.ICodeEditor, body: string): void {
+/** Puts a snippet in at the cursor, which goes to its first tab stop. */
+export function insertIn(editor: monaco.editor.ICodeEditor, body: string): void {
   editor.getContribution<SnippetController & monaco.editor.IEditorContribution>("snippetController2")?.insert(body);
   editor.focus();
 }

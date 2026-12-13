@@ -8,6 +8,7 @@ import type { Breakpoint as DapBreakpoint, ExceptionBreakpointsFilter, SourceBre
 
 export interface SourceBreakpoint {
   id: string;
+  /** Of a file, or a whole address of something else. */
   path: string;
   line: number;
   column?: number;
@@ -72,7 +73,7 @@ export class BreakpointModel {
     return this.source.peek().find((b) => b.path === path && b.line === line && (column === undefined || b.column === column));
   }
 
-  add(path: string, line: number, options: Partial<Omit<SourceBreakpoint, "id" | "path" | "line">> = {}): SourceBreakpoint {
+  add(path: string, line: number, options: Partial<Omit<SourceBreakpoint, "path" | "line">> = {}): SourceBreakpoint {
     const breakpoint: SourceBreakpoint = { id: newId(), path, line, enabled: true, ...options };
     this.source.value = [...this.source.peek(), breakpoint].sort((a, b) => a.path.localeCompare(b.path) || a.line - b.line || (a.column ?? 0) - (b.column ?? 0));
     this.onChange({ paths: [path] });
@@ -133,8 +134,8 @@ export class BreakpointModel {
     this.onChange({ paths: [...new Set(this.source.peek().map((b) => b.path))], functions: true, exceptions: true });
   }
 
-  addFunction(name: string): FunctionBreakpoint {
-    const breakpoint: FunctionBreakpoint = { id: newId(), name, enabled: true };
+  addFunction(name: string, options: Partial<Omit<FunctionBreakpoint, "name">> = {}): FunctionBreakpoint {
+    const breakpoint: FunctionBreakpoint = { id: newId(), name, enabled: true, ...options };
     this.functions.value = [...this.functions.peek(), breakpoint];
     this.onChange({ functions: true });
     return breakpoint;

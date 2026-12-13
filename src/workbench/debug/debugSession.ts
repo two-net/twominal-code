@@ -5,6 +5,7 @@
 
 import { computed, signal } from "@preact/signals";
 import { basename } from "../../base/paths";
+import { isAddress } from "../../extension-host/protocol/debug";
 import type { BreakpointModel } from "./breakpoints";
 import { DapClient, type DapTransport } from "./dapClient";
 import type { LaunchConfig } from "./launchConfig";
@@ -15,6 +16,7 @@ import type {
   OutputEventBody,
   RunInTerminalArguments,
   Scope,
+  Source,
   StackFrame,
   StartDebuggingArguments,
   StoppedEventBody,
@@ -55,12 +57,33 @@ export interface SessionHost {
   /** The adapter is gone. */
   ended(session: DebugSession): void;
   log(session: DebugSession, text: string): void;
+  /** An event that the protocol does not have: an extension knows what it means. */
+  custom?(session: DebugSession, event: string, body: unknown): void;
 }
 
-let nextSession = 1;
+/** What whoever starts a session can ask for. */
+export interface SessionOptions {
+  /** Known before there is a session, as its adapter is there first. */
+  id?: string;
+  /** The session that it is under. */
+  parent?: DebugSession;
+  /** Stop and Restart go to the parent. */
+  managedByParent?: boolean;
+  folder?: string;
+  /** The parent is not shown if this is its only one. */
+  compact?: boolean;
+  hideToolbar?: boolean;
+  hideStatus?: boolean;
+  hideView?: boolean;
+}
+
+/** Events of the protocol that nothing here has a use for. */
+const UNUSED_EVENTS = new Set(["module", "loadedSource", "process", "memory", "progressStart", "progressUpdate", "progressEnd"]);
 
 export class DebugSession {
-  readonly id = `session-${nextSession++}`;
+  readonly id: string;
+  /** Its name in views, which an extension can change. */
+  readonly title = signal("");
   readonly threads = signal<readonly ThreadModel[]>([]);
   readonly initialized = signal(false);
   readonly ended = signal(false);
@@ -74,6 +97,8 @@ export class DebugSession {
   /** Stop or Disconnect was asked for: the end is expected. */
   stopRequested = false;
   readonly client: DapClient;
+  /** What the adapter said about each breakpoint, by our id. */
+  readonly reported = new Map<string, Breakpoint>();
   private readyForBreakpoints = false;
   private terminateSent = false;
   private disconnecting = false;
@@ -93,8 +118,10 @@ export class DebugSession {
     readonly configuration: LaunchConfig,
     transport: DapTransport,
     private readonly host: SessionHost,
-    readonly options: { parent?: DebugSession; folder?: string } = {},
+    readonly options: SessionOptions = {},
   ) {
+    this.id = options.id ?? crypto.randomUUID();
+    this.title.value = configuration.name;
     this.client = new DapClient(transport);
     this.client.onEvent((event, body) => void this.onEvent(event, body));
     this.client.onClose((code) => this.onClose(code));
@@ -102,7 +129,7 @@ export class DebugSession {
   }
 
   get name(): string {
-    return this.configuration.name;
+    return this.title.value;
   }
 
   get parent(): DebugSession | undefined {
@@ -171,7 +198,10 @@ export class DebugSession {
       }
       case "breakpoint": {
         const { reason, breakpoint } = (body ?? {}) as { reason?: string; breakpoint?: Breakpoint };
-        if (breakpoint && reason === "changed") this.host.breakpoints.changedByAdapter(breakpoint);
+        if (breakpoint && reason === "changed") {
+          for (const [id, known] of this.reported) if (known.id !== undefined && known.id === breakpoint.id) this.reported.set(id, { ...known, ...breakpoint });
+          this.host.breakpoints.changedByAdapter(breakpoint);
+        }
         break;
       }
       case "capabilities":
@@ -190,6 +220,8 @@ export class DebugSession {
         for (const thread of this.threads.peek()) if (thread.stopped.peek()) await this.fetchFrames(thread, 0, Math.max(20, thread.frames.peek().length), true);
         this.host.continued(this);
         break;
+      default:
+        if (!UNUSED_EVENTS.has(event)) this.host.custom?.(this, event, body);
     }
   }
 
@@ -275,12 +307,17 @@ export class DebugSession {
     if (!this.readyForBreakpoints || this.ended.peek()) return;
     const { sent, args } = this.host.breakpoints.sourceArgs(path, this.supports());
     const response = await this.client
-      .request<{ breakpoints?: Breakpoint[] }>("setBreakpoints", { source: { path, name: basename(path) }, lines: args.map((a) => a.line), breakpoints: args, sourceModified: false })
+      .request<{ breakpoints?: Breakpoint[] }>("setBreakpoints", { source: { path, name: basename(isAddress(path) ? path.replace(/[?#].*$/s, "") : path) }, lines: args.map((a) => a.line), breakpoints: args, sourceModified: false })
       .catch((e: Error) => {
         this.host.log(this, e.message);
         return undefined;
       });
-    if (response) this.host.breakpoints.setStatus(sent, response.breakpoints ?? []);
+    if (response) this.setStatus(sent, response.breakpoints ?? []);
+  }
+
+  private setStatus(sent: readonly { id: string }[], received: readonly Breakpoint[]): void {
+    sent.forEach(({ id }, i) => received[i] && this.reported.set(id, received[i]));
+    this.host.breakpoints.setStatus(sent, received);
   }
 
   async sendFunctionBreakpoints(): Promise<void> {
@@ -290,7 +327,7 @@ export class DebugSession {
       this.host.log(this, e.message);
       return undefined;
     });
-    if (response) this.host.breakpoints.setStatus(sent, response.breakpoints ?? []);
+    if (response) this.setStatus(sent, response.breakpoints ?? []);
   }
 
   async sendExceptionBreakpoints(): Promise<void> {
@@ -380,6 +417,12 @@ export class DebugSession {
 
   evaluate(expression: string, frameId: number | undefined, context: "watch" | "repl" | "hover" | "clipboard"): Promise<EvaluateResponse> {
     return this.client.request<EvaluateResponse>("evaluate", { expression, frameId, context });
+  }
+
+  /** The text of a source that only the adapter has. */
+  async source(source: Source): Promise<string> {
+    const response = await this.client.request<{ content?: string }>("source", { sourceReference: source.sourceReference ?? 0, source });
+    return response?.content ?? "";
   }
 
   async setVariable(variablesReference: number, name: string, value: string): Promise<{ value: string; type?: string; variablesReference?: number }> {

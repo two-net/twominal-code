@@ -25,6 +25,7 @@ import { startContributions } from "./contributions";
 import { registerLanguagePoints } from "./languagePoints";
 import { registerSettingPoints } from "./settingPoints";
 import { registerEditorPoints } from "./editorPoints";
+import { registerDebugPoints } from "./debugPoints";
 import { registerTaskPoints } from "./taskPoints";
 import { registerTerminalPoints } from "./terminalPoints";
 import { registerThemePoints } from "./themePoints";
@@ -81,6 +82,7 @@ export async function loadExtensions(): Promise<void> {
   registerViewPoints();
   registerEditorPoints();
   registerTaskPoints();
+  registerDebugPoints();
   registerTerminalPoints();
   startContributions(extensionCatalog.enabled);
   // The first frame has the chosen theme's colours and icons.

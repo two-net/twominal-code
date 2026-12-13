@@ -111,6 +111,8 @@ export const twominalDark: ColorTheme = {
     "gitDecoration.stageDeletedResourceForeground": "#da897b",
     "gitDecoration.conflictingResourceForeground": "#e87f83",
 
+    "editor.inlineValuesForeground": "#ffffff80",
+    "editor.inlineValuesBackground": "#ffc80033",
     "debugIcon.breakpointForeground": "#e51400",
     "debugIcon.breakpointDisabledForeground": "#848484",
     "debugIcon.breakpointCurrentStackframeForeground": "#ffcc00",

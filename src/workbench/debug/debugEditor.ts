@@ -3,6 +3,7 @@
 // logpoints), the current and focused frames' lines, and the debug hover.
 
 import { effect, untracked } from "@preact/signals";
+import { evaluatableExpressions } from "../../editor-core/languageFeatures";
 import { textFiles } from "../../editor-core/textFiles";
 import { monaco } from "../../editor-core/monaco";
 import type { TextFile } from "../../editor-core/textFile";
@@ -12,10 +13,12 @@ import { quickInput } from "../quickinput/quickinput";
 import { contextMenu, contextOfEditor } from "../menus";
 import { showContextMenu, type ContextMenuItem } from "../ui/contextMenu";
 import { canDebugLanguage } from "./adapters";
+import { expressionAt } from "./expressions";
 import { breakpointIcon, breakpointMessage, type SourceBreakpoint } from "./breakpoints";
 import { breakpoints, debugState, focusedFrame, focusedSession, focusedThread, runToCursor } from "./debugService";
 import type { DebugSession } from "./debugSession";
 import type { Variable } from "./protocol";
+import { placeOf, sourceUri } from "./sources";
 
 // ---- Where breakpoints can go ----
 
@@ -26,7 +29,7 @@ export function canSetBreakpointsIn(model: monaco.editor.ITextModel | null | und
   return untracked(() => canDebugLanguage(model.getLanguageId()));
 }
 
-const pathOf = (model: monaco.editor.ITextModel) => model.uri.fsPath || model.uri.path;
+const pathOf = (model: monaco.editor.ITextModel) => placeOf(model.uri);
 
 // ---- Breakpoint and frame decorations ----
 
@@ -60,11 +63,12 @@ function breakpointDecoration(model: monaco.editor.ITextModel, b: SourceBreakpoi
   };
 }
 
-function frameDecorations(model: monaco.editor.ITextModel, path: string): monaco.editor.IModelDeltaDecoration[] {
+function frameDecorations(model: monaco.editor.ITextModel): monaco.editor.IModelDeltaDecoration[] {
   const thread = focusedThread.peek();
   const frame = focusedFrame.peek();
   if (!thread || !thread.stopped.peek()) return [];
   const top = thread.frames.peek()[0];
+  const isHere = (one: typeof top) => !!one && sourceUri(thread.session, one.source)?.toString() === model.uri.toString();
   const out: monaco.editor.IModelDeltaDecoration[] = [];
   const add = (line: number, kind: "top" | "focused") => {
     const l = Math.min(Math.max(1, line), model.getLineCount());
@@ -79,9 +83,9 @@ function frameDecorations(model: monaco.editor.ITextModel, path: string): monaco
       },
     });
   };
-  if (top?.source?.path === path) add(top.line, "top");
+  if (top && isHere(top)) add(top.line, "top");
   // By id: the frames are fetched again on each stop, so the objects differ.
-  if (frame && frame.id !== top?.id && frame.source?.path === path) add(frame.line, "focused");
+  if (frame && frame.id !== top?.id && isHere(frame)) add(frame.line, "focused");
   return out;
 }
 
@@ -94,12 +98,12 @@ function redecorate(): void {
     }
   }
   for (const file of files) {
-    const path = file.path;
-    if (!path || file.model.isDisposed()) continue;
+    if (file.isUntitled || file.model.isDisposed()) continue;
     const model = file.model;
+    const path = pathOf(model);
     let d = decorated.get(file);
     const list = breakpoints.forPath(path);
-    const frames = frameDecorations(model, path);
+    const frames = frameDecorations(model);
     if (!d && !list.length && !frames.length) continue;
     if (!d) {
       d = { breakpointIds: [], byDecoration: new Map(), frameIds: [] };
@@ -218,23 +222,6 @@ function attach(editor: monaco.editor.ICodeEditor): void {
 
 // ---- Hover ----
 
-/** The expression under the mouse, as VS Code finds it: a.b.c up to the hovered part. */
-export function expressionAt(lineText: string, column: number): { expression: string; start: number; end: number } | undefined {
-  const pattern = /(?:[A-Za-z_$][\w$]*)(?:(?:\.|->|::)[A-Za-z_$][\w$]*|\[[^\]]*\])*/g;
-  for (let match = pattern.exec(lineText); match; match = pattern.exec(lineText)) {
-    const start = match.index + 1;
-    const end = start + match[0].length;
-    if (column < start || column > end) continue;
-    // The hovered identifier's end.
-    let stop = column - 1;
-    while (stop < lineText.length && /[\w$]/.test(lineText[stop]!)) stop++;
-    if (stop === column - 1 && !/[\w$]/.test(lineText[column - 2] ?? "")) return undefined;
-    const expression = lineText.slice(match.index, Math.min(stop, match.index + match[0].length));
-    return { expression, start, end: match.index + expression.length + 1 };
-  }
-  return undefined;
-}
-
 async function lookUp(session: DebugSession, frameId: number, expression: string): Promise<{ value: string; reference: number } | undefined> {
   const names = expression.split(/\.|->|::/);
   let candidates: Variable[] = [];
@@ -253,11 +240,24 @@ async function lookUp(session: DebugSession, frameId: number, expression: string
 
 const MAX_HOVER = 4000;
 
-async function provideHover(model: monaco.editor.ITextModel, position: monaco.Position): Promise<monaco.languages.Hover | null> {
+/** What to show the value of: as an extension for the language says, else by the look of it. */
+async function expressionFor(model: monaco.editor.ITextModel, position: monaco.Position, token: monaco.CancellationToken): Promise<{ expression: string; range: monaco.IRange } | undefined> {
+  const providers = evaluatableExpressions.ordered(model);
+  for (const provider of providers) {
+    const given = await provider.provideExpression(model, position, token).catch(() => undefined);
+    if (given) return { range: given.range, expression: given.expression ?? model.getValueInRange(given.range) };
+  }
+  if (providers.length) return undefined;
+  const { lineNumber, column } = position;
+  const found = expressionAt(model.getLineContent(lineNumber), column);
+  return found && { expression: found.expression, range: new monaco.Range(lineNumber, found.start, lineNumber, found.end) };
+}
+
+async function provideHover(model: monaco.editor.ITextModel, position: monaco.Position, token: monaco.CancellationToken): Promise<monaco.languages.Hover | null> {
   const session = focusedSession.peek();
   const frame = focusedFrame.peek();
-  if (!session || !frame || debugState.peek() !== "stopped" || model.uri.scheme !== "file") return null;
-  const found = expressionAt(model.getLineContent(position.lineNumber), position.column);
+  if (!session || !frame || debugState.peek() !== "stopped") return null;
+  const found = await expressionFor(model, position, token);
   if (!found) return null;
   let value: string;
   let reference = 0;
@@ -285,7 +285,7 @@ async function provideHover(model: monaco.editor.ITextModel, position: monaco.Po
   if (text.length > MAX_HOVER) text = `${text.slice(0, MAX_HOVER)}…`;
   const fence = "`".repeat(Math.max(3, ...[...text.matchAll(/`+/g)].map((m) => m[0].length + 1)));
   return {
-    range: new monaco.Range(position.lineNumber, found.start, position.lineNumber, found.end),
+    range: found.range,
     contents: [{ value: `${fence}\n${text}\n${fence}` }],
   };
 }
@@ -306,7 +306,7 @@ export function startDebugEditor(): void {
     void thread?.stopped.value;
     redecorate();
   });
-  monaco.languages.registerHoverProvider("*", { provideHover: (model, position) => provideHover(model, position) });
+  monaco.languages.registerHoverProvider("*", { provideHover });
 }
 
 /** The active editor's file and cursor, for the editor commands. */

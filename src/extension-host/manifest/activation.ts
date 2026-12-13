@@ -20,6 +20,7 @@ export function activationEvents(manifest: ExtensionManifest): Set<string> {
     ...named(contributes.notebooks, "type", "onNotebook"),
     ...named(contributes.authentication, "id", "onAuthenticationRequest"),
     ...named(contributes.taskDefinitions, "type", "onTaskType"),
+    ...named(contributes.debuggers, "type", "onDebugResolve"),
     ...named(terminals, "id", "onTerminalProfile"),
     ...named(contributes.chatParticipants, "id", "onChatParticipant"),
     ...named(contributes.languageModelTools, "name", "onLanguageModelTool"),

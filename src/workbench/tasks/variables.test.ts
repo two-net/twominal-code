@@ -72,6 +72,6 @@ describe("variables", () => {
       },
     });
     expect(await resolveVariables("--port=${command:pick.port}", c)).toBe("--port=8080");
-    await expect(resolveVariables("${command:cpptools.activeConfigName}", c)).rejects.toThrow("needs an extension");
+    await expect(resolveVariables("${command:cpptools.activeConfigName}", c)).rejects.toThrow("Variable command:cpptools.activeConfigName can not be resolved");
   });
 });

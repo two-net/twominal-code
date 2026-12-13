@@ -70,6 +70,8 @@ export const WORKBENCH_COLORS: Readonly<Record<string, readonly string[]>> = {
   "--wb-debug-stackframe-focused": ["debugIcon.breakpointStackframeForeground"],
   "--wb-debug-frame-line": ["editor.stackFrameHighlightBackground"],
   "--wb-debug-focused-line": ["editor.focusedStackFrameHighlightBackground"],
+  "--wb-debug-inline": ["editor.inlineValuesForeground"],
+  "--wb-debug-inline-bg": ["editor.inlineValuesBackground"],
   "--wb-debug-start": ["debugIcon.startForeground"],
   "--wb-debug-step": ["debugIcon.stepOverForeground"],
   "--wb-debug-stop": ["debugIcon.stopForeground"],

@@ -4090,6 +4090,15 @@ body.debugging .statusbar {
   font-size: 12px;
 }
 
+/* Values beside the lines that use them. */
+.monaco-editor .debug-inline-value {
+  margin-left: 1em;
+  padding: 0 3px;
+  border-radius: 3px;
+  color: var(--wb-debug-inline);
+  background: var(--wb-debug-inline-bg);
+}
+
 /* Glyphs in the editor's margin. */
 .monaco-editor .debug-glyph {
   display: flex !important;

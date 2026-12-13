@@ -11,12 +11,14 @@ import {
   gitCommit,
   gitCreateBranch,
   gitDiscard,
+  gitFileHistory,
   gitRefs,
   gitShow,
   gitStage,
   gitStatus,
   gitUndoCommit,
   gitUnstage,
+  type GitFileCommit,
   type GitHead,
   type GitRef,
 } from "../../platform/ipc";
@@ -177,6 +179,16 @@ export class Repository {
 
   createBranch(name: string, from?: string): Promise<boolean> {
     return this.run(() => gitCreateBranch(this.git, this.root, name, from).then(() => true)).then((ok) => ok === true);
+  }
+
+  /** The newest commits that changed a file. */
+  history(rel: string, limit: number): Promise<GitFileCommit[]> {
+    return gitFileHistory(this.git, this.root, rel, limit);
+  }
+
+  /** What a file was at a commit, or in the index (""). Fails if it was not there. */
+  bytesAt(rev: string, rel: string): Promise<Uint8Array> {
+    return gitShow(this.git, this.root, rev, rel);
   }
 
   /** A file's text at HEAD or in the index (""), or undefined when it has none there. */

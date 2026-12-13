@@ -62,6 +62,7 @@ import { startLinks } from "./workbench/links/links";
 import { startComments } from "./workbench/comments/commentsContribution";
 import { startTesting } from "./workbench/testing/testingContribution";
 import { startScm } from "./workbench/scm/scmContribution";
+import { startTimeline } from "./workbench/timeline/timelineContribution";
 import { startDebug } from "./workbench/debug/debugContribution";
 import { startImport } from "./workbench/import/importContribution";
 import { startVim, vimReady } from "./workbench/vim/vimContribution";
@@ -131,6 +132,7 @@ export async function start(): Promise<void> {
   startTasks();
   startDebug();
   startScm();
+  startTimeline();
   startTesting();
   startComments();
   startAccounts();

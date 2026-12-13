@@ -173,6 +173,7 @@ pub fn run() {
             platform::git::git_commit,
             platform::git::git_undo_commit,
             platform::git::git_refs,
+            platform::git::git_file_history,
             platform::git::git_checkout,
             platform::git::git_create_branch,
             platform::git_snapshot::git_snapshot,

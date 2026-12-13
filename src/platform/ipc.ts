@@ -252,6 +252,21 @@ export interface GitRef {
   current: boolean;
 }
 
+/** A commit that changed a file. Paths are relative to the root. */
+export interface GitFileCommit {
+  hash: string;
+  /** None for the first commit. */
+  parent: string | null;
+  author: string;
+  authored: number;
+  committed: number;
+  message: string;
+  /** What the file was called after it, and before: null if the commit added it. */
+  path: string;
+  before: string | null;
+  deleted: boolean;
+}
+
 /** The first of `candidates` (the `git.path` setting) that runs, else git on the PATH. */
 export const gitFind = (candidates: string[]) => invoke<GitFound | null>("git_find", { candidates });
 /** The repository containing `path`, named as `path` names it. */
@@ -270,6 +285,8 @@ export const gitCommit = (git: string, root: string, message: string, amend: boo
 /** Undoes the last commit, keeping its changes staged; resolves with its message. */
 export const gitUndoCommit = (git: string, root: string) => invoke<string>("git_undo_commit", { git, root });
 export const gitRefs = (git: string, root: string) => invoke<GitRef[]>("git_refs", { git, root });
+/** The newest commits that changed a file. `path` is relative to the root, with forward slashes. */
+export const gitFileHistory = (git: string, root: string, path: string, limit: number) => invoke<GitFileCommit[]>("git_file_history", { git, root, path, limit });
 export const gitCheckout = (git: string, root: string, target: string, options: { detach?: boolean; track?: boolean } = {}) =>
   invoke<void>("git_checkout", { git, root, target, detach: !!options.detach, track: !!options.track });
 export const gitCreateBranch = (git: string, root: string, name: string, from?: string) =>

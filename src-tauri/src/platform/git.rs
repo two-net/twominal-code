@@ -338,6 +338,74 @@ fn parse_refs(text: &str) -> Vec<GitRef> {
         .collect()
 }
 
+/// A commit that changed a file.
+#[derive(Debug, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct FileCommit {
+    pub hash: String,
+    /// None for the first commit.
+    pub parent: Option<String>,
+    pub author: String,
+    /// Milliseconds since 1970: when it was written, and when it was committed.
+    pub authored: i64,
+    pub committed: i64,
+    pub message: String,
+    /// What the file was called after it, relative to the root.
+    pub path: String,
+    /// What it was called before. None if the commit added the file.
+    pub before: Option<String>,
+    pub deleted: bool,
+}
+
+/// What `git log` prints for `HISTORY_FORMAT` with `--name-status -z`: after
+/// each commit, what happened to the file. A merge says nothing of that.
+const HISTORY_FORMAT: &str = "--format=%x01%H%x00%P%x00%an%x00%at%x00%ct%x00%B%x00";
+
+fn parse_history(text: &str, path: &str) -> Vec<FileCommit> {
+    let mut name = path.to_owned();
+    text.split('\u{1}')
+        .filter_map(|record| {
+            let mut fields = record.splitn(7, '\0');
+            let hash = fields.next().filter(|hash| !hash.is_empty())?.to_owned();
+            let parent = fields.next()?.split(' ').next().unwrap_or_default();
+            let author = fields.next()?.to_owned();
+            let mut time = || fields.next()?.parse::<i64>().ok().map(|s| s * 1000);
+            let (authored, committed) = (time()?, time()?);
+            let message = fields.next()?.trim_end().to_owned();
+            let mut change = fields
+                .next()
+                .unwrap_or_default()
+                .split('\0')
+                .map(|field| field.trim_start_matches('\n'))
+                .filter(|field| !field.is_empty());
+            let status = change.next().unwrap_or_default();
+            let first = change.next().map(str::to_owned);
+            // A new name comes after the old one.
+            let path = change
+                .next()
+                .map(str::to_owned)
+                .or_else(|| first.clone())
+                .unwrap_or_else(|| name.clone());
+            let before = match status.chars().next() {
+                Some('A') => None,
+                _ => first.or_else(|| Some(name.clone())),
+            };
+            name = before.clone().unwrap_or_else(|| path.clone());
+            Some(FileCommit {
+                hash,
+                parent: (!parent.is_empty()).then(|| parent.to_owned()),
+                author,
+                authored,
+                committed,
+                message,
+                path,
+                before,
+                deleted: status.starts_with('D'),
+            })
+        })
+        .collect()
+}
+
 /// The repository's root as the caller names it: `path`'s own spelling
 /// (through symlinks), not git's resolved one.
 fn root_for(git: &Git, path: &Path) -> Result<Option<String>> {
@@ -549,6 +617,38 @@ pub async fn git_refs<R: Runtime>(
     })
 }
 
+/// The newest commits that changed a file, also under the names it had before.
+#[tauri::command]
+pub async fn git_file_history<R: Runtime>(
+    window: WebviewWindow<R>,
+    git: String,
+    root: String,
+    path: String,
+    limit: u32,
+) -> Result<Vec<FileCommit>> {
+    with_git!(window, git, root, |g| {
+        // Nothing is committed yet.
+        if g.run(&["rev-parse", "--verify", "--quiet", "HEAD"])
+            .is_err()
+        {
+            return Ok(Vec::new());
+        }
+        let out = g.run(&[
+            "--literal-pathspecs",
+            "log",
+            "--follow",
+            HISTORY_FORMAT,
+            "--name-status",
+            "-z",
+            "-n",
+            &limit.to_string(),
+            "--",
+            &path,
+        ])?;
+        Ok(parse_history(&String::from_utf8_lossy(&out.stdout), &path))
+    })
+}
+
 /// Switches to a branch, a remote branch (making a local one that tracks it)
 /// or, detached, to any commit.
 #[tauri::command]
@@ -625,7 +725,7 @@ pub(super) mod testing {
 
 #[cfg(test)]
 mod tests {
-    use super::testing::repo;
+    use super::testing::{commit_all, repo};
     use super::*;
 
     fn no_log() -> impl Fn(String) {
@@ -856,5 +956,73 @@ u UU N... 100644 100644 100644 100644 d1 d2 d3 conflict.txt\0\
             logged.contains("> git checkout -q no-such-branch --"),
             "{logged}"
         );
+    }
+
+    #[test]
+    fn follows_a_file_through_its_names() {
+        let (dir, git) = repo();
+        let log = no_log();
+        let g = Git {
+            git: &git,
+            cwd: dir.path(),
+            log: &log,
+        };
+        let write = |name: &str, text: &str| std::fs::write(dir.path().join(name), text).unwrap();
+        write("old name.txt", "a\nb\nc\n");
+        commit_all(&g, "First");
+        std::fs::rename(dir.path().join("old name.txt"), dir.path().join("new.txt")).unwrap();
+        write("other.txt", "x");
+        commit_all(&g, "Rename\n\nWith a reason");
+        write("other.txt", "y");
+        commit_all(&g, "Another file");
+        write("new.txt", "a\nb\nc\nd\n");
+        commit_all(&g, "Change");
+        std::fs::remove_file(dir.path().join("new.txt")).unwrap();
+        commit_all(&g, "Gone");
+        let history = |limit: &str| {
+            let out = g.run(&[
+                "log",
+                "--follow",
+                HISTORY_FORMAT,
+                "--name-status",
+                "-z",
+                "-n",
+                limit,
+                "--",
+                "new.txt",
+            ]);
+            parse_history(&String::from_utf8_lossy(&out.unwrap().stdout), "new.txt")
+        };
+        let all = history("9");
+        let seen: Vec<_> = all
+            .iter()
+            .map(|c| {
+                (
+                    c.message.as_str(),
+                    c.path.as_str(),
+                    c.before.as_deref(),
+                    c.deleted,
+                )
+            })
+            .collect();
+        assert_eq!(
+            seen,
+            [
+                ("Gone", "new.txt", Some("new.txt"), true),
+                ("Change", "new.txt", Some("new.txt"), false),
+                (
+                    "Rename\n\nWith a reason",
+                    "new.txt",
+                    Some("old name.txt"),
+                    false
+                ),
+                ("First", "old name.txt", None, false),
+            ]
+        );
+        assert_eq!(all[3].parent, None);
+        assert_eq!(all[2].parent.as_deref(), Some(all[3].hash.as_str()));
+        assert!(all[0].authored > 1_600_000_000_000 && all[0].author == "Test");
+        assert_eq!(history("2").len(), 2);
+        assert!(parse_history("", "x").is_empty());
     }
 }

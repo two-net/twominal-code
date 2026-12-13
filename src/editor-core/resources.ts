@@ -38,7 +38,8 @@ export const diskStore = (path: string): Store => ({
 export type ResourceProvider = (uri: monaco.Uri) => Store;
 
 class Resources {
-  private readonly providers = new Map<string, ResourceProvider>();
+  /** By scheme, the one that counts last: an extension can have files that the app knows too. */
+  private readonly providers = new Map<string, readonly ResourceProvider[]>();
   private readonly changeEmitter = new Emitter<readonly monaco.Uri[]>();
   /** Files of a provider that are others now, or gone. */
   readonly onDidChange = this.changeEmitter.event;
@@ -46,10 +47,12 @@ class Resources {
   findProvider: (scheme: string) => Promise<void> = async () => undefined;
 
   register(scheme: string, provider: ResourceProvider): Disposable {
-    this.providers.set(scheme, provider);
+    this.providers.set(scheme, [...(this.providers.get(scheme) ?? []), provider]);
     return {
       dispose: () => {
-        if (this.providers.get(scheme) === provider) this.providers.delete(scheme);
+        const left = (this.providers.get(scheme) ?? []).filter((one) => one !== provider);
+        if (left.length) this.providers.set(scheme, left);
+        else this.providers.delete(scheme);
       },
     };
   }
@@ -64,7 +67,7 @@ class Resources {
     if (!this.providers.has(uri.scheme)) throw new Error(`Nothing can open ${uri.toString(true)}: no extension provides "${uri.scheme}:".`);
     // Asked for each time: an extension that was started again has another one.
     const provided = () => {
-      const provider = this.providers.get(uri.scheme);
+      const provider = this.providers.get(uri.scheme)?.at(-1);
       if (!provider) throw new Error(`The extension that provides "${uri.scheme}:" does not run any more.`);
       return provider(uri);
     };

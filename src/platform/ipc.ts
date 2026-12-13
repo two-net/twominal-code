@@ -48,6 +48,9 @@ export const closeWindow = () => invoke<void>("close_window");
  */
 export const setWindowFolder = (path: string | null, migrate = false) =>
   invoke<"reload" | "focused">("set_window_folder", { path, migrate });
+/** Links to the app that this window is to open. Each is given once. */
+export const linksTake = () => invoke<string[]>("links_take");
+export const onLinksArrived = (listener: () => void) => listen("links-arrived", listener);
 /** A workspace window's folders, so that `twc <file>` inside them opens here. */
 export const windowSetRoots = (roots: string[]) => invoke<void>("window_set_roots", { roots });
 

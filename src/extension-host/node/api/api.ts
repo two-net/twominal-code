@@ -8,6 +8,7 @@ import type { HostServices } from "../../protocol/services";
 import type { Extension } from "../extension";
 import type { Api, Host } from "../host";
 import * as basics from "./basics";
+import { Accounts } from "./accounts";
 import { Commands } from "./commands";
 import { CustomEditors } from "./customEditors";
 import { Debug } from "./debug";
@@ -21,6 +22,7 @@ import { languageCommands } from "./languageCommands";
 import { Languages } from "./languages";
 import * as language from "./languageTypes";
 import * as objects from "./objects";
+import { Links } from "./links";
 import { QuickInputs } from "./quickInput";
 import { Scm } from "./scm";
 import { Trees } from "./trees";
@@ -79,6 +81,8 @@ export class ApiParts {
   private readonly tasks: Tasks;
   private readonly debug: Debug;
   private readonly scm: Scm;
+  private readonly accounts: Accounts;
+  private readonly links: Links;
   readonly customEditors: CustomEditors;
   private readonly inputs: QuickInputs;
   private readonly window: WindowPart;
@@ -101,7 +105,9 @@ export class ApiParts {
     this.tasks = new Tasks(host, this.workspace, this.terminals);
     this.debug = new Debug(host, this.workspace);
     this.scm = new Scm(host, this.commands);
-    this.window = new WindowPart(host, this.editors, this.inputs, this.workspace, this.trees, this.webviews, this.customEditors, this.terminals);
+    this.accounts = new Accounts(host);
+    this.links = new Links(host);
+    this.window = new WindowPart(host, this.editors, this.inputs, this.workspace, this.trees, this.webviews, this.customEditors, this.terminals, this.links);
     this.env = createEnv(host);
     // A document in some language starts the extensions for that language.
     this.documents.onOpen = (document) => void host.activator.activateByEvent(`onLanguage:${document.language}`).then(() => host.activator.activateByEvent("onLanguage"));
@@ -121,6 +127,8 @@ export class ApiParts {
       tasks: this.tasks.service,
       debug: this.debug.service,
       scm: this.scm.service,
+      accounts: this.accounts.service,
+      links: this.links.service,
       customEditors: this.customEditors.service,
       configuration: this.workspace.configuration.service,
       workspace: this.workspace.service,
@@ -153,7 +161,7 @@ export class ApiParts {
       comments: unfinished<typeof vscode.comments>("comments"),
       tests: unfinished<typeof vscode.tests>("tests"),
       notebooks: unfinished<typeof vscode.notebooks>("notebooks"),
-      authentication: unfinished<typeof vscode.authentication>("authentication"),
+      authentication: this.accounts.api(extension),
       chat: unfinished<typeof vscode.chat>("chat"),
       lm: unfinished<typeof vscode.lm>("lm"),
     } satisfies Checked;

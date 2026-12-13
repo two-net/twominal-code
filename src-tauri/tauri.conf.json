@@ -18,6 +18,9 @@
       "dangerousDisableAssetCspModification": ["style-src"]
     }
   },
+  "plugins": {
+    "deep-link": { "desktop": { "schemes": ["twominal-code"] } }
+  },
   "bundle": {
     "active": true,
     "targets": "all",

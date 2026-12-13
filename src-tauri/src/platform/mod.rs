@@ -24,6 +24,7 @@ pub mod globs;
 pub mod handoffs;
 pub mod key_repeat;
 pub mod lane_tools;
+pub mod links;
 pub mod paths;
 pub mod search;
 pub mod secrets;

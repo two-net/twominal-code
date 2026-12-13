@@ -11,6 +11,7 @@ import type { Token } from "./rpc";
 import type { HostTrees, WindowTrees } from "./views";
 import type { HostCustomEditors, WindowCustomEditors } from "./customEditors";
 import type { HostDebug, WindowDebug } from "./debug";
+import type { HostAccounts, HostLinks, WindowAccounts } from "./accounts";
 import type { HostScm, WindowScm } from "./scm";
 import type { HostTasks, WindowTasks } from "./tasks";
 import type { EnvironmentData, HostTerminals, WindowTerminals } from "./terminals";
@@ -56,6 +57,8 @@ export interface InitData {
     sessionId: string;
     /** Made up at random when the app first started; says nothing about the computer. */
     machineId: string;
+    /** The window's name, for links that lead back to it. */
+    windowId: string;
   };
   extensions: readonly ExtensionData[];
   workspace: {
@@ -341,6 +344,8 @@ export interface HostServices {
   tasks: HostTasks;
   debug: HostDebug;
   scm: HostScm;
+  accounts: HostAccounts;
+  links: HostLinks;
   customEditors: HostCustomEditors;
   editors: {
     /** Which are on the screen, all of them. */
@@ -434,6 +439,7 @@ export interface WindowServices {
   tasks: WindowTasks;
   debug: WindowDebug;
   scm: WindowScm;
+  accounts: WindowAccounts;
   customEditors: WindowCustomEditors;
   editors: {
     /** Gives the editor's id, which the host knows by then. */

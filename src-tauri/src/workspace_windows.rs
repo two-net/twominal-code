@@ -697,7 +697,7 @@ fn focus_or_open_empty<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
     }
 }
 
-fn bring_to_front<R: Runtime>(window: &WebviewWindow<R>) -> tauri::Result<()> {
+pub fn bring_to_front<R: Runtime>(window: &WebviewWindow<R>) -> tauri::Result<()> {
     window.unminimize()?;
     window.show()?;
     window.set_focus()

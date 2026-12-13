@@ -71,7 +71,7 @@ export async function startTestHost(extensions: Record<string, TestExtension>, o
   };
   rpc.serve(services);
   const init: InitData = {
-    app: { name: "Test", version: "0.0.0", uriScheme: "test", language: "en", sessionId: "s", machineId: "m" },
+    app: { name: "Test", version: "0.0.0", uriScheme: "test", language: "en", sessionId: "s", machineId: "m", windowId: "w1" },
     extensions: await Promise.all(Object.entries(extensions).map(([name, extension]) => makeExtension(join(folder, "extensions"), name, extension))),
     workspace: { folders: [], trusted: true },
     shell: "/bin/sh", environment: {},

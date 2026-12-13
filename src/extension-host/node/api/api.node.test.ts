@@ -395,7 +395,7 @@ describe("the workspace and the app", () => {
       `secret: async () => { context.secrets.onDidChange((e) => seen.push(e.key)); await context.secrets.store("token", "x"); return [await context.secrets.get("token"), await context.secrets.get("none")]; },
       said: () => [l10n.t("Hello {0}", "you"), l10n.t("Hello {name}", { name: "you" }), l10n.t({ message: "Open", comment: "verb" }), env.appName, env.isTelemetryEnabled, env.machineId, env.shell, env.uiKind],`,
       {
-        init: { app: { name: "Test", version: "0", uriScheme: "test", language: "de", sessionId: "s", machineId: "m" } },
+        init: { app: { name: "Test", version: "0", uriScheme: "test", language: "de", sessionId: "s", machineId: "m", windowId: "w1" } },
         services: { secrets: { get: async (extension, key) => kept.get(`${extension}/${key}`), store: async (extension, key, value) => void kept.set(`${extension}/${key}`, value) } },
       },
       { l10n: "./l10n" },

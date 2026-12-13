@@ -68,7 +68,7 @@ It changes one of these files only when you change a setting or a key binding th
 
 Known limits, until later work:
 
-- The programs of VS Code extensions run, but they do not have all of the extension API yet ([#11](https://github.com/two-net/twominal-code/issues/11)). They can use commands, documents and editors, files, settings, storage and secrets, and can show messages, lists, progress, status bar items, output, tree views and pages of their own (webviews). They can add completions and the other language features, editors for files (custom editors), terminals, tasks, debuggers and source control. They cannot yet add tests, comments, sign-ins, notebooks or AI features. The log says which missing part an extension asked for. Until the rest is there:
+- The programs of VS Code extensions run, but they do not have all of the extension API yet ([#11](https://github.com/two-net/twominal-code/issues/11)). They can use commands, documents and editors, files, settings, storage and secrets, and can show messages, lists, progress, status bar items, output, tree views and pages of their own (webviews). They can add completions and the other language features, editors for files (custom editors), terminals, tasks, debuggers, source control and sign-ins. They cannot yet add tests, comments, notebooks or AI features. The log says which missing part an extension asked for. Until the rest is there:
   - Syntax colouring and typing rules are VS Code's, for all of its languages. Completions and checks are what the Monaco editor has built in: for TypeScript, JavaScript, JSON, CSS and HTML. TypeScript and JavaScript type checks are off, because without a project's own language server they would report false errors.
 - Files dragged in from Finder are not opened yet; drag and drop works within the app (tabs, the explorer, editor groups).
 - It has been built and tested on macOS only so far ([#18](https://github.com/two-net/twominal-code/issues/18)).
@@ -119,6 +119,10 @@ The search box knows VS Code's filters, such as `@installed`, `@disabled`, `@upd
 Microsoft's debuggers for C/C++ (`cppdbg`) and C# (`coreclr`) may only be used in Microsoft's own products. lldb-dap and CodeLLDB debug C and C++ as well.
 
 **Source control.** An extension for another version control system, such as Subversion, has its own section in the Source Control view, next to your Git repositories. Files outside of a Git repository get change bars beside their lines if the extension knows what they were before. Menu items that extensions have for Git, such as those of GitLens, are in the menus of the Source Control view.
+
+**Accounts.** Some extensions sign in to a service for others, such as Terraform Cloud. Twominal Code asks you before an extension signs in, and before it uses an account that is already there. The person icon at the bottom of the activity bar shows your accounts, which extensions use them, and those that would like to. You can sign out there as well. Twominal Code itself needs no account.
+
+**Links.** A link that begins with `twominal-code://` and names an extension goes to that extension, for example when you have signed in in the browser. `twominal-code://file/path/to/file:12:3` opens a file at a line and column. You are asked first, as any web page can have such a link.
 
 **Telemetry.** Twominal Code collects none, and tells every extension that telemetry is off. An extension that sends data all the same does so by itself, as any program could.
 
@@ -445,6 +449,7 @@ The app's own state, in the data folder (on macOS the same folder as above, on L
 - `extension-state/<id>.json` and `extension-storage/<id>/`: what an extension keeps for every workspace. The same two in `workspaceStorage/<id>/` are what it keeps for that workspace. They stay when you remove the extension
 - `secrets.json`: what extensions keep secret, such as sign-in tokens. It is encrypted, and the key is in the system's keychain (Keychain on macOS, Credential Manager on Windows, the Secret Service on Linux). Without the keychain, extensions cannot keep secrets
 - `machine-id`: a random number that extensions can ask for. It says nothing about you or your computer
+- `accounts.json`: which extensions may use which of your accounts
 - `trust.json`: the folders you trust
 - `webview-ports.json`: the port on this computer (127.0.0.1) at which the pages of each extension are, so that their addresses stay the same
 - `backups/<id>/`: unsaved changes (hot exit), kept until you save or revert

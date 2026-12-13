@@ -319,6 +319,10 @@ Changes that extensions make to the environment (`terminal/environment.ts`) are 
 
 **Source control.** Git is the app's own (`workbench/scm/repository.ts`, in Rust `git.rs`), so that it works without an extension. An extension's source control is a `ScmSource` (`scm/sources.ts`) beside it, and the view draws both from the same parts (`scm/parts.tsx`). Change bars come from a `Baseline` (`scm/quickDiff.ts`): Git's index, or a text that an extension names. Commands of extensions in Git's menus get a `Reference`. The host turns it into the object of the extension that has the same repository as `git`, or makes a plain one (`node/api/scm.ts`).
 
+**Accounts.** An extension that can sign in to a service has the sessions, and the window has the say (`workbench/accounts/accounts.ts`). Another extension's request goes from the host to the window, which reads the sessions from the first one, looks in `accounts.json` whether this extension may use the account (`access.ts`), and asks the user otherwise. An extension that does not want to disturb leaves a wish in the Accounts menu. The tokens are kept by the extensions, in their secrets.
+
+**Links.** The system hands `twominal-code:` links to Rust (`platform/links.rs`, through Tauri's deep-link plugin), where they wait until a window takes them. `asExternalUri` puts the name of the window into a link, so that the answer of a browser comes back to where it was asked for. The window asks the user and passes the link on (`workbench/links/links.ts`).
+
 Secrets are in `secrets.json`, encrypted with a key from the system's keychain (`secrets.rs`). There is one keychain entry however many secrets there are, and the name of the extension is part of what is encrypted, so one extension's secret cannot be passed off as another's.
 
 Tests start the real host with small extensions (`testHost.node.ts`). `testWindow.node.ts` is a window without its Rust side: the real services, editors and settings on the real disk, in happy-dom. The tests `host/*.node.test.ts` connect it to the real host.

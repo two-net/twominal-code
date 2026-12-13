@@ -1,3 +1,4 @@
+import { services, wishes } from "../accounts/accounts";
 import { executeCommand } from "../commands";
 import { keybindingLabel } from "../keybindings/defaults";
 import { Codicon } from "../ui/labels";
@@ -49,6 +50,19 @@ export function ActivityBar() {
         })}
       </ul>
       <ul class="activitybar-items activitybar-global">
+        {/* There is nothing to sign in to without extensions that do it. */}
+        {(services.value.length > 0 || wishes.value.length > 0) && (
+          <li>
+            <button class="activitybar-item" title="Accounts" aria-label={wishes.value.length ? `Accounts - ${wishes.value.length} requested` : "Accounts"} aria-haspopup="menu" onClick={() => void executeCommand("workbench.action.showAccountsMenu")}>
+              <Codicon name="account" />
+              {wishes.value.length > 0 && (
+                <span class="activitybar-badge" aria-hidden="true">
+                  {wishes.value.length}
+                </span>
+              )}
+            </button>
+          </li>
+        )}
         <li>
           <button class="activitybar-item" title="Show All Commands" onClick={() => void executeCommand("workbench.action.showCommands")}>
             <Codicon name="settings-gear" />

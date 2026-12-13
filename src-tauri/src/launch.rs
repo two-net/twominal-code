@@ -62,6 +62,14 @@ fn app_bundle(binary: &Path) -> Option<&Path> {
     (binary.parent()?.ends_with("Contents/MacOS") && bundle.extension()? == "app").then_some(bundle)
 }
 
+/// Links to the app begin with this (`plugins.deep-link` in tauri.conf.json).
+const SCHEME: &str = "twominal-code:";
+
+/// Whether the system started the app only to open a link (Windows and Linux).
+pub fn is_link(argv: &[String]) -> bool {
+    matches!(argv, [_, link] if link.starts_with(SCHEME))
+}
+
 /// Returns the paths named on the command line, made absolute against `cwd`.
 ///
 /// `argv[0]` is the executable and is skipped. Options before `--` are ignored
@@ -69,6 +77,9 @@ fn app_bundle(binary: &Path) -> Option<&Path> {
 /// argument after `--` is a path.
 pub fn parse(argv: &[String], cwd: &Path) -> Vec<PathBuf> {
     let mut paths = Vec::new();
+    if is_link(argv) {
+        return paths;
+    }
     let mut only_paths = false;
     for arg in argv.iter().skip(1) {
         if !only_paths {
@@ -120,6 +131,14 @@ mod tests {
             parse(&argv(&["--", "/abs/folder"]), Path::new("/work")),
             vec![PathBuf::from("/abs/folder")]
         );
+    }
+
+    #[test]
+    fn a_link_is_no_path() {
+        let link = argv(&["twominal-code://a.b/c?d=e"]);
+        assert!(is_link(&link));
+        assert!(parse(&link, Path::new("/work")).is_empty());
+        assert!(!is_link(&argv(&["--", "twominal-code:x"])));
     }
 
     #[test]

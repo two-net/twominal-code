@@ -173,7 +173,7 @@ export async function startTestWindow({ home, folder, extensions, settings = {},
   const { setOS } = await import("../../../base/os");
   setOS(process.platform === "darwin" ? "macos" : "linux");
   const { setProduct } = await import("../../product");
-  setProduct({ productName: "Twominal Code", version: "0.0.0", paths: { homeDir: home, userDir: join(home, "user"), dataDir: join(home, "data"), logDir: join(home, "logs") }, target: { kind: "folder", path: folder }, workspaceId: "w1", safeMode: false } as never);
+  setProduct({ label: "main", productName: "Twominal Code", version: "0.0.0", paths: { homeDir: home, userDir: join(home, "user"), dataDir: join(home, "data"), logDir: join(home, "logs") }, target: { kind: "folder", path: folder }, workspaceId: "w1", safeMode: false } as never);
   const { startServices } = await import("../../services");
   const { monacoNotificationBridge } = await import("../../notifications/notifications");
   const { monacoOverrides, startMonacoBridge } = await import("../../editor/monacoBridge");

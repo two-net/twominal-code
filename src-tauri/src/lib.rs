@@ -8,6 +8,7 @@ mod terminal;
 mod workspace_windows;
 
 use tauri::{Manager, RunEvent, WindowEvent};
+use tauri_plugin_deep_link::DeepLinkExt;
 
 use platform::file_index::FileIndexes;
 use platform::paths::AppPaths;
@@ -27,6 +28,10 @@ pub fn run() {
         // First, so a second launch hands its paths to the running app and
         // exits before anything else starts.
         .plugin(tauri_plugin_single_instance::init(|app, argv, cwd| {
+            // Links have been handed to their plugin, which tells of them below.
+            if launch::is_link(&argv) {
+                return;
+            }
             let paths = launch::parse(&argv, std::path::Path::new(&cwd));
             if let Err(err) = workspace_windows::open(app, paths) {
                 log::error!("cannot open forwarded paths: {err}");
@@ -44,6 +49,7 @@ pub fn run() {
                 ])
                 .build(),
         )
+        .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_clipboard_manager::init())
@@ -64,6 +70,7 @@ pub fn run() {
         .manage(platform::extension_host::ExtensionHosts::default())
         .manage(platform::trust::Trust::default())
         .manage(platform::secrets::Secrets::default())
+        .manage(platform::links::Links::default())
         .menu(menu::build)
         .on_menu_event(menu::handle_event)
         .on_window_event(|window, event| {
@@ -222,6 +229,7 @@ pub fn run() {
             platform::extensions::extensions_remove,
             platform::extensions::extensions_disable,
             platform::transcripts::transcript_list,
+            platform::links::links_take,
             platform::trust::trust_list,
             platform::trust::trust_change,
             platform::secrets::secret_get,
@@ -258,6 +266,12 @@ pub fn run() {
             // The menu was built before the recent list and the mode were
             // loaded. The window, and so the splash screen, comes first.
             menu::refresh(app.handle());
+            if let Ok(Some(urls)) = app.deep_link().get_current() {
+                platform::links::arrived(app.handle(), &urls);
+            }
+            let handle = app.handle().clone();
+            app.deep_link()
+                .on_open_url(move |event| platform::links::arrived(&handle, &event.urls()));
             Ok(())
         })
         .build(tauri::generate_context!())

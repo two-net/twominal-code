@@ -28,7 +28,7 @@ function telemetryLogger(sender: vscode.TelemetrySender): vscode.TelemetryLogger
 }
 
 export function createEnv({ window, init }: Host): typeof vscode.env {
-  const { name, uriScheme, language, sessionId, machineId } = init.app;
+  const { name, uriScheme, language, sessionId, machineId, windowId } = init.app;
   return Object.freeze<typeof vscode.env>({
     appName: name,
     // The host is in `resources/host`.
@@ -49,8 +49,11 @@ export function createEnv({ window, init }: Host): typeof vscode.env {
     shell: init.shell,
     uiKind: UIKind.Desktop,
     openExternal: (target) => window.env.openExternal(asUri(target, "target")),
-    // The app and its browser are on one computer, so an address is right as it is.
-    asExternalUri: async (target) => asUri(target, "target"),
+    // The app and its browser are on one computer, so an address is right as it is. A link to the app says which window it is for.
+    asExternalUri: async (target) => {
+      const uri = asUri(target, "target");
+      return uri.scheme === uriScheme ? uri.with({ query: [uri.query, `windowId=${windowId}`].filter(Boolean).join("&") }) : uri;
+    },
     logLevel: LogLevel.Info,
     onDidChangeLogLevel: never(),
   });

@@ -12,6 +12,7 @@ import type { Editors } from "./editors";
 import { ColorThemeKind, LogLevel, ProgressLocation, StatusBarAlignment } from "./enums";
 import { CancellationTokenSource, Disposable, EventEmitter } from "./events";
 import { extend, observed, soon } from "./observed";
+import type { Links } from "./links";
 import type { QuickInputs } from "./quickInput";
 import type { Trees } from "./trees";
 import { unfinished } from "./unfinished";
@@ -53,6 +54,7 @@ export class WindowPart {
     private readonly webviews: Webviews,
     private readonly customEditors: CustomEditors,
     private readonly terminals: Terminals,
+    private readonly links: Links,
   ) {}
 
   readonly service: HostServices["window"] = {
@@ -262,6 +264,7 @@ export class WindowPart {
       registerWebviewPanelSerializer: (viewType, serializer) => this.webviews.registerSerializer(extension, viewType, serializer),
       registerCustomEditorProvider: (viewType, provider, options) => this.customEditors.register(extension, viewType, provider, options),
       registerWebviewViewProvider: (view, provider, options) => this.webviews.registerProvider(extension, view, provider, options),
+      registerUriHandler: (handler: vscode.UriHandler) => this.links.register(extension, handler),
       registerFileDecorationProvider: (provider: vscode.FileDecorationProvider) => this.workspace.files.registerDecorations(extension, provider),
     } satisfies Partial<Window>);
     return unfinished<Window>("window", done);

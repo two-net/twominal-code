@@ -57,6 +57,8 @@ import { startPreferences, startUserPreferences } from "./workbench/preferences/
 import { loadWorkspaceState, restoreEditors, restoreLayout, restoreMemento, restoreSearchInputs, startSession } from "./workbench/session/session";
 import { openStartupFiles } from "./workbench/window/windowContribution";
 import { startTerminal } from "./workbench/terminal/terminalContribution";
+import { startAccounts } from "./workbench/accounts/accountsContribution";
+import { startLinks } from "./workbench/links/links";
 import { startScm } from "./workbench/scm/scmContribution";
 import { startDebug } from "./workbench/debug/debugContribution";
 import { startImport } from "./workbench/import/importContribution";
@@ -127,6 +129,7 @@ export async function start(): Promise<void> {
   startTasks();
   startDebug();
   startScm();
+  startAccounts();
   startExtensions();
   startAgents();
   startVim();
@@ -168,6 +171,7 @@ async function afterStart(filesToOpen: readonly string[]): Promise<void> {
   void loadAgents();
   await openStartupFiles(filesToOpen);
   void askForTrust().then(startAutomaticTasks);
+  void startLinks().catch((err) => mainLog.error(`Links to the app do not arrive: ${err?.message ?? err}`));
   void announceRecommendations();
   void afterExtensionsStart();
   startImport();

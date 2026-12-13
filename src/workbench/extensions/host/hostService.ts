@@ -37,6 +37,9 @@ import { envServices, followSurroundings, loadMachineId, secretServices, workspa
 import { treeServices } from "./trees";
 import { customEditorServices } from "./customEditors";
 import { debugExtensions, debugServices, followDebug } from "./debug";
+import { setExtensionNames } from "../../accounts/accountsContribution";
+import { setLinkHandlers } from "../../links/links";
+import { accountServices } from "./accounts";
 import { scmServices } from "./scm";
 import { followTasks, taskProviders, taskServices } from "./tasks";
 import { followTerminals, keptEnvironment, openProfile, startEnvironment, terminalServices } from "./terminals";
@@ -72,7 +75,7 @@ function initData(): InitData {
   const { dataDir, logDir } = product.paths;
   const file = workspaceFile();
   return {
-    app: { name: product.name, version: product.version, uriScheme: "twominal-code", language: "en", sessionId, machineId },
+    app: { name: product.name, version: product.version, uriScheme: "twominal-code", language: "en", sessionId, machineId, windowId: product.label },
     extensions: extensions.map(dataOf),
     workspace: {
       id: product.workspaceId ?? undefined,
@@ -128,6 +131,7 @@ export const extensionHost = new ExtensionHostClient({
     tasks: taskServices(run),
     debug: debugServices(run),
     scm: scmServices(run),
+    accounts: accountServices(run),
     messages: messageServices(run),
     progress: progressServices(run),
     quickInput: quickInputServices(run),
@@ -207,6 +211,17 @@ export function prepareExtensionHost(): void {
   });
   setTaskProviders(taskProviders(() => extensionHost.whenReady()));
   setDebugExtensions(debugExtensions(() => extensionHost.whenReady(), activateByEvent));
+  setExtensionNames(nameOf);
+  setLinkHandlers((id) => {
+    const entry = extensionCatalog.enabled.peek().find(({ key }) => key === id.toLowerCase());
+    if (!entry) return undefined;
+    const open = async (uri: monaco.Uri) => {
+      const run = await extensionHost.whenReady();
+      if (!run) throw new Error("extensions do not run now.");
+      await run.host.links.open(entry.id, uri);
+    };
+    return { name: entry.name, open };
+  });
 }
 
 /** `now`: one is stuck, and gets no time to clean up. */

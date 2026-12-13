@@ -170,7 +170,7 @@ export function startEditorPoints(): void {
       type: "object",
       default: {},
       json: { additionalProperties: { type: "string" } },
-      description: 'Configure glob patterns to editors (for example `"*.hex": "hexEditor.hexedit"`). These have precedence over the default behavior.',
+      description: 'Which editor opens which files, by pattern, for example `"*.hex": "hexEditor.hexedit"`. What is set here comes before what editors ask for themselves.',
       category: "Workbench › Editor Management",
     },
   ]);

@@ -23,7 +23,7 @@ registerSettings([
     key: CONFIRMED,
     type: "array",
     default: [],
-    description: "When an extension is listed here, a confirmation prompt will not be shown when that extension handles a URI.",
+    description: "Extensions, by id, that may open `twominal-code://` links without asking you each time.",
     scope: "application",
     category: "Features › Extensions",
   },

@@ -94,7 +94,7 @@ function registerTerminalSettings(): void {
       key: "terminal.integrated.shellIntegration.enabled",
       type: "boolean",
       default: true,
-      description: "Determines whether or not shell integration is auto-injected, so that the terminal and extensions know which commands run and how they end. Works in bash, zsh, fish and PowerShell.",
+      description: "Whether shells tell the terminal, and through it extensions, which commands run and how they end. Works in bash, zsh, fish and PowerShell.",
       category: SECTION,
     },
     {

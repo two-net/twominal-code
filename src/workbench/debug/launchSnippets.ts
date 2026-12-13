@@ -40,14 +40,14 @@ export function placeForConfiguration(text: string): { offset: number; before: s
 
 /** What every configuration can have. */
 const COMMON: Json = {
-  name: { type: "string", description: "Name of configuration; appears in the launch configuration dropdown menu." },
-  preLaunchTask: { anyOf: [{ type: "string" }, { type: "object", required: ["type"] }], description: "Task to run before debug session starts." },
-  postDebugTask: { anyOf: [{ type: "string" }, { type: "object", required: ["type"] }], description: "Task to run after debug session ends." },
-  debugServer: { type: "number", description: "For debug extension development only: if a port is specified, a debug adapter that already runs there is connected to." },
-  internalConsoleOptions: { enum: ["neverOpen", "openOnSessionStart", "openOnFirstSessionStart"], default: "openOnFirstSessionStart", description: "Controls when the internal Debug Console should open." },
+  name: { type: "string", description: "The name in the list of configurations." },
+  preLaunchTask: { anyOf: [{ type: "string" }, { type: "object", required: ["type"] }], description: "A task that has to be done before debugging starts." },
+  postDebugTask: { anyOf: [{ type: "string" }, { type: "object", required: ["type"] }], description: "A task that runs when debugging is over." },
+  debugServer: { type: "number", description: "For authors of debuggers: the port of a debug adapter that runs already. It is used instead of starting one." },
+  internalConsoleOptions: { enum: ["neverOpen", "openOnSessionStart", "openOnFirstSessionStart"], default: "openOnFirstSessionStart", description: "When the Debug Console opens by itself." },
   presentation: {
     type: "object",
-    description: "How to show this configuration in the debug configuration dropdown.",
+    description: "Where this stands in the list of configurations, and whether it does.",
     properties: { hidden: { type: "boolean" }, group: { type: "string" }, order: { type: "number" } },
     additionalProperties: false,
   },
@@ -69,10 +69,10 @@ export function launchSchema(debuggers: readonly Debugger[]): Json {
     allowComments: true,
     default: { version: "0.2.0", configurations: [], compounds: [] },
     properties: {
-      version: { type: "string", default: "0.2.0", description: "Version of this file format." },
+      version: { type: "string", default: "0.2.0", description: "The version of the format of this file." },
       configurations: {
         type: "array",
-        description: "List of configurations. Add new configurations or edit existing ones by using IntelliSense.",
+        description: "What can be started from the Run and Debug view. Suggestions offer what your debuggers can do.",
         items: {
           type: "object",
           required: ["type", "request", "name"],
@@ -81,32 +81,32 @@ export function launchSchema(debuggers: readonly Debugger[]): Json {
             ...COMMON,
             type: {
               type: "string",
-              description: "Type of configuration.",
+              description: "The debugger that is used.",
               anyOf: [...types.map(({ type, deprecated }) => ({ const: type, ...(deprecated ? { deprecationMessage: deprecated } : {}) })), { type: "string" }],
             },
-            request: { type: "string", description: "Request type of configuration. Can be \"launch\" or \"attach\"." },
+            request: { type: "string", description: "\"launch\" starts the program, \"attach\" connects to one that runs already." },
           },
           allOf: [...perDebugger, ...perType],
         },
       },
       compounds: {
         type: "array",
-        description: "List of compounds. Each compound references multiple configurations which will get launched together.",
+        description: "Groups of configurations that start together.",
         items: {
           type: "object",
           required: ["name", "configurations"],
           properties: {
             name: COMMON.name,
             presentation: COMMON.presentation,
-            preLaunchTask: { type: "string", description: "Task to run before any of the compound configurations start." },
-            stopAll: { type: "boolean", default: false, description: "Controls whether manually terminating one session will stop all of the compound sessions." },
-            configurations: { type: "array", items: { anyOf: [{ type: "string" }, { type: "object", required: ["name"], properties: { name: { type: "string" }, folder: { type: "string" } } }] }, description: "Names of configurations that will be started as part of this compound." },
+            preLaunchTask: { type: "string", description: "A task that has to be done before the first of the configurations starts." },
+            stopAll: { type: "boolean", default: false, description: "Whether stopping one of them stops the others too." },
+            configurations: { type: "array", items: { anyOf: [{ type: "string" }, { type: "object", required: ["name"], properties: { name: { type: "string" }, folder: { type: "string" } } }] }, description: "The names of the configurations to start." },
           },
         },
       },
       inputs: {
         type: "array",
-        description: "User inputs. Used for defining user input prompts, such as free string input or a choice from several options.",
+        description: "Values that you are asked for when a configuration starts. `${input:id}` stands for one.",
         items: {
           type: "object",
           required: ["id", "type"],

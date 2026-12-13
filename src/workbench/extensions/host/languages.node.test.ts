@@ -357,6 +357,8 @@ describe("problems and status", () => {
     expect(await ext("return seen")).toContainEqual(["m.demo"]);
     await ext("kept.problems.clear()");
     await vi.waitFor(() => expect(monaco.editor.getModelMarkers({ resource: uri })).toMatchObject([{ message: "task" }]));
+    // Extensions go through this without looking whether there is a list.
+    expect(await ext(`return [...kept.problems.get(vscode.Uri.file(args.path))]`, { path: path("m.demo") })).toEqual([]);
   });
 
   it("shows what an extension says about the language", async () => {

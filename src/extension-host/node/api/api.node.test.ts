@@ -206,6 +206,47 @@ describe("settings", () => {
     ]);
     expect(await run("frozen")).toBe(true);
   });
+
+  it("have a section for each language, as it stands in a file", async () => {
+    await start(
+      `section: () => { const all = workspace.getConfiguration(); return [all.get("[xml]"), all.has("[xml]"), all.get("[go]") ?? null, all.has("[go]")]; },
+      inspect: () => workspace.getConfiguration().inspect("[xml]"),
+      listen: () => void workspace.onDidChangeConfiguration((e) => seen.push([e.affectsConfiguration("[xml]"), e.affectsConfiguration("[go]"), e.affectsConfiguration("editor.tabSize")])),`,
+      {
+        open: (window) =>
+          window.configuration.onChanged({
+            objects: ["editor.quickSuggestions"],
+            defaults: layer({ editor: { tabSize: 4 } }, { xml: { editor: { tabSize: 2, quickSuggestions: { strings: true } } } }),
+            user: layer({}, { xml: { editor: { tabSize: 8 } } }),
+            workspace: layer({}),
+            folders: [],
+          }),
+      },
+    );
+    const own = { "editor.tabSize": 2, "editor.quickSuggestions": { strings: true } };
+    expect(await run("section")).toEqual([{ ...own, "editor.tabSize": 8 }, true, null, false]);
+    expect(await run("inspect")).toEqual({ key: "[xml]", defaultValue: own, globalValue: { "editor.tabSize": 8 } });
+    await run("listen");
+    host.rpc.remote.configuration.onChanged({ user: layer({}, { xml: { editor: { tabSize: 6 } } }) });
+    expect(await run("seen")).toEqual([[true, false, true]]);
+  });
+});
+
+describe("events", () => {
+  it("come from an emitter that stands being wrapped, inherited and taken apart", async () => {
+    await start(`emit: () => {
+      const told = [];
+      const emitter = new vscode.EventEmitter();
+      emitter.event((value) => told.push(value));
+      new Proxy(emitter, {}).fire("proxy");
+      Object.create(emitter).fire("child");
+      ({ fire: emitter.fire }).fire("nobody");
+      emitter.dispose();
+      emitter.fire("late");
+      return told;
+    },`);
+    expect(await run("emit")).toEqual(["proxy", "child"]);
+  });
 });
 
 describe("what the user sees", () => {

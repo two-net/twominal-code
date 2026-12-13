@@ -7,7 +7,7 @@ import type { HostRun } from "../../../extension-host/client/hostClient";
 import type { SettingsData, SettingsLayersData, SettingsTarget, WindowServices } from "../../../extension-host/protocol/services";
 import { merge, type SettingsContents, type SettingsLayers } from "../../../base/settingsModel";
 import { configuration, type ConfigTarget } from "../../config/configuration";
-import { isUserOnly, settingSchema } from "../../config/schema";
+import { allSettings, isUserOnly, settingSchema, typesOf } from "../../config/schema";
 import { activeTheme, chooseTheme, colorThemes } from "../../themes/themeService";
 import { folderOf, workbenchState } from "../../workspace";
 
@@ -46,6 +46,7 @@ export function followSettings({ host, store }: HostRun): void {
   const send = () => {
     const now = withTheme(configuration.layers, activeTheme.peek().id);
     const changed = changedLayers(sent, now);
+    if (changed.defaults) changed.objects = allSettings().flatMap((setting) => (typesOf(setting).includes("object") ? setting.key : []));
     sent = now;
     if (Object.keys(changed).length) host.configuration.onChanged(changed);
   };

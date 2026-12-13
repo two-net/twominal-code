@@ -2,7 +2,7 @@
 // here as well as in the window, so reading one asks nobody.
 
 import type * as vscode from "vscode";
-import { getFromTree, isObject, Settings, type ConfigScope, type ConfigurationChangeEvent, type SettingsContents, type SettingsLayers } from "../../../base/settingsModel";
+import { getFromTree, isObject, isOverride, languagesOf, Settings, settingsIn, type ConfigScope, type ConfigurationChangeEvent, type SettingsContents, type SettingsLayers } from "../../../base/settingsModel";
 import type { HostServices, SettingsData, SettingsTarget } from "../../protocol/services";
 import type { Extension } from "../extension";
 import type { Host } from "../host";
@@ -22,11 +22,14 @@ function scopeOf(scope: vscode.ConfigurationScope | null | undefined): ConfigSco
 export class ConfigurationPart {
   private readonly settings = new Settings();
   private readonly changed = new EventEmitter<ConfigurationChangeEvent>();
+  /** Settings whose value can be an object. */
+  private objects: ReadonlySet<string> = new Set();
 
   constructor(private readonly host: Host) {}
 
   readonly service: HostServices["configuration"] = {
-    onChanged: ({ defaults, user, workspace, folders }) => {
+    onChanged: ({ defaults, user, workspace, folders, objects }) => {
+      if (objects) this.objects = new Set(objects);
       const change: Partial<SettingsLayers> = {
         ...(defaults && { defaults: contentsOf(defaults) }),
         ...(user && { user: contentsOf(user) }),
@@ -43,21 +46,33 @@ export class ConfigurationPart {
       extension.event(this.changed.event)((event) => listener.call(thisArgs, Object.freeze({ affectsConfiguration: (section: string, scope?: vscode.ConfigurationScope) => event.affects(section, scopeOf(scope).resource) })), undefined, disposables);
   }
 
+  /** What is set for one language: "[python]", as it stands in a settings file. */
+  private inLanguage(section: string, resource: string | undefined, layer?: keyof SettingsLayers): Record<string, unknown> | undefined {
+    const trees = languagesOf(section)
+      .map((language) => this.settings.sectionOf(language, resource, layer))
+      .filter((tree) => tree !== undefined);
+    return trees.length ? Object.assign({}, ...trees.map((tree) => settingsIn(tree, (key) => this.objects.has(key)))) : undefined;
+  }
+
   get(section?: string, scope?: vscode.ConfigurationScope | null): vscode.WorkspaceConfiguration {
     const at = scopeOf(scope);
     const full = (key: string) => (section ? `${section}.${key}` : key);
     const { settings } = this;
     // What an extension holds on to stays as it was, so that it can compare.
     const tree = settings.valuesFor(at);
-    const read = (key: string) => structuredClone(getFromTree(tree, key));
+    const read = (key: string) => (isOverride(key) ? this.inLanguage(key, at.resource) : structuredClone(getFromTree(tree, key)));
     const own = {
       get: (key: string, otherwise?: unknown) => {
         const value = read(full(key));
         return value === undefined ? otherwise : value;
       },
-      has: (key: string) => getFromTree(tree, full(key)) !== undefined,
+      has: (key: string) => read(full(key)) !== undefined,
       inspect: (key: string) => {
         const name = full(key);
+        if (isOverride(name)) {
+          const of = (layer: keyof SettingsLayers) => this.inLanguage(name, at.resource, layer);
+          return { key: name, defaultValue: of("defaults"), globalValue: of("user"), workspaceValue: of("workspace"), workspaceFolderValue: of("folders") };
+        }
         const found = settings.inspect(name, at.language, settings.folderOf(at.resource)?.folder);
         const languageIds = settings.languagesWith(name);
         return {

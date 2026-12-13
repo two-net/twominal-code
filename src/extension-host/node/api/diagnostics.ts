@@ -74,9 +74,10 @@ class Collection implements vscode.DiagnosticCollection {
     this.#check();
     for (const [uri, diagnostics] of [...this.#files.values()]) yield [uri, diagnostics];
   }
-  get(uri: vscode.Uri): readonly vscode.Diagnostic[] | undefined {
+  /** An empty list if there is nothing. The documentation also allows undefined, but extensions go through it without looking. */
+  get(uri: vscode.Uri): readonly vscode.Diagnostic[] {
     this.#check();
-    return this.#files.get(uri.toString())?.[1];
+    return this.#files.get(uri.toString())?.[1] ?? Object.freeze([]);
   }
   has(uri: vscode.Uri): boolean {
     this.#check();
@@ -139,7 +140,7 @@ export class Diagnostics {
   }
 
   of(uri: vscode.Uri): vscode.Diagnostic[] {
-    const own = [...this.collections.values()].flatMap((collection) => collection.get(uri) ?? []);
+    const own = [...this.collections.values()].flatMap((collection) => collection.get(uri));
     return [...own, ...(this.others.get(uri.toString())?.[1] ?? [])];
   }
 

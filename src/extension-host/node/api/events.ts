@@ -34,26 +34,35 @@ interface Listener<T> {
   call(event: T): unknown;
 }
 
+const LISTENERS = Symbol("listeners");
+const EVENT = Symbol("event");
+const DISPOSED = Symbol("disposed");
+
+/**
+ * Its fields are no private ones (`#`), which only its very object has.
+ * Extensions put it behind a Proxy, or make its `fire` a method of something
+ * else: that tells nobody, but must not fail.
+ */
 export class EventEmitter<T> implements vscode.EventEmitter<T> {
-  #listeners: Set<Listener<T>> | undefined;
-  #event: vscode.Event<T> | undefined;
-  #disposed = false;
+  private [LISTENERS]: Set<Listener<T>> | undefined;
+  private [EVENT]: vscode.Event<T> | undefined;
+  private [DISPOSED] = false;
 
   get event(): vscode.Event<T> {
-    this.#event ??= (listener, thisArgs, disposables) => {
-      if (this.#disposed) return new Disposable(() => undefined);
+    this[EVENT] ??= (listener, thisArgs, disposables) => {
+      if (this[DISPOSED]) return new Disposable(() => undefined);
       const entry: Listener<T> = { call: (event) => listener.call(thisArgs, event) };
-      (this.#listeners ??= new Set()).add(entry);
-      const registration = new Disposable(() => this.#listeners?.delete(entry));
+      (this[LISTENERS] ??= new Set()).add(entry);
+      const registration = new Disposable(() => this[LISTENERS]?.delete(entry));
       if (Array.isArray(disposables)) disposables.push(registration);
       return registration;
     };
-    return this.#event;
+    return this[EVENT];
   }
 
   /** One listener that fails does not keep the event from the others. */
   fire(data: T): void {
-    for (const listener of [...(this.#listeners ?? [])]) {
+    for (const listener of [...(this[LISTENERS] ?? [])]) {
       try {
         const result = listener.call(data);
         if (result instanceof Promise) result.catch(report);
@@ -64,12 +73,12 @@ export class EventEmitter<T> implements vscode.EventEmitter<T> {
   }
 
   get hasListeners(): boolean {
-    return !!this.#listeners?.size;
+    return !!this[LISTENERS]?.size;
   }
 
   dispose(): void {
-    this.#disposed = true;
-    this.#listeners = undefined;
+    this[DISPOSED] = true;
+    this[LISTENERS] = undefined;
   }
 }
 

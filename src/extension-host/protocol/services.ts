@@ -214,6 +214,8 @@ export interface SettingsLayersData {
   user: SettingsData;
   workspace: SettingsData;
   folders: { folder: string; contents: SettingsData }[];
+  /** The names of those settings whose value can be an object. */
+  objects: string[];
 }
 export type SettingsTarget = "user" | "workspace" | "folder";
 

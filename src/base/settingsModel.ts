@@ -113,6 +113,19 @@ function clone<T>(value: T): T {
   return isObject(value) || Array.isArray(value) ? structuredClone(value) : value;
 }
 
+/**
+ * A tree as settings with their names, as they stand in a file. `hasObject`
+ * says which settings have an object for a value: that is not taken apart.
+ */
+export function settingsIn(tree: ValueTree, hasObject: (key: string) => boolean, prefix = ""): Record<string, unknown> {
+  return Object.fromEntries(
+    Object.entries(tree).flatMap(([key, value]) => {
+      const full = prefix + key;
+      return isObject(value) && !hasObject(full) ? Object.entries(settingsIn(value, hasObject, `${full}.`)) : [[full, clone(value)]];
+    }),
+  );
+}
+
 /** One layer's contents, by layer order (lowest first). */
 export type Layers = SettingsContents[];
 
@@ -162,7 +175,10 @@ export function affects(changed: readonly string[], section: string): boolean {
 /** The settings that differ in the language sections of two layers. */
 function changedOverrides(before: SettingsContents, after: SettingsContents): string[] {
   const languages = new Set([...before.overrides.keys(), ...after.overrides.keys()]);
-  return [...languages].flatMap((language) => changedKeys(before.overrides.get(language) ?? {}, after.overrides.get(language) ?? {}));
+  return [...languages].flatMap((language) => {
+    const changed = changedKeys(before.overrides.get(language) ?? {}, after.overrides.get(language) ?? {});
+    return changed.length ? [...changed, `[${language}]`] : [];
+  });
 }
 
 export interface ConfigScope {
@@ -244,6 +260,15 @@ export class Settings {
       folderLanguage: inLanguage(folderLayer),
       value: this.get(key, { language, resource: folder }),
     };
+  }
+
+  /** What is said for one language, in all layers together or in one. */
+  sectionOf(language: string, resource?: string, layer?: keyof SettingsLayers): ValueTree | undefined {
+    const { defaults, user, workspace } = this.current;
+    const folders = this.folderOf(resource)?.contents;
+    const all = layer ? [layer === "folders" ? folders : this.current[layer]] : [defaults, user, workspace, folders];
+    const trees = all.map((one) => one?.overrides.get(language)).filter((tree) => tree !== undefined);
+    return trees.length ? trees.reduce(merge, {}) : undefined;
   }
 
   /** The languages that say something of their own about a setting. */

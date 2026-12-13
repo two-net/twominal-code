@@ -19,6 +19,7 @@ import { editors, inputName } from "../../editor/editors";
 import { executeCommand } from "../../commands";
 import { monacoServices } from "../../../editor-core/monacoServices";
 import { setJsonSchema, startJsonSchemas } from "../../jsonSchemas";
+import { outputChannels } from "../../output/output";
 import { extensionCatalog } from "../extensionsService";
 
 const ROOT = join(process.cwd(), "src-tauri/resources/extensions");
@@ -52,7 +53,7 @@ describe.skipIf(!NAMES.every((name) => existsSync(join(ROOT, name))))("the langu
       "src/use.ts": 'import { square } from "./shape";\nconst wrong: string = square.sides;\nsquare.\n',
     });
     const own = await makeExtension(join(home, "extensions"), "shapes", {
-      manifest: { activationEvents: ["*"], enabledApiProposals: ["extensionsAny", "editorHoverVerbosityLevel", "workspaceTrust"], contributes: { jsonValidation: [{ fileMatch: "*.shape.json", url: "./shape.json" }] } },
+      manifest: { activationEvents: ["*"], enabledApiProposals: ["extensionsAny", "editorHoverVerbosityLevel", "workspaceTrust", "portsAttributes"], contributes: { jsonValidation: [{ fileMatch: "*.shape.json", url: "./shape.json" }] } },
       files: { "extension.js": RUNNER, "shape.json": JSON.stringify({ type: "object", properties: { sides: { type: "number", description: "How many." } } }) },
     });
     startJsonSchemas();
@@ -158,6 +159,12 @@ describe.skipIf(!NAMES.every((name) => existsSync(join(ROOT, name))))("the langu
 
   it("alone have the parts of the API that are not stable", async () => {
     expect(await run("return [vscode.extensions.allAcrossExtensionHosts, vscode.VerboseHover, vscode.workspace.requestWorkspaceTrust].map((one) => one === undefined)")).toEqual([true, true, true]);
+    const said = outputChannels.peek().find(({ name }) => name === "Extension Host")!.lines.peek().filter((line) => line.includes("not stable"));
+    expect(said).toHaveLength(1);
+    expect(said[0]).toContain("test.shapes asks for API that is not stable yet, which installed extensions do not get here: extensionsAny, editorHoverVerbosityLevel, workspaceTrust, portsAttributes");
+    // One that does not matter here can be offered all the same.
+    expect(await run("return typeof vscode.workspace.registerPortAttributesProvider({}, {}).dispose")).toBe("function");
+    expect(await run("return vscode.workspace.name")).toBe("work");
   });
 
   it("take the place of Monaco's, which comes back without them", async () => {

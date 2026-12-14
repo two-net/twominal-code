@@ -433,6 +433,22 @@ flowchart LR
   EX -. extension API .-> EXTS[(VS Code extensions)]
 ```
 
+A component may use those that its arrows lead to, directly or through others, and no more. The part of the Rust side that has the windows and menus belongs to the workbench interface.
+
+How each is checked. `src/architecture.node.test.ts` is part of `npm test`. It reads the source, TypeScript and Rust, and the documents.
+
+| ID | Checked as | Met if |
+|---|---|---|
+| ARC-1 | Each source file is sorted into a component. | Each is in exactly one of the six, or in the short list of what is in none, with the reason |
+| ARC-2 | The diagram above is read, and every import compared with it. | The diagram has no circle, and no file uses what its component may not |
+| ARC-3 | Who starts agents and the extension host, who knows the protocol, and where the code names a vendor. | One place each, and vendors only in `profiles.ts` |
+| ARC-4 | Who writes files and who edits texts. Tests for undoing the edits of agents and extensions, and for reviewing what a tool or a chat participant of an extension edits for an agent (`ai.node.test.ts`). | All go through `workspaceEdit.ts`, or are in a list with the reason |
+| ARC-5 | Who makes sessions, and who draws the parts of a thread. | Only the agent host makes them, and both views draw the same `ThreadBody` |
+| ARC-6 | Every name that the code puts into the data folder is looked for in README.md. No account and no address of ours: `src/privacy.node.test.ts`. | README.md has each, and nothing is kept in the web view |
+| ARC-7 | `docs/architecture.md`: its size, its diagram, its paths and links, and the version it was looked at for. | At most 60 lines and 600 words, the same as here and in the code, and looked at for this version |
+
+Two limits. What an extension writes with `workspace.fs` or with its own Node.js code goes to the disk directly, as in VS Code: it cannot be undone in an editor, and a thread finds it only in a Git repository. And a tool of an extension is allowed as a whole, as a command is: the user is not asked about each file that it edits.
+
 ### 5.6 Portability
 
 | ID | Requirement | P |

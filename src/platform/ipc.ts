@@ -435,6 +435,8 @@ export const loginEnv = () => invoke<Record<string, string>>("env_login");
 
 // ---- Menu ----
 
+/** Opens the menu with this letter, or goes to the menu bar. Only on Windows. */
+export const menuOpen = (letter: string | null) => invoke<void>("menu_open", { letter });
 /** The keys menu items show, by command ("Shift+Cmd+P"). */
 export const menuSetAccelerators = (accelerators: Record<string, string>) => invoke<void>("menu_set_accelerators", { accelerators });
 

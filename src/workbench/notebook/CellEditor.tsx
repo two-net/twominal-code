@@ -3,6 +3,7 @@
 
 import { effect, untracked } from "@preact/signals";
 import { useLayoutEffect, useRef } from "preact/hooks";
+import { isMac } from "../../base/os";
 import { FONT_FEATURES_SETTING } from "../../editor-core/fonts";
 import { editorMotionOptions, editorOptions, monaco } from "../../editor-core/monaco";
 import { configuration } from "../config/configuration";
@@ -51,7 +52,7 @@ export function estimatedHeight(view: NotebookView, cell: Cell): number {
   const options = editorOptions(scopeOf(view, cell));
   // A setting can be anything. Monaco takes its default then, too.
   const number = (value: unknown, otherwise: number) => (typeof value === "number" && value >= 0 ? value : otherwise);
-  const [fontSize, lineHeight] = [number(options.fontSize, 14), number(options.lineHeight, 0)];
+  const [fontSize, lineHeight] = [number(options.fontSize, isMac() ? 12 : 14), number(options.lineHeight, 0)];
   const line = lineHeight === 0 ? Math.round(fontSize * 1.5) : lineHeight < 8 ? Math.round(lineHeight * fontSize) : lineHeight;
   return Math.min(MAX_HEIGHT, cell.model.getLineCount() * line + 2 * PADDING);
 }

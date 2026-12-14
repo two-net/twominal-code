@@ -354,7 +354,7 @@
     /** @type {Element | null} */
     let active = document.activeElement;
     while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement;
-    const now = document.hasFocus() && ((active instanceof HTMLInputElement && !/^(?:button|checkbox|radio|submit|reset|range|color|file)$/.test(active.type)) || active instanceof HTMLTextAreaElement || (active instanceof HTMLElement && active.isContentEditable));
+    const now = document.hasFocus() && ((active instanceof HTMLInputElement && !/^(?:button|checkbox|radio|submit|reset|range|color|file)$/.test(active.type)) || active instanceof HTMLTextAreaElement || (active instanceof HTMLElement && (active.isContentEditable || ("editContext" in active && !!active.editContext))));
     if (now === typing) return;
     typing = now;
     tell({ type: "typing", typing });

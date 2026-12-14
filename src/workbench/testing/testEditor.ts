@@ -2,6 +2,7 @@
 // went, and what failed at the end of its line.
 
 import { effect } from "@preact/signals";
+import { isMac } from "../../base/os";
 import { plural, t } from "../../base/l10n";
 import { monaco } from "../../editor-core/monaco";
 import { textFiles } from "../../editor-core/textFiles";
@@ -136,7 +137,7 @@ function attach(editor: monaco.editor.ICodeEditor): void {
     if (!nodes.length) return;
     e.event.preventDefault();
     const action = settingValue<string>("testing.defaultGutterClickAction", "run");
-    const second = e.event.rightButton || (e.event.ctrlKey && navigator.platform.startsWith("Mac"));
+    const second = e.event.rightButton || (e.event.ctrlKey && isMac());
     if (second || action === "contextMenu") return void showContextMenu(menuAt(editor, model, line, nodes));
     if (!e.event.leftButton) return;
     const kind: ProfileKind = e.event.altKey || action === "debug" ? "debug" : action === "runWithCoverage" ? "coverage" : "run";

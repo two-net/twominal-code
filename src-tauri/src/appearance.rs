@@ -82,9 +82,42 @@ pub fn init<R: Runtime>(app: &AppHandle<R>) {
 /// Colours a window as its page will be, so that it is not white until the
 /// page has drawn (SPL-3).
 pub fn paint<R: Runtime>(window: &WebviewWindow<R>, theme: Theme) {
-    let color = if theme == Theme::Dark { INK } else { PAPER };
-    if let Err(err) = window.set_background_color(Some(color)) {
+    let (back, _letters) = if theme == Theme::Dark {
+        (INK, PAPER)
+    } else {
+        (PAPER, INK)
+    };
+    if let Err(err) = window.set_background_color(Some(back)) {
         log::warn!("cannot set the window's background: {err}");
+    }
+    #[cfg(target_os = "linux")]
+    let _ = window.run_on_main_thread(move || paint_menu_bars(back, _letters));
+}
+
+/// The menu bar lies on the window's background. The system's theme colours
+/// its letters, and may have none for a dark window.
+#[cfg(target_os = "linux")]
+fn paint_menu_bars(back: Color, letters: Color) {
+    use gtk::prelude::CssProviderExt;
+    thread_local! {
+        static STYLE: gtk::CssProvider = {
+            let style = gtk::CssProvider::new();
+            if let Some(screen) = gtk::gdk::Screen::default() {
+                gtk::StyleContext::add_provider_for_screen(&screen, &style, gtk::STYLE_PROVIDER_PRIORITY_APPLICATION);
+            }
+            style
+        };
+    }
+    let css = |Color(red, green, blue, _)| format!("rgb({red}, {green}, {blue})");
+    let rules = format!(
+        "menubar {{ background-color: {}; }}
+         menubar > menuitem {{ color: {}; }}
+         menubar > menuitem:hover {{ background-color: alpha(currentColor, 0.15); }}",
+        css(back),
+        css(letters)
+    );
+    if let Err(err) = STYLE.with(|style| style.load_from_data(rules.as_bytes())) {
+        log::warn!("cannot colour the menu bar: {err}");
     }
 }
 

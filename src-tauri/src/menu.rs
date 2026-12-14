@@ -8,22 +8,25 @@
 //! The webview's keybinding service resolves keys. Items show the keys the
 //! workbench sends (`menu_set_accelerators`): only single keys bound with
 //! no `when` and used by nothing else, so a key the menu answers is one the
-//! webview would have run the same command for anyway.
+//! webview would have run the same command for anyway. The webview has every
+//! key first: macOS and Windows do so themselves, and Linux by `page_first`.
+//! What the page leaves goes to the menu, on Windows by `menu_open`.
 //!
 //! Predefined items are kept only where the webview needs the native
 //! responder chain: cut, copy, paste and select all (without them WKWebView
-//! ignores ⌘C and ⌘V), and the macOS application items. The predefined Close
-//! Window is not used: its ⌘W would take over VS Code's Close Editor.
+//! ignores ⌘C and ⌘V), and the macOS application items. Linux has no such
+//! chain, so there they tell the webview. The predefined Close Window is not
+//! used: its ⌘W would take over VS Code's Close Editor.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use serde::Serialize;
 use serde_json::{json, Value};
 use tauri::menu::{
-    AboutMetadata, CheckMenuItem, IsMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem,
-    Submenu, HELP_SUBMENU_ID, WINDOW_SUBMENU_ID,
+    AboutMetadata, CheckMenuItem, IsMenuItem, Menu, MenuEvent, MenuItem, MenuItemKind,
+    PredefinedMenuItem, Submenu, HELP_SUBMENU_ID, WINDOW_SUBMENU_ID,
 };
 use tauri::{AppHandle, Emitter, EventTarget, Manager, Runtime, State};
 use tauri_plugin_dialog::DialogExt;
@@ -39,6 +42,9 @@ use crate::workspace_windows::{self, WindowRegistry};
 const INSTALL_SHELL_COMMAND: &str = "shell-command.install";
 const UNINSTALL_SHELL_COMMAND: &str = "shell-command.uninstall";
 const COMMAND_PREFIX: &str = "wb:";
+/// Followed by what WebKitGTK calls it.
+#[cfg(target_os = "linux")]
+const EDITING_PREFIX: &str = "edit:";
 const RECENT_PREFIX: &str = "recent:";
 const CLEAR_RECENT: &str = "recent.clear";
 /// How many recent folders, and files, the menu lists (as in VS Code).
@@ -113,9 +119,17 @@ pub fn refresh<R: Runtime>(app: &AppHandle<R>) {
 /// "~/code/app" for a path in the home folder.
 fn tildify(path: &str, home: Option<&Path>) -> String {
     match home.and_then(|home| Path::new(path).strip_prefix(home).ok()) {
-        Some(rest) if !rest.as_os_str().is_empty() => format!("~/{}", rest.display()),
+        // Windows has no name for it.
+        Some(rest) if !rest.as_os_str().is_empty() && !cfg!(windows) => {
+            format!("~/{}", rest.display())
+        }
         _ => path.to_owned(),
     }
+}
+
+/// A text with "&" in it, as it is. One alone would underline what follows.
+fn literal(text: &str) -> String {
+    text.replace('&', "&&")
 }
 
 /// "~/code/app", or "~/code/app (Workspace)" for `app.code-workspace`.
@@ -143,7 +157,7 @@ fn recent_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Submenu<R>> {
         MenuItem::with_id(
             app,
             format!("{RECENT_PREFIX}{}", r.path),
-            recent_label(r, home.as_deref()),
+            literal(&recent_label(r, home.as_deref())),
             true,
             None::<&str>,
         )
@@ -204,6 +218,16 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
             label,
             true,
             accelerators.get(command).map(String::as_str),
+        )
+    };
+    #[cfg(target_os = "linux")]
+    let editing = |command: &str, label: String, key: &str| {
+        MenuItem::with_id(
+            app,
+            format!("{EDITING_PREFIX}{command}"),
+            label,
+            true,
+            Some(key),
         )
     };
     let separator = || PredefinedMenuItem::separator(app);
@@ -353,9 +377,18 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
             &item("undo", t!("Undo"))?,
             &item("redo", t!("Redo"))?,
             &separator()?,
+            #[cfg(not(target_os = "linux"))]
             &PredefinedMenuItem::cut(app, own(t!("Cut")).as_deref())?,
+            #[cfg(not(target_os = "linux"))]
             &PredefinedMenuItem::copy(app, own(t!("Copy")).as_deref())?,
+            #[cfg(not(target_os = "linux"))]
             &PredefinedMenuItem::paste(app, own(t!("Paste")).as_deref())?,
+            #[cfg(target_os = "linux")]
+            &editing("Cut", t!("Cut"), "Ctrl+X")?,
+            #[cfg(target_os = "linux")]
+            &editing("Copy", t!("Copy"), "Ctrl+C")?,
+            #[cfg(target_os = "linux")]
+            &editing("Paste", t!("Paste"), "Ctrl+V")?,
             &separator()?,
             &item("actions.find", t!("Find"))?,
             &item("editor.action.startFindReplaceAction", t!("Replace"))?,
@@ -370,7 +403,10 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         t!("Selection"),
         true,
         &[
+            #[cfg(not(target_os = "linux"))]
             &PredefinedMenuItem::select_all(app, own(t!("Select All")).as_deref())?,
+            #[cfg(target_os = "linux")]
+            &editing("SelectAll", t!("Select All"), "Ctrl+A")?,
             &item("editor.action.smartSelect.expand", t!("Expand Selection"))?,
             &item("editor.action.smartSelect.shrink", t!("Shrink Selection"))?,
             &separator()?,
@@ -661,7 +697,7 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         ],
     )?;
 
-    Menu::with_items(
+    let menu = Menu::with_items(
         app,
         &[
             #[cfg(target_os = "macos")]
@@ -676,7 +712,122 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
             &window_menu,
             &help_menu,
         ],
-    )
+    )?;
+    if cfg!(not(target_os = "macos")) {
+        underline(menu.items()?)?;
+    }
+    Ok(menu)
+}
+
+/// Gives every item a letter that chooses it, as menus have on Windows and
+/// Linux: Alt with that of a menu, and then that of an item.
+fn underline<R: Runtime>(items: Vec<MenuItemKind<R>>) -> tauri::Result<()> {
+    let mut used = HashSet::new();
+    for item in items {
+        // Recent files may all begin with the same letters.
+        if item.id().as_ref().starts_with(RECENT_PREFIX) {
+            continue;
+        }
+        match item {
+            MenuItemKind::Submenu(menu) => {
+                if let Some(text) = underlined(&menu.text()?, &mut used) {
+                    menu.set_text(text)?;
+                }
+                underline(menu.items()?)?;
+            }
+            MenuItemKind::MenuItem(item) => {
+                if let Some(text) = underlined(&item.text()?, &mut used) {
+                    item.set_text(text)?;
+                }
+            }
+            MenuItemKind::Check(item) => {
+                if let Some(text) = underlined(&item.text()?, &mut used) {
+                    item.set_text(text)?;
+                }
+            }
+            MenuItemKind::Predefined(item) => {
+                if let Some(text) = underlined(&item.text()?, &mut used) {
+                    item.set_text(text)?;
+                }
+            }
+            MenuItemKind::Icon(_) => {}
+        }
+    }
+    Ok(())
+}
+
+/// `label` with "&" before a letter that none of `used` is, the first of a
+/// word if there is one. None if it has one already, or none is left.
+fn underlined(label: &str, used: &mut HashSet<char>) -> Option<String> {
+    let plain = label.replace("&&", "  ");
+    if let Some(at) = plain.find('&') {
+        used.extend(
+            plain[at + 1..]
+                .chars()
+                .next()
+                .map(|c| c.to_ascii_lowercase()),
+        );
+        return None;
+    }
+    let letters = || {
+        plain
+            .char_indices()
+            .filter(|(_, c)| c.is_ascii_alphanumeric())
+    };
+    let begins = |at: usize| !plain[..at].ends_with(|c: char| c.is_alphanumeric() || c == '\'');
+    let (at, letter) = letters()
+        .filter(|(at, _)| begins(*at))
+        .chain(letters())
+        .find(|(_, c)| !used.contains(&c.to_ascii_lowercase()))?;
+    used.insert(letter.to_ascii_lowercase());
+    Some(format!("{}&{}", &label[..at], &label[at..]))
+}
+
+/// GTK gives a key to the menu first, and only what that leaves to the page.
+/// Here it is the other way round, as on the other systems: F5 in a page may
+/// be something else than in the menu, and so may Alt+F in a terminal.
+#[cfg(target_os = "linux")]
+pub fn page_first<R: Runtime>(window: &tauri::WebviewWindow<R>) -> tauri::Result<()> {
+    use gtk::glib::Propagation;
+    use gtk::prelude::*;
+    window.with_webview(|webview| {
+        let top = webview.inner().toplevel();
+        let Some(window) = top.and_then(|top| top.downcast::<gtk::Window>().ok()) else {
+            return;
+        };
+        window.connect_key_press_event(|window, event| {
+            // WebKit takes a key at once, and gives it back if the page does not want it.
+            if !window.propagate_key_event(event) {
+                window.activate_key(event);
+            }
+            Propagation::Stop
+        });
+    })
+}
+
+/// Opens the menu with this letter, or goes to the menu bar without one, as
+/// Alt does. The page asks for it: WebView2 gives no key to the window.
+#[cfg(windows)]
+#[tauri::command]
+pub fn menu_open<R: Runtime>(
+    window: tauri::WebviewWindow<R>,
+    letter: Option<char>,
+) -> Result<(), String> {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{PostMessageW, SC_KEYMENU, WM_SYSCOMMAND};
+    let handle = window.hwnd().map_err(|err| err.to_string())?;
+    // SAFETY: a message with two numbers, to a window of this app.
+    let sent = unsafe {
+        PostMessageW(
+            handle.0,
+            WM_SYSCOMMAND,
+            SC_KEYMENU as usize,
+            letter.map_or(0, |letter| letter as isize),
+        )
+    };
+    match sent {
+        0 => Err(std::io::Error::last_os_error().to_string()),
+        _ => Ok(()),
+    }
 }
 
 // ---- The recent list, which the menu shows ----
@@ -716,6 +867,10 @@ pub fn handle_event<R: Runtime>(app: &AppHandle<R>, event: MenuEvent) {
             refresh(app);
         }
         id => {
+            #[cfg(target_os = "linux")]
+            if let Some(command) = id.strip_prefix(EDITING_PREFIX) {
+                edit(app, command);
+            }
             if let Some(command) = id.strip_prefix(COMMAND_PREFIX) {
                 dispatch(app, command, Vec::new());
                 // Choosing a checked item unticks it, even when the mode stays.
@@ -738,17 +893,35 @@ pub fn handle_event<R: Runtime>(app: &AppHandle<R>, event: MenuEvent) {
     }
 }
 
-/// Sends a command to the focused window, or runs it here if no window can.
-fn dispatch<R: Runtime>(app: &AppHandle<R>, command: &str, args: Vec<Value>) {
-    let label = app
-        .webview_windows()
+/// The window that the user is in.
+fn focused<R: Runtime>(app: &AppHandle<R>) -> Option<String> {
+    app.webview_windows()
         .into_iter()
         .find(|(_, w)| w.is_focused().unwrap_or(false))
         .map(|(label, _)| label)
         .or_else(|| app.state::<WindowRegistry>().last_focused())
-        .filter(|label| app.get_webview_window(label).is_some());
+        .filter(|label| app.get_webview_window(label).is_some())
+}
 
-    let result = match label {
+/// Has the page cut, copy, paste or select all, wherever the cursor is in it.
+#[cfg(target_os = "linux")]
+fn edit<R: Runtime>(app: &AppHandle<R>, command: &str) {
+    use webkit2gtk::WebViewExt;
+    let Some(window) = focused(app).and_then(|label| app.get_webview_window(&label)) else {
+        return;
+    };
+    let command = command.to_owned();
+    let result = window.with_webview(move |webview| {
+        webview.inner().execute_editing_command(&command);
+    });
+    if let Err(err) = result {
+        log::warn!("cannot edit in the page: {err}");
+    }
+}
+
+/// Sends a command to the focused window, or runs it here if no window can.
+fn dispatch<R: Runtime>(app: &AppHandle<R>, command: &str, args: Vec<Value>) {
+    let result = match focused(app) {
         Some(label) => app.emit_to(
             EventTarget::webview_window(label),
             "menu-command",
@@ -810,6 +983,21 @@ mod tests {
     use super::*;
 
     #[test]
+    fn items_have_letters_of_their_own() {
+        let mut used = HashSet::new();
+        let mut next = |label: &str| underlined(label, &mut used);
+        assert_eq!(next("New Text File").as_deref(), Some("&New Text File"));
+        assert_eq!(next("New Window").as_deref(), Some("New &Window"));
+        assert_eq!(next("Cu&t"), None);
+        assert_eq!(next("Öffnen Now").as_deref(), Some("Ö&ffnen Now"));
+        assert_eq!(next("Tf && x").as_deref(), Some("Tf && &x"));
+        assert_eq!(next("文件"), None);
+        assert_eq!(next("nw"), None);
+        assert_eq!(literal("a & b"), "a && b");
+    }
+
+    #[cfg(not(windows))]
+    #[test]
     fn paths_in_the_home_folder_use_a_tilde() {
         let home = Path::new("/Users/me");
         assert_eq!(tildify("/Users/me/code/app", Some(home)), "~/code/app");
@@ -818,6 +1006,7 @@ mod tests {
         assert_eq!(tildify("/Users/meow/x", Some(home)), "/Users/meow/x");
     }
 
+    #[cfg(not(windows))]
     #[test]
     fn workspaces_are_labelled() {
         let home = Path::new("/Users/me");

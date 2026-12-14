@@ -25,7 +25,8 @@ export function isEditable(element: Element | null): boolean {
   if (element instanceof HTMLInputElement) {
     return !["button", "checkbox", "radio", "submit", "reset", "range", "color", "file"].includes(element.type);
   }
-  return element instanceof HTMLElement && element.isContentEditable;
+  // On Windows an editor has the focus in an element that is no field: Chromium gives the text to its `editContext`.
+  return element instanceof HTMLElement && (element.isContentEditable || !!(element as { editContext?: object | null }).editContext);
 }
 
 /** Sets the platform keys and keeps `inputFocus` current. */

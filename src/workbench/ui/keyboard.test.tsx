@@ -18,7 +18,7 @@ const { startServices } = await import("../services");
 const { monacoNotificationBridge, notificationList, notifications } = await import("../notifications/notifications");
 startServices({ notificationService: monacoNotificationBridge });
 const { executeCommand, registerCommand } = await import("../commands");
-const { startGlobalContextKeys } = await import("../context");
+const { isEditable, startGlobalContextKeys } = await import("../context");
 const { monacoPaletteCommands, startMenus, paletteCommands } = await import("../menus");
 const { startFocusKeys } = await import("../views/focus");
 const { registerDefaultKeybindings } = await import("../keybindings/defaults");
@@ -134,6 +134,13 @@ describe("commands about a row", () => {
     await frame();
     expect(took).toHaveBeenCalledWith("first");
   });
+});
+
+it("takes an editor for text on Windows, too, where its element is no field", () => {
+  const element = document.createElement("div");
+  expect(isEditable(element)).toBe(false);
+  expect(isEditable(Object.assign(element, { editContext: {} }))).toBe(true);
+  expect(isEditable(Object.assign(element, { editContext: null }))).toBe(false);
 });
 
 describe("the keys of lists", () => {

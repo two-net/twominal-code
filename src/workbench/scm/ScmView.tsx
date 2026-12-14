@@ -4,6 +4,7 @@
 // extensions, each has a section.
 
 import { signal } from "@preact/signals";
+import { isMac } from "../../base/os";
 import { t } from "../../base/l10n";
 import { basename, dirname, join } from "../../base/paths";
 import { executeCommand } from "../commands";
@@ -158,7 +159,7 @@ function EmptyState() {
 function CommitBox({ repository }: { repository: Repository }) {
   const head = repository.head.value;
   const branch = head.branch ?? head.commit?.slice(0, 8) ?? "";
-  const key = keybindingLabel("scm.acceptInput") ?? "⌘Enter";
+  const key = keybindingLabel("scm.acceptInput") ?? (isMac() ? "⌘Enter" : "Ctrl+Enter");
   const value = repository.input.value;
   const groups = repository.groups.value;
   const hasChanges = groups.merge.length + groups.index.length + groups.workingTree.length + groups.untracked.length > 0;

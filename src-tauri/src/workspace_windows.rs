@@ -821,6 +821,8 @@ fn build_window<R: Runtime>(
         }
     }
     let window = builder.build()?;
+    #[cfg(target_os = "linux")]
+    crate::menu::page_first(&window)?;
     // The page sets it, too. Here it is for the first frame, the start screen.
     let zoom = zoom_factor(session::user_setting(
         app.state::<AppPaths>().inner(),

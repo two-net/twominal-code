@@ -77,7 +77,7 @@
   // ---- Keys, the mouse and the focus ----
 
   /** @param {EventTarget | undefined} target */
-  const isEditable = (target) => target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || (target instanceof HTMLElement && target.isContentEditable);
+  const isEditable = (target) => target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || (target instanceof HTMLElement && (target.isContentEditable || ("editContext" in target && !!target.editContext)));
   window.addEventListener("keydown", (e) => {
     if (!e.isTrusted || e.defaultPrevented) return;
     const { key, code, keyCode, ctrlKey, shiftKey, altKey, metaKey, repeat } = e;

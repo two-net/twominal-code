@@ -80,8 +80,11 @@ import { startNotebooks } from "./workbench/notebook/notebookContribution";
 import { startTimeline } from "./workbench/timeline/timelineContribution";
 import { startDebug } from "./workbench/debug/debugContribution";
 import { startImport } from "./workbench/import/importContribution";
+import { startMenuKeys } from "./workbench/ui/menuKeys";
 import { startVim, vimReady } from "./workbench/vim/vimContribution";
 import { loadAgents, startAgents } from "./workbench/agents/agentsContribution";
+
+startMenuKeys();
 
 // Refuse files from other programs where no view accepts them, or the web view
 // would load the file in place of the workbench.

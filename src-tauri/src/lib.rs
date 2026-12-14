@@ -126,6 +126,8 @@ pub fn run() {
             platform::search::search_text_start,
             platform::search::search_text_cancel,
             menu::menu_set_accelerators,
+            #[cfg(windows)]
+            menu::menu_open,
             appearance::appearance_set_mode,
             splash::open_logs,
             platform::fs::fs_stat,

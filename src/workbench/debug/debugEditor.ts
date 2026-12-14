@@ -3,6 +3,7 @@
 // logpoints), the current and focused frames' lines, and the debug hover.
 
 import { effect, untracked } from "@preact/signals";
+import { isMac } from "../../base/os";
 import { t } from "../../base/l10n";
 import { evaluatableExpressions } from "../../editor-core/languageFeatures";
 import { textFiles } from "../../editor-core/textFiles";
@@ -216,7 +217,7 @@ function attach(editor: monaco.editor.ICodeEditor): void {
       // A test or a comment has its button there.
       if (e.target.element?.classList.contains("glyph-button")) return;
       const path = pathOf(model!);
-      if (e.event.rightButton || (e.event.ctrlKey && e.event.leftButton && navigator.platform.startsWith("Mac"))) {
+      if (e.event.rightButton || (e.event.ctrlKey && e.event.leftButton && isMac())) {
         e.event.preventDefault();
         void showContextMenu(contextMenu("editor/lineNumber/context", glyphMenu(model!, line), { base: contextOfEditor(editor), args: [{ uri: model!.uri, lineNumber: line }] }));
         return;

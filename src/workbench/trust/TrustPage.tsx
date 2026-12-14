@@ -80,7 +80,7 @@ export function TrustPage() {
         <Means
           title="In a trusted folder"
           icon="check"
-          items={["Tasks run, and programs can be debugged", "Source control works, with the repository's own Git configuration and hooks", "All enabled extensions run", "All of the workspace's settings apply", "Agents can be put in Bypass mode"]}
+          items={["Tasks run, and programs can be debugged", "Source control works, with the repository's own Git configuration and hooks", "All enabled extensions run", "All of the workspace's settings apply", "Agents follow what the folder sets up for them, and can be put in Bypass mode"]}
         />
         <Means
           title="In Restricted Mode"
@@ -91,6 +91,7 @@ export function TrustPage() {
             `Extensions that do not say they are safe here are off${off.length ? `: ${off.map((entry) => entry.name).join(", ")}` : ""}`,
             "Settings of the workspace that name a program or a shell are ignored, and so are its tool servers for agents",
             "Agents ask before they act, and Bypass mode is not available",
+            "Agents leave alone what the folder sets up for them, or start only after you have agreed",
           ]}
         />
       </div>

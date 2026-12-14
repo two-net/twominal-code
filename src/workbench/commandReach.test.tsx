@@ -6,8 +6,9 @@
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import { CommandsRegistry } from "monaco-editor/platform/commands/common/commands";
 import { beforeAll, expect, it, vi } from "vitest";
-import { commandLabel, titledCommands } from "./commands";
+import { commandLabel, followCommandLink, titledCommands } from "./commands";
 import { monacoCommands } from "./menus";
+import { notificationList } from "./notifications/notifications";
 import defaultKeybindings from "./keybindings/defaultKeybindings.json";
 
 /** The commands that the palette leaves out, and why. */
@@ -87,6 +88,16 @@ it("leaves what answers for the user to the user (SEC-1)", () => {
     "twominal.agents.setMode",
     "workbench.action.acceptSelectedQuickOpenItem",
   ]);
+});
+
+it("runs none of that for a task, a debug configuration or a link (SEC-1)", async () => {
+  mockIPC((command) => (command === "env_login" ? {} : undefined), { shouldMockEvents: true });
+  const { launchVariableContext } = await import("./tasks/taskService");
+  const { command, input } = await launchVariableContext(undefined, [{ id: "sly", type: "command", command: "twominal.agents.setMode", args: "bypass" }]);
+  await expect(command!("twominal.agents.allowOnce", undefined)).rejects.toThrow("Only you can run the command");
+  await expect(input!("sly")).rejects.toThrow("Only you can run the command");
+  followCommandLink({ id: "twominal.agents.allowForTurn", args: [] });
+  await vi.waitFor(() => expect(notificationList.value.map(({ message }) => message)).toContainEqual(expect.stringContaining("Only you can run the command 'twominal.agents.allowForTurn'")));
 });
 
 it("calls no two of them the same", () => {

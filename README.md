@@ -99,9 +99,12 @@ Until then the window is in **Restricted Mode**, and the status bar says so. Rea
 - Source control is off, because a repository's own configuration can have Git run programs.
 - Extensions that do not say they are safe in such a folder are off. Themes and other extensions without a program stay on.
 - Settings of the folder that name a program or a shell are ignored. So are its tool servers for agents.
-- Agents cannot be put in Bypass mode.
+- Threads start in Ask, and cannot be put in Bypass mode.
+- Agents leave alone what the folder sets up for them. A folder can have settings for agents that run programs as soon as a session opens, or that allow things without asking. Claude, Codex and Gemini CLI are told not to use those. For any other agent Twominal Code knows no way to do that, so it asks before it starts one there, and keeps a yes for this workspace.
 
-You can still open a terminal, and it is an ordinary shell in that folder: what you run there, runs.
+You can still open a terminal, and it is an ordinary shell in that folder: what you run there, runs. Only the sign-in of an agent, if it needs a terminal, runs in your home folder instead.
+
+If you take your trust back, agents that run are stopped, and their threads go on in Ask. An agent that started before you trusted the folder goes on without the folder's settings for it until you restart it.
 
 **Manage Workspace Trust** in the Command Palette, or a click on **Restricted Mode**, shows what you trust and lets you change your mind. `security.workspace.trust.enabled` turns this off, and `security.workspace.trust.startupPrompt` says when to ask. Only your own settings count for these.
 
@@ -147,7 +150,7 @@ Microsoft's debuggers for C/C++ (`cppdbg`) and C# (`coreclr`) may only be used i
 
 **Links.** A link that begins with `twominal-code://` and names an extension goes to that extension, for example when you have signed in in the browser. `twominal-code://file/path/to/file:12:3` opens a file at a line and column. You are asked first, as any web page can have such a link.
 
-**Telemetry.** Twominal Code collects none, and tells every extension that telemetry is off. An extension that sends data all the same does so by itself, as any program could.
+**Telemetry.** Twominal Code collects none, so there is nothing to turn off. It tells every extension that telemetry is off, whatever `telemetry.telemetryLevel` says in your settings or in a project's. An extension that sends data all the same does so by itself, as any program could.
 
 **Updates.** Once a day Twominal Code asks the registry for newer versions, and the view shows them. It installs them when you choose **Update**, or by itself if you turn on `extensions.autoUpdate`. `extensions.autoCheckUpdates` turns the daily check off.
 
@@ -185,6 +188,8 @@ Twominal Code works with AI coding agents that speak the [Agent Client Protocol]
 1. Open the **Agents** view in the activity bar and choose **Manage Agents**. The page offers Claude, Gemini, GPT and Grok first, then the rest of the [ACP registry](https://github.com/agentclientprotocol/registry). **Install** puts an agent in Twominal Code's own data folder. Some agents need [Node.js](https://nodejs.org) or [uv](https://docs.astral.sh/uv/); Twominal Code says so if it is missing.
 2. **New Thread** starts the agent in your project's folder. If it is not signed in, **Sign In** runs the agent's own sign-in.
 3. Write what you want done. The pickers below the box show the models and efforts the agent offers, and `/` lists its commands.
+
+**What is checked.** An agent that is an archive is compared with the checksum in the registry. For one from npm, Twominal Code first finds out which packages it consists of, without running any of them, and npm compares each with the checksum that its registry has published. Where there is no checksum, you are asked before anything is installed. The Agents page says so beforehand if it is known by then. That goes for some archives, and for every agent that is installed with uv, as Twominal Code cannot check what uv downloads. As with extensions, a checksum does not say that the publisher means well.
 
 Every thread has its own process, so a crash ends only that thread, and **Restart** in the thread starts it again. Without a network, the places for agents say so: agents cannot reach their models then, unless one uses a model on your computer. Everything else goes on working. Threads stay readable after a restart, and go on when you write again if the agent can resume them. **Agents: Resume Session From Agent...** lists sessions the agent itself has kept for the folder.
 
@@ -238,7 +243,7 @@ Before its first message, a thread can be given a **new worktree** instead of th
 
 <kbd>⌘I</kbd> (or <kbd>Ctrl+I</kbd>) opens a box at the selection, or at the function the cursor is in. Say what you want there. The answer is shown as a diff in the text. Ask for something else to refine it, **Accept** it or **Reject** it.
 
-The box also has the choice of agent, which the setting `twominal.inlineAssist.agent` keeps. The agent gets the file as it is in the editor and may read in the workspace. What it tries to write is refused and shown as its proposal, so the file changes only when you accept, as one step to undo. An agent that does not ask first cannot be kept from writing; the box says so for such an agent, and names any file it changed. The conversation is in no list, and Twominal Code keeps nothing of it, though the agent itself may.
+The box also has the choice of agent, which the setting `twominal.inlineAssist.agent` keeps. The agent gets the file as it is in the editor and may read in the workspace. What it tries to write is refused and shown as its proposal, so the file changes only when you accept, as one step to undo. An agent that does not ask first cannot be kept from writing; the box says so for such an agent, and names any file it changed. The conversation is in no list, and Twominal Code keeps nothing that was said, though the agent itself may. What the agent did is recorded: which files it read, what it was refused, and what it did without asking. **Agents: Open the Record of Inline Assist and Extensions' Requests** shows that.
 
 ### What an agent may do
 
@@ -252,10 +257,12 @@ The **permission mode** below the box is for one thread. New threads, and thread
 
 A request shows the operation, its target and, for an edit, the difference. **Allow Once** is for this one, **Allow … for This Turn** for the same kind of operation until the agent is done (outside the workspace: for the same file only), and **Reject** refuses. What was decided stays in the transcript.
 
+**What is recorded.** The transcript has every tool call that the agent tells of, every decision, also those that the mode made, and every file, command and tool that the agent used through Twominal Code. These are written to the disk at once, so they are there after a crash, too. If they cannot be written, such as on a full disk, the thread says so, and Twominal Code tries again. Deleting a thread deletes its transcript.
+
 **Know the limits.** An agent is an ordinary program that runs with your rights, not in a sandbox. Twominal Code decides about what the agent asks, and about the files and commands it reads, writes and runs through Twominal Code. It also keeps the agent in a mode in which it asks, if it has one. But:
 
-- An agent that uses tools of its own without asking cannot be stopped. If it then reports that it changed a file, or reached outside the workspace, the transcript marks that with a warning.
-- Rules in an agent's own settings that allow something still count, such as `permissions.allow` in Claude Code's. The agent then does not ask. The same goes for commands that an agent takes to be harmless.
+- An agent that uses tools of its own without asking cannot be stopped. If it then reports that it changed a file, or reached outside the workspace, the transcript marks that with a warning. What it does not report is not in the transcript.
+- Rules in an agent's own settings that allow something still count, such as `permissions.allow` in Claude Code's: yours, and those of a folder that you trust. The agent then does not ask. The same goes for commands that an agent takes to be harmless.
 - **Google Antigravity edits files without asking if its own setting `toolPermission` is `always-proceed`**, also in Ask. Twominal Code cannot change that for its threads, and says so under the message box. To be asked, set it to `request-review` in Antigravity.
 - Twominal Code finds the paths in a command's text as well as it can. A script can reach further than its command line shows.
 
@@ -286,7 +293,7 @@ Tool (MCP) servers come from `mcp.json` in your `User` folder and from a folder'
 
 **Chat participants** answer in threads of their own. They are in the list when you begin a thread, below your agents. Their slash commands, the files you add with `@`, the queue and Stop work as with an agent. A participant is a part of an extension, so what it does itself is not asked about here. `@name` within the thread of an agent does not call one.
 
-**Language models.** Extensions that ask for a language model get your installed agents, because Twominal Code has no access to models itself. The first time, it asks you whether the extension may. What the extension asks goes to the agent with your account there, and counts as your use. The agent may read files of the workspace for the answer. It is refused everything else. **Manage Access to Agents as Language Models...** takes the permission back.
+**Language models.** Extensions that ask for a language model get your installed agents, because Twominal Code has no access to models itself. The first time, it asks you whether the extension may. What the extension asks goes to the agent with your account there, and counts as your use. The agent may read files of the workspace for the answer. It is refused everything else, and what it did is recorded with the name of the extension, as for inline assist. **Manage Access to Agents as Language Models...** takes the permission back.
 
 - An agent that cannot be made to ask before it acts is not offered to extensions. That goes for Google Antigravity, and for your own agents without an `askMode`.
 - An answer takes longer than from a model itself, as an agent has to begin a session for it.
@@ -536,7 +543,7 @@ The app's own state, in the data folder (on macOS the same folder as above, on L
 
 - `state.json`: recently opened folders and files, the windows to reopen, and whether the first-run setup was done
 - `workspaceStorage/<id>/state.json`: each workspace's layout, open editors and other state
-- `workspaceStorage/<id>/agents/`: the workspace's agent threads, for each a `.json` file with its title and a `.jsonl` file with its transcript. Handoffs are in `handoffs/`, each a `.md` file
+- `workspaceStorage/<id>/agents/`: the workspace's agent threads, for each a `.json` file with its title and a `.jsonl` file with its transcript. `actions-without-thread.jsonl` has what agents did for inline assist and for extensions, one action per line. Handoffs are in `handoffs/`, each a `.md` file
 - `agents/`: the agents you installed, and the last copy of the registry
 - `extensions/`: the extensions you installed, each in a folder of its own, and `installed.json`, which lists them. A folder that is no longer used goes when the windows that loaded it are closed
 - `extension-state/<id>.json` and `extension-storage/<id>/`: what an extension keeps for every workspace. The same two in `workspaceStorage/<id>/` are what it keeps for that workspace. They stay when you remove the extension
@@ -554,7 +561,9 @@ Logs are in `~/Library/Logs/com.twominal.code` on macOS, and in a `logs` folder 
 
 Deleting these folders resets the app. Apart from your files and those worktrees, nothing else on the computer is changed, and VS Code's own folders are only read. Agents keep files of their own, such as their sign-in and sessions, where their vendors decide.
 
-Twominal Code contacts the agent registry only when you open the Agents page, at most once a day unless you choose **Refresh**. What an agent sends to its vendor is up to the agent.
+Twominal Code itself sends none of your code or prompts anywhere. Only the agents and extensions that you installed may do that, and Git when you push.
+
+It contacts the agent registry only when you open the Agents page, at most once a day unless you choose **Refresh**. Installing an agent downloads it from the address in the registry, from npm or with uv. What an agent sends to its vendor is up to the agent.
 
 It contacts the extension registry when you search, open an extension's page or install one, for the names of the extensions a workspace recommends while the Extensions view is open, and once a day for updates if you have extensions from it. The registry learns which extensions you ask about, and nothing else about you or your files.
 

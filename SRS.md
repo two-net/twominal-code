@@ -374,6 +374,17 @@ How each is checked. `npm run crash` does it in the real app, where the table sa
 | SEC-5 | Extension and agent downloads shall be verified against the checksum or signature that the registry publishes, and the product shall warn when none exists. | M |
 | SEC-6 | Every action an agent takes shall be recorded in its transcript. | M |
 
+How each is checked. An agent is a program of its own that runs with the user's rights. So these hold for what it does through the product and for what it tells of. The README names the limits, under "What an agent may do".
+
+| ID | Checked as | Met if |
+|---|---|---|
+| SEC-1 | Tests with a scripted agent that asks, and one that does not: for files, commands and the product's own tools, inside and outside the workspace, in each mode. Extensions, tasks and links try to run the commands that answer a request. | What the mode does not allow is asked for before it happens, and only the user can answer |
+| SEC-2 | Tests for the modes, for each way to start an agent, and for trust that ends. Claude, Codex and Gemini CLI, as they are installed, open a session in a folder whose settings start programs. | Sessions are in Ask, Bypass is refused, none of the folder's programs runs, and any other agent starts only after a question |
+| SEC-3 | `src/privacy.node.test.ts` reads the source for every way to reach the network. The built-in extensions are searched for addresses of telemetry. An extension asks for the telemetry settings while a settings file turns them on. | There is no telemetry, so nothing depends on it, and extensions are told that it is off |
+| SEC-4 | The same test, which names every module that opens a connection, and the content security policy. | The product only gets files, from the two registries and the addresses they name |
+| SEC-5 | Tests with archives that have a wrong checksum or none, and with npm packages that have none. Real agents are installed from the registry, and npm is given a wrong checksum by hand. | A wrong checksum ends the installation, and a missing one asks first |
+| SEC-6 | A scripted agent does one of each, and the log on the disk is read back without closing the app. Writing fails for a while. | No action is missing, and their order is right. What is done where there is no thread is in a record of its own |
+
 ### 5.4 Usability and accessibility
 
 | ID | Requirement | P |

@@ -321,10 +321,47 @@ fn remove(path: &Path) -> Result<()> {
     let meta = fs::symlink_metadata(path)?;
     if meta.is_dir() {
         fs::remove_dir_all(path)?;
+    } else if leads_to_folder(&meta) {
+        fs::remove_dir(path)?;
     } else {
         fs::remove_file(path)?;
     }
     Ok(())
+}
+
+/// Whether this is a link that Windows made for a folder. It has such links
+/// and others for files, and deletes the two in different ways.
+fn leads_to_folder(link: &fs::Metadata) -> bool {
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::FileTypeExt;
+        link.file_type().is_symlink_dir()
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = link;
+        false
+    }
+}
+
+/// Renames, and on Windows tries again for a moment: a virus scanner or the
+/// search index often has a file open that was just written.
+pub fn move_to(from: &Path, to: &Path) -> std::io::Result<()> {
+    let mut wait = std::time::Duration::from_millis(10);
+    loop {
+        match fs::rename(from, to) {
+            Err(err) if cfg!(windows) && wait.as_millis() < 700 && is_held(&err) => {
+                std::thread::sleep(wait);
+                wait *= 2;
+            }
+            result => return result,
+        }
+    }
+}
+
+/// ERROR_ACCESS_DENIED, ERROR_SHARING_VIOLATION and ERROR_LOCK_VIOLATION.
+fn is_held(err: &std::io::Error) -> bool {
+    matches!(err.raw_os_error(), Some(5 | 32 | 33))
 }
 
 pub fn mkdir(path: &Path, recursive: bool) -> Result<()> {
@@ -348,7 +385,7 @@ pub fn rename(from: &Path, to: &Path, overwrite: bool) -> Result<()> {
         }
         remove(to)?;
     }
-    match fs::rename(from, to) {
+    match move_to(from, to) {
         Err(err) if err.kind() == std::io::ErrorKind::CrossesDevices => {
             copy_tree(from, to)?;
             remove(from)
@@ -379,8 +416,22 @@ fn copy_tree(from: &Path, to: &Path) -> Result<()> {
             std::os::unix::fs::symlink(fs::read_link(from)?, to)?;
             return Ok(());
         }
+        // Not everybody may make links there. Then it is what the link leads to.
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::{symlink_dir, symlink_file};
+            let target = fs::read_link(from)?;
+            let made = if leads_to_folder(&meta) {
+                symlink_dir(target, to)
+            } else {
+                symlink_file(target, to)
+            };
+            if made.is_ok() {
+                return Ok(());
+            }
+        }
     }
-    if meta.is_dir() {
+    if fs::metadata(from)?.is_dir() {
         fs::create_dir(to)?;
         for entry in fs::read_dir(from)? {
             let entry = entry?;
@@ -461,7 +512,7 @@ pub fn atomic_write(path: &Path, contents: &[u8]) -> Result<()> {
         settle(&file)
     });
     written
-        .and_then(|()| fs::rename(&temp, path))
+        .and_then(|()| move_to(&temp, path))
         .inspect_err(|_| {
             let _ = fs::remove_file(&temp);
         })?;
@@ -618,7 +669,6 @@ pub fn percent_decode(input: &str) -> Option<String> {
 mod tests {
     use super::*;
 
-    #[cfg(unix)]
     #[test]
     fn names_stay_one_path_segment() {
         for name in ["claude-acp", "1.0.73+180523.e6179a031de9", "a_b"] {
@@ -629,6 +679,65 @@ mod tests {
         }
     }
 
+    /// Links that need no rights, and files that Windows hides.
+    #[cfg(windows)]
+    #[test]
+    fn what_only_windows_has() {
+        let run = |program: &str, args: &[&std::ffi::OsStr]| {
+            let mut command = crate::platform::child::quiet(program);
+            assert!(command.args(args).output().unwrap().status.success());
+        };
+        let dir = tempfile::tempdir().unwrap();
+        let (folder, link) = (dir.path().join("folder"), dir.path().join("link"));
+        fs::create_dir(&folder).unwrap();
+        fs::write(folder.join("a.txt"), "a").unwrap();
+        run(
+            "cmd",
+            &[
+                "/c".as_ref(),
+                "mklink".as_ref(),
+                "/J".as_ref(),
+                link.as_ref(),
+                folder.as_ref(),
+            ],
+        );
+        let real = paths::canonical(&folder).unwrap();
+        assert_eq!(
+            real_path(&link.join("new.txt")).unwrap(),
+            real.join("new.txt")
+        );
+        copy(&link, &dir.path().join("copy"), false).unwrap();
+        assert!(dir.path().join("copy").join("a.txt").is_file());
+        delete(&link, false).unwrap();
+        assert!(!exists(&link) && folder.join("a.txt").is_file());
+
+        let hidden = folder.join("a.txt");
+        run("attrib", &["+h".as_ref(), hidden.as_ref()]);
+        write(&hidden, b"b", WriteOptions::default()).unwrap();
+        assert_eq!(fs::read(&hidden).unwrap(), b"b");
+
+        // One that is read-only is in each repository, under .git/objects.
+        run("attrib", &["+r".as_ref(), hidden.as_ref()]);
+        delete(&folder, false).unwrap();
+        assert!(!exists(&folder));
+    }
+
+    #[test]
+    fn a_rename_waits_for_who_has_the_file_open() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("a.json");
+        fs::write(&path, "old").unwrap();
+        let held = File::open(&path).unwrap();
+        let reader = std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(100));
+            drop(held);
+        });
+        atomic_write(&path, b"new").unwrap();
+        assert_eq!(fs::read(&path).unwrap(), b"new");
+        reader.join().unwrap();
+    }
+
+    #[cfg(unix)]
     #[test]
     fn real_path_follows_links_and_takes_what_does_not_exist() {
         use std::os::unix::fs::symlink;
@@ -821,12 +930,12 @@ mod tests {
             .iter()
             .map(|e| (e.name.as_str(), e.kind, e.symlink))
             .collect();
-        let mut expected = vec![
+        let expected = [
             ("a.txt", Kind::File, false),
+            #[cfg(unix)]
+            ("link", Kind::Directory, true),
             ("sub", Kind::Directory, false),
         ];
-        #[cfg(unix)]
-        expected.insert(1, ("link", Kind::Directory, true));
         assert_eq!(names, expected);
     }
 

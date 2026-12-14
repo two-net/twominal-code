@@ -212,7 +212,7 @@ describe("installing", () => {
     const catalog = await catalogWith();
     const read = (manifest: unknown) => ipc.extensionsReadVsix.mockResolvedValueOnce({ manifest, nls: null });
     read({ publisher: "a", name: "b", version: "1.0.0", engines });
-    expect((await catalog.checkVsix("/x.vsix")).name).toBe("b");
+    expect((await catalog.checkVsix("/x.vsix")).manifest.name).toBe("b");
     read({ publisher: "a", name: "b", version: "1.0.0", engines: { vscode: "^9.0.0" } });
     await expect(catalog.checkVsix("/x.vsix")).rejects.toThrow("b cannot be installed. It is made for VS Code ^9.0.0.");
     read({ publisher: "vscode", name: "git", version: "1.0.0", engines });

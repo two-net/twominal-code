@@ -139,6 +139,10 @@ export class Panel {
     if (active !== state.active || visible !== state.visible || column !== state.column) this.changed.fire({ webviewPanel: this.panel });
   }
 
+  get isGone(): boolean {
+    return this.disposed;
+  }
+
   /** It is closed. False if it was before. */
   end(): boolean {
     if (this.disposed) return false;

@@ -3,6 +3,7 @@
 // they touch, keeping what is expanded.
 
 import { signal } from "@preact/signals";
+import { isWindows, os } from "../../base/os";
 import { t } from "../../base/l10n";
 import { basename, dirname, extname, isEqualOrParent, join, relative } from "../../base/paths";
 import type { DirEntry, FileChange } from "../../platform/ipc";
@@ -266,6 +267,9 @@ export function incrementName(name: string, isDirectory: boolean, taken: (name: 
   }
 }
 
+/** Whether Windows takes it. It has names for devices in every folder, and drops a dot or a space at the end. */
+const isWindowsName = (name: string): boolean => !/[:*?"<>|\x00-\x1f]|[. ]$/.test(name) && !/^(con|prn|aux|nul|clock\$|com[0-9¹²³]|lpt[0-9¹²³])(\.|$)/i.test(name);
+
 /**
  * Why a name cannot be used for a new or renamed entry, or undefined. A name
  * with slashes makes folders on the way; it may start in an existing folder.
@@ -279,9 +283,11 @@ export function validateName(
   if (!trimmed) return t("A file or folder name must be provided.");
   if (/^[\\/]|[\\/]$/.test(trimmed)) return t("A file or folder name cannot start or end with a slash.");
   const segments = trimmed.split(/[\\/]/);
-  if (segments.some((s) => s === "." || s === ".." || s === "")) return t("The name **{0}** is not valid as a file or folder name.", trimmed);
+  if (segments.some((s) => s === "." || s === ".." || s === "" || (isWindows() && !isWindowsName(s)))) return t("The name **{0}** is not valid as a file or folder name.", trimmed);
   const first = segments[0];
-  const clash = siblings.find((s) => s.name.toLowerCase() === first.toLowerCase() && s.name !== current);
+  // On Linux, names that differ in their case only are two files.
+  const same = (one: string, other: string) => (os() === "linux" ? one === other : one.toLowerCase() === other.toLowerCase());
+  const clash = siblings.find((s) => same(s.name, first) && s.name !== current);
   if (clash && !(clash.isDirectory && segments.length > 1)) {
     return t("A file or folder **{0}** already exists at this location. Please choose a different name.", first);
   }

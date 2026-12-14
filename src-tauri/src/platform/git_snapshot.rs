@@ -272,7 +272,7 @@ pub fn clear<R: Runtime>(app: &AppHandle<R>) {
         std::thread::spawn({
             // Moved away first, so that a new store is not taken with it.
             let old = dir.with_extension("old");
-            let _ = std::fs::rename(&dir, &old);
+            let _ = super::fs::move_to(&dir, &old);
             move || std::fs::remove_dir_all(old)
         });
     }

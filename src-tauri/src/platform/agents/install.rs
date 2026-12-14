@@ -19,6 +19,7 @@ use super::registry::{RegistryAgent, Source};
 use super::{Installed, Progress, Runtime_};
 use crate::platform::archive::{self, MAX_UNPACKED};
 use crate::platform::error::{Error, Result};
+use crate::platform::fs::move_to;
 use crate::platform::{child, download, env};
 
 const MAX_DOWNLOAD: u64 = 2 * 1024 * 1024 * 1024;
@@ -168,7 +169,7 @@ fn unpack(download: &Path, target: &Path, cmd: &str) -> Result<String> {
         if let Some(parent) = to.parent() {
             std::fs::create_dir_all(parent)?;
         }
-        std::fs::rename(download, to)?;
+        move_to(download, &to)?;
     }
     let path = target.join(&program);
     let real = path.canonicalize().map_err(|_| {
@@ -612,7 +613,10 @@ mod tests {
             out.write_all(bytes).unwrap();
             out.finish().unwrap()
         };
-        let files = [("pkg/agent", "run"), ("pkg/data.txt", "data")];
+        // Windows knows a program by its name.
+        let name = if cfg!(windows) { "agent.exe" } else { "agent" };
+        let inside = format!("pkg/{name}");
+        let files = [(inside.as_str(), "run"), ("pkg/data.txt", "data")];
         for bytes in [
             zip_of(&files),
             tar_of(&files),
@@ -620,14 +624,18 @@ mod tests {
             bz(&tar_of(&files)),
         ] {
             let case = Case::new();
-            assert_eq!(case.unpack(&bytes, "./pkg\\agent").unwrap(), "pkg/agent");
-            let program = case.target().join("pkg/agent");
+            let unpacked = case.unpack(&bytes, &format!("./pkg\\{name}"));
+            assert_eq!(unpacked.unwrap(), inside);
+            let program = case.target().join(&inside);
             assert_eq!(std::fs::read_to_string(&program).unwrap(), "run");
             assert!(env::which(&program.to_string_lossy()).is_some());
         }
         let case = Case::new();
-        assert_eq!(case.unpack(b"\x7fELF rest", "./agent").unwrap(), "agent");
-        assert!(env::which(&case.target().join("agent").to_string_lossy()).is_some());
+        assert_eq!(
+            case.unpack(b"\x7fELF rest", &format!("./{name}")).unwrap(),
+            name
+        );
+        assert!(env::which(&case.target().join(name).to_string_lossy()).is_some());
     }
 
     #[test]

@@ -188,7 +188,7 @@ pub fn move_backups_to_empty(data_dir: &Path, from: &str) -> std::io::Result<Str
     let id = empty_workspace_id();
     let invalid = || std::io::Error::other("bad storage id");
     let source = backup_dir(data_dir, from).ok_or_else(invalid)?;
-    std::fs::rename(source, backup_dir(data_dir, &id).ok_or_else(invalid)?)?;
+    super::fs::move_to(&source, &backup_dir(data_dir, &id).ok_or_else(invalid)?)?;
     Ok(id)
 }
 
@@ -213,7 +213,7 @@ pub fn migrate(data_dir: &Path, from: &str, to: &str) -> std::io::Result<()> {
         if let Some(parent) = target.parent() {
             std::fs::create_dir_all(parent)?;
         }
-        std::fs::rename(&source, &target)?;
+        super::fs::move_to(&source, &target)?;
     }
     Ok(())
 }

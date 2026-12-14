@@ -217,6 +217,9 @@ export class TextFile {
     const eol = settings().get<string>("files.eol", { resource: this.path, language: this.model.getLanguageId() });
     const crlf = eol === "\r\n" || (eol !== "\n" && isWindows());
     this.model.setEOL(eolSequence(crlf ? "\r\n" : "\n"));
+    // Nobody has changed anything yet.
+    this.savedVersionId = this.model.getAlternativeVersionId();
+    this.updateDirty();
   }
 
   private updateDirty(): void {

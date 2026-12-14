@@ -8,6 +8,7 @@ import { SnippetController2 } from "monaco-editor/editor/contrib/snippet/browser
 import { SnippetParser } from "monaco-editor/editor/contrib/snippet/browser/snippetParser";
 import type { AgentEdits } from "../../../agent-host/extensionTools";
 import { t } from "../../../base/l10n";
+import { os } from "../../../base/os";
 import { monaco } from "../../../editor-core/monaco";
 import { resources } from "../../../editor-core/resources";
 import { textFiles } from "../../../editor-core/textFiles";
@@ -64,8 +65,8 @@ async function changeFiles(operation: Operation, edits: readonly FileData[]): Pr
       const [source, target] = [monacoUri(from!), monacoUri(to!)];
       if (!(await isThere(source))) throw new Error(t("{0} does not exist.", source.toString(true)));
       if (source.toString() === target.toString()) continue;
-      // On most disks, a name that differs only in case is the same file.
-      const isOther = source.scheme !== "file" || source.fsPath.toLowerCase() !== target.fsPath.toLowerCase();
+      // On macOS and Windows, a name that differs only in case is the same file.
+      const isOther = source.scheme !== "file" || os() === "linux" || source.fsPath.toLowerCase() !== target.fsPath.toLowerCase();
       if (isOther && !(await mayBe(target, options))) continue;
       moves.push({ from: source, to: target, overwrite: options.overwrite });
       there.set(source.toString(), false).set(target.toString(), true);

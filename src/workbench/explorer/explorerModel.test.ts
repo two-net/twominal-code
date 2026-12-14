@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { setOS } from "../../base/os";
 import { ExplorerModel, incrementName, validateName, type ExplorerSource } from "./explorerModel";
 import type { DirEntry } from "../../platform/ipc";
 
@@ -86,9 +87,11 @@ describe("explorer model", () => {
     expect(incrementName("src", true, () => false)).toBe("src copy");
   });
 
+  const f = (name: string) => ({ name, isDirectory: false });
+  const d = (name: string) => ({ name, isDirectory: true });
+
   it("validates names", () => {
-    const f = (name: string) => ({ name, isDirectory: false });
-    const d = (name: string) => ({ name, isDirectory: true });
+    setOS("macos");
     expect(validateName("", [])).toBeDefined();
     expect(validateName("a.ts", [f("A.ts")])).toBeDefined();
     expect(validateName("a.ts", [f("a.ts")], "a.ts")).toBeUndefined();
@@ -98,5 +101,17 @@ describe("explorer model", () => {
     expect(validateName("x", [d("x")])).toBeDefined();
     expect(validateName("../y", [])).toBeDefined();
     expect(validateName("a//b", [])).toBeDefined();
+  });
+
+  it("follows what the system takes", () => {
+    const refused = ["a:b", "what?", "con", "NUL.txt", "com1.log", "end.", "a|b", "x/aux"];
+    expect(refused.filter((name) => validateName(name, []))).toEqual([]);
+    setOS("windows");
+    expect(refused.filter((name) => !validateName(name, []))).toEqual([]);
+    expect(["console.ts", "com10", ".env", "a b.txt"].filter((name) => validateName(name, []))).toEqual([]);
+    setOS("linux");
+    expect(validateName("a.ts", [f("A.ts")])).toBeUndefined();
+    expect(validateName("A.ts", [f("A.ts")])).toBeDefined();
+    setOS("macos");
   });
 });

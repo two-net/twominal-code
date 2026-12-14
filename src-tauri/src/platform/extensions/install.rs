@@ -4,14 +4,16 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::LazyLock;
 
+use regex::Regex;
 use serde::Serialize;
 use serde_json::Value;
 
-use super::registry::split_id;
+use super::registry::{self, split_id};
 use crate::platform::archive::{self, MAX_UNPACKED};
 use crate::platform::error::{Error, Result};
-use crate::platform::fs::safe_name;
+use crate::platform::fs::{move_to, safe_name};
 use crate::platform::l10n;
 
 /// Unpacking and downloading happen under names that begin with this.
@@ -41,9 +43,12 @@ impl Drop for Scratch {
 /// `package.json`, and `package.nls.json` with the texts it refers to, in the
 /// user's language as far as the extension has them.
 #[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Manifest {
     pub manifest: Value,
     pub nls: Option<Value>,
+    /// What a VSIX is made for, such as "win32-x64", if that is not this computer.
+    pub other_platform: Option<String>,
 }
 
 fn json(bytes: &[u8]) -> Result<Value> {
@@ -71,6 +76,7 @@ pub fn read_folder(folder: &Path) -> Result<Manifest> {
         nls: texts(&l10n::language().tag, |name| {
             std::fs::read(folder.join(name)).ok()
         }),
+        other_platform: None,
     })
 }
 
@@ -88,7 +94,19 @@ pub fn read_vsix(file: &Path) -> Result<Manifest> {
         nls: texts(&l10n::language().tag, |name| {
             entry(&format!("extension/{name}")).ok().flatten()
         }),
+        other_platform: entry("extension.vsixmanifest")?
+            .and_then(|bytes| target_platform(&String::from_utf8_lossy(&bytes)))
+            .filter(|target| target != registry::platform() && target != registry::UNIVERSAL),
     })
+}
+
+/// The platform in the manifest around an extension, if it names one.
+fn target_platform(manifest: &str) -> Option<String> {
+    static TARGET: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r#"<Identity\b[^>]*\bTargetPlatform\s*=\s*["']([^"']+)["']"#)
+            .expect("the pattern is right")
+    });
+    Some(TARGET.captures(manifest)?[1].to_owned())
 }
 
 /// The id and the version a manifest gives its extension.
@@ -127,7 +145,7 @@ pub fn unpack(vsix: &Path, dir: &Path, expect: Option<(&str, &str)>) -> Result<S
         })
         .find(|name| !dir.join(name).exists())
         .unwrap_or(base);
-    std::fs::rename(&scratch.0, dir.join(&folder))?;
+    move_to(&scratch.0, &dir.join(&folder))?;
     Ok(folder)
 }
 
@@ -199,6 +217,27 @@ mod tests {
         );
         let left = std::fs::read_dir(&to).unwrap().count();
         assert_eq!(left, 2);
+    }
+
+    #[test]
+    fn says_when_a_file_is_for_another_computer() {
+        let dir = tempfile::tempdir().unwrap();
+        let made_for = |target: &str| {
+            let identity = format!("<PackageManifest>\n<Identity Language=\"en-US\" Id=\"ext\"{target} Publisher=\"Pub\"/>");
+            let zip = crate::platform::archive::testing::zip_of(&[
+                ("extension.vsixmanifest", &identity, None),
+                ("extension/package.json", r#"{"name":"ext"}"#, None),
+            ]);
+            read_vsix(&put(dir.path(), &zip)).unwrap().other_platform
+        };
+        assert_eq!(
+            made_for(" TargetPlatform=\"solaris-x64\"").as_deref(),
+            Some("solaris-x64")
+        );
+        let own = format!(" TargetPlatform=\"{}\"", registry::platform());
+        for target in [&own, " TargetPlatform=\"universal\"", ""] {
+            assert_eq!(made_for(target), None);
+        }
     }
 
     #[test]

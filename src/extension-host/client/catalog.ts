@@ -276,16 +276,16 @@ export class ExtensionCatalog {
     return left;
   }
 
-  /** Reads a VSIX file. Fails with the reason if it cannot run here. */
-  async checkVsix(path: string): Promise<ExtensionManifest> {
-    const { manifest: json, nls } = await extensionsReadVsix(path);
+  /** Reads a VSIX file. Fails with the reason if it cannot run here. `otherPlatform`: it is made for that, and may not work. */
+  async checkVsix(path: string): Promise<{ manifest: ExtensionManifest; otherPlatform?: string }> {
+    const { manifest: json, nls, otherPlatform } = await extensionsReadVsix(path);
     const manifest = readManifest(json, nls);
     if (!manifest) throw new Error(t("Its package.json does not say which extension it is."));
     const id = manifestId(manifest);
     if (isBuiltin(id)) throw new Error(t("{0} is part of this app.", id));
     const problem = problemWith(id, manifest);
     if (problem) throw new Error(t("{0} cannot be installed. {1}", manifest.displayName, problem));
-    return manifest;
+    return { manifest, otherPlatform: otherPlatform ?? undefined };
   }
 
   async installVsix(path: string): Promise<void> {

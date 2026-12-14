@@ -3,11 +3,12 @@
 // it (SRS EXT-2, SEC-5). The extensions themselves are in src/extension-host.
 
 import { effect, signal, untracked } from "@preact/signals";
-import { message, open } from "@tauri-apps/plugin-dialog";
+import { message } from "@tauri-apps/plugin-dialog";
 import { list, plural, t } from "../../base/l10n";
 import { ExtensionCatalog, chooseVersion, type ExtensionEntry, type Plan } from "../../extension-host/client/catalog";
 import { compareVersions, engineProblem } from "../../extension-host/manifest/engine";
 import { extensionKey, manifestId } from "../../extension-host/manifest/manifest";
+import { chooseSeveral } from "../../platform/dialogs";
 import { errorMessage, extensionsVersions, type ExtensionVersion } from "../../platform/ipc";
 import { announce } from "../accessibility/announce";
 import { configuration } from "../config/configuration";
@@ -146,13 +147,14 @@ export async function updateAll(entries: readonly ExtensionEntry[] = extensionCa
 export async function installFromVsix(chosen?: string): Promise<void> {
   const paths = chosen
     ? [chosen]
-    : await open({ multiple: true, defaultPath: dialogFolder(), title: t("Install from VSIX"), filters: [{ name: t("VSIX Extensions"), extensions: ["vsix"] }] });
+    : await chooseSeveral({ defaultPath: dialogFolder(), title: t("Install from VSIX"), filters: [{ name: t("VSIX Extensions"), extensions: ["vsix"] }] });
   for (const path of [paths ?? []].flat()) {
     try {
-      const manifest = await extensionCatalog.checkVsix(path);
+      const { manifest, otherPlatform } = await extensionCatalog.checkVsix(path);
       const id = manifestId(manifest);
       const known = extensionCatalog.entry(id);
       if (known && compareVersions(known.version, manifest.version) > 0 && !(await ask(`A newer version of ${manifest.displayName} is installed: ${known.version}. Replace it with ${manifest.version}?`, "Replace"))) continue;
+      if (otherPlatform && !(await ask(t("{0} is made for another system ({1}) and may not work on this computer. Install it anyway?", manifest.displayName, otherPlatform), t("Install")))) continue;
       // What it needs comes from the registry.
       const missing = manifest.extensionDependencies.filter((needed) => !needed.startsWith("vscode.") && !extensionCatalog.entry(needed));
       await extensionCatalog.installVsix(path);

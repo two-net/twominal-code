@@ -214,13 +214,17 @@ export class CustomEditors {
     resolve: async (viewType, address, token, data, options, state, cancel) => {
       const uri = asUri(address);
       const { extension, kind, provider } = this.provider(viewType);
-      const { panel } = this.webviews.add(token, extension, data, optionsOf(options), state);
+      const shown = this.webviews.add(token, extension, data, optionsOf(options), state);
+      const { panel } = shown;
+      // The editor may close before its document is there. The extension would not hear of that any more.
       if (kind === "text") {
         const document = await this.texts.open(uri);
+        if (shown.isGone) return;
         await extension.run(() => (provider as vscode.CustomTextEditorProvider).resolveCustomTextEditor(document, panel, tokenFor(cancel)));
         return;
       }
       const { document } = await this.document(viewType, uri);
+      if (shown.isGone) return;
       await extension.run(() => (provider as vscode.CustomReadonlyEditorProvider).resolveCustomEditor(document, panel, tokenFor(cancel)));
     },
     onClosed: (viewType, address, keepBackup) => {

@@ -773,8 +773,8 @@ export function extensionsInstall(id: string, version: string, options: { preRel
   progress.onmessage = onProgress;
   return invoke<void>("extensions_install", { id, version, ...options, progress });
 }
-/** The manifest in a VSIX file. */
-export const extensionsReadVsix = (path: string) => invoke<{ manifest: unknown; nls: unknown }>("extensions_read_vsix", { path });
+/** The manifest in a VSIX file, and what that is made for if it is not this computer, such as "win32-x64". */
+export const extensionsReadVsix = (path: string) => invoke<{ manifest: unknown; nls: unknown; otherPlatform?: string | null }>("extensions_read_vsix", { path });
 export const extensionsInstallVsix = (path: string) => invoke<void>("extensions_install_vsix", { path });
 export const extensionsRemove = (id: string) => invoke<void>("extensions_remove", { id });
 /** Turns an extension off or on in every workspace. */

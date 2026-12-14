@@ -3,9 +3,10 @@
 // puts in only what this window changed.
 
 import { randomUUID } from "node:crypto";
-import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import type * as vscode from "vscode";
+import { replace } from "./replace";
 
 const SAVE_DELAY = 50;
 type Values = Record<string, unknown>;
@@ -76,7 +77,7 @@ export class Memento implements vscode.Memento {
     const next = `${path}.${randomUUID()}.tmp`;
     try {
       await writeFile(next, JSON.stringify(values, undefined, 2));
-      await rename(next, path);
+      await replace(next, path);
     } catch (error) {
       await rm(next, { force: true });
       throw error;

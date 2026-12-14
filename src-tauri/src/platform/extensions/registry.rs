@@ -80,7 +80,7 @@ pub fn platform() -> &'static str {
     }
 }
 
-const UNIVERSAL: &str = "universal";
+pub const UNIVERSAL: &str = "universal";
 
 /// `publisher.name`, as its two parts.
 pub fn split_id(id: &str) -> Result<(&str, &str)> {

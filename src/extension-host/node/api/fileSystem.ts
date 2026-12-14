@@ -50,6 +50,13 @@ const exists = async (uri: vscode.Uri): Promise<boolean> =>
     () => false,
   );
 
+/** Whether a name that differs only in case is the same file, as on most disks of macOS and Windows. */
+async function isSameFile(source: vscode.Uri, target: vscode.Uri): Promise<boolean> {
+  if (source.fsPath.toLowerCase() !== target.fsPath.toLowerCase()) return false;
+  const [one, other] = await Promise.all([source, target].map((uri) => lstat(uri.fsPath, { bigint: true })));
+  return one!.ino === other!.ino && one!.dev === other!.dev;
+}
+
 /** The files of the disk. */
 const disk = {
   async stat(uri: vscode.Uri): Promise<vscode.FileStat> {
@@ -92,8 +99,7 @@ const disk = {
     await known(uri, isDirectory ? rmdir(uri.fsPath) : unlink(uri.fsPath));
   },
   async makeRoom(source: vscode.Uri, target: vscode.Uri, overwrite: boolean): Promise<void> {
-    // A name that differs only in case can be the same file.
-    if (source.fsPath.toLowerCase() !== target.fsPath.toLowerCase() && (await exists(target))) {
+    if ((await exists(target)) && !(await isSameFile(source, target))) {
       if (!overwrite) throw FileSystemError.FileExists(target);
       await known(target, rm(target.fsPath, { recursive: true }));
     }

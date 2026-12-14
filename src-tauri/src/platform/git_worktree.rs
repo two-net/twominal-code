@@ -1,10 +1,14 @@
 //! Worktrees of a repository, and bringing their branches back (SRS AP-7).
 
+use std::path::Path;
+use std::time::Duration;
+
 use tauri::{Runtime, WebviewWindow};
 
 use super::error::{Error, Result};
 use super::fs::blocking;
 use super::git::{with_git, Git};
+use super::paths::canonical;
 
 /// Makes a worktree at `path` on a new branch, from the last commit.
 fn add(git: &Git, path: &str, branch: &str) -> Result<()> {
@@ -13,11 +17,42 @@ fn add(git: &Git, path: &str, branch: &str) -> Result<()> {
         .map(|_| ())
 }
 
+/// Whether the repository has a worktree there.
+fn is_worktree(git: &Git, path: &Path) -> bool {
+    let (Ok(path), Ok(list)) = (
+        canonical(path),
+        git.text(&["worktree", "list", "--porcelain", "-z"]),
+    ) else {
+        return false;
+    };
+    list.split('\0')
+        .filter_map(|line| line.strip_prefix("worktree "))
+        .any(|one| canonical(Path::new(one)).is_ok_and(|one| one == path))
+}
+
+/// Deletes what Git has left of a worktree: on Windows it cannot delete what a
+/// program has open, and an agent that was just ended lets go a moment later.
+fn remove_rest(path: &Path) -> std::io::Result<()> {
+    let mut wait = Duration::from_millis(50);
+    loop {
+        match std::fs::remove_dir_all(path) {
+            Err(_) if cfg!(windows) && wait.as_secs() < 2 && path.exists() => {
+                std::thread::sleep(wait);
+                wait *= 2;
+            }
+            result => return result,
+        }
+    }
+}
+
 /// Removes a worktree with everything in it, and its branch.
 fn remove(git: &Git, path: &str, branch: Option<&str>) -> Result<()> {
+    let folder = Path::new(path);
+    let was = is_worktree(git, folder);
     if let Err(err) = git.run(&["worktree", "remove", "--force", "--", path]) {
-        // The user may have removed it on their own.
-        if std::path::Path::new(path).exists() {
+        // The user may have removed it on their own. And Git forgets one also
+        // if it could not delete all of it.
+        if folder.exists() && (!was || is_worktree(git, folder) || remove_rest(folder).is_err()) {
             return Err(err);
         }
         git.run(&["worktree", "prune"])?;
@@ -126,6 +161,56 @@ pub async fn git_merge_abort<R: Runtime>(
 mod tests {
     use super::super::git::testing::{commit_all, repo};
     use super::*;
+
+    #[test]
+    fn only_worktrees_are_removed() {
+        let (dir, git) = repo();
+        let log = |_: String| {};
+        let main = Git {
+            git: &git,
+            cwd: dir.path(),
+            log: &log,
+        };
+        std::fs::write(dir.path().join("a.txt"), "one\n").unwrap();
+        commit_all(&main, "first");
+        let place = tempfile::tempdir().unwrap();
+        std::fs::write(place.path().join("mine.txt"), "").unwrap();
+        assert!(remove(&main, place.path().to_str().unwrap(), None).is_err());
+        assert!(remove(&main, dir.path().to_str().unwrap(), None).is_err());
+        assert!(place.path().join("mine.txt").exists() && dir.path().join("a.txt").exists());
+    }
+
+    /// An agent that was just ended may still have its files open.
+    #[cfg(windows)]
+    #[test]
+    fn a_worktree_goes_when_its_files_are_free() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let (dir, git) = repo();
+        let log = |_: String| {};
+        let main = Git {
+            git: &git,
+            cwd: dir.path(),
+            log: &log,
+        };
+        std::fs::write(dir.path().join("a.txt"), "one\n").unwrap();
+        commit_all(&main, "first");
+        let place = tempfile::tempdir().unwrap();
+        let path = place.path().join("tree");
+        let tree = path.to_str().unwrap();
+        add(&main, tree, "agent/one").unwrap();
+        let held = std::fs::OpenOptions::new()
+            .read(true)
+            .share_mode(0)
+            .open(path.join("a.txt"))
+            .unwrap();
+        let holder = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(1500));
+            drop(held);
+        });
+        remove(&main, tree, Some("agent/one")).unwrap();
+        holder.join().unwrap();
+        assert!(!path.exists());
+    }
 
     #[test]
     fn makes_merges_and_removes_worktrees() {

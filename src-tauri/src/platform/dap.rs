@@ -9,7 +9,7 @@ use std::collections::HashMap;
 use std::io::{Read, Write};
 use std::net::{Shutdown, TcpListener, TcpStream, ToSocketAddrs};
 use std::path::PathBuf;
-use std::process::{Child, Command, Stdio};
+use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::mpsc::{self, Sender};
 use std::sync::{Arc, Mutex};
@@ -19,7 +19,7 @@ use serde::{Deserialize, Serialize};
 use tauri::ipc::Channel;
 use tauri::{Manager, Runtime, State, WebviewWindow};
 
-use super::child::{self, command, exit_code};
+use super::child::{self, command, exit_code, Program};
 use super::env;
 
 /// How to reach an adapter.
@@ -124,7 +124,7 @@ pub fn frame(body: &str) -> Vec<u8> {
 struct Session {
     window: String,
     input: Sender<Vec<u8>>,
-    child: Option<Arc<Mutex<Child>>>,
+    child: Option<Arc<Mutex<Program>>>,
     stream: Option<TcpStream>,
 }
 
@@ -170,7 +170,7 @@ impl DebugAdapters {
     }
 }
 
-fn spawn(cmd: Command, program: &str) -> Result<Child, String> {
+fn spawn(cmd: Command, program: &str) -> Result<Program, String> {
     child::spawn(cmd).map_err(|e| format!("cannot start the debug adapter {program}: {e}"))
 }
 
@@ -185,7 +185,7 @@ fn connect(
     host: &str,
     port: u16,
     deadline: Instant,
-    child: Option<&Arc<Mutex<Child>>>,
+    child: Option<&Arc<Mutex<Program>>>,
 ) -> Result<TcpStream, String> {
     let addresses: Vec<_> = (host, port)
         .to_socket_addrs()

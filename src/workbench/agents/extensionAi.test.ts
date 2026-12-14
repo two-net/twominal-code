@@ -16,13 +16,12 @@ it("gives each tool server a name that no other has", () => {
   expect(serverName("服务器", new Set())).toBe("server");
 });
 
-it("starts a tool server in its folder, and says where it cannot", () => {
+it("starts a tool server in its folder", () => {
   const data = { type: "stdio" as const, label: "One", command: "run me", args: ["x"], env: {}, cwd: "/a b" };
-  expect(serverFor(data, "one", "/work", false)).toEqual({ server: { type: "stdio", name: "one", command: "/bin/sh", args: ["-c", 'cd "$0" && exec "$@"', "/a b", "run me", "x"], env: {} } });
-  expect(serverFor({ ...data, cwd: "/work" }, "one", "/work", false).server).toMatchObject({ command: "run me", args: ["x"] });
-  const windows = serverFor(data, "one", "/work", true);
-  expect(windows.server).toMatchObject({ command: "run me", args: ["x"] });
-  expect(windows.ignored).toContain("does not run in /a b");
+  expect(serverFor(data, "one", "/work", false)).toEqual({ type: "stdio", name: "one", command: "/bin/sh", args: ["-c", 'cd "$0" && exec "$@"', "/a b", "run me", "x"], env: {} });
+  expect(serverFor({ ...data, cwd: "/work" }, "one", "/work", false)).toMatchObject({ command: "run me", args: ["x"] });
+  const server = serverFor({ ...data, cwd: "d:\\a b", args: ["it's"], env: { A: "1" } }, "one", "c:\\work", true);
+  expect(server).toEqual({ type: "stdio", name: "one", command: "cmd.exe", args: ["/d", "/c", "%TWOMINAL_CMD_LINE%"], env: { A: "1", TWOMINAL_CMD_LINE: 'cd /d "d:\\a b" && "run me" "it\'s"' } });
 });
 
 it("turns what an extension says to a model into what an agent takes", () => {

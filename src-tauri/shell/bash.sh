@@ -25,6 +25,18 @@ unset TWOMINAL_SHELL_NONCE
 __twominal_state=
 __twominal_entry=
 
+# The folder as Windows knows it, where bash runs there (Git Bash, Cygwin).
+__twominal_where() {
+  case ${OSTYPE-} in
+  msys* | cygwin*)
+    if [ "$PWD" != "${__twominal_pwd-}" ]; then
+      __twominal_pwd=$PWD
+      __twominal_native=$(cygpath -w -- "$PWD" 2>/dev/null) || __twominal_native=$PWD
+    fi
+    ;;
+  *) __twominal_native=$PWD ;;
+  esac
+}
 __twominal_mark() { builtin printf '\e]633;%s\a' "$1"; }
 __twominal_escape() {
   # Patterns in variables mean the same in every version of bash.
@@ -61,7 +73,8 @@ __twominal_precmd() {
   if [ "$entry" != "$__twominal_entry" ]; then __twominal_preexec ""; fi
   __twominal_entry=$entry
   if [ "$__twominal_state" = running ]; then __twominal_mark "D;$1"; fi
-  __twominal_escape "$PWD"
+  __twominal_where
+  __twominal_escape "$__twominal_native"
   __twominal_mark "P;Cwd=$__twominal_text"
   case $PS1 in
   *'\e]633;A'*) ;;

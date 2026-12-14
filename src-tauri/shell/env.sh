@@ -10,6 +10,13 @@ __twominal_env() {
     name=${line%% *} line=${line#* }
     case $name in '' | *[!A-Za-z0-9_]* | [0-9]*) continue ;; esac
     builtin printf -v value '%b' "$line"
+    # Windows writes it as "C:\a;D:\b", and these shells as "/c/a:/d/b".
+    case $name:${OSTYPE-} in
+    PATH:msys* | PATH:cygwin*)
+      case $value in *';') now=: ;; *) now= ;; esac
+      line=$(cygpath -u -p -- "${value%;}" 2>/dev/null) && value=$line$now
+      ;;
+    esac
     eval "now=\${$name-}"
     case $op in
     '=') now=$value ;;

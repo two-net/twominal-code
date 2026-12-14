@@ -4,6 +4,7 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { connect, createServer, type AddressInfo, type Socket } from "node:net";
 import type { Readable, Writable } from "node:stream";
+import { lineOf } from "../../base/shells";
 import type { AdapterData } from "../protocol/debug";
 import { DapReader, dapFrame } from "./dapStream";
 
@@ -30,16 +31,22 @@ process.on("exit", () => {
   for (const child of children) child.kill("SIGKILL");
 });
 
+/** Windows runs these only in a shell. */
+const isScript = (program: string): boolean => process.platform === "win32" && /\.(cmd|bat)$/i.test(program);
+/** Those that run in a shell, which ends alone. */
+const inShell = new WeakSet<ChildProcess>();
+
 async function start(command: string, { args = [], cwd, env }: { args?: string[]; cwd?: string; env?: Record<string, string> }): Promise<ChildProcess> {
   const program = command === "node" ? process.execPath : command;
-  const child = spawn(program, args, {
+  const script = isScript(program);
+  const child = spawn(script ? lineOf([program, ...args], "cmd") : program, script ? [] : args, {
     cwd,
     env: { ...process.env, ...env },
     stdio: "pipe",
     windowsHide: true,
-    // Windows runs these only in a shell.
-    shell: process.platform === "win32" && /\.(cmd|bat)$/i.test(program),
+    shell: script,
   });
+  if (script) inShell.add(child);
   await new Promise<void>((done, fail) => {
     child.once("spawn", done);
     child.once("error", (error: NodeJS.ErrnoException) => fail(new Error(error.code === "ENOENT" ? `Debug adapter executable '${command}' does not exist.` : `The debug adapter ${command} cannot be started: ${error.message}`)));
@@ -53,7 +60,8 @@ async function start(command: string, { args = [], cwd, env }: { args?: string[]
 
 function end(child: ChildProcess): void {
   child.stdin?.end();
-  child.kill();
+  if (inShell.has(child)) spawn("taskkill.exe", ["/pid", String(child.pid), "/T", "/F"], { windowsHide: true, stdio: "ignore" }).on("error", () => child.kill());
+  else child.kill();
   const timer = setTimeout(() => child.kill("SIGKILL"), END_LIMIT);
   timer.unref();
   child.once("exit", () => clearTimeout(timer));

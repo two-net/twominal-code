@@ -7,7 +7,6 @@
 use std::collections::HashMap;
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::process::Child;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::mpsc::{self, Sender};
 use std::sync::{Arc, Mutex};
@@ -17,7 +16,7 @@ use serde::{Deserialize, Serialize};
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Manager, Runtime, State, WebviewWindow};
 
-use super::child::{self, signal_group, Ending, Signal};
+use super::child::{self, signal_group, Ending, Program, Signal};
 use super::env;
 use super::error::{Error, Result};
 use super::lane_tools::LaneTools;
@@ -62,7 +61,7 @@ struct Process {
     window: String,
     /// Dropping it closes the agent's stdin.
     input: Option<Sender<Vec<u8>>>,
-    child: Arc<Mutex<Child>>,
+    child: Arc<Mutex<Program>>,
     /// The program and its arguments, to know which installed version is in use.
     words: Vec<String>,
 }
@@ -106,7 +105,7 @@ impl AgentProcesses {
 }
 
 struct Started {
-    child: Arc<Mutex<Child>>,
+    child: Arc<Mutex<Program>>,
     input: Sender<Vec<u8>>,
 }
 
@@ -134,8 +133,7 @@ fn launch(
         &Some(launch.cwd.clone()),
         &launch.env,
     );
-    child::own_group(&mut cmd);
-    let mut child = child::spawn(cmd)
+    let mut child = child::spawn_group(child::piped(&mut cmd))
         .map_err(|e| Error::new("EIO", format!("cannot start {}: {e}", launch.command)))?;
     let pipes = (child.stdin.take(), child.stdout.take(), child.stderr.take());
     let (Some(mut stdin), Some(stdout), Some(stderr)) = pipes else {
@@ -204,7 +202,7 @@ fn launch(
 }
 
 /// Lets the agent finish by itself, then makes it.
-fn end(child: Arc<Mutex<Child>>) {
+fn end(child: Arc<Mutex<Program>>) {
     std::thread::spawn(move || {
         let ended = |within: Duration| {
             let deadline = Instant::now() + within;

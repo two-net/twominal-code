@@ -7,6 +7,7 @@ import type { ExtensionTool, ExtensionTools } from "../../agent-host/extensionTo
 import type { ToolServer } from "../../agent-host/protocol/types";
 import { t } from "../../base/l10n";
 import { os } from "../../base/os";
+import { lineOf, quoted } from "../../base/shells";
 import type { HostRun } from "../../extension-host/client/hostClient";
 import type { ServerData, ServersData } from "../../extension-host/protocol/ai";
 import { errorMessage } from "../../platform/ipc";
@@ -96,19 +97,19 @@ export function serverName(label: string, taken: ReadonlySet<string>): string {
 }
 
 /** Agents cannot be told in which folder a server is to run. A shell can. */
-export function serverFor(data: ServerData, name: string, place: string, windows = os() === "windows"): { server: ToolServer; ignored?: string } {
-  if (data.type === "http") return { server: { type: "http", name, url: data.url, headers: data.headers } };
+export function serverFor(data: ServerData, name: string, place: string, windows = os() === "windows"): ToolServer {
+  if (data.type === "http") return { type: "http", name, url: data.url, headers: data.headers };
   const { command, args, env, cwd } = data;
-  if (cwd === undefined || cwd === place) return { server: { type: "stdio", name, command, args, env } };
-  if (windows) return { server: { type: "stdio", name, command, args, env }, ignored: t("The tool server “{0}” does not run in {1}, where its extension wants it, because agents cannot be told that.", data.label, cwd) };
-  return { server: { type: "stdio", name, command: "/bin/sh", args: ["-c", 'cd "$0" && exec "$@"', cwd, command, ...args], env } };
+  if (cwd === undefined || cwd === place) return { type: "stdio", name, command, args, env };
+  // The line is in a variable because every agent would put the quotes in it in a way that cmd does not know.
+  if (windows) return { type: "stdio", name, command: "cmd.exe", args: ["/d", "/c", "%TWOMINAL_CMD_LINE%"], env: { ...env, TWOMINAL_CMD_LINE: `cd /d ${quoted(cwd, "cmd")} && ${lineOf([command, ...args], "cmd")}` } };
+  return { type: "stdio", name, command: "/bin/sh", args: ["-c", 'cd "$0" && exec "$@"', cwd, command, ...args], env };
 }
 
 /** The tool servers of extensions, for an agent that works in `place`. `taken`: the names of the others that it gets. */
 export async function extensionServers(place: string, taken: Iterable<string>): Promise<{ servers: ToolServer[]; skipped: string[] }> {
   const servers: ToolServer[] = [];
-  const skipped: string[] = [];
-  if (!isOn() || !contributedServers.peek().length) return { servers, skipped };
+  if (!isOn() || !contributedServers.peek().length) return { servers, skipped: [] };
   let found: ServersData[];
   try {
     found = await (await aiHost()).toolServers(tokenOf(AbortSignal.timeout(SERVERS_LIMIT)));
@@ -116,14 +117,12 @@ export async function extensionServers(place: string, taken: Iterable<string>): 
     return { servers, skipped: [t("The tool servers of extensions are not used: {0}", errorMessage(error))] };
   }
   const names = new Set(taken);
-  for (const { extension, servers: own } of found) {
+  for (const { servers: own } of found) {
     for (const data of own) {
       const name = serverName(data.label, names);
       names.add(name);
-      const { server, ignored } = serverFor(data, name, place);
-      servers.push(server);
-      if (ignored) skipped.push(`${nameOf(extension)}: ${ignored}`);
+      servers.push(serverFor(data, name, place));
     }
   }
-  return { servers, skipped };
+  return { servers, skipped: [] };
 }

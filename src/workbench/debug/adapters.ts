@@ -4,6 +4,7 @@
 // `twominal.debug.adapters` adds.
 
 import { computed, signal } from "@preact/signals";
+import { isMac, isWindows } from "../../base/os";
 import { toDisposable, type Disposable } from "../../base/event";
 import { t } from "../../base/l10n";
 import { debugFindAdapter, type AdapterLaunch } from "../../platform/ipc";
@@ -195,8 +196,8 @@ export function unsupportedType(type: string): { message: string; search?: strin
   if (extension) return { message: `${base} ${t("It needs the {0} extension.", extension)}`, search: extension };
   const microsoft = MICROSOFT_TYPES[type];
   if (microsoft) return { message: [base, t("It comes from the {0} extension, whose license allows it only in Microsoft's own products.", microsoft), ...(microsoft === "C/C++" ? [t("lldb-dap and CodeLLDB debug the same programs.")] : [])].join(" ") };
-  if (type === "lldb-dap" || type === "lldb-vscode") return { message: `${base} ${t("lldb-dap was not found: install Xcode or the Command Line Tools, or LLVM, or put lldb-dap on your PATH.")}` };
-  if (type === "debugpy" || type === "python") return { message: `${base} ${t("debugpy was not found: install the Python Debugger extension, or run `python3 -m pip install debugpy`.")}`, search: t("Python Debugger") };
+  if (type === "lldb-dap" || type === "lldb-vscode") return { message: `${base} ${isMac() ? t("lldb-dap was not found: install Xcode or the Command Line Tools, or LLVM, or put lldb-dap on your PATH.") : t("lldb-dap was not found: install LLVM, or put lldb-dap on your PATH.")}` };
+  if (type === "debugpy" || type === "python") return { message: `${base} ${t("debugpy was not found: install the Python Debugger extension, or run `{0} -m pip install debugpy`.", isWindows() ? "py" : "python3")}`, search: t("Python Debugger") };
   if (type === "go") return { message: `${base} ${t("Delve was not found: install the Go extension, or run `go install github.com/go-delve/delve/cmd/dlv@latest`.")}`, search: "Go" };
   return { message: `${base} ${t('Install an extension for it, or add its adapter to the "twominal.debug.adapters" setting.')}`, search: type };
 }

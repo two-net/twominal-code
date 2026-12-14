@@ -46,7 +46,15 @@ fn arrange(
 ) -> Option<(Vec<String>, Variables)> {
     let name = Path::new(program).file_name()?.to_string_lossy();
     let name = name.strip_suffix(".exe").unwrap_or(&name).to_lowercase();
-    let file = |name: &str| folder.join(name).to_string_lossy().into_owned();
+    let path = |name: &str| folder.join(name).to_string_lossy().into_owned();
+    // Unix shells on Windows, such as Git Bash, want "/" between folders.
+    let file = |name: &str| {
+        if cfg!(windows) {
+            path(name).replace('\\', "/")
+        } else {
+            path(name)
+        }
+    };
     let only = |known: &[&str]| args.iter().all(|arg| known.contains(&arg.as_str()));
     let is_login = args.iter().any(|arg| arg == "-l" || arg == "--login");
     let same = args.to_vec();
@@ -74,7 +82,7 @@ fn arrange(
             Some(([same, more.to_vec()].concat(), Vec::new()))
         }
         "pwsh" | "powershell" if args.iter().all(|arg| is_plain_powershell(arg)) => {
-            let script = file("pwsh.ps1").replace('\'', "''");
+            let script = path("pwsh.ps1").replace('\'', "''");
             // Windows may not let scripts run at all.
             let run = format!("try {{ . '{script}' }} catch {{}}");
             let more = ["-NoExit".to_owned(), "-Command".to_owned(), run];
@@ -121,7 +129,7 @@ pub fn integrate(
     Ok(true)
 }
 
-#[cfg(all(test, unix))]
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::platform::env::which;
@@ -137,6 +145,10 @@ mod tests {
     #[test]
     fn only_plain_shells_are_arranged() {
         let folder = Path::new("/data/it's");
+        let of_powershell = folder
+            .join("pwsh.ps1")
+            .to_string_lossy()
+            .replace('\'', "''");
         let arranged = |program: &str, args: &[&str]| {
             arrange(program, &strings(args), folder, Some("/dots")).map(|(args, _)| args)
         };
@@ -158,7 +170,7 @@ mod tests {
                 "-NoLogo",
                 "-NoExit",
                 "-Command",
-                "try { . '/data/it''s/pwsh.ps1' } catch {}"
+                &format!("try {{ . '{of_powershell}' }} catch {{}}")
             ]))
         );
         assert_eq!(arranged("/bin/zsh", &["-c", "ls"]), None);
@@ -233,7 +245,12 @@ mod tests {
         args: &[&str],
         files: &[(&str, &str)],
     ) -> Option<(Shell, tempfile::TempDir)> {
-        let program = which(name)?.to_string_lossy().into_owned();
+        let program = if cfg!(windows) && name == "bash" {
+            // What is on the PATH there may start Linux.
+            "C:\\Program Files\\Git\\bin\\bash.exe".to_owned()
+        } else {
+            which(name)?.to_string_lossy().into_owned()
+        };
         let home = tempfile::tempdir().unwrap();
         for (path, text) in files {
             let path = home.path().join(path);
@@ -241,18 +258,30 @@ mod tests {
             std::fs::write(path, text).unwrap();
         }
         let mut cmd = CommandBuilder::new(&program);
-        cmd.env_clear();
+        if cfg!(windows) {
+            cmd.env("USERPROFILE", home.path());
+        } else {
+            cmd.env_clear();
+            cmd.env("PATH", "/usr/bin:/bin");
+        }
         cmd.env("HOME", home.path());
         cmd.env("XDG_CONFIG_HOME", home.path().join(".config"));
         cmd.env("XDG_DATA_HOME", home.path().join(".local"));
-        cmd.env("PATH", "/usr/bin:/bin");
         cmd.env("TERM", "xterm-256color");
         cmd.env("OLD", "old");
+        // PowerShell keeps its locks there.
+        cmd.env("TMPDIR", std::env::temp_dir());
         cmd.cwd(home.path());
         let integration = Integration {
             nonce: "n1".to_owned(),
-            env: "~ PATH /ext/bin:\n= NEW a\\\\b c;\\nd\n+ OLD +\n^ OLD -\n= BAD-NAME x\n"
-                .to_owned(),
+            env: format!(
+                "~ PATH {}\n= NEW a\\\\b c;\\nd\n+ OLD +\n^ OLD -\n= BAD-NAME x\n",
+                if cfg!(windows) {
+                    "C:\\\\ext\\\\bin;"
+                } else {
+                    "/ext/bin:"
+                }
+            ),
         };
         let data = home.path().join("app data");
         assert!(integrate(&mut cmd, &program, &strings(args), &integration, &data).unwrap());
@@ -300,15 +329,25 @@ mod tests {
         std::fs::create_dir(home.join("a b")).unwrap();
         shell.type_line("cd 'a b'");
         shell.wait_for("\x1b]633;P;Cwd=");
-        assert!(shell.wait_for("\x07").ends_with("/a b\x07"));
+        let folder = shell.wait_for("\x07").replace("\\\\", "/");
+        assert!(folder.ends_with("/a b\x07"), "{folder}");
+        // As Windows writes it, also from a Unix shell.
+        assert_eq!(folder.contains(":/"), cfg!(windows), "{folder}");
         shell.wait_for("\x1b]633;B\x07");
     }
 
     fn has_the_environment(shell: &mut Shell) {
-        let (_, output, _) = shell.run("/usr/bin/env");
+        // On Windows with the program for Unix that comes with Git.
+        let (_, output, _) = shell.run(if cfg!(windows) { "env" } else { "/usr/bin/env" });
         // The shell may have something for the terminal before the first line.
         let has = |wanted: &str| output.lines().any(|line| line.trim_end().ends_with(wanted));
-        assert!(output.contains("PATH=/ext/bin:"), "{output}");
+        // Windows has it as "Path".
+        let path = if cfg!(windows) {
+            "PATH=/C/EXT/BIN:"
+        } else {
+            "PATH=/EXT/BIN:"
+        };
+        assert!(output.to_uppercase().contains(path), "{output}");
         for wanted in ["NEW=a\\b c;", "d", "OLD=-old+"] {
             assert!(has(wanted), "no {wanted:?} in {output}");
         }
@@ -318,7 +357,8 @@ mod tests {
     #[test]
     fn zsh_says_what_it_runs() {
         let files = [
-            (".zshenv", "ZDOTDIR=$HOME/dots\n"),
+            // Ubuntu's own zshrc would ask about folders of the computer.
+            (".zshenv", "skip_global_compinit=1\nZDOTDIR=$HOME/dots\n"),
             ("dots/.zprofile", "path=(/profile $path)\n"),
             (
                 "dots/.zshrc",
@@ -389,14 +429,24 @@ mod tests {
             ".config/powershell/profile.ps1",
             "function prompt { \"$?,$LASTEXITCODE> \" }\n",
         )];
-        let Some((mut shell, home)) = shell("pwsh", &["-NoLogo"], &files) else {
-            return;
+        let names = if cfg!(windows) {
+            &["pwsh", "powershell"][..]
+        } else {
+            &["pwsh"]
         };
-        says_what_it_runs(&mut shell, home.path());
-        has_the_environment(&mut shell);
-        assert_eq!(shell.run("sh -c 'exit 3'").2, ";3");
-        shell.type_line("sh -c 'exit 4'");
-        shell.wait_for("\x1b]633;A\x07");
-        assert!(shell.wait_for("\x1b]633;B\x07").contains("False,4>"));
+        for name in names {
+            let Some((mut shell, home)) = shell(name, &["-NoLogo"], &files) else {
+                return;
+            };
+            says_what_it_runs(&mut shell, home.path());
+            has_the_environment(&mut shell);
+            assert_eq!(shell.run("sh -c 'exit 3'").2, ";3");
+            // The profile is in "Documents" on Windows, wherever that is.
+            if !cfg!(windows) {
+                shell.type_line("sh -c 'exit 4'");
+                shell.wait_for("\x1b]633;A\x07");
+                assert!(shell.wait_for("\x1b]633;B\x07").contains("False,4>"));
+            }
+        }
     }
 }

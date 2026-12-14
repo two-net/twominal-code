@@ -11,7 +11,8 @@ import { applyEdits, modify, parse, printParseErrorCode, type ParseError } from 
 import { matchGlob } from "../../base/glob";
 import { t } from "../../base/l10n";
 import { os } from "../../base/os";
-import { basename, isWindowsPath, join, resolvePath } from "../../base/paths";
+import { basename, dirname, isAbsolutePath, join, resolvePath } from "../../base/paths";
+import { runsLine } from "../../base/shells";
 import { textFiles } from "../../editor-core/textFiles";
 import { writeFileThroughEditor } from "../../editor-core/workspaceEdit";
 import { errorMessage, loginEnv, readTextFile, stat } from "../../platform/ipc";
@@ -23,6 +24,7 @@ import { editors, inputPath } from "../editor/editors";
 import { markedPaths, PROBLEMS_VIEW_ID, setMarkers } from "../markers/markers";
 import { notifications } from "../notifications/notifications";
 import { activeOutputChannel, getOutputChannel } from "../output/output";
+import { product } from "../product";
 import { quickInput, type QuickPickItem } from "../quickinput/quickinput";
 import { runForOthers } from "../commands";
 import { workspaceMemento } from "../session/session";
@@ -39,7 +41,6 @@ import {
   parseTaskFile,
   plainString,
   refersTo,
-  shellArgs,
   shellCommandLine,
   type CommandString,
   type InputConfig,
@@ -240,7 +241,7 @@ function contextFor(folder: TaskFolder | undefined, inputs: readonly InputConfig
     columnNumber: selection?.positionColumn,
     selectedText: selection && model ? model.getValueInRange(selection) : undefined,
     env: environment,
-    userHome: environment.HOME,
+    userHome: product.paths.homeDir ?? environment.HOME,
     pathSeparator: os() === "windows" ? "\\" : "/",
     defaultBuildTask: build?.label,
     config: (key, folder) => configuration.get(key, folder ? { resource: folder } : undefined),
@@ -442,9 +443,11 @@ async function plan(task: Task): Promise<CommandPlan> {
   }
   if (task.type === "typescript" && task.identity && folder) {
     const tsconfig = resolvePath(folder, String(task.identity.tsconfig));
-    const projectDir = tsconfig.slice(0, tsconfig.lastIndexOf("/")) || "/";
+    const projectDir = dirname(tsconfig);
     const exists = async (p: string) => !!(await stat(p).catch(() => undefined));
-    const local = [join(projectDir, "node_modules", ".bin", "tsc"), join(folder, "node_modules", ".bin", "tsc")];
+    // npm puts a script for Unix shells next to the one for Windows.
+    const name = os() === "windows" ? "tsc.cmd" : "tsc";
+    const local = [join(projectDir, "node_modules", ".bin", name), join(folder, "node_modules", ".bin", name)];
     let tsc = "tsc";
     for (const candidate of local) {
       if (await exists(candidate)) {
@@ -472,14 +475,12 @@ async function packageManager(folder: string | undefined): Promise<string> {
   return "npm";
 }
 
-const isAbsolute = (path: string) => path.startsWith("/") || isWindowsPath(path);
-
 /** Resolves a task's variables and starts it in a terminal. */
 async function start(task: Task, key: string, { id, set, asked }: Run): Promise<RunningTask> {
   const context = variableContext(task, set, loginEnvironment);
   const planned = await plan(task);
   let cwd = await resolveVariables(planned.cwd, context, asked);
-  if (task.folder && !isAbsolute(cwd)) cwd = resolvePath(task.folder.path, cwd);
+  if (task.folder && !isAbsolutePath(cwd)) cwd = resolvePath(task.folder.path, cwd);
   const cwdStat = await stat(cwd).catch(() => undefined);
   if (cwdStat?.kind !== "directory") throw new TaskFailed(t('The terminal shell CWD "{0}" does not exist', cwd));
   const withCwd = { ...context, cwd };
@@ -510,7 +511,7 @@ async function start(task: Task, key: string, { id, set, asked }: Run): Promise<
     program = resolved.shell.executable ?? automation!.shell;
     const configured = resolved.shell.args ?? automation?.args ?? [];
     const commandLine = shellCommandLine(resolved.command, resolved.args, program);
-    args = [...shellArgs(program, configured), commandLine];
+    args = [...runsLine(program, configured), commandLine];
     echo = commandLine;
   } else {
     program = plainString(resolved.command);
@@ -557,7 +558,7 @@ async function resolveMatchers(task: Task, context: VariableContext): Promise<Pr
     if (!task.isBackground) delete resolved.watching;
     if (typeof matcher.filePrefix === "string") {
       let prefix = resolveString(matcher.filePrefix, context);
-      if (task.folder && !isAbsolute(prefix)) prefix = resolvePath(task.folder.path, prefix);
+      if (task.folder && !isAbsolutePath(prefix)) prefix = resolvePath(task.folder.path, prefix);
       resolved.filePrefix = prefix;
     } else if (matcher.filePrefix) {
       const list = (v: string | string[] | undefined) => (v === undefined ? undefined : (Array.isArray(v) ? v : [v]).map((s) => resolveString(s, context)));

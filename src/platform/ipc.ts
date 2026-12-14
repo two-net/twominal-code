@@ -398,6 +398,8 @@ export interface SpawnedTerminal {
   args: string[];
   /** The shell runs our script. */
   integrated: boolean;
+  /** Of Windows, whose builds treat a terminal differently; null elsewhere. */
+  windowsBuild: number | null;
 }
 
 /** Starts a terminal. Output comes to `onData` as bytes; its exit code to `onExit`. */

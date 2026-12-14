@@ -3,6 +3,7 @@
 // writes goes to the window, and what is typed comes from there.
 
 import type * as vscode from "vscode";
+import { argumentsIn, lineOf } from "../../../base/shells";
 import type { EnvironmentData, ExecutionData, HostTerminals, SizeData, TerminalChange, TerminalData, TerminalOptionsData, TerminalPlaceData } from "../../protocol/terminals";
 import { asUri, fromIcon, tokenFor } from "../convert";
 import type { Extension } from "../extension";
@@ -13,13 +14,6 @@ import { Disposable, EventEmitter, reportError } from "./events";
 
 type Options = vscode.TerminalOptions | vscode.ExtensionTerminalOptions;
 const isPseudo = (options: Options): options is vscode.ExtensionTerminalOptions => "pty" in options && !!options.pty;
-
-/** An argument as a shell takes it. */
-export function quoted(argument: string, shell: string | undefined): string {
-  if (/^[\w@%+=:,./-]+$/.test(argument)) return argument;
-  if (shell === "cmd") return `"${argument.replace(/"/g, '""')}"`;
-  return shell === "pwsh" || shell === "powershell" ? `'${argument.replace(/'/g, "''")}'` : `'${argument.replace(/'/g, "'\\''")}'`;
-}
 
 /** What a command writes, for each who reads it from the time when they ask. */
 class Output {
@@ -176,7 +170,7 @@ export class Terminals {
       ...shown,
       shell: shellPath || undefined,
       // One text is a command line for Windows; elsewhere it is one argument.
-      args: typeof shellArgs === "string" ? [shellArgs] : shellArgs && Array.from(shellArgs, String),
+      args: typeof shellArgs === "string" ? (process.platform === "win32" ? argumentsIn(shellArgs, shellPath) : [shellArgs]) : shellArgs && Array.from(shellArgs, String),
       cwd: typeof cwd === "string" ? (cwd ? Uri.file(cwd) : undefined) : isUri(cwd) ? cwd : undefined,
       env: variables,
       strictEnv: !!strictEnv,
@@ -275,7 +269,7 @@ export class Terminals {
     return Object.freeze<vscode.TerminalShellIntegration>({
       cwd,
       executeCommand: (command: string, args?: string[]) => {
-        const line = args ? [command, ...args].map((one) => quoted(String(one), terminal.state.shell)).join(" ") : String(command);
+        const line = args ? lineOf([command, ...args].map(String), terminal.state.shell) : String(command);
         const key = `${terminal.id}.${++this.nextId}`;
         const execution = new Execution({ line, trusted: true, cwd });
         terminal.asked.set(key, execution);

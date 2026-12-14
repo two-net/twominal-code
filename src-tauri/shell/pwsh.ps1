@@ -32,7 +32,7 @@ $env:TWOMINAL_SHELL_NONCE = $null
 
 function global:__twominal_mark([string]$text) { "$([char]27)]633;$text$([char]7)" }
 function global:__twominal_escape([string]$text) {
-  [regex]::Replace($text, '[\;\x00-\x1f]', { param($m) if ($m.Value -eq '\') { '\\' } else { '\x{0:x2}' -f [int][char]$m.Value } })
+  [regex]::Replace($text, '[\\;\x00-\x1f]', { param($m) if ($m.Value -eq '\') { '\\' } else { '\x{0:x2}' -f [int][char]$m.Value } })
 }
 
 function global:prompt {

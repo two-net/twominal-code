@@ -7,6 +7,7 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
+#[cfg(unix)]
 use std::time::Duration;
 
 /// As VS Code's `application.shellEnvironmentResolutionTimeout`.
@@ -43,10 +44,66 @@ pub fn login_env() -> &'static HashMap<String, String> {
             }
             Err(err) => {
                 log::warn!("cannot resolve the login shell environment ({err}); using the app's");
-                std::env::vars().collect()
+                own()
             }
         }
     })
+}
+
+/// A variable of the login environment. Windows does not mind how a name is
+/// written, and has `Path` where others have `PATH`.
+pub fn login_var(name: &str) -> Option<String> {
+    let env = login_env();
+    if cfg!(windows) {
+        let same = env.iter().find(|(key, _)| key.eq_ignore_ascii_case(name));
+        return same.map(|(_, value)| value.clone());
+    }
+    env.get(name).cloned()
+}
+
+/// The user's home folder, as programs learn of it.
+pub fn home() -> Option<PathBuf> {
+    let name = if cfg!(windows) { "USERPROFILE" } else { "HOME" };
+    login_var(name).filter(|v| !v.is_empty()).map(Into::into)
+}
+
+/// The environment that this app was started with.
+fn own() -> HashMap<String, String> {
+    let env = std::env::vars_os()
+        .filter_map(|(key, value)| Some((key.into_string().ok()?, value.into_string().ok()?)))
+        .collect();
+    if cfg!(target_os = "linux") {
+        without_image(env)
+    } else {
+        env
+    }
+}
+
+/// An AppImage starts with variables that make this app use the libraries in
+/// it. Programs of the user have to use their own.
+fn without_image(mut env: HashMap<String, String>) -> HashMap<String, String> {
+    let Some(image) = env.remove("APPDIR").filter(|dir| dir.len() > 1) else {
+        return env;
+    };
+    for name in ["APPIMAGE", "ARGV0", "OWD", "APPIMAGE_UUID"] {
+        env.remove(name);
+    }
+    // Set for the app as a whole, without naming a folder.
+    for name in ["GDK_BACKEND", "GTK_THEME", "GTK_IM_MODULE_FILE"] {
+        env.remove(name);
+    }
+    env.into_iter()
+        .filter_map(|(name, value)| {
+            if !value.contains(&image) {
+                return Some((name, value));
+            }
+            let rest: Vec<&str> = value
+                .split(':')
+                .filter(|part| !part.starts_with(&image) && !part.is_empty())
+                .collect();
+            (!rest.is_empty()).then(|| (name, rest.join(":")))
+        })
+        .collect()
 }
 
 /// The login environment, for `${env:NAME}` in tasks and launch configurations.
@@ -61,7 +118,11 @@ pub async fn env_login() -> HashMap<String, String> {
 pub fn user_shell() -> String {
     #[cfg(windows)]
     {
-        "powershell.exe".to_owned()
+        // As VS Code: the newer PowerShell, if there is one.
+        which("pwsh")
+            .or_else(|| which("powershell"))
+            .map(|path| path.to_string_lossy().into_owned())
+            .unwrap_or_else(|| "powershell.exe".to_owned())
     }
     #[cfg(not(windows))]
     {
@@ -111,24 +172,34 @@ fn account_shell() -> Option<String> {
 /// Finds `program` on the login shell's PATH (or checks it, if it is a path).
 pub fn which(program: &str) -> Option<PathBuf> {
     let path = Path::new(program);
-    if path.components().count() > 1 {
-        return is_executable(path).then(|| path.to_path_buf());
-    }
-    let search = login_env()
-        .get("PATH")
-        .cloned()
-        .or_else(|| std::env::var("PATH").ok())?;
-    let extensions: Vec<String> = if cfg!(windows) {
-        vec![String::new(), ".exe".into(), ".cmd".into(), ".bat".into()]
+    let names = if cfg!(windows) {
+        names_on_windows(program)
     } else {
-        vec![String::new()]
+        vec![program.to_owned()]
     };
-    std::env::split_paths(&search).find_map(|dir| {
-        extensions.iter().find_map(|ext| {
-            let candidate = dir.join(format!("{program}{ext}"));
-            is_executable(&candidate).then_some(candidate)
-        })
-    })
+    let in_folder = |folder: &Path| {
+        names
+            .iter()
+            .map(|name| folder.join(name))
+            .find(|candidate| is_executable(candidate))
+    };
+    if path.components().count() > 1 {
+        return in_folder(Path::new(""));
+    }
+    let search = login_var("PATH").or_else(|| std::env::var("PATH").ok())?;
+    std::env::split_paths(&search).find_map(|dir| in_folder(&dir))
+}
+
+/// The files that a program may be, in the order of Windows. One without an
+/// extension cannot run there: Node.js has an `npm` for Unix shells next to
+/// `npm.cmd`.
+fn names_on_windows(program: &str) -> Vec<String> {
+    const RUNNABLE: [&str; 4] = [".com", ".exe", ".bat", ".cmd"];
+    let lower = program.to_ascii_lowercase();
+    let as_it_is = RUNNABLE.iter().any(|end| lower.ends_with(end));
+    let itself = as_it_is.then(|| program.to_owned());
+    let longer = RUNNABLE.iter().map(|end| format!("{program}{end}"));
+    itself.into_iter().chain(longer).collect()
 }
 
 fn is_executable(path: &Path) -> bool {
@@ -140,7 +211,8 @@ fn is_executable(path: &Path) -> bool {
     }
     #[cfg(not(unix))]
     {
-        path.is_file()
+        // What the Store installs is a link of a kind that can be run but not followed.
+        path.is_file() || path.symlink_metadata().is_ok_and(|m| m.is_file())
     }
 }
 
@@ -153,6 +225,8 @@ fn resolve() -> Result<HashMap<String, String>, String> {
     let script = format!("printf '%s' '{MARKER}'; /usr/bin/env -0");
     let mut child = Command::new(&shell)
         .args(["-i", "-l", "-c", &script])
+        .env_clear()
+        .envs(own())
         .env(RESOLVING, "1")
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -181,7 +255,7 @@ fn resolve() -> Result<HashMap<String, String>, String> {
 
 #[cfg(not(unix))]
 fn resolve() -> Result<HashMap<String, String>, String> {
-    Ok(std::env::vars().collect())
+    Ok(own())
 }
 
 /// Reads `env -0` output after the marker.
@@ -212,10 +286,59 @@ fn parse(output: &[u8]) -> Result<HashMap<String, String>, String> {
     Ok(env)
 }
 
-#[cfg(all(test, unix))]
+#[cfg(test)]
 mod tests {
     use super::*;
 
+    #[test]
+    fn an_app_image_keeps_its_variables_to_itself() {
+        let env = |entries: &[(&str, &str)]| -> HashMap<String, String> {
+            let own = |(a, b): &(&str, &str)| ((*a).to_owned(), (*b).to_owned());
+            entries.iter().map(own).collect()
+        };
+        let given = env(&[
+            ("APPDIR", "/tmp/.mount_x"),
+            ("APPIMAGE", "/home/me/T.AppImage"),
+            ("GDK_BACKEND", "x11"),
+            ("GTK_PATH", "/tmp/.mount_x/usr/lib/gtk-3.0"),
+            ("XDG_DATA_DIRS", "/tmp/.mount_x/usr/share:/usr/share::"),
+            ("PATH", "/tmp/.mount_x/usr/bin:/usr/bin:/bin"),
+            ("HOME", "/home/me"),
+        ]);
+        let left = env(&[
+            ("XDG_DATA_DIRS", "/usr/share"),
+            ("PATH", "/usr/bin:/bin"),
+            ("HOME", "/home/me"),
+        ]);
+        assert_eq!(without_image(given), left);
+        let usual = env(&[("GDK_BACKEND", "wayland"), ("PATH", "/usr/bin")]);
+        assert_eq!(without_image(usual.clone()), usual);
+    }
+
+    #[test]
+    fn a_script_for_other_shells_is_no_program_on_windows() {
+        assert_eq!(
+            names_on_windows("npm"),
+            ["npm.com", "npm.exe", "npm.bat", "npm.cmd"]
+        );
+        assert_eq!(names_on_windows("Node.EXE")[0], "Node.EXE");
+        assert_eq!(names_on_windows("python3.12")[1], "python3.12.exe");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn finds_programs_on_the_path() {
+        let found = which("cmd").unwrap();
+        assert!(found.is_absolute() && found.extension().is_some());
+        let full = r"C:\Windows\System32\cmd";
+        assert_eq!(which(full), Some(PathBuf::from(format!("{full}.exe"))));
+        assert!(which("surely-not-a-real-program-name").is_none());
+        assert!(login_var("path").is_some());
+        assert!(home().unwrap().is_dir());
+        assert!(Path::new(&user_shell()).is_file());
+    }
+
+    #[cfg(unix)]
     #[test]
     fn parses_env_output_after_banner_noise() {
         let mut output = b"Welcome!\nsome banner".to_vec();
@@ -238,6 +361,7 @@ mod tests {
         assert!(Path::new(&shell).is_file(), "{shell}");
     }
 
+    #[cfg(unix)]
     #[test]
     fn finds_programs_on_the_path() {
         assert!(which("sh").is_some());

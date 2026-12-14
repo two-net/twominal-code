@@ -18,7 +18,7 @@ use std::collections::HashMap;
 use std::io::{self, Read, Write};
 use std::net::{Ipv4Addr, Shutdown, TcpListener, TcpStream};
 use std::path::PathBuf;
-use std::process::{Child, Stdio};
+use std::process::Stdio;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -28,7 +28,7 @@ use serde::Serialize;
 use tauri::ipc::{Channel, InvokeBody, InvokeResponseBody, Request};
 use tauri::{AppHandle, Manager, Runtime, State, WebviewWindow};
 
-use super::child::{self, Ending, Signal};
+use super::child::{self, Ending, Program, Signal};
 use super::env;
 use super::error::{Error, Result};
 use super::paths::{spelled, AppPaths};
@@ -69,7 +69,7 @@ struct Running {
     id: u32,
     input: Sender<Vec<u8>>,
     link: Arc<Link>,
-    child: Arc<Mutex<Child>>,
+    child: Arc<Mutex<Program>>,
 }
 
 #[derive(Default)]
@@ -239,7 +239,7 @@ fn serve(
 }
 
 /// Waits for the process to end. One that its window has left is made to.
-fn wait(child: &Arc<Mutex<Child>>, link: &Link) -> HostEvent {
+fn wait(child: &Arc<Mutex<Program>>, link: &Link) -> HostEvent {
     let ending = Ending::of(child);
     let mut left: Option<Instant> = None;
     let status = loop {
@@ -317,13 +317,10 @@ pub async fn extension_host_start<R: Runtime>(
             &app.state::<AppPaths>().home_dir,
             &HashMap::from([(ADDRESS_ENV.into(), format!("{port}:{token}"))]),
         );
-        child::own_group(&mut cmd);
-        let mut process = cmd
-            .stdin(Stdio::null())
+        cmd.stdin(Stdio::null())
             .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
-            .map_err(failed)?;
+            .stderr(Stdio::piped());
+        let mut process = child::spawn_group(&mut cmd).map_err(failed)?;
         let (stdout, stderr) = (process.stdout.take(), process.stderr.take());
         let child = Arc::new(Mutex::new(process));
         let link = Arc::new(Link::default());

@@ -4,6 +4,7 @@
 import { h } from "preact";
 import { t } from "../../base/l10n";
 import { isMac, isWindows, os } from "../../base/os";
+import { lineOf } from "../../base/shells";
 import { registerReadable } from "../accessibility/readable";
 import { openAsText } from "../accessibility/readAsText";
 import { registerCommand } from "../commands";
@@ -494,19 +495,13 @@ function registerTerminalCommands(): void {
     }
     const instance = await activeOrNew();
     showTerminal(instance, true);
-    instance.sendText(quotePath(path), true);
+    instance.sendText(lineOf([path], await instance.shellPath()), true);
   });
   command("workbench.action.terminal.sendSequence", undefined, async (args) => {
     const text = (args as { text?: unknown } | undefined)?.text;
     if (typeof text !== "string") return;
     (await activeOrNew()).sendData(text);
   });
-}
-
-/** A path as a shell argument. */
-function quotePath(path: string): string {
-  if (/^[\w@%+=:,./-]+$/.test(path)) return path;
-  return isWindows() ? `"${path}"` : `'${path.replace(/'/g, "'\\''")}'`;
 }
 
 export function startTerminal(): void {

@@ -1,9 +1,9 @@
 // Debug adapters that the host runs (SRS EXT-6), as real programs.
 
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { removeFolder, temporaryFolder } from "../../temporary.node";
 import type { AdapterData } from "../protocol/debug";
 import { declaredAdapter } from "./api/debug";
 import { DapReader, dapFrame } from "./dapStream";
@@ -13,11 +13,11 @@ import { TOY_ADAPTER } from "./toyAdapter.node";
 let folder: string;
 let program: string;
 beforeAll(async () => {
-  folder = await mkdtemp(join(tmpdir(), "twominal-adapter-"));
+  folder = await temporaryFolder("adapter");
   program = join(folder, "toy.cjs");
   await writeFile(program, TOY_ADAPTER);
 });
-afterAll(() => rm(folder, { recursive: true, force: true }));
+afterAll(() => removeFolder(folder));
 
 describe("messages in a stream", () => {
   it("come out whole, wherever the bytes are cut", () => {
@@ -98,9 +98,9 @@ describe("an adapter", () => {
 describe("an adapter in a manifest", () => {
   const manifest = (debugger_: object) => ({ contributes: { debuggers: [{ type: "other" }, { type: "toy", ...debugger_ }] } });
   it("is a program of the extension, maybe for a runtime", () => {
-    expect(declaredAdapter(manifest({ program: "./out/adapter.js", runtime: "node", runtimeArgs: ["--x"], args: ["a"] }), "/ext", "toy")).toEqual({ kind: "executable", command: "node", args: ["--x", "/ext/out/adapter.js", "a"] });
-    expect(declaredAdapter(manifest({ program: "bin/adapter", windows: { program: "bin/adapter.exe" }, osx: { args: ["mac"] } }), "/ext", "toy", "win32")).toEqual({ kind: "executable", command: "/ext/bin/adapter.exe", args: [] });
-    expect(declaredAdapter(manifest({ program: "bin/adapter", osx: { args: ["mac"] } }), "/ext", "toy", "darwin")).toEqual({ kind: "executable", command: "/ext/bin/adapter", args: ["mac"] });
+    expect(declaredAdapter(manifest({ program: "./out/adapter.js", runtime: "node", runtimeArgs: ["--x"], args: ["a"] }), "/ext", "toy")).toEqual({ kind: "executable", command: "node", args: ["--x", join("/ext/out/adapter.js"), "a"] });
+    expect(declaredAdapter(manifest({ program: "bin/adapter", windows: { program: "bin/adapter.exe" }, osx: { args: ["mac"] } }), "/ext", "toy", "win32")).toEqual({ kind: "executable", command: join("/ext/bin/adapter.exe"), args: [] });
+    expect(declaredAdapter(manifest({ program: "bin/adapter", osx: { args: ["mac"] } }), "/ext", "toy", "darwin")).toEqual({ kind: "executable", command: join("/ext/bin/adapter"), args: ["mac"] });
     expect(declaredAdapter(manifest({}), "/ext", "toy")).toBeUndefined();
     expect(declaredAdapter({}, "/ext", "toy")).toBeUndefined();
   });

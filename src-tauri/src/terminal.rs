@@ -45,6 +45,23 @@ struct Session {
     killer: Box<dyn ChildKiller + Send + Sync>,
 }
 
+impl Session {
+    /// Ends the shell, and closes the terminal.
+    fn end(mut self) -> std::io::Result<()> {
+        let killed = self.killer.kill();
+        self.close();
+        killed
+    }
+
+    /// Windows closes a terminal once its last output is read, and ends what
+    /// still runs in there. Nobody here may wait for that.
+    fn close(self) {
+        if cfg!(windows) {
+            std::thread::spawn(move || drop(self));
+        }
+    }
+}
+
 #[derive(Default)]
 pub struct Terminals {
     sessions: Mutex<HashMap<u32, Session>>,
@@ -72,8 +89,8 @@ impl Terminals {
             .map(|(id, _)| *id)
             .collect();
         for id in ids {
-            if let Some(mut session) = sessions.remove(&id) {
-                let _ = session.killer.kill();
+            if let Some(session) = sessions.remove(&id) {
+                let _ = session.end();
             }
         }
     }
@@ -130,15 +147,75 @@ pub struct Spawned {
     pub args: Vec<String>,
     /// The shell runs our script.
     pub integrated: bool,
+    /// Of Windows, whose builds treat a terminal differently.
+    pub windows_build: Option<u32>,
+}
+
+#[cfg(not(windows))]
+fn windows_build() -> Option<u32> {
+    None
+}
+
+#[cfg(windows)]
+fn windows_build() -> Option<u32> {
+    use windows_sys::Wdk::System::SystemServices::RtlGetVersion;
+    use windows_sys::Win32::System::SystemInformation::OSVERSIONINFOW;
+    let mut version = OSVERSIONINFOW {
+        dwOSVersionInfoSize: size_of::<OSVERSIONINFOW>() as u32,
+        // SAFETY: only numbers and an array of them.
+        ..unsafe { std::mem::zeroed() }
+    };
+    // SAFETY: the struct is ours and says how large it is.
+    (unsafe { RtlGetVersion(&mut version) } == 0).then_some(version.dwBuildNumber)
+}
+
+/// What cmd is to run, in a variable. It reads quotes in a way of its own, so
+/// a line with some cannot be an argument like those of other programs.
+const CMD_LINE: &str = "TWOMINAL_CMD_LINE";
+
+/// The arguments of cmd with the line after "/c" or "/k" taken out, and that
+/// line. None if it is no line that cmd would misread.
+fn line_for_cmd(program: &str, args: &[String]) -> Option<(Vec<String>, String)> {
+    let name = program.rsplit(['\\', '/']).next()?.to_lowercase();
+    if name.strip_suffix(".exe").unwrap_or(&name) != "cmd" {
+        return None;
+    }
+    let at = args
+        .iter()
+        .position(|arg| ["/c", "/k"].contains(&arg.to_lowercase().as_str()))?;
+    let line = args[at + 1..].join(" ");
+    if !line.contains('"') {
+        return None;
+    }
+    let mut args = args[..=at].to_vec();
+    args.push(format!("%{CMD_LINE}%"));
+    Some((args, line))
+}
+
+/// `%NAME%` as cmd replaces it. It does not look at what comes from a variable once more.
+fn expand_for_cmd(line: &str, lookup: impl Fn(&str) -> Option<String>) -> String {
+    let mut out = String::with_capacity(line.len());
+    let mut rest = line;
+    while let Some(start) = rest.find('%') {
+        out.push_str(&rest[..start]);
+        rest = &rest[start..];
+        let value = rest[1..]
+            .find('%')
+            .and_then(|len| Some((len + 2, lookup(&rest[1..=len])?)));
+        let (len, text) = value.unwrap_or((1, "%".to_owned()));
+        out.push_str(&text);
+        rest = &rest[len..];
+    }
+    out.push_str(rest);
+    out
 }
 
 /// The shell to run and its arguments: the user's login shell by default
 /// (with `-l` on macOS, as VS Code does).
 pub fn default_shell() -> (String, Vec<String>) {
-    let shell = env::login_env()
-        .get("SHELL")
-        .cloned()
-        .filter(|s| !s.is_empty())
+    // Windows has none. What is there comes from a Unix shell, with a name that only that knows.
+    let shell = env::login_var("SHELL")
+        .filter(|s| !s.is_empty() && !cfg!(windows))
         .unwrap_or_else(env::user_shell);
     let args = if cfg!(target_os = "macos") {
         vec!["-l".to_owned()]
@@ -206,9 +283,20 @@ fn command(options: &SpawnOptions, version: &str) -> (CommandBuilder, String, Ve
         .cwd
         .clone()
         .filter(|dir| dir.is_dir())
-        .or_else(|| env::login_env().get("HOME").map(PathBuf::from))
-        .unwrap_or_else(|| PathBuf::from("/"));
+        .or_else(env::home)
+        .unwrap_or_else(|| PathBuf::from(std::path::MAIN_SEPARATOR_STR));
     cmd.cwd(cwd);
+    if cfg!(windows) {
+        if let Some((args, line)) = line_for_cmd(&program, &args) {
+            let line = expand_for_cmd(&line, |name| {
+                cmd.get_env(name).map(|v| v.to_string_lossy().into_owned())
+            });
+            let argv = cmd.get_argv_mut();
+            argv.truncate(1);
+            argv.extend(args.into_iter().map(Into::into));
+            cmd.env(CMD_LINE, line);
+        }
+    }
     (cmd, program, args)
 }
 
@@ -280,7 +368,7 @@ pub async fn terminal_spawn<R: Runtime>(
         }
         None => false,
     };
-    let mut child = pair
+    let child = pair
         .slave
         .spawn_command(cmd)
         .map_err(|e| format!("cannot start {program}: {e}"))?;
@@ -324,7 +412,8 @@ pub async fn terminal_spawn<R: Runtime>(
             match reader.read(&mut buffer) {
                 Ok(0) => break,
                 Ok(n) => {
-                    if read.send(buffer[..n].to_vec()).is_err() {
+                    // Windows cannot close a terminal while its output is not read.
+                    if read.send(buffer[..n].to_vec()).is_err() && !cfg!(windows) {
                         break;
                     }
                 }
@@ -336,15 +425,27 @@ pub async fn terminal_spawn<R: Runtime>(
     });
 
     let app_handle = app.clone();
+    let end = move || {
+        let mut child = child;
+        let code = child.wait().ok().map(|status| status.exit_code() as i32);
+        if let Some(session) = app_handle.state::<Terminals>().lock().remove(&id) {
+            session.close();
+        }
+        code
+    };
+    // On Windows the output goes on until we close the terminal, so its shell is waited for.
+    #[cfg(windows)]
+    let end = {
+        let ending = std::thread::spawn(end);
+        move || ending.join().ok().flatten()
+    };
     std::thread::spawn(move || {
         forward(&output, |bytes| {
             on_data.send(InvokeResponseBody::Raw(bytes)).is_ok()
         });
         // Then nobody has to read any more.
         drop(output);
-        let code = child.wait().ok().map(|status| status.exit_code() as i32);
-        app_handle.state::<Terminals>().lock().remove(&id);
-        let _ = on_exit.send(code);
+        let _ = on_exit.send(end());
     });
 
     Ok(Spawned {
@@ -353,6 +454,7 @@ pub async fn terminal_spawn<R: Runtime>(
         shell: program,
         args,
         integrated,
+        windows_build: windows_build(),
     })
 }
 
@@ -390,10 +492,10 @@ pub fn terminal_resize(
 
 #[tauri::command]
 pub fn terminal_kill(terminals: State<'_, Terminals>, id: u32) -> Result<(), String> {
-    if let Some(mut session) = terminals.lock().remove(&id) {
-        session.killer.kill().map_err(|e| e.to_string())?;
+    match terminals.lock().remove(&id) {
+        Some(session) => session.end().map_err(|e| e.to_string()),
+        None => Ok(()),
     }
-    Ok(())
 }
 
 #[derive(Debug, Default, Serialize)]
@@ -401,7 +503,8 @@ pub fn terminal_kill(terminals: State<'_, Terminals>, id: u32) -> Result<(), Str
 pub struct ProcessInfo {
     /// The program in the foreground ("zsh", "node"), for the tab title.
     pub name: Option<String>,
-    /// The shell's current folder.
+    /// The shell's current folder. Windows does not say it of another
+    /// program; there the shell itself does (`shell`).
     pub cwd: Option<String>,
 }
 
@@ -418,11 +521,76 @@ pub fn terminal_process(terminals: State<'_, Terminals>, id: u32) -> ProcessInfo
             cwd: pid.and_then(|pid| process_cwd(pid as libc::pid_t)),
         }
     }
-    #[cfg(not(unix))]
+    #[cfg(windows)]
     {
-        let _ = (terminals, id);
-        ProcessInfo::default()
+        let shell = terminals.with(id, |s| s.pid).ok().flatten();
+        ProcessInfo {
+            name: shell.and_then(|shell| youngest(&processes(), shell)),
+            cwd: None,
+        }
     }
+}
+
+#[cfg(any(windows, test))]
+struct Process {
+    id: u32,
+    parent: u32,
+    name: String,
+}
+
+/// The program in the foreground. Windows does not know one, so it is what
+/// the shell started last, and what that started.
+#[cfg(any(windows, test))]
+fn youngest(all: &[Process], shell: u32) -> Option<String> {
+    let mut at = all.iter().find(|p| p.id == shell)?;
+    // Ids are used again, so a child could seem to have started its parent.
+    for _ in 0..all.len() {
+        let mut started = all
+            .iter()
+            .filter(|p| p.parent == at.id && p.id != at.id)
+            // The terminal's own part, which each program in a window without one has.
+            .filter(|p| !["conhost.exe", "OpenConsole.exe"].contains(&p.name.as_str()));
+        match started.next_back() {
+            Some(next) => at = next,
+            None => break,
+        }
+    }
+    let name = at.name.strip_suffix(".exe").unwrap_or(&at.name);
+    Some(name.to_owned())
+}
+
+/// What runs on this computer, the oldest first as far as Windows orders it.
+#[cfg(windows)]
+fn processes() -> Vec<Process> {
+    use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
+    use windows_sys::Win32::Foundation::INVALID_HANDLE_VALUE;
+    use windows_sys::Win32::System::Diagnostics::ToolHelp::{
+        CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W,
+        TH32CS_SNAPPROCESS,
+    };
+    let mut found = Vec::new();
+    // SAFETY: the handle is new and ours, and the entry says how large it is.
+    unsafe {
+        let handle = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+        if handle == INVALID_HANDLE_VALUE {
+            return found;
+        }
+        let list = OwnedHandle::from_raw_handle(handle);
+        let mut entry: PROCESSENTRY32W = std::mem::zeroed();
+        entry.dwSize = std::mem::size_of::<PROCESSENTRY32W>() as u32;
+        let mut more = Process32FirstW(list.as_raw_handle(), &mut entry);
+        while more != 0 {
+            let name = &entry.szExeFile;
+            let end = name.iter().position(|&c| c == 0).unwrap_or(name.len());
+            found.push(Process {
+                id: entry.th32ProcessID,
+                parent: entry.th32ParentProcessID,
+                name: String::from_utf16_lossy(&name[..end]),
+            });
+            more = Process32NextW(list.as_raw_handle(), &mut entry);
+        }
+    }
+    found
 }
 
 /// A page that reloads starts over: the terminals it had end.
@@ -437,7 +605,7 @@ pub async fn terminal_which(programs: Vec<String>) -> Vec<Option<String>> {
     programs
         .iter()
         .map(|p| {
-            let p = expand_env(p, |name| env::login_env().get(name).cloned());
+            let p = expand_env(p, env::login_var);
             env::which(&p).map(|path| path.to_string_lossy().into_owned())
         })
         .collect()
@@ -502,9 +670,165 @@ fn process_cwd(pid: libc::pid_t) -> Option<String> {
         .map(|p| p.to_string_lossy().into_owned())
 }
 
-#[cfg(all(test, unix))]
+#[cfg(test)]
 mod tests {
     use super::*;
+    use tauri::{WebviewUrl, WebviewWindowBuilder};
+
+    /// Runs a command in a terminal as a window does: what it writes, how it
+    /// ends, and whether it is gone from the list then.
+    fn run_in_terminal(shell: &str, args: &[&str]) -> (String, Option<i32>, bool) {
+        let app = tauri::test::mock_builder()
+            .manage(Terminals::default())
+            .build(tauri::test::mock_context(tauri::test::noop_assets()))
+            .unwrap();
+        let window = WebviewWindowBuilder::new(&app, "main", WebviewUrl::default())
+            .build()
+            .unwrap();
+        let (data, output) = mpsc::channel();
+        let (exit, ended) = mpsc::channel();
+        let options = SpawnOptions {
+            shell: Some(shell.to_owned()),
+            args: Some(args.iter().map(|arg| (*arg).to_owned()).collect()),
+            cols: 80,
+            rows: 24,
+            ..Default::default()
+        };
+        let spawned = tauri::async_runtime::block_on(terminal_spawn(
+            app.handle().clone(),
+            window,
+            options,
+            Channel::new(move |body| {
+                if let InvokeResponseBody::Raw(bytes) = body {
+                    let _ = data.send(bytes);
+                }
+                Ok(())
+            }),
+            Channel::new(move |body| {
+                let _ = exit.send(body.deserialize::<Option<i32>>().unwrap());
+                Ok(())
+            }),
+        ))
+        .unwrap();
+        // Windows asks where the cursor is, before anything else.
+        if cfg!(windows) {
+            terminal_write(app.state(), spawned.id, "\x1b[1;1R".into()).unwrap();
+        }
+        let code = ended.recv_timeout(Duration::from_secs(60)).unwrap();
+        let gone = app.state::<Terminals>().lock().is_empty();
+        let text = output.try_iter().collect::<Vec<_>>().concat();
+        (String::from_utf8_lossy(&text).into_owned(), code, gone)
+    }
+
+    #[test]
+    fn cmd_gets_a_line_with_quotes_as_it_is() {
+        let args = |args: &[&str]| args.iter().map(|arg| (*arg).to_owned()).collect::<Vec<_>>();
+        let line = |program: &str, words: &[&str]| line_for_cmd(program, &args(words));
+        assert_eq!(
+            line(r"C:\Windows\System32\cmd.exe", &["/d", "/C", "\"a b\" c"]),
+            Some((
+                args(&["/d", "/C", "%TWOMINAL_CMD_LINE%"]),
+                "\"a b\" c".to_owned()
+            ))
+        );
+        assert_eq!(line("cmd", &["/d", "/c", "echo hi"]), None);
+        assert_eq!(line("cmd", &[]), None);
+        assert_eq!(line("pwsh", &["/c", "\"a\""]), None);
+        let lookup = |name: &str| (name == "A").then(|| "%B%".to_owned());
+        assert_eq!(
+            expand_for_cmd("%A% 5% %C%%A% 100%", lookup),
+            "%B% 5% %C%%B% 100%"
+        );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn cmd_runs_a_line_with_quotes_and_pipes() {
+        let folder = tempfile::tempdir().unwrap();
+        let script = folder.path().join("a b.cmd");
+        std::fs::write(&script, "@echo [%~1] [%OS%]\r\n").unwrap();
+        let line = format!(
+            "\"{}\" \"x  y\" | findstr \"x\" & echo %OS%& exit 4",
+            script.display()
+        );
+        let (text, code, _) = run_in_terminal("cmd", &["/d", "/c", &line]);
+        assert!(text.contains("[x  y] [Windows_NT]"), "{text:?}");
+        assert_eq!(code, Some(4));
+        let (text, code, _) = run_in_terminal(
+            "powershell",
+            &[
+                "-NoProfile",
+                "-Command",
+                "Write-Output 'a  b' \"c d\"; exit 5",
+            ],
+        );
+        assert!(text.contains("a  b") && text.contains("c d"), "{text:?}");
+        assert_eq!(code, Some(5));
+    }
+
+    #[test]
+    fn a_terminal_says_when_its_shell_has_ended() {
+        let (shell, args) = if cfg!(windows) {
+            ("cmd", ["/d", "/c", "echo first & echo last & exit 3"])
+        } else {
+            ("sh", ["-e", "-c", "echo first; echo last; exit 3"])
+        };
+        let (text, code, gone) = run_in_terminal(shell, &args);
+        assert!(text.contains("first") && text.contains("last"), "{text:?}");
+        assert_eq!(code, Some(3));
+        assert!(gone);
+    }
+
+    /// The shell ends long before all of this is read.
+    #[test]
+    fn no_output_is_lost_when_the_shell_ends() {
+        let (shell, args) = if cfg!(windows) {
+            let script = "1..3000 | % { \"line $_ of it\" }";
+            ("powershell", vec!["-NoProfile", "-Command", script])
+        } else {
+            let script = "i=1; while [ $i -le 3000 ]; do echo line $i of it; i=$((i+1)); done";
+            ("sh", vec!["-c", script])
+        };
+        let (text, code, _) = run_in_terminal(shell, &args);
+        assert_eq!(code, Some(0));
+        for line in ["line 1 of it", "line 1500 of it", "line 3000 of it"] {
+            assert!(text.contains(line), "no {line:?}");
+        }
+    }
+
+    #[test]
+    fn the_program_in_the_foreground_is_the_last_one_started() {
+        let process = |id, parent, name: &str| Process {
+            id,
+            parent,
+            name: name.to_owned(),
+        };
+        let all = [
+            process(4, 4, "System"),
+            process(10, 4, "explorer.exe"),
+            process(20, 10, "pwsh.exe"),
+            process(21, 20, "conhost.exe"),
+            process(30, 20, "git.exe"),
+            process(40, 20, "npm.cmd"),
+            process(41, 40, "node.exe"),
+            process(50, 60, "a.exe"),
+            process(60, 50, "b.exe"),
+        ];
+        assert_eq!(youngest(&all, 20).as_deref(), Some("node"));
+        assert_eq!(youngest(&all, 41).as_deref(), Some("node"));
+        assert_eq!(youngest(&all[..4], 20).as_deref(), Some("pwsh"));
+        assert_eq!(youngest(&all, 99), None);
+        // One that seems to have started what it was started by.
+        assert!(youngest(&all, 50).is_some());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn the_list_of_processes_has_this_one() {
+        let own = std::process::id();
+        let name = processes().into_iter().find(|p| p.id == own).unwrap().name;
+        assert!(name.ends_with(".exe"), "{name}");
+    }
 
     /// What arrives, if this is written as fast as it goes.
     fn messages(pieces: Vec<Vec<u8>>) -> Vec<Vec<u8>> {
@@ -553,6 +877,7 @@ mod tests {
         assert!(read.send(vec![2]).is_err());
     }
 
+    #[cfg(unix)]
     #[test]
     fn the_command_has_the_terminal_variables() {
         let mut env = HashMap::new();
@@ -614,6 +939,7 @@ mod tests {
         assert_eq!(expand_env("plain ${env:PATH", lookup), "plain ${env:PATH");
     }
 
+    #[cfg(unix)]
     #[test]
     fn reads_a_process_name_and_folder() {
         let pid = std::process::id() as libc::pid_t;
@@ -625,6 +951,7 @@ mod tests {
         assert_eq!(reported, cwd);
     }
 
+    #[cfg(unix)]
     #[test]
     fn a_pty_echoes_and_exits() {
         let pair = native_pty_system()

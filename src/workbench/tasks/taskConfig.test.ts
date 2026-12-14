@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { defaultTask, parseTaskFile, refersTo, shellArgs, shellCommandLine, type ParseContext } from "./taskConfig";
+import { defaultTask, parseTaskFile, refersTo, shellCommandLine, type ParseContext } from "./taskConfig";
 
 const folder = { path: "/w/app", name: "app" };
 const ctx = (os: ParseContext["os"] = "osx"): ParseContext => ({ os, folder, inWorkspaceFile: false });
@@ -100,12 +100,7 @@ describe("shell command lines", () => {
     expect(shellCommandLine("echo", [{ value: "a b", quoting: "escape" }, { value: "$HOME", quoting: "weak" }], "/bin/bash")).toBe('echo a\\ b "$HOME"');
     expect(shellCommandLine("/Applications/My App/run", ["x"], "/bin/zsh")).toBe("'/Applications/My App/run' x");
     expect(shellCommandLine("Write-Host", ["a b"], "pwsh")).toBe("Write-Host 'a b'");
-  });
-
-  it("adds the run-a-command argument for the shell", () => {
-    expect(shellArgs("/bin/zsh", ["-l"])).toEqual(["-l", "-c"]);
-    expect(shellArgs("/bin/bash", ["-c"])).toEqual(["-c"]);
-    expect(shellArgs("C:\\Windows\\System32\\cmd.exe", [])).toEqual(["/d", "/c"]);
-    expect(shellArgs("pwsh.exe", ["-NoLogo"])).toEqual(["-NoLogo", "-Command"]);
+    expect(shellCommandLine("c:\\my tools\\run.exe", ["a b"], "C:\\x\\pwsh.exe")).toBe("& 'c:\\my tools\\run.exe' 'a b'");
+    expect(shellCommandLine("c:\\my tools\\run.exe", ["a b"], "cmd.exe")).toBe('"c:\\my tools\\run.exe" "a b"');
   });
 });

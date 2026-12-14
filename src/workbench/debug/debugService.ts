@@ -10,7 +10,8 @@ import { parse, printParseErrorCode, type ParseError } from "jsonc-parser";
 import { Emitter } from "../../base/event";
 import { plural, t } from "../../base/l10n";
 import { os } from "../../base/os";
-import { basename, join } from "../../base/paths";
+import { basename, endsIn, isEqualOrParent, join, samePath } from "../../base/paths";
+import { runsLine } from "../../base/shells";
 import { until } from "../../base/until";
 import { textFiles } from "../../editor-core/textFiles";
 import { writeFileThroughEditor } from "../../editor-core/workspaceEdit";
@@ -299,14 +300,14 @@ async function startWithoutConfiguration(options: StartOptions): Promise<boolean
 const findExtension = (what: string) => ({ label: t("Find an Extension"), run: () => executeCommand("workbench.extensions.search", what && `${what} @category:debuggers`) });
 
 const folderAt = (path: string): TaskFolder | undefined => {
-  const folder = workspaceFolders.peek().find((one) => one.path === path);
+  const folder = workspaceFolders.peek().find((one) => samePath(one.path, path));
   return folder && { path: folder.path, name: folder.name };
 };
 function activeFolder(): TaskFolder | undefined {
   const input = editors.activeInput;
   const path = input ? inputPath(input) : undefined;
   const folders = workspaceFolders.peek();
-  const folder = (path && folders.find((f) => path.startsWith(f.path + "/"))) || folders[0];
+  const folder = (path && folders.find((f) => isEqualOrParent(path, f.path))) || folders[0];
   return folder && { path: folder.path, name: folder.name };
 }
 
@@ -599,7 +600,7 @@ const host: SessionHost = {
     let launch: TerminalLaunch;
     if (args.argsCanBeInterpretedByShell) {
       const shell = await automationShell();
-      launch = { shell: shell.shell, args: [...(shell.args ?? []), "-c", args.args.join(" ")] };
+      launch = { shell: shell.shell, args: [...runsLine(shell.shell, shell.args), args.args.join(" ")] };
     } else {
       launch = { shell: args.args[0], args: args.args.slice(1) };
     }
@@ -1000,7 +1001,7 @@ export function startDebugService(): void {
   });
   // Unsaved edits to an open launch.json show when it is saved; the watcher covers the rest.
   textFiles.onDidSave(({ file }) => {
-    if (file.path?.endsWith("/.vscode/launch.json")) void refreshLaunchChoices();
+    if (file.path && endsIn(file.path, ".vscode/launch.json")) void refreshLaunchChoices();
     // Breakpoints that edits moved go to the sessions with the saved file.
     const path = file.path;
     if (path && breakpoints.forPath(path).length) for (const session of sessions.peek()) void session.sendBreakpoints(path);
@@ -1009,5 +1010,5 @@ export function startDebugService(): void {
 
 /** For file watcher events. */
 export function launchFilesChanged(paths: readonly string[]): void {
-  if (paths.some((p) => p.endsWith("/.vscode/launch.json") || p.endsWith("/.vscode"))) void refreshLaunchChoices();
+  if (paths.some((p) => endsIn(p, ".vscode/launch.json") || endsIn(p, ".vscode"))) void refreshLaunchChoices();
 }

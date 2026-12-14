@@ -18,6 +18,7 @@ import { StandardKeyboardEvent } from "monaco-editor/base/browser/keyboardEvent"
 import { t } from "../../base/l10n";
 import { caretBlinks, motionLevel } from "../../base/motion";
 import { isMac } from "../../base/os";
+import { shellName } from "../../base/shells";
 import { fontAdvance, joinedCells } from "../../editor-core/fontProbe";
 import { featureSettingsFor } from "../../editor-core/fonts";
 import { screenReaderActive } from "../accessibility/screenReader";
@@ -133,6 +134,8 @@ export class TerminalInstance {
   private opened = false;
   private program: Program | undefined;
   private starting: Promise<void> | undefined;
+  /** The system between us and the program draws the screen: Windows does. */
+  private keepsScreen = false;
   private pendingInput: string[] = [];
   private disposed = false;
   private processTimer: ReturnType<typeof setTimeout> | undefined;
@@ -347,6 +350,10 @@ export class TerminalInstance {
         return;
       }
       if (!spawned.integrated) this.integration.value = integration = undefined;
+      if (spawned.windowsBuild) {
+        this.keepsScreen = true;
+        this.xterm.options.windowsPty = { backend: "conpty", buildNumber: spawned.windowsBuild };
+      }
       const { id } = spawned;
       const program: Program = {
         write: (data) => void terminalWrite(id, data).catch(() => undefined),
@@ -619,8 +626,18 @@ export class TerminalInstance {
     this.xterm.focus();
   }
 
+  /** The program in it, once it is known which. */
+  async shellPath(): Promise<string | undefined> {
+    await this.starting;
+    return this.shell.peek() ?? this.launch.shell;
+  }
+
   clear(): void {
-    this.xterm.clear();
+    if (!this.keepsScreen) return this.xterm.clear();
+    // Windows knows what is on the screen, and goes on writing where it was. So the shell clears that, if it can.
+    const asks = this.integration.peek();
+    if (asks && !asks.execution.peek() && ["pwsh", "powershell", "bash"].includes(shellName(this.shell.peek() ?? ""))) this.sendData("\x0c");
+    this.xterm.write("\x1b[3J");
   }
 
   /** Shows the find box, filled with the selection if there is one. */

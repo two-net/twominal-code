@@ -15,6 +15,7 @@ import { exists } from "../../agent-host/worktrees";
 import { plural, t } from "../../base/l10n";
 import { os } from "../../base/os";
 import { basename, join, resolvePath } from "../../base/paths";
+import { runsLine, shellName } from "../../base/shells";
 import { errorMessage, isPlatformError, loginEnv, readTextFile, terminalDefaultShell, terminalKill, terminalSpawn, terminalWhich } from "../../platform/ipc";
 import { announce } from "../accessibility/announce";
 import { configuration } from "../config/configuration";
@@ -67,7 +68,7 @@ const runInTerminal: RunInTerminal = async ({ command, args, cwd, env }, on) => 
     const [found] = await terminalWhich([command]).catch(() => [null]);
     if (!found) {
       program = await terminalDefaultShell();
-      rest = os() === "windows" ? (/cmd(\.exe)?$/i.test(program) ? ["/d", "/c", command] : ["-NoProfile", "-Command", command]) : ["-c", command];
+      rest = [...runsLine(program, shellName(program) === "cmd" || os() !== "windows" ? [] : ["-NoProfile"]), command];
     }
   }
   const decoder = new TextDecoder();
@@ -179,7 +180,7 @@ function createHost(): AgentHost {
     if (!value.includes("${")) return value;
     const env = await loginEnv().catch((): Record<string, string> => ({}));
     const folders = workspaceFolders.peek().map(({ path, name }) => ({ path, name }));
-    return resolveString(value, { folders, folder: folders[0], env, ...(env.HOME ? { userHome: env.HOME } : {}), config: (key) => configuration.get(key) });
+    return resolveString(value, { folders, folder: folders[0], env, ...((product.paths.homeDir ?? env.HOME) ? { userHome: product.paths.homeDir ?? env.HOME } : {}), pathSeparator: os() === "windows" ? "\\" : "/", config: (key) => configuration.get(key) });
   };
   return host;
 }

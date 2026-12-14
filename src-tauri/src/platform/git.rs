@@ -5,13 +5,14 @@
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use std::time::Instant;
 
 use serde::Serialize;
 use tauri::ipc::Response;
 use tauri::{Emitter, Runtime, WebviewWindow};
 
+use super::child::quiet;
 use super::env;
 use super::error::{Error, Result};
 use super::fs::blocking;
@@ -50,7 +51,7 @@ impl Git<'_> {
         extra_env: &[(&str, &str)],
     ) -> Result<Output> {
         let started = Instant::now();
-        let mut command = Command::new(self.git);
+        let mut command = quiet(self.git);
         command
             .args(args)
             .current_dir(self.cwd)
@@ -146,7 +147,7 @@ fn find(candidates: &[String]) -> Option<GitFound> {
         {
             return None;
         }
-        let output = Command::new(&path)
+        let output = quiet(&path)
             .arg("--version")
             .stdin(Stdio::null())
             .output()
@@ -164,7 +165,7 @@ fn find(candidates: &[String]) -> Option<GitFound> {
 }
 
 fn xcode_tools_installed() -> bool {
-    Command::new("/usr/bin/xcode-select")
+    quiet("/usr/bin/xcode-select")
         .arg("-p")
         .stdout(Stdio::null())
         .stderr(Stdio::null())

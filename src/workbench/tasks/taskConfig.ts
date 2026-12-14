@@ -7,6 +7,7 @@
 
 import type { Disposable } from "../../base/event";
 import { t } from "../../base/l10n";
+import { runnable, shellName } from "../../base/shells";
 import type { PseudoProgram } from "../terminal/terminalInstance";
 import { NAMED_MATCHERS, parseMatcher, type MatcherConfig, type ProblemMatcher } from "./problemMatcher";
 
@@ -433,7 +434,7 @@ export interface ShellQuoting {
 
 /** VS Code's quoting for each shell family. */
 export function quotingFor(shell: string): ShellQuoting {
-  const name = shell.replace(/\\/g, "/").split("/").pop()!.toLowerCase().replace(/\.exe$/, "");
+  const name = shellName(shell);
   if (name === "cmd") return { escape: { escapeChar: "^", charsToEscape: ' "' }, strong: '"', weak: '"' };
   if (name === "pwsh" || name === "powershell") return { escape: { escapeChar: "`", charsToEscape: " \"'()" }, strong: "'", weak: '"' };
   return { escape: { escapeChar: "\\", charsToEscape: " \"'" }, strong: "'", weak: '"' };
@@ -476,16 +477,8 @@ function quote(arg: CommandString, q: ShellQuoting): string {
 /** The line a shell task gives the shell: the command alone as written, or quoted with its arguments. */
 export function shellCommandLine(command: CommandString, args: readonly CommandString[], shell: string): string {
   const q = quotingFor(shell);
-  if (args.length === 0) return typeof command === "string" ? command : quote(command, q);
-  return [quote(command, q), ...args.map((a) => quote(a, q))].join(" ");
-}
-
-/** The shell's arguments to run one command line, as VS Code adds them. */
-export function shellArgs(shell: string, configured: readonly string[]): string[] {
-  const name = shell.replace(/\\/g, "/").split("/").pop()!.toLowerCase().replace(/\.exe$/, "");
-  if (name === "cmd") return [...configured, ...(configured.some((a) => a.toLowerCase() === "/c") ? [] : ["/d", "/c"])];
-  if (name === "pwsh" || name === "powershell") return [...configured, ...(configured.some((a) => a.toLowerCase() === "-command") ? [] : ["-Command"])];
-  return [...configured, ...(configured.includes("-c") ? [] : ["-c"])];
+  if (args.length === 0) return typeof command === "string" ? command : runnable(quote(command, q), shell);
+  return runnable([quote(command, q), ...args.map((a) => quote(a, q))].join(" "), shell);
 }
 
 /** The plain text of a command string, for a process task. */

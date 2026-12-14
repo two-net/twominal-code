@@ -5,7 +5,7 @@
 // left as it is, as in VS Code.
 
 import { t } from "../../base/l10n";
-import { basename, dirname, extname, relativePath } from "../../base/paths";
+import { basename, dirname, extname, isEqualOrParent, relativePath } from "../../base/paths";
 
 export interface VariableFolder {
   path: string;
@@ -101,6 +101,11 @@ function resolveAny(value: unknown, context: VariableContext, asked: Map<string,
   return value;
 }
 
+/** Windows does not mind how the name of a variable is written: it is `Path` there. */
+function valueOf(env: Readonly<Record<string, string | undefined>>, name: string, anyCase: boolean): string | undefined {
+  return env[name] ?? (anyCase ? Object.entries(env).find(([key]) => key.toLowerCase() === name.toLowerCase())?.[1] : undefined);
+}
+
 function split(id: string): [string, string | undefined] {
   const index = id.indexOf(":");
   // ${:} is the path list separator; ${/} the path separator.
@@ -134,14 +139,14 @@ function resolveOne(id: string, context: VariableContext): string | undefined {
   };
   const fileFolder = () => {
     const file = filePath();
-    const folder = [...context.folders].sort((a, b) => b.path.length - a.path.length).find((f) => file === f.path || file.startsWith(f.path.replace(/[\\/]+$/, "") + (context.pathSeparator ?? "/")));
+    const folder = [...context.folders].sort((a, b) => b.path.length - a.path.length).find((f) => isEqualOrParent(file, f.path));
     return folder?.path ?? fail(t("Variable {0}: can not find workspace folder of '{1}'.", id, basename(file)));
   };
   const sep = context.pathSeparator ?? "/";
   switch (name) {
     case "env":
       if (!argument) fail(t("Variable {0} can not be resolved because no environment variable name is given.", id));
-      return context.env[argument!] ?? "";
+      return valueOf(context.env, argument!, context.pathSeparator === "\\") ?? "";
     case "config": {
       if (!argument) fail(t("Variable {0} can not be resolved because no settings name is given.", id));
       const value = context.config(argument!, context.folder?.path);

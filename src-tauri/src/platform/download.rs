@@ -21,12 +21,10 @@ const LONGEST: Duration = Duration::from_secs(2 * 60 * 60);
 
 /// The environment's proxy for HTTPS, if it names one that is meant for `host`.
 fn proxy(host: &str) -> Option<Proxy> {
-    let env = env::login_env();
     let value = |names: &[&str]| {
         names
             .iter()
-            .find_map(|name| env.get(*name).filter(|v| !v.is_empty()))
-            .cloned()
+            .find_map(|name| env::login_var(name).filter(|v| !v.is_empty()))
     };
     if value(&["NO_PROXY", "no_proxy"]).is_some_and(|list| goes_around(&list, host)) {
         return None;

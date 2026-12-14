@@ -78,7 +78,7 @@ pub fn run() {
             match event {
                 WindowEvent::Focused(true) => {
                     registry.focused(window.label());
-                    workspace_windows::persist_session(window.app_handle());
+                    workspace_windows::persist_session_soon(window.app_handle());
                 }
                 WindowEvent::Moved(_) | WindowEvent::Resized(_) => {
                     workspace_windows::frame_changed(window)

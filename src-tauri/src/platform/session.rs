@@ -21,7 +21,7 @@ use serde_json::Value;
 use tauri::ipc::{InvokeBody, Request};
 use tauri::{AppHandle, Emitter, Manager, Runtime, State, WebviewWindow};
 
-use super::fs::atomic_write;
+use super::fs::{atomic_write, blocking, is_temporary, Temporary};
 use super::paths::AppPaths;
 use crate::launch;
 use crate::workspace_windows::WindowRegistry;
@@ -114,13 +114,21 @@ fn read_backup(path: &Path) -> Option<Backup> {
     })
 }
 
+/// The backups of a window. What a run that ended in the middle of writing one
+/// left behind goes.
 pub fn read_backups(dir: &Path) -> Vec<Backup> {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return Vec::new();
     };
     let mut backups: Vec<Backup> = entries
         .flatten()
-        .filter(|e| !e.file_name().to_string_lossy().contains(".tmp-"))
+        .filter(|e| {
+            let temporary = is_temporary(&e.file_name().to_string_lossy());
+            if temporary == Some(Temporary::LeftOver) {
+                let _ = std::fs::remove_file(e.path());
+            }
+            temporary.is_none()
+        })
         .filter_map(|e| {
             let backup = read_backup(&e.path());
             if backup.is_none() {
@@ -144,11 +152,15 @@ pub fn delete_backup(dir: &Path, key: &str) -> std::io::Result<()> {
     }
 }
 
-/// Whether an empty window's storage id has unsaved work worth reopening it for.
+/// Whether a storage id has unsaved work worth reopening its window for.
 pub fn has_backups(data_dir: &Path, id: &str) -> bool {
     backup_dir(data_dir, id)
         .and_then(|dir| std::fs::read_dir(dir).ok())
-        .is_some_and(|mut entries| entries.next().is_some())
+        .is_some_and(|entries| {
+            entries
+                .flatten()
+                .any(|e| is_temporary(&e.file_name().to_string_lossy()).is_none())
+        })
 }
 
 /// Moves a window's storage and backups to another id, when it turns into a
@@ -200,10 +212,12 @@ pub async fn workspace_state_read<R: Runtime>(
     let Some(file) = storage_file(&data, &id) else {
         return Ok(None);
     };
-    match std::fs::read(&file) {
-        Ok(bytes) => Ok(serde_json::from_slice(&bytes).ok()),
-        Err(_) => Ok(None),
-    }
+    blocking(move || {
+        let bytes = std::fs::read(&file).ok();
+        Ok(bytes.and_then(|bytes| serde_json::from_slice(&bytes).ok()))
+    })
+    .await
+    .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -216,7 +230,9 @@ pub async fn workspace_state_write<R: Runtime>(
     let (id, data) = window_paths(&window, &registry, &paths)?;
     let file = storage_file(&data, &id).ok_or("bad storage id")?;
     let bytes = serde_json::to_vec(&state).map_err(|e| e.to_string())?;
-    atomic_write(&file, &bytes).map_err(|e| e.to_string())
+    blocking(move || atomic_write(&file, &bytes))
+        .await
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -231,7 +247,10 @@ pub async fn backup_write<R: Runtime>(
     };
     let (id, data) = window_paths(&window, &registry, &paths)?;
     let dir = backup_dir(&data, &id).ok_or("bad storage id")?;
-    write_backup(&dir, backup).map_err(|e| e.to_string())
+    let backup = backup.clone();
+    blocking(move || Ok(write_backup(&dir, &backup)?))
+        .await
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -243,7 +262,9 @@ pub async fn backup_delete<R: Runtime>(
 ) -> Result<(), String> {
     let (id, data) = window_paths(&window, &registry, &paths)?;
     let dir = backup_dir(&data, &id).ok_or("bad storage id")?;
-    delete_backup(&dir, &key).map_err(|e| e.to_string())
+    blocking(move || Ok(delete_backup(&dir, &key)?))
+        .await
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -253,9 +274,12 @@ pub async fn backup_list<R: Runtime>(
     paths: State<'_, AppPaths>,
 ) -> Result<Vec<Backup>, String> {
     let (id, data) = window_paths(&window, &registry, &paths)?;
-    Ok(backup_dir(&data, &id)
-        .map(|dir| read_backups(&dir))
-        .unwrap_or_default())
+    let Some(dir) = backup_dir(&data, &id) else {
+        return Ok(Vec::new());
+    };
+    blocking(move || Ok(read_backups(&dir)))
+        .await
+        .map_err(|e| e.to_string())
 }
 
 // ---- User settings the app needs before any window starts ----
@@ -583,6 +607,23 @@ mod tests {
         delete_backup(&backups, "untitled:Untitled-1").unwrap();
         assert!(!has_backups(dir.path(), "abc"));
         assert!(!backups.exists());
+    }
+
+    #[test]
+    fn half_a_backup_is_none() {
+        let dir = tempfile::tempdir().unwrap();
+        let backups = dir.path().join("backups").join("abc");
+        std::fs::create_dir_all(&backups).unwrap();
+        // The run ended before it got its name.
+        let left = backups.join("0123456789abcdef.tmp-0-7");
+        std::fs::write(&left, "{\"key\":\"file:///a").unwrap();
+        assert!(!has_backups(dir.path(), "abc"));
+        // One of this run is still being written.
+        let ours = backups.join(format!("0123456789abcdef.tmp-{}-7", std::process::id()));
+        std::fs::write(&ours, "").unwrap();
+        assert!(!has_backups(dir.path(), "abc"));
+        assert_eq!(read_backups(&backups), vec![]);
+        assert!(!left.exists() && ours.exists());
     }
 
     #[test]

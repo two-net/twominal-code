@@ -120,12 +120,15 @@ export interface WriteOptions {
   mkdirp?: boolean;
   /** Fail with `ECONFLICT` unless the file on disk still has this version. */
   expect?: { mtime: number; size: number };
+  /** Be done only when it is on the disk, before anything that is written later. */
+  sync?: boolean;
 }
 
 export function writeFile(path: string, contents: Uint8Array, options: WriteOptions = {}) {
   const headers: Record<string, string> = { "x-path": encodeURIComponent(path) };
   if (options.noOverwrite) headers["x-no-overwrite"] = "1";
   if (options.mkdirp) headers["x-mkdirp"] = "1";
+  if (options.sync) headers["x-sync"] = "1";
   if (options.expect) {
     headers["x-etag-mtime"] = String(options.expect.mtime);
     headers["x-etag-size"] = String(options.expect.size);

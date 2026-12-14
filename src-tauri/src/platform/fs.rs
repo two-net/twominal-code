@@ -6,12 +6,15 @@
 //! editor core decodes and encodes text itself.
 //!
 //! Writes happen in place (truncate and write), like VS Code: hard links,
-//! ownership and permissions of the file stay as they were.
+//! ownership and permissions of the file stay as they were. Half a file after
+//! a crash is made good by the backup of its text, which is written first and
+//! deleted last (SRS REL-1). `settle` keeps that order on the disk, too.
 //!
 //! Also here: listing folders, creating, renaming, copying and deleting
 //! (to the trash or for good), all reporting errors with POSIX codes.
 
-use std::fs;
+use std::fs::{self, File};
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
@@ -88,6 +91,8 @@ pub struct WriteOptions {
     pub mkdirp: bool,
     /// Fail with `ECONFLICT` unless the file on disk still has this version.
     pub expect: Option<Etag>,
+    /// Return only when the text is on the disk, before anything written later.
+    pub sync: bool,
 }
 
 pub fn write(path: &Path, contents: &[u8], options: WriteOptions) -> Result<Stat> {
@@ -123,8 +128,61 @@ pub fn write(path: &Path, contents: &[u8], options: WriteOptions) -> Result<Stat
         }
         Err(err) => return Err(err),
     }
-    fs::write(path, contents)?;
+    let mut file = File::create(path)?;
+    file.write_all(contents)?;
+    if options.sync {
+        settle(&file)?;
+    }
+    drop(file);
     stat(path)
+}
+
+/// Has what was written to `file` reach the disk before anything that is
+/// written later, also if the power fails. Without this a system may put a
+/// rename or a deletion on the disk first, and the file is empty after it.
+///
+/// On macOS this is a barrier, which is much faster than to wait until the
+/// disk has emptied its own memory.
+pub fn settle(file: &File) -> std::io::Result<()> {
+    #[cfg(target_os = "macos")]
+    {
+        use std::os::fd::AsRawFd;
+        // SAFETY: the descriptor is open as long as `file` is, and this takes no pointer.
+        if unsafe { libc::fcntl(file.as_raw_fd(), libc::F_BARRIERFSYNC) } != -1 {
+            return Ok(());
+        }
+        // Not every file system has it. `fsync` is there for all of them.
+        // SAFETY: as above.
+        if unsafe { libc::fsync(file.as_raw_fd()) } != -1 {
+            return Ok(());
+        }
+        unless_unsupported(std::io::Error::last_os_error())
+    }
+    #[cfg(not(target_os = "macos"))]
+    file.sync_data().or_else(unless_unsupported)
+}
+
+/// Some file systems, and what is no file on a disk, cannot do it. A save does
+/// not fail because of that.
+fn unless_unsupported(err: std::io::Error) -> std::io::Result<()> {
+    #[cfg(unix)]
+    let known = err.raw_os_error().is_some_and(|code| {
+        [
+            libc::EINVAL,
+            libc::ENOTTY,
+            libc::ENOTSUP,
+            libc::EOPNOTSUPP,
+            libc::ENOSYS,
+        ]
+        .contains(&code)
+    });
+    #[cfg(not(unix))]
+    let known = err.kind() == std::io::ErrorKind::Unsupported;
+    if known {
+        Ok(())
+    } else {
+        Err(err)
+    }
 }
 
 #[tauri::command]
@@ -147,7 +205,8 @@ pub async fn fs_read(path: PathBuf) -> Result<Response> {
 }
 
 /// Body: the raw bytes. Headers: `x-path` (URI-encoded), and optionally
-/// `x-no-overwrite: 1`, `x-mkdirp: 1`, `x-etag-mtime` with `x-etag-size`.
+/// `x-no-overwrite: 1`, `x-mkdirp: 1`, `x-sync: 1`, `x-etag-mtime` with
+/// `x-etag-size`.
 #[tauri::command]
 pub async fn fs_write(request: Request<'_>) -> Result<Stat> {
     let InvokeBody::Raw(contents) = request.body() else {
@@ -179,6 +238,7 @@ pub async fn fs_write(request: Request<'_>) -> Result<Stat> {
         no_overwrite: header("x-no-overwrite").as_deref() == Some("1"),
         mkdirp: header("x-mkdirp").as_deref() == Some("1"),
         expect,
+        sync: header("x-sync").as_deref() == Some("1"),
     };
     let contents = contents.clone();
     blocking(move || write(&path, &contents, options)).await
@@ -360,24 +420,50 @@ pub fn delete(path: &Path, use_trash: bool) -> Result<()> {
     })
 }
 
-/// Writes a whole file through a temporary file and a rename, so a crash
-/// leaves either the old contents or the new, never half of them. For the
-/// app's own files, not the user's: the rename replaces links and
+/// What marks the temporary file of `atomic_write`, before the process's id.
+const TEMPORARY: &str = ".tmp-";
+
+/// Whether a file is a temporary one of `atomic_write`. One of another process
+/// is left over from a run that ended in the middle.
+pub fn is_temporary(name: &str) -> Option<Temporary> {
+    let (_, rest) = name.rsplit_once(TEMPORARY)?;
+    let (process, _) = rest.split_once('-')?;
+    Some(if process == std::process::id().to_string() {
+        Temporary::Ours
+    } else {
+        Temporary::LeftOver
+    })
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum Temporary {
+    Ours,
+    LeftOver,
+}
+
+/// Writes a whole file through a temporary file and a rename, so a crash or a
+/// power loss leaves either the old contents or the new, never half of them.
+/// For the app's own files, not the user's: the rename replaces links and
 /// permissions.
 pub fn atomic_write(path: &Path, contents: &[u8]) -> Result<()> {
     // Unique per write, so two writes of one file at once do not share a temp file.
     static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let mut temp = path.as_os_str().to_owned();
-    temp.push(format!(".tmp-{}-{n}", std::process::id()));
+    temp.push(format!("{TEMPORARY}{}-{n}", std::process::id()));
     let temp = PathBuf::from(temp);
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;
     }
-    fs::write(&temp, contents)?;
-    fs::rename(&temp, path).inspect_err(|_| {
-        let _ = fs::remove_file(&temp);
-    })?;
+    let written = File::create(&temp).and_then(|mut file| {
+        file.write_all(contents)?;
+        settle(&file)
+    });
+    written
+        .and_then(|()| fs::rename(&temp, path))
+        .inspect_err(|_| {
+            let _ = fs::remove_file(&temp);
+        })?;
     Ok(())
 }
 
@@ -653,6 +739,56 @@ mod tests {
         };
         write(&file, b"two", options).unwrap();
         assert_eq!(fs::read(&file).unwrap(), b"two");
+    }
+
+    #[test]
+    fn write_that_settles_keeps_the_file_itself() {
+        let dir = tempfile::tempdir().unwrap();
+        let (file, other) = (dir.path().join("a.txt"), dir.path().join("b.txt"));
+        fs::write(&file, "a longer text").unwrap();
+        fs::hard_link(&file, &other).unwrap();
+        let options = WriteOptions {
+            sync: true,
+            ..Default::default()
+        };
+        assert_eq!(write(&file, b"short", options).unwrap().size, 5);
+        // Still the same file under both names.
+        assert_eq!(fs::read(&other).unwrap(), b"short");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn what_is_on_no_disk_can_be_written() {
+        let options = WriteOptions {
+            sync: true,
+            ..Default::default()
+        };
+        write(Path::new("/dev/null"), b"x", options).unwrap();
+    }
+
+    #[test]
+    fn atomic_write_leaves_the_old_file_or_the_new() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("deep/state.json");
+        atomic_write(&file, b"one").unwrap();
+        atomic_write(&file, b"two").unwrap();
+        assert_eq!(fs::read(&file).unwrap(), b"two");
+        // One that fails leaves nothing behind.
+        let folder = dir.path().join("folder");
+        fs::create_dir_all(folder.join("full")).unwrap();
+        assert!(atomic_write(&folder, b"x").is_err());
+        assert_eq!(list(dir.path()).unwrap().len(), 2);
+    }
+
+    #[test]
+    fn knows_the_temporary_files_of_other_runs() {
+        let ours = format!("state.json.tmp-{}-3", std::process::id());
+        assert_eq!(is_temporary(&ours), Some(Temporary::Ours));
+        assert_eq!(
+            is_temporary("0123456789abcdef.tmp-0-3"),
+            Some(Temporary::LeftOver)
+        );
+        assert_eq!(is_temporary("0123456789abcdef"), None);
     }
 
     #[test]

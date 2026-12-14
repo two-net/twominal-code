@@ -149,7 +149,7 @@ export async function saveTo(file: TextFile, target: string): Promise<TextFile |
       open.model.setValue(file.model.getValue());
       await open.save({ overwrite: true });
     } else {
-      await writeFile(target, await encode(file.model.getValue(), file.encoding.value, false), { mkdirp: true });
+      await writeFile(target, await encode(file.model.getValue(), file.encoding.value, false), { mkdirp: true, sync: true });
     }
     const saved = open ?? (await textFiles.open(target));
     if (file.isUntitled && saved.model.getLanguageId() === "plaintext") {

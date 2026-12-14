@@ -30,7 +30,7 @@ export const diskStore = (path: string): Store => ({
     return { mtime, size };
   },
   write: async (bytes, { expect, create }) => {
-    const { mtime, size } = await writeFile(path, bytes, { expect, mkdirp: create });
+    const { mtime, size } = await writeFile(path, bytes, { expect, mkdirp: create, sync: true });
     return { mtime, size };
   },
 });

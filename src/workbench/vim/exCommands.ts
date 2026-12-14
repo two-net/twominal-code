@@ -60,7 +60,7 @@ async function write({ cm, force, argument }: Ex): Promise<boolean> {
   }
   // A file without a name takes this one. Any other is only copied there.
   if (file.isUntitled) return (await saveTo(file, target!)) !== undefined;
-  await writeFile(target!, await encode(file.model.getValue(), file.encoding.value, false), { mkdirp: true });
+  await writeFile(target!, await encode(file.model.getValue(), file.encoding.value, false), { mkdirp: true, sync: true });
   say(cm, `"${argument}" written`);
   return true;
 }

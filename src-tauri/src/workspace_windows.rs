@@ -58,8 +58,8 @@ struct Registry {
     /// The folders each workspace window shows, as its workbench reported
     /// them: files inside them open there.
     roots: HashMap<String, Vec<PathBuf>>,
-    /// Bumped by frame changes; a write waits for them to settle.
-    frame_generation: u64,
+    /// Counts what changed in the session; a write waits until no more does.
+    session_changes: u64,
     /// The next window built shows the splash screen.
     splash_next: bool,
 }
@@ -229,6 +229,23 @@ pub fn persist_session<R: Runtime>(app: &AppHandle<R>) {
     }
 }
 
+/// Writes them once nothing has changed for a while, and not on this thread.
+pub fn persist_session_soon<R: Runtime>(app: &AppHandle<R>) {
+    let change = {
+        let registry = app.state::<WindowRegistry>();
+        let mut inner = registry.lock();
+        inner.session_changes += 1;
+        inner.session_changes
+    };
+    let app = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(500));
+        if app.state::<WindowRegistry>().lock().session_changes == change {
+            persist_session(&app);
+        }
+    });
+}
+
 /// A window closed: it leaves the session, unless the app is quitting. The
 /// last one is remembered, so the next launch can reopen it.
 pub fn window_destroyed<R: Runtime>(app: &AppHandle<R>, label: &str) {
@@ -273,7 +290,7 @@ pub fn frame_changed<R: Runtime>(window: &tauri::Window<R>) {
         }
         _ => None,
     };
-    let generation = {
+    {
         let mut inner = registry.lock();
         let Some(frame) = inner.frames.get_mut(window.label()) else {
             return;
@@ -283,16 +300,8 @@ pub fn frame_changed<R: Runtime>(window: &tauri::Window<R>) {
         if bounds.is_some() {
             frame.bounds = bounds;
         }
-        inner.frame_generation += 1;
-        inner.frame_generation
-    };
-    std::thread::spawn(move || {
-        std::thread::sleep(std::time::Duration::from_millis(500));
-        let registry = app.state::<WindowRegistry>();
-        if registry.lock().frame_generation == generation {
-            persist_session(&app);
-        }
-    });
+    }
+    persist_session_soon(&app);
 }
 
 impl WindowRegistry {

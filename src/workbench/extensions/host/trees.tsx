@@ -3,6 +3,7 @@
 
 import { computed, effect, signal, type ReadonlySignal } from "@preact/signals";
 import { useMemo } from "preact/hooks";
+import { plural, t } from "../../../base/l10n";
 import { basename } from "../../../base/paths";
 import { DisposableStore } from "../../../base/event";
 import type { HostRun } from "../../../extension-host/client/hostClient";
@@ -121,9 +122,9 @@ class HostTree {
         if (now && this.stale) this.load();
       }),
     });
-    this.store.add(registerCommand({ id: `workbench.actions.treeView.${view}.collapseAll`, title: `Collapse All in ${paneOf(view)?.name ?? view}`, category: "View", precondition: `view.${view}.visible`, run: () => this.model.collapseAll() }));
-    if (options.drag && options.drop.length) this.store.add(registerCommand({ id: `twominal.treeView.${view}.move`, title: `Move Selected Items in ${paneOf(view)?.name ?? view}...`, category: "View", precondition: `view.${view}.visible`, run: () => this.move() }));
-    this.store.add(registerCommand({ id: `workbench.actions.treeView.${view}.refresh`, title: `Refresh ${paneOf(view)?.name ?? view}`, category: "View", precondition: `view.${view}.visible`, run: () => this.load() }));
+    this.store.add(registerCommand({ id: `workbench.actions.treeView.${view}.collapseAll`, title: t("Collapse All in {0}", paneOf(view)?.name ?? view), category: t("View"), precondition: `view.${view}.visible`, run: () => this.model.collapseAll() }));
+    if (options.drag && options.drop.length) this.store.add(registerCommand({ id: `twominal.treeView.${view}.move`, title: t("Move Selected Items in {0}...", paneOf(view)?.name ?? view), category: t("View"), precondition: `view.${view}.visible`, run: () => this.move() }));
+    this.store.add(registerCommand({ id: `workbench.actions.treeView.${view}.refresh`, title: t("Refresh {0}", paneOf(view)?.name ?? view), category: t("View"), precondition: `view.${view}.visible`, run: () => this.load() }));
   }
 
   private load(): Promise<void> {
@@ -191,9 +192,9 @@ class HostTree {
     const nodes = selected.length ? selected : focused ? [focused] : [];
     if (!nodes.length) return;
     const places = this.model.rows().filter((node) => !nodes.includes(node));
-    const top = { label: "To the top of the view", node: undefined as Node | undefined };
+    const top = { label: t("To the top of the view"), node: undefined as Node | undefined };
     const picked = await quickInput.pick([top, ...places.map((node) => ({ label: textOf(node.value), description: folderPath(node), node }))], {
-      placeholder: nodes.length === 1 ? `Where ${textOf(nodes[0]!.value)} goes` : `Where the ${nodes.length} items go`,
+      placeholder: plural(nodes.length, "Where {1} goes", "Where the {0} items go", textOf(nodes[0]!.value)),
       keepOrder: true,
       matchOnDescription: true,
     });
@@ -252,7 +253,7 @@ class HostTree {
 
 function CollapseAll({ model }: { model: TreeModel<TreeItemData> }) {
   return (
-    <button type="button" class="action-button" title="Collapse All" aria-label="Collapse All" onClick={() => model.collapseAll()}>
+    <button type="button" class="action-button" title={t("Collapse All")} aria-label={t("Collapse All")} onClick={() => model.collapseAll()}>
       <Codicon name="collapse-all" />
     </button>
   );

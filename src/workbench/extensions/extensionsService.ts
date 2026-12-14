@@ -4,7 +4,7 @@
 
 import { effect, signal, untracked } from "@preact/signals";
 import { message, open } from "@tauri-apps/plugin-dialog";
-import { list } from "../../base/l10n";
+import { list, plural, t } from "../../base/l10n";
 import { ExtensionCatalog, chooseVersion, type ExtensionEntry, type Plan } from "../../extension-host/client/catalog";
 import { compareVersions, engineProblem } from "../../extension-host/manifest/engine";
 import { extensionKey, manifestId } from "../../extension-host/manifest/manifest";
@@ -41,7 +41,7 @@ const ENABLEMENT_KEY = "extensions.enablement";
 export const AUTO_CHECK_SETTING = "extensions.autoCheckUpdates";
 export const AUTO_UPDATE_SETTING = "extensions.autoUpdate";
 export const UNTRUSTED_SETTING = "extensions.supportUntrustedWorkspaces";
-const SOURCE = "Extensions";
+const SOURCE = t("Extensions");
 
 /** Why the last attempt to install an extension failed, by its id in lower case. */
 export const installErrors = signal<ReadonlyMap<string, string>>(new Map());
@@ -54,7 +54,7 @@ function setInstallError(id: string, error: string | undefined): void {
 }
 
 async function ask(text: string, ok: string): Promise<boolean> {
-  const answer = await message(text, { title: product.name, kind: "warning", buttons: { ok, cancel: "Cancel" } });
+  const answer = await message(text, { title: product.name, kind: "warning", buttons: { ok, cancel: t("Cancel") } });
   return answer === ok || answer === "Ok";
 }
 
@@ -76,7 +76,7 @@ export async function loadExtensions(): Promise<void> {
     await extensionCatalog.load(true);
   } catch (error) {
     mainLog.error(`Cannot read the installed extensions: ${errorMessage(error)}`);
-    notifications.error(`Cannot read the installed extensions: ${errorMessage(error)}`, { source: SOURCE });
+    notifications.error(t("Cannot read the installed extensions: {0}", errorMessage(error)), { source: SOURCE });
   }
   setGrammarReporter((text) => mainLog.warn(text));
   registerLanguagePoints();
@@ -100,16 +100,16 @@ async function carryOut(plan: Plan, alone = false): Promise<boolean> {
   const unchecked = plan.steps.filter((step) => !step.checksum).map((step) => step.name);
   if (unchecked.length) {
     if (alone) return false;
-    const text = `The registry has no checksum for ${list(unchecked)}, so ${product.name} cannot verify that the download is what its publisher released.\n\nInstall anyway?`;
+    const text = `${t("The registry has no checksum for {0}, so {1} cannot verify that the download is what its publisher released.", list(unchecked), product.name)}\n\n${t("Install anyway?")}`;
     if (!(await ask(text, "Install Anyway"))) return false;
   }
   const all = list(plan.steps.map((step) => step.name));
-  if (!alone) announce(`Installing ${all}`, { about: SOURCE });
+  if (!alone) announce(t("Installing {0}", all), { about: SOURCE });
   const left = await extensionCatalog.install(plan, unchecked.length > 0);
-  if (!alone) announce(`Installed ${all}`, { about: SOURCE });
+  if (!alone) announce(t("Installed {0}", all), { about: SOURCE });
   if (left.length) {
     mainLog.warn(left.map(({ id, reason }) => `Extension ${id} was left out: ${reason}`).join("\n"));
-    notifications.warn(`Not all extensions of the pack could be installed. ${left.map(({ id, reason }) => `${id}: ${reason}`).join(" ")}`, { source: SOURCE });
+    notifications.warn(t("Not all extensions of the pack could be installed. {0}", left.map(({ id, reason }) => `${id}: ${reason}`).join(" ")), { source: SOURCE });
   }
   return true;
 }
@@ -124,7 +124,7 @@ async function attempt(id: string, what: () => Promise<boolean>): Promise<boolea
     const text = errorMessage(error);
     setInstallError(id, text);
     mainLog.error(`Cannot install extension ${id}: ${text}`);
-    notifications.error(`Cannot install ${id}. ${text}`, { source: SOURCE });
+    notifications.error(t("Cannot install {0}. {1}", id, text), { source: SOURCE });
     return false;
   }
 }
@@ -145,7 +145,7 @@ export async function updateAll(entries: readonly ExtensionEntry[] = extensionCa
 export async function installFromVsix(chosen?: string): Promise<void> {
   const paths = chosen
     ? [chosen]
-    : await open({ multiple: true, defaultPath: dialogFolder(), title: "Install from VSIX", filters: [{ name: "VSIX Extensions", extensions: ["vsix"] }] });
+    : await open({ multiple: true, defaultPath: dialogFolder(), title: t("Install from VSIX"), filters: [{ name: t("VSIX Extensions"), extensions: ["vsix"] }] });
   for (const path of [paths ?? []].flat()) {
     try {
       const manifest = await extensionCatalog.checkVsix(path);
@@ -156,10 +156,10 @@ export async function installFromVsix(chosen?: string): Promise<void> {
       const missing = manifest.extensionDependencies.filter((needed) => !needed.startsWith("vscode.") && !extensionCatalog.entry(needed));
       await extensionCatalog.installVsix(path);
       setInstallError(id, undefined);
-      notifications.info(`Installed ${manifest.displayName} ${manifest.version}.`, { source: SOURCE });
+      notifications.info(t("Installed {0} {1}.", manifest.displayName, manifest.version), { source: SOURCE });
       for (const needed of missing) await installExtension(needed);
     } catch (error) {
-      notifications.error(`Cannot install ${path}: ${errorMessage(error)}`, { source: SOURCE });
+      notifications.error(t("Cannot install {0}: {1}", path, errorMessage(error)), { source: SOURCE });
     }
   }
 }
@@ -173,7 +173,7 @@ export async function installAnotherVersion(id: string): Promise<void> {
       const problem = engineProblem(version.engine);
       return {
         label: version.version,
-        description: [version.version === installed ? "Installed" : "", version.preRelease ? "Pre-release" : "", problem ? `Needs VS Code ${version.engine}` : ""].filter(Boolean).join(", "),
+        description: [version.version === installed ? t("Installed") : "", version.preRelease ? t("Pre-release") : "", problem ? t("Needs VS Code {0}", version.engine) : ""].filter(Boolean).join(", "),
         keybinding: version.date ? new Date(version.date).toLocaleDateString() : undefined,
         problem,
         version,
@@ -181,12 +181,12 @@ export async function installAnotherVersion(id: string): Promise<void> {
     });
   };
   try {
-    const picked = await quickInput.pick(load(), { placeholder: `Select a version of ${id} to install`, keepOrder: true });
+    const picked = await quickInput.pick(load(), { placeholder: t("Select a version of {0} to install", id), keepOrder: true });
     if (!picked) return;
-    if (picked.problem) notifications.error(`Cannot install ${id} ${picked.label}. ${picked.problem}`, { source: SOURCE });
+    if (picked.problem) notifications.error(t("Cannot install {0} {1}. {2}", id, picked.label, picked.problem), { source: SOURCE });
     else await installExtension(id, { version: picked.version.version, preRelease: picked.version.preRelease });
   } catch (error) {
-    notifications.error(`Cannot read the versions of ${id}: ${errorMessage(error)}`, { source: SOURCE });
+    notifications.error(t("Cannot read the versions of {0}: {1}", id, errorMessage(error)), { source: SOURCE });
   }
 }
 
@@ -197,13 +197,13 @@ export async function switchPreRelease(entry: ExtensionEntry, preRelease: boolea
 
 export async function removeExtension(entry: ExtensionEntry): Promise<void> {
   const others = extensionCatalog.dependents(entry.id).map((other) => other.name);
-  if (others.length && !(await ask(`${list(others)} ${others.length === 1 ? "needs" : "need"} ${entry.name} and will not work without it. Uninstall it anyway?`, "Uninstall"))) return;
+  if (others.length && !(await ask(plural(others.length, "{1} needs {2} and will not work without it. Uninstall it anyway?", "{1} need {2} and will not work without it. Uninstall it anyway?", list(others), entry.name), "Uninstall"))) return;
   try {
     await extensionCatalog.remove(entry.id);
-    announce(`Uninstalled ${entry.name}`, { about: SOURCE });
+    announce(t("Uninstalled {0}", entry.name), { about: SOURCE });
     setInstallError(entry.id, undefined);
   } catch (error) {
-    notifications.error(`Cannot uninstall ${entry.name}: ${errorMessage(error)}`, { source: SOURCE });
+    notifications.error(t("Cannot uninstall {0}: {1}", entry.name, errorMessage(error)), { source: SOURCE });
   }
 }
 
@@ -222,9 +222,9 @@ export async function setEnabled(entry: ExtensionEntry, enabled: boolean, where:
       }
     };
     await turn(entry);
-    announce(`${enabled ? "Enabled" : "Disabled"} ${entry.name}`, { about: SOURCE });
+    announce(enabled ? t("Enabled {0}", entry.name) : t("Disabled {0}", entry.name), { about: SOURCE });
   } catch (error) {
-    notifications.error(`Cannot ${enabled ? "enable" : "disable"} ${entry.name}: ${errorMessage(error)}`, { source: SOURCE });
+    notifications.error(enabled ? t("Cannot enable {0}: {1}", entry.name, errorMessage(error)) : t("Cannot disable {0}: {1}", entry.name, errorMessage(error)), { source: SOURCE });
   }
 }
 

@@ -3,6 +3,7 @@
 
 import { batch, signal } from "@preact/signals";
 import { useEffect, useRef } from "preact/hooks";
+import { plural, t } from "../../base/l10n";
 import type { ExtensionEntry } from "../../extension-host/client/catalog";
 import { offText } from "../../extension-host/client/catalog";
 import { knownProblem } from "../../extension-host/manifest/fits";
@@ -117,14 +118,14 @@ async function lookUp(ids: readonly string[]): Promise<void> {
 
 /** What can be done with an installed extension. */
 export const extensionMenu = (entry: ExtensionEntry): ContextMenuItem[] => [
-  ...(entry.update ? [extensionAction("update", entry, `Update to ${entry.update}`), "-" as const] : []),
+  ...(entry.update ? [extensionAction("update", entry, t("Update to {0}", entry.update)), "-" as const] : []),
   extensionAction("enable", entry),
   extensionAction("enableHere", entry),
   extensionAction("disable", entry),
   extensionAction("disableHere", entry),
   "-",
   extensionAction("anotherVersion", entry),
-  extensionAction("preRelease", entry, entry.installed.preRelease ? "Switch to Release Version" : "Switch to Pre-Release Version"),
+  extensionAction("preRelease", entry, entry.installed.preRelease ? t("Switch to Release Version") : t("Switch to Pre-Release Version")),
   extensionAction("copyId", entry),
   "-",
   extensionAction("uninstall", entry),
@@ -139,14 +140,14 @@ export function ExtensionActions({ id, name, large }: { id: string; name: string
     return (
       <div class="extensions-progress">
         <span>{state.text}</span>
-        <progress max={1} value={state.progress} aria-label={`Installing ${name}`} />
+        <progress max={1} value={state.progress} aria-label={t("Installing {0}", name)} />
       </div>
     );
   }
   if (!entry) {
     return (
-      <button type="button" class="button" disabled={!!knownProblem(id)} aria-label={`Install ${name}`} onClick={() => void installExtension(id)}>
-        Install
+      <button type="button" class="button" disabled={!!knownProblem(id)} aria-label={t("Install {0}", name)} onClick={() => void installExtension(id)}>
+        {t("Install")}
       </button>
     );
   }
@@ -154,26 +155,26 @@ export function ExtensionActions({ id, name, large }: { id: string; name: string
   return (
     <>
       {entry.update && (
-        <button type="button" class="button" title={`Update to version ${entry.update}`} aria-label={`Update ${name}`} onClick={() => void updateExtension(entry)}>
-          Update
+        <button type="button" class="button" title={t("Update to version {0}", entry.update)} aria-label={t("Update {0}", name)} onClick={() => void updateExtension(entry)}>
+          {t("Update")}
         </button>
       )}
       {(kind === "everywhere" || kind === "workspace") && (
-        <button type="button" class="button secondary" aria-label={`Enable ${name}`} onClick={() => void setEnabled(entry, true, kind)}>
-          Enable
+        <button type="button" class="button secondary" aria-label={t("Enable {0}", name)} onClick={() => void setEnabled(entry, true, kind)}>
+          {t("Enable")}
         </button>
       )}
       {large && (!kind || kind === "dependency" || kind === "untrusted") && (
         <button type="button" class="button secondary" onClick={() => void setEnabled(entry, false, "everywhere")}>
-          Disable
+          {t("Disable")}
         </button>
       )}
       {large && !entry.builtin && (
         <button type="button" class="button secondary" onClick={() => void removeExtension(entry)}>
-          Uninstall
+          {t("Uninstall")}
         </button>
       )}
-      <button type="button" class="action-button" title="Manage" aria-label={`Manage ${name}`} aria-haspopup="menu" onClick={() => void showContextMenu(extensionMenu(entry))}>
+      <button type="button" class="action-button" title={t("Manage")} aria-label={t("Manage {0}", name)} aria-haspopup="menu" onClick={() => void showContextMenu(extensionMenu(entry))}>
         <Codicon name="gear" />
       </button>
     </>
@@ -213,20 +214,20 @@ function ExtensionRow({ row }: { row: Row }) {
           {row.description && <span class="extensions-description">{row.description}</span>}
           <span class="extensions-publisher">
             {row.publisher}
-            {one?.verified && <Codicon name="verified-filled" title="The registry has verified this publisher" aria-label="Verified publisher" />}
+            {one?.verified && <Codicon name="verified-filled" title={t("The registry has verified this publisher")} aria-label={t("Verified publisher")} />}
             {one && !!one.downloads && (
-              <span title={`${one.downloads.toLocaleString()} installs`}>
+              <span title={t("{0} installs", one.downloads.toLocaleString())}>
                 <Codicon name="cloud-download" /> {shortCount(one.downloads)}
               </span>
             )}
             {one?.rating != null && (
-              <span title={`Rated ${one.rating.toFixed(1)} of 5`}>
+              <span title={t("Rated {0} of 5", one.rating.toFixed(1))}>
                 <Codicon name="star-full" /> {one.rating.toFixed(1)}
               </span>
             )}
             {row.sources && <span>{row.sources}</span>}
           </span>
-          {one?.deprecated && <span class="extensions-state">Deprecated by its publisher.</span>}
+          {one?.deprecated && <span class="extensions-state">{t("Deprecated by its publisher.")}</span>}
           {(off || problem) && <span class="extensions-state">{off || problem}</span>}
         </span>
       </button>
@@ -278,7 +279,7 @@ function SearchProblem({ error }: { error: string }) {
   const offline = useNetwork(false, () => searchExtensions(searchText.peek(), true));
   return (
     <p class={`extensions-note${offline ? "" : " extensions-error"}`} role="alert">
-      {offline ? "You are offline. The registry can be searched when the network is back. Installed extensions go on working." : `Cannot search the registry: ${error}`}
+      {offline ? t("You are offline. The registry can be searched when the network is back. Installed extensions go on working.") : t("Cannot search the registry: {0}", error)}
     </p>
   );
 }
@@ -302,14 +303,14 @@ export function ExtensionsView() {
     });
   const updates = entries.filter((entry) => entry.update);
   const local = {
-    installed: { title: "Installed", rows: own },
-    builtin: { title: "Built-in", rows: own },
-    enabled: { title: "Enabled", rows: own.filter((entry) => !entry.off) },
-    disabled: { title: "Disabled", rows: own.filter((entry) => entry.off) },
-    updates: { title: "Updates", rows: own.filter((entry) => entry.update) },
+    installed: { title: t("Installed"), rows: own },
+    builtin: { title: t("Built-in"), rows: own },
+    enabled: { title: t("Enabled"), rows: own.filter((entry) => !entry.off) },
+    disabled: { title: t("Disabled"), rows: own.filter((entry) => entry.off) },
+    updates: { title: t("Updates"), rows: own.filter((entry) => entry.update) },
   };
   const searches = !query.filter && !!(query.text || query.ids.length || query.category || query.sort);
-  useAnnounced(!searches || searching.value || searchError.value ? undefined : !total.value ? "No extension found" : total.value === 1 ? "1 extension found" : `${total.value} extensions found`, "extensions search");
+  useAnnounced(!searches || searching.value || searchError.value ? undefined : !total.value ? t("No extension found") : plural(total.value, "1 extension found", "{0} extensions found"), "extensions search");
   return (
     <div class="extensions-view">
       <div class="extensions-search">
@@ -317,8 +318,8 @@ export function ExtensionsView() {
           ref={box}
           class="input"
           type="search"
-          placeholder="Search extensions"
-          aria-label="Search extensions"
+          placeholder={t("Search extensions")}
+          aria-label={t("Search extensions")}
           spellcheck={false}
           value={searchText.value}
           onInput={(e) => searchExtensions(e.currentTarget.value)}
@@ -329,17 +330,17 @@ export function ExtensionsView() {
           }}
         />
       </div>
-      {product.safeMode && <p class="extensions-note">Safe mode: every extension is off. Quit {product.name} and open it again to turn them back on.</p>}
+      {product.safeMode && <p class="extensions-note">{t("Safe mode: every extension is off. Quit {0} and open it again to turn them back on.", product.name)}</p>}
       <RestartNote />
       {searches ? (
         <>
           {searchError.value ? (
             <SearchProblem error={searchError.value} />
           ) : (
-            !searching.value && !found.value.length && <p class="extensions-empty">No extension found.</p>
+            !searching.value && !found.value.length && <p class="extensions-empty">{t("No extension found.")}</p>
           )}
           {!!found.value.length && (
-            <ul class="extensions-list" role="list" aria-label="Found extensions" data-vim-keys onKeyDown={(e) => moveBetweenRows(e, ROW)}>
+            <ul class="extensions-list" role="list" aria-label={t("Found extensions")} data-vim-keys onKeyDown={(e) => moveBetweenRows(e, ROW)}>
               {found.value.map((one) => (
                 <ExtensionRow key={one.id} row={ofFound(one)} />
               ))}
@@ -347,31 +348,31 @@ export function ExtensionsView() {
           )}
           {searching.value && (
             <p class="extensions-empty">
-              Searching…
+              {t("Searching…")}
             </p>
           )}
           {!searching.value && !searchError.value && found.value.length < total.value && (
             <button type="button" class="button secondary extensions-more" onClick={() => void search(true)}>
-              Show More
+              {t("Show More")}
             </button>
           )}
         </>
       ) : query.filter === "recommended" ? (
-        <Section title="Workspace Recommendations" rows={recommendedRows} empty="This workspace recommends no extensions." />
+        <Section title={t("Workspace Recommendations")} rows={recommendedRows} empty={t("This workspace recommends no extensions.")} />
       ) : query.filter ? (
-        <Section title={local[query.filter].title} rows={local[query.filter].rows.map(ofEntry)} empty={query.filter === "updates" ? "Every extension is up to date, as far as the last check showed." : "No extension matches."} />
+        <Section title={local[query.filter].title} rows={local[query.filter].rows.map(ofEntry)} empty={query.filter === "updates" ? t("Every extension is up to date, as far as the last check showed.") : t("No extension matches.")} />
       ) : (
         <>
           {!!updates.length && (
             <div class="extensions-updates">
-              <span>{updates.length === 1 ? "1 extension has an update." : `${updates.length} extensions have updates.`}</span>
+              <span>{plural(updates.length, "1 extension has an update.", "{0} extensions have updates.")}</span>
               <button type="button" class="button secondary" onClick={() => void updateAll()}>
-                {updates.length === 1 ? "Update" : "Update All"}
+                {plural(updates.length, "Update", "Update All")}
               </button>
             </div>
           )}
-          {extensionCatalog.loaded.value && <Section title="Installed" rows={entries.map(ofEntry)} empty="No extensions are installed. Search for some above." />}
-          <Section title="Workspace Recommendations" rows={recommendedRows} />
+          {extensionCatalog.loaded.value && <Section title={t("Installed")} rows={entries.map(ofEntry)} empty={t("No extensions are installed. Search for some above.")} />}
+          <Section title={t("Workspace Recommendations")} rows={recommendedRows} />
         </>
       )}
     </div>
@@ -388,16 +389,16 @@ export function filterBy(part: "sort" | "category", value: string | undefined): 
 export function showExtensionFilters(): void {
   const checked = (part: "sort" | "category", value: string | undefined) => parseQuery(searchText.peek())[part] === value;
   void showContextMenu([
-    { label: "Installed", command: "workbench.extensions.action.showInstalledExtensions" },
-    { label: "Built-in", command: "workbench.extensions.action.listBuiltInExtensions" },
-    { label: "Updates", command: "workbench.extensions.action.listOutdatedExtensions" },
-    { label: "Enabled", command: "workbench.extensions.action.showEnabledExtensions" },
-    { label: "Disabled", command: "workbench.extensions.action.showDisabledExtensions" },
-    { label: "Recommended", command: "workbench.extensions.action.showRecommendedExtensions" },
+    { label: t("Installed"), command: "workbench.extensions.action.showInstalledExtensions" },
+    { label: t("Built-in"), command: "workbench.extensions.action.listBuiltInExtensions" },
+    { label: t("Updates"), command: "workbench.extensions.action.listOutdatedExtensions" },
+    { label: t("Enabled"), command: "workbench.extensions.action.showEnabledExtensions" },
+    { label: t("Disabled"), command: "workbench.extensions.action.showDisabledExtensions" },
+    { label: t("Recommended"), command: "workbench.extensions.action.showRecommendedExtensions" },
     "-",
-    { label: "Sort by Installs", checked: checked("sort", "downloadCount"), command: "extensions.sort.installs" },
-    { label: "Sort by Rating", checked: checked("sort", "rating"), command: "extensions.sort.rating" },
-    { label: "Sort by Date", checked: checked("sort", "timestamp"), command: "extensions.sort.updateDate" },
+    { label: t("Sort by Installs"), checked: checked("sort", "downloadCount"), command: "extensions.sort.installs" },
+    { label: t("Sort by Rating"), checked: checked("sort", "rating"), command: "extensions.sort.rating" },
+    { label: t("Sort by Date"), checked: checked("sort", "timestamp"), command: "extensions.sort.updateDate" },
     "-",
     ...CATEGORIES.map((category) => ({ label: category, checked: checked("category", category), choice: () => filterBy("category", category) })),
   ]);
@@ -406,17 +407,17 @@ export function showExtensionFilters(): void {
 /** The buttons in the title of the view. */
 export function ExtensionsViewActions() {
   const more = (): ContextMenuItem[] => [
-    { label: "Check for Extension Updates", enabled: !checkingUpdates.peek(), command: "workbench.extensions.action.checkForUpdates" },
-    { label: "Update All Extensions", command: "workbench.extensions.action.updateAllExtensions" },
+    { label: t("Check for Extension Updates"), enabled: !checkingUpdates.peek(), command: "workbench.extensions.action.checkForUpdates" },
+    { label: t("Update All Extensions"), command: "workbench.extensions.action.updateAllExtensions" },
     "-",
-    { label: "Install from VSIX…", command: "workbench.extensions.action.installVSIX" },
+    { label: t("Install from VSIX…"), command: "workbench.extensions.action.installVSIX" },
   ];
   return (
     <>
-      <button type="button" class="action-button" title="Filter Extensions…" aria-label="Filter Extensions…" aria-haspopup="menu" onClick={showExtensionFilters}>
+      <button type="button" class="action-button" title={t("Filter Extensions…")} aria-label={t("Filter Extensions…")} aria-haspopup="menu" onClick={showExtensionFilters}>
         <Codicon name="filter" />
       </button>
-      <button type="button" class="action-button" title="Views and More Actions…" aria-label="Views and More Actions…" aria-haspopup="menu" onClick={() => void showContextMenu(more())}>
+      <button type="button" class="action-button" title={t("Views and More Actions…")} aria-label={t("Views and More Actions…")} aria-haspopup="menu" onClick={() => void showContextMenu(more())}>
         <Codicon name="ellipsis" />
       </button>
     </>

@@ -2,6 +2,7 @@
 // progress, items of the status bar and output channels.
 
 import { open, save, type DialogFilter } from "@tauri-apps/plugin-dialog";
+import { t } from "../../../base/l10n";
 import { isMac } from "../../../base/os";
 import { monaco } from "../../../editor-core/monaco";
 import type { HostRun } from "../../../extension-host/client/hostClient";
@@ -44,7 +45,7 @@ export function messageServices({ store }: HostRun): WindowServices["messages"] 
         // An item can be the one for closing. Some extensions bring a "Cancel" without saying that it is.
         const closing = own ?? items.findIndex((item) => item.toLowerCase() === "cancel");
         const others = items.map((_, index) => index).filter((index) => index !== closing);
-        const labels = [...others.map((index) => items[index]!), ...(closing >= 0 ? [items[closing]!] : [items.length ? "Cancel" : "OK"])];
+        const labels = [...others.map((index) => items[index]!), ...(closing >= 0 ? [items[closing]!] : [items.length ? t("Cancel") : "OK"])];
         const chosen = await ask(detail ? `${text}\n\n${detail}` : text, severity, labels);
         return others[chosen] ?? (closing >= 0 ? closing : undefined);
       }
@@ -84,10 +85,10 @@ export function progressServices({ host, store }: HostRun): WindowServices["prog
   store.add({ dispose: () => running.forEach((one) => one.end()) });
 
   const inNotification = (id: number, title: string | undefined, cancellable: boolean, source: string): Running => {
-    const text = (message: string | undefined) => (title && message ? `${title}: ${message}` : (title ?? message ?? "Working…"));
+    const text = (message: string | undefined) => (title && message ? `${title}: ${message}` : (title ?? message ?? t("Working…")));
     // Closed by the user, it ends what it is about, if that can be.
     const cancel = () => cancellable && running.has(id) && host.progress.onCancel(id);
-    const notice = notifications.notify("info", text(undefined), { source, progress: "running", actions: cancellable ? [{ label: "Cancel", run: cancel }] : [], onClose: cancel });
+    const notice = notifications.notify("info", text(undefined), { source, progress: "running", actions: cancellable ? [{ label: t("Cancel"), run: cancel }] : [], onClose: cancel });
     return { show: (message, done) => notifications.update(notice, { message: text(message), progress: done ?? "running" }), end: () => notifications.close(notice) };
   };
   const inStatusBar = (id: number, title: string | undefined, source: string): Running => {

@@ -3,6 +3,7 @@
 // ours. Nothing in VS Code's folder is changed.
 
 import { signal } from "@preact/signals";
+import { plural, t } from "../../base/l10n";
 import { basename, join } from "../../base/paths";
 import { writeFileThroughEditor } from "../../editor-core/workspaceEdit";
 import { errorMessage, readTextFile, vscodeImportSources, type ImportSource } from "../../platform/ipc";
@@ -35,18 +36,27 @@ export async function findImportSources(): Promise<readonly ImportSource[]> {
   return sources;
 }
 
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+/** What happened to so many of them. */
+type Words = Record<"copied" | "added" | "kept", (count: number) => string>;
+const SETTINGS: Words = {
+  copied: (count) => plural(count, "Copied (1 setting).", "Copied ({0} settings)."),
+  added: (count) => plural(count, "Added 1 setting.", "Added {0} settings."),
+  kept: (count) => plural(count, "1 setting you already had was kept as it was.", "{0} settings you already had were kept as they were."),
+};
+const SHORTCUTS: Words = {
+  copied: (count) => plural(count, "Copied (1 keyboard shortcut).", "Copied ({0} keyboard shortcuts)."),
+  added: (count) => plural(count, "Added 1 keyboard shortcut.", "Added {0} keyboard shortcuts."),
+  kept: (count) => plural(count, "1 keyboard shortcut you already had was kept as it was.", "{0} keyboard shortcuts you already had were kept as they were."),
+};
 
-function describe(result: MergeResult, noun: string, keptNoun = noun): string {
-  if (result.copied) return `Copied (${plural(result.added, noun)}).`;
-  const parts = [result.added ? `Added ${plural(result.added, noun)}.` : `Nothing new to add.`];
-  if (result.kept) parts.push(`${plural(result.kept, keptNoun)} you already had ${result.kept === 1 ? "was" : "were"} kept as ${result.kept === 1 ? "it was" : "they were"}.`);
-  return parts.join(" ");
+function describe(result: MergeResult, words: Words): string {
+  if (result.copied) return words.copied(result.added);
+  return [result.added ? words.added(result.added) : t("Nothing new to add."), ...(result.kept ? [words.kept(result.kept)] : [])].join(" ");
 }
 
 async function mergeInto(target: string, source: string, merge: (ours: string | undefined, theirs: string) => MergeResult): Promise<MergeResult> {
   const theirs = await readTextFile(source);
-  if (theirs === undefined) throw new Error(`${source} is gone.`);
+  if (theirs === undefined) throw new Error(t("{0} is gone.", source));
   const ours = await readTextFile(target);
   const result = merge(ours, theirs);
   if (result.text !== ours) await writeFileThroughEditor(target, result.text);
@@ -57,14 +67,14 @@ async function importSettings(source: ImportSource): Promise<string> {
   const target = join(product.paths.userDir, "settings.json");
   const result = await mergeInto(target, source.settings!, (ours, theirs) => mergeObjectFile(ours, theirs, "settings.json"));
   await configuration.reload("user");
-  return describe(result, "setting");
+  return describe(result, SETTINGS);
 }
 
 async function importKeybindings(source: ImportSource): Promise<string> {
   const target = keybindingsFilePath();
   const result = await mergeInto(target, source.keybindings!, (ours, theirs) => mergeKeybindingsFile(ours, theirs, EMPTY_KEYBINDINGS_FILE));
   applyUserKeybindings((await readTextFile(target)) ?? "");
-  return describe(result, "keyboard shortcut");
+  return describe(result, SHORTCUTS);
 }
 
 async function importSnippets(source: ImportSource): Promise<string> {
@@ -85,13 +95,13 @@ async function importSnippets(source: ImportSource): Promise<string> {
     }
   }
   if (failures.length && !files) throw new Error(failures.join(" "));
-  const parts = [added ? `Added ${plural(added, "snippet")} from ${plural(files, "file")}.` : "Nothing new to add."];
-  if (kept) parts.push(`${plural(kept, "snippet")} with names you already use ${kept === 1 ? "was" : "were"} left out.`);
-  if (failures.length) parts.push(`Not imported: ${failures.join(" ")}`);
+  const parts = [added ? t("Added {0} from {1}.", plural(added, "1 snippet", "{0} snippets"), plural(files, "1 file", "{0} files")) : t("Nothing new to add.")];
+  if (kept) parts.push(plural(kept, "1 snippet with a name you already use was left out.", "{0} snippets with names you already use were left out."));
+  if (failures.length) parts.push(t("Not imported: {0}", failures.join(" ")));
   return parts.join(" ");
 }
 
-const LABELS: Record<ImportItem, string> = { settings: "Settings", keybindings: "Keyboard Shortcuts", snippets: "Snippets" };
+const LABELS: Record<ImportItem, string> = { settings: t("Settings"), keybindings: t("Keyboard Shortcuts"), snippets: t("Snippets") };
 const IMPORTERS: Record<ImportItem, (source: ImportSource) => Promise<string>> = {
   settings: importSettings,
   keybindings: importKeybindings,

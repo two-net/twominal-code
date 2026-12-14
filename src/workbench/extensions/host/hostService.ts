@@ -4,7 +4,7 @@
 import { effect, signal, untracked } from "@preact/signals";
 import { monaco } from "../../../editor-core/monaco";
 import { MONACO_SERVICES, setMonacoServices, type MonacoService } from "../../../editor-core/monacoServices";
-import { language } from "../../../base/l10n";
+import { language, t } from "../../../base/l10n";
 import { join } from "../../../base/paths";
 import type { ExtensionEntry } from "../../../extension-host/client/catalog";
 import { ExtensionHostClient, type HostProcess, type HostRun } from "../../../extension-host/client/hostClient";
@@ -57,16 +57,16 @@ import { followTasks, taskProviders, taskServices } from "./tasks";
 import { followTerminals, keptEnvironment, openProfile, startEnvironment, terminalServices } from "./terminals";
 import { followWebviews, webviewServices } from "./webviews";
 
-const SOURCE = "Extensions";
+const SOURCE = t("Extensions");
 
 /** What each extension that was started has done, by id in lower case. */
 export const extensionStats = signal<ReadonlyMap<string, ExtensionStats>>(new Map());
 /** Extensions that only a restart ends or replaces, by id in lower case. */
 export const restartNeeded = signal<ReadonlySet<string>>(new Set());
 
-const showLog = { label: "Show Log", run: () => executeCommand("workbench.action.output.show", LOG_CHANNEL) };
-const showRunning = { label: "Show Running Extensions", run: () => executeCommand("workbench.action.showRuntimeExtensions") };
-const restart = (now: boolean) => ({ label: "Restart Extensions", run: () => restartExtensions(now) });
+const showLog = { label: t("Show Log"), run: () => executeCommand("workbench.action.output.show", LOG_CHANNEL) };
+const showRunning = { label: t("Show Running Extensions"), run: () => executeCommand("workbench.action.showRuntimeExtensions") };
+const restart = (now: boolean) => ({ label: t("Restart Extensions"), run: () => restartExtensions(now) });
 const nameOf = (id: string) => extensionCatalog.entry(id)?.name ?? id;
 
 const dataOf = (entry: ExtensionEntry): ExtensionData => ({ id: entry.id, path: entry.installed.path, builtin: entry.builtin, manifest: entry.manifest!.json });
@@ -159,7 +159,7 @@ export const extensionHost = new ExtensionHostClient({
     extensions: {
       onStats: (stats) => {
         extensionStats.value = new Map(extensionStats.peek()).set(stats.id.toLowerCase(), stats);
-        if (stats.state === "failed") notifications.error(`The extension ${nameOf(stats.id)} could not be started. ${stats.error}`, { source: SOURCE, actions: [showLog] });
+        if (stats.state === "failed") notifications.error(t("The extension {0} could not be started. {1}", nameOf(stats.id), stats.error ?? ""), { source: SOURCE, actions: [showLog] });
       },
     },
     log: { onLine: logLine },
@@ -190,17 +190,18 @@ export const extensionHost = new ExtensionHostClient({
     if (blockedNotice !== undefined) notifications.close(blockedNotice);
     blockedNotice = undefined;
     if (!blocked) return;
-    const who = blocked.extension ? `The extension ${nameOf(blocked.extension)}` : "An extension";
-    const text = `${who} has kept all extensions waiting for ${blocked.seconds} seconds.`;
+    const text = blocked.extension
+      ? t("The extension {0} has kept all extensions waiting for {1} seconds.", nameOf(blocked.extension), blocked.seconds)
+      : t("An extension has kept all extensions waiting for {0} seconds.", blocked.seconds);
     logLine("warn", text);
     blockedNotice = notifications.warn(text, { source: SOURCE, sticky: true, actions: [restart(true), showRunning] });
   },
   onCrash: (how, again) => {
-    const text = `The extension host ended unexpectedly (${how}).`;
+    const text = t("The extension host ended unexpectedly ({0}).", how);
     logLine("error", text);
     mainLog.error(text);
-    if (again) notifications.warn(`${text} It has been started again.`, { source: SOURCE, actions: [showLog] });
-    else notifications.error(`${text} It did so three times within five minutes, so it stays off.`, { source: SOURCE, actions: [restart(false), showLog] });
+    if (again) notifications.warn(`${text} ${t("It has been started again.")}`, { source: SOURCE, actions: [showLog] });
+    else notifications.error(`${text} ${t("It did so three times within five minutes, so it stays off.")}`, { source: SOURCE, actions: [restart(false), showLog] });
   },
 });
 
@@ -225,7 +226,7 @@ export const activateByEvent = (event: string) => extensionHost.activateByEvent(
 
 async function runCommand(extension: string, id: string, args: unknown[]): Promise<unknown> {
   const run = await extensionHost.whenReady();
-  if (!run) throw new Error(`The command '${id}' belongs to the extension ${nameOf(extension)}, and extensions do not run now.`);
+  if (!run) throw new Error(t("The command '{0}' belongs to the extension {1}, and extensions do not run now.", id, nameOf(extension)));
   try {
     return await run.host.commands.run(id, args);
   } catch (error) {
@@ -259,7 +260,7 @@ export function prepareExtensionHost(): void {
   startEnvironment();
   setProfileOpener(async (profile, options) => {
     const run = await extensionHost.whenReady();
-    if (!run) throw new Error("extensions do not run now.");
+    if (!run) throw new Error(t("extensions do not run now."));
     return openProfile(run, profile, options);
   });
   setTaskProviders(taskProviders(() => extensionHost.whenReady()));
@@ -270,7 +271,7 @@ export function prepareExtensionHost(): void {
     if (!entry) return undefined;
     const open = async (uri: monaco.Uri) => {
       const run = await extensionHost.whenReady();
-      if (!run) throw new Error("extensions do not run now.");
+      if (!run) throw new Error(t("extensions do not run now."));
       await run.host.links.open(entry.id, uri);
     };
     return { name: entry.name, open };

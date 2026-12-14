@@ -26,7 +26,7 @@ const SHOWN_ATTRIBUTES = /^(title|label|placeholder|alt|empty|aria-(label|descri
 const SHOWN_FIELDS = /^(title|label|labels|description|detail|placeholder|prompt|tooltip|category|separator|enumDescriptions|enumLabels|deprecated|hover|aria|ariaLabel|spoken|noun|verb|heading|advice|empty|hint|question|originalAriaLabel|modifiedAriaLabel|okLabel|cancelLabel|buttonLabel|validationMessage|filterName)$/;
 /** Attributes and fields that are for programs, whatever is in them. */
 const HIDDEN_ATTRIBUTES = /^(class|id|key|role|type|style|href|src|rel|name|command|icon|for|form|d|viewBox|dir|lang|target|menu|shown|data-.*|aria-(?!label|description|roledescription|valuetext).*|on[A-Z].*)$/;
-const HIDDEN_FIELDS = /^(id|key|command|when|kind|type|icon|class|className|cssClass|cssText|fontFamily|selector|scheme|mime|precondition|contextKey|pattern|regexp|language|languages|source|easing|font|transition|animation|transform|viewId|container|program|glyphMarginClassName|inlineClassName|from|group|model|event|url|uri|href|code|inputSchema|default|enum|about|item|\$schema|\$id|\$ref|const)$/;
+const HIDDEN_FIELDS = /^(id|key|command|when|kind|type|icon|class|className|cssClass|cssText|fontFamily|selector|scheme|mime|precondition|contextKey|pattern|regexp|language|languages|easing|font|transition|animation|transform|viewId|container|program|glyphMarginClassName|inlineClassName|from|group|model|event|url|uri|href|code|inputSchema|default|enum|about|item|\$schema|\$id|\$ref|const)$/;
 /** Functions whose texts nobody reads but programs, or those who read a log. */
 const FOR_PROGRAMS = /(^|\.)(querySelector(All)?|closest|matches|getElementById|(get|set|remove|has|toggle)Attribute|setProperty|getPropertyValue|createElement(NS)?|(add|remove)EventListener|includes|startsWith|endsWith|indexOf|lastIndexOf|split|replace(All)?|match(All)?|test|exec|localeCompare|registerProxyDocument|createContextKey|rowKind|executeCommand|keybindingLabel|invoke|listen|emit|RegExp|CustomEvent|Event|fetch|has|contextMenu|menuItems|supports|getItem|setItem|removeItem|matchMedia|createDecorationsCollection|stylesheet|field|classList\.\w+)$/;
 const LOGS = /(^|[.\w])(log|Log|logger|console|trace|extension|contributor)(\(\))?\.(trace|debug|info|log|warn|error|appendLine|append|write)$|(^|\.)log$|^log[A-Z]\w*$|\.(appendLine|trace)$|^(output|getOutputChannel)$/;
@@ -96,6 +96,7 @@ export function look({ name, source }) {
     const node = path.at(-1);
     if (node.type === "JSXText") return /\p{L}{2}/u.test(text);
     let shown;
+    let isSource = false;
     for (let i = path.length - 2; i >= 0; i--) {
       const at = path[i];
       const inner = path[i + 1];
@@ -121,6 +122,11 @@ export function look({ name, source }) {
           if (at.key === inner) return false;
           if (shown === undefined && !at.computed) {
             const field = String(nameOf(at.key));
+            // Who says it, if it is in a message.
+            if (field === "source") {
+              isSource = true;
+              break;
+            }
             if (HIDDEN_FIELDS.test(field)) return false;
             if (SHOWN_FIELDS.test(field)) return isWord(text);
           }
@@ -135,6 +141,7 @@ export function look({ name, source }) {
         case "CallExpression": {
           if (at.callee === inner) break;
           const callee = codeOf(source, at.callee).replace(/\s+/g, "").replace(/<[^>]*>$/, "");
+          if (isSource) return callee.startsWith("notifications.") && isWord(text);
           if (FOR_PROGRAMS.test(callee) || LOGS.test(callee)) return false;
           // What it is about, so that the next of it takes its place.
           if (callee === "useAnnounced" && at.arguments[1] === inner) return false;
@@ -144,10 +151,10 @@ export function look({ name, source }) {
         case "FunctionExpression":
         case "FunctionDeclaration":
           // What is around a function says nothing about what is in it.
-          if (at.body !== inner || at.body.type === "BlockStatement") return shown ?? isProse(text);
+          if (at.body !== inner || at.body.type === "BlockStatement") return !isSource && (shown ?? isProse(text));
       }
     }
-    return shown ?? isProse(text);
+    return !isSource && (shown ?? isProse(text));
   };
 
   const visit = (node, path) => {

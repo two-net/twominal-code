@@ -4,6 +4,7 @@
 
 import { signal } from "@preact/signals";
 import { useEffect, useState } from "preact/hooks";
+import { plural, t, tParts } from "../../base/l10n";
 import { errorMessage, type ImportSource } from "../../platform/ipc";
 import { executeCommand } from "../commands";
 import { configuration } from "../config/configuration";
@@ -20,9 +21,9 @@ export const firstRunPending = signal(false);
 export const firstRunDecided = signal(false);
 
 const ITEMS: { item: ImportItem; label: string; detail: (s: ImportSource) => string }[] = [
-  { item: "settings", label: "Settings", detail: () => "settings.json" },
-  { item: "keybindings", label: "Keyboard Shortcuts", detail: () => "keybindings.json" },
-  { item: "snippets", label: "Snippets", detail: (s) => (s.snippets.length === 1 ? "1 file" : `${s.snippets.length} files`) },
+  { item: "settings", label: t("Settings"), detail: () => "settings.json" },
+  { item: "keybindings", label: t("Keyboard Shortcuts"), detail: () => "keybindings.json" },
+  { item: "snippets", label: t("Snippets"), detail: (s) => (plural(s.snippets.length, "1 file", "{0} files")) },
 ];
 
 export function ImportEditor({ onClose }: { onClose: () => void }) {
@@ -46,7 +47,7 @@ export function ImportEditor({ onClose }: { onClose: () => void }) {
   };
   const applyVim = async () => {
     if (!firstRun || vim === vimWanted.peek()) return;
-    await configuration.update(VIM_ENABLED, vim || undefined).catch((err) => notifications.error(`Cannot change Vim mode: ${errorMessage(err)}`));
+    await configuration.update(VIM_ENABLED, vim || undefined).catch((err) => notifications.error(t("Cannot change Vim mode: {0}", errorMessage(err))));
   };
   const runImport = async () => {
     if (!source || !chosen.length) return;
@@ -66,11 +67,11 @@ export function ImportEditor({ onClose }: { onClose: () => void }) {
   };
   const editing = firstRun && (
     <fieldset class="import-items">
-      <legend>Editing</legend>
+      <legend>{t("Editing")}</legend>
       <label class="import-choice">
         <input type="checkbox" checked={vim} onChange={(e) => setVim((e.currentTarget as HTMLInputElement).checked)} />
-        <span class="import-choice-label">Vim mode</span>
-        <span class="import-choice-detail">Vim's modes and keys in the editor and in lists</span>
+        <span class="import-choice-label">{t("Vim mode")}</span>
+        <span class="import-choice-detail">{t("Vim's modes and keys in the editor and in lists")}</span>
       </label>
     </fieldset>
   );
@@ -78,33 +79,31 @@ export function ImportEditor({ onClose }: { onClose: () => void }) {
   return (
     <div class="import-editor" tabIndex={-1}>
       <div class="import-content">
-        <h1>{firstRun ? `Welcome to ${product.name}` : "Import from VS Code"}</h1>
+        <h1>{firstRun ? t("Welcome to {0}", product.name) : t("Import from VS Code")}</h1>
         <p class="import-lead">
           {firstRun && !sources?.length ? (
-            "Choose how you want to edit. You can change it later in the settings."
+            t("Choose how you want to edit. You can change it later in the settings.")
           ) : (
             <>
-              {firstRun
-                ? "Bring your settings, keyboard shortcuts and snippets over from VS Code, so the editor works the way you are used to."
-                : "Bring your settings, keyboard shortcuts and snippets over from VS Code."}{" "}
-              Nothing in VS Code is changed, and anything you have already set here is kept.
+              {firstRun ? t("Bring your settings, keyboard shortcuts and snippets over from VS Code, so the editor works the way you are used to.") : t("Bring your settings, keyboard shortcuts and snippets over from VS Code.")}{" "}
+              {t("Nothing in VS Code is changed, and anything you have already set here is kept.")}
             </>
           )}
         </p>
 
         {sources === undefined && (
           <p class="import-muted" role="status">
-            Looking for VS Code…
+            {t("Looking for VS Code…")}
           </p>
         )}
 
         {sources !== undefined && sources.length === 0 && (
           <div class="import-none">
             {editing}
-            <p>VS Code, VS Code Insiders and VSCodium were not found on this computer, or they have no settings, keyboard shortcuts or snippets to import.</p>
+            <p>{t("VS Code, VS Code Insiders and VSCodium were not found on this computer, or they have no settings, keyboard shortcuts or snippets to import.")}</p>
             <div class="import-actions">
               <button class="button" onClick={() => void skip()} data-autofocus>
-                {firstRun ? "Continue" : "Close"}
+                {firstRun ? t("Continue") : t("Close")}
               </button>
             </div>
           </div>
@@ -120,7 +119,7 @@ export function ImportEditor({ onClose }: { onClose: () => void }) {
           >
             {sources!.length > 1 && (
               <fieldset class="import-sources">
-                <legend>Import from</legend>
+                <legend>{t("Import from")}</legend>
                 {sources!.map((s) => (
                   <label key={s.id} class="import-choice">
                     <input type="radio" name="import-source" checked={s.id === source.id} onChange={() => setSourceId(s.id)} />
@@ -132,11 +131,11 @@ export function ImportEditor({ onClose }: { onClose: () => void }) {
             )}
             {sources!.length === 1 && (
               <p class="import-from">
-                From <strong>{source.name}</strong> <span class="import-choice-detail">{tildify(source.userDir)}</span>
+                {tParts("From {0}", <strong>{source.name}</strong>)} <span class="import-choice-detail">{tildify(source.userDir)}</span>
               </p>
             )}
             <fieldset class="import-items">
-              <legend>What to import</legend>
+              <legend>{t("What to import")}</legend>
               {ITEMS.map(({ item, label, detail }) => {
                 const available = itemCount(source, item) > 0;
                 return (
@@ -153,34 +152,34 @@ export function ImportEditor({ onClose }: { onClose: () => void }) {
                       }}
                     />
                     <span class="import-choice-label">{label}</span>
-                    <span class="import-choice-detail">{available ? detail(source) : "none"}</span>
+                    <span class="import-choice-detail">{available ? detail(source) : t("none")}</span>
                   </label>
                 );
               })}
             </fieldset>
             {editing}
-            <p class="import-muted">Extensions and themes are not imported. Install them in the Extensions view.</p>
+            <p class="import-muted">{t("Extensions and themes are not imported. Install them in the Extensions view.")}</p>
             <div class="import-actions">
               <button class="button" type="submit" disabled={busy || !chosen.length} data-autofocus>
-                {busy ? "Importing…" : "Import"}
+                {busy ? t("Importing…") : t("Import")}
               </button>
               {firstRun && (
                 <button class="button secondary" type="button" disabled={busy} onClick={() => void skip()}>
-                  Skip
+                  {t("Skip")}
                 </button>
               )}
             </div>
-            {firstRun && <p class="import-muted">You can import later with Import Settings from VS Code... in the Command Palette.</p>}
+            {firstRun && <p class="import-muted">{t("You can import later with Import Settings from VS Code... in the Command Palette.")}</p>}
           </form>
         )}
 
         {reports && (
           <div class="import-done" role="status">
-            <h2>{reports.some((r) => r.failed) ? "Imported, with problems" : "Imported"}</h2>
+            <h2>{reports.some((r) => r.failed) ? t("Imported, with problems") : t("Imported")}</h2>
             <ul class="import-reports" role="list">
               {reports.map((r) => (
                 <li key={r.item} class={r.failed ? "failed" : ""}>
-                  <Codicon name={r.failed ? "error" : "check"} aria-label={r.failed ? "Failed" : "Done"} />
+                  <Codicon name={r.failed ? "error" : "check"} aria-label={r.failed ? t("Failed") : t("Done")} />
                   <span class="import-choice-label">{r.label}</span>
                   <span>{r.text}</span>
                 </li>
@@ -188,16 +187,16 @@ export function ImportEditor({ onClose }: { onClose: () => void }) {
             </ul>
             <div class="import-actions">
               <button class="button" onClick={onClose}>
-                Close
+                {t("Close")}
               </button>
               {reports.some((r) => r.item === "settings" && !r.failed) && (
                 <button class="button secondary" onClick={() => void executeCommand("workbench.action.openSettings")}>
-                  Open Settings
+                  {t("Open Settings")}
                 </button>
               )}
               {reports.some((r) => r.item === "keybindings" && !r.failed) && (
                 <button class="button secondary" onClick={() => void executeCommand("workbench.action.openGlobalKeybindings")}>
-                  Open Keyboard Shortcuts
+                  {t("Open Keyboard Shortcuts")}
                 </button>
               )}
             </div>

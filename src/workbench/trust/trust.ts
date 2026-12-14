@@ -6,6 +6,7 @@
 
 import { computed, effect, signal } from "@preact/signals";
 import { message } from "@tauri-apps/plugin-dialog";
+import { plural, t } from "../../base/l10n";
 import { basename, dirname, isEqualOrParent, resolvePath } from "../../base/paths";
 import { errorMessage, onTrustChanged, trustChange, trustList } from "../../platform/ipc";
 import { configuration } from "../config/configuration";
@@ -29,27 +30,27 @@ registerSettings([
     key: ENABLED,
     type: "boolean",
     default: true,
-    description: "Controls whether folders open in Restricted Mode until you trust their authors. When disabled, every folder is trusted.",
+    description: t("Controls whether folders open in Restricted Mode until you trust their authors. When disabled, every folder is trusted."),
     scope: "application",
-    category: "Security › Workspace",
+    category: t("Security › Workspace"),
   },
   {
     key: STARTUP_PROMPT,
     type: "string",
     enum: ["always", "once", "never"],
-    enumDescriptions: ["Ask every time an untrusted folder is opened.", "Ask the first time a folder is opened.", "Do not ask. The status bar shows that the window is in Restricted Mode."],
+    enumDescriptions: [t("Ask every time an untrusted folder is opened."), t("Ask the first time a folder is opened."), t("Do not ask. The status bar shows that the window is in Restricted Mode.")],
     default: "once",
-    description: "Controls when to ask whether you trust a folder.",
+    description: t("Controls when to ask whether you trust a folder."),
     scope: "application",
-    category: "Security › Workspace",
+    category: t("Security › Workspace"),
   },
   {
     key: EMPTY_WINDOW,
     type: "boolean",
     default: true,
-    description: "Controls whether a window without a folder is trusted.",
+    description: t("Controls whether a window without a folder is trusted."),
     scope: "application",
-    category: "Security › Workspace",
+    category: t("Security › Workspace"),
   },
 ]);
 
@@ -119,7 +120,7 @@ async function change(add: string[], remove: string[]): Promise<boolean> {
     await load();
     return true;
   } catch (error) {
-    notifications.error(`Cannot change the trusted folders: ${errorMessage(error)}`, { source: "Workspace Trust" });
+    notifications.error(t("Cannot change the trusted folders: {0}", errorMessage(error)), { source: t("Workspace Trust") });
     return false;
   }
 }
@@ -140,8 +141,8 @@ export function parentToTrust(): string | undefined {
   return parent === path || dirname(parent) === parent || (homeDir && isEqualOrParent(homeDir, parent)) ? undefined : parent;
 }
 
-const what = () => (pathsToTrust.peek().length === 1 ? "this folder" : "this workspace");
-const list = () => pathsToTrust.peek().map(tildify).join("\n");
+const question = () => (pathsToTrust.peek().length === 1 ? t("Do you trust the authors of the files in this folder?") : t("Do you trust the authors of the files in this workspace?"));
+const folders = () => pathsToTrust.peek().map(tildify).join("\n");
 
 /**
  * Makes sure that the workspace is trusted before something from it runs.
@@ -150,11 +151,11 @@ const list = () => pathsToTrust.peek().map(tildify).join("\n");
 export async function requestTrust(reason: string): Promise<boolean> {
   if (workspaceTrusted.peek()) return true;
   if (!pathsToTrust.peek().length) {
-    notifications.warn(`${reason} This window is in Restricted Mode, because the setting ${EMPTY_WINDOW} is off.`, { source: "Workspace Trust" });
+    notifications.warn(`${reason} ${t("This window is in Restricted Mode, because the setting {0} is off.", EMPTY_WINDOW)}`, { source: t("Workspace Trust") });
     return false;
   }
-  const ok = "Trust and Continue";
-  const answer = await message(`${reason}\n\nDo you trust the authors of the files in ${what()}?\n\n${list()}`, { title: product.name, kind: "warning", buttons: { ok, cancel: "Cancel" } });
+  const ok = t("Trust and Continue");
+  const answer = await message(`${reason}\n\n${question()}\n\n${folders()}`, { title: product.name, kind: "warning", buttons: { ok, cancel: t("Cancel") } });
   return (answer === ok || answer === "Ok") && (await trustWorkspace());
 }
 
@@ -164,10 +165,10 @@ export async function askForTrust(wanted = false): Promise<void> {
   const when = settingValue<string>(STARTUP_PROMPT, "once");
   if (!wanted && (when === "never" || (when === "once" && workspaceMemento.get(ASKED_KEY)))) return;
   const parent = parentToTrust();
-  const yes = pathsToTrust.peek().length === 1 ? "Trust Folder" : "Trust Workspace";
-  const no = "Restricted Mode";
-  const inParent = parent && `Trust All in “${basename(parent)}”`;
-  const text = `Do you trust the authors of the files in ${what()}?\n\n${list()}\n\n${product.name} can run programs that a folder brings along, such as tasks, debug configurations, Git hooks and files for extensions. In Restricted Mode these do not run. You can change your mind at any time.`;
+  const yes = plural(pathsToTrust.peek().length, "Trust Folder", "Trust Workspace");
+  const no = t("Restricted Mode");
+  const inParent = parent && t("Trust All in “{0}”", basename(parent));
+  const text = `${question()}\n\n${folders()}\n\n${t("{0} can run programs that a folder brings along, such as tasks, debug configurations, Git hooks and files for extensions. In Restricted Mode these do not run. You can change your mind at any time.", product.name)}`;
   const answer = await message(text, { title: product.name, kind: "info", buttons: inParent ? { yes, no: inParent, cancel: no } : { ok: yes, cancel: no } });
   workspaceMemento.set(ASKED_KEY, true);
   if (answer === yes || answer === "Yes" || answer === "Ok") await trustWorkspace();

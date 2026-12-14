@@ -6,6 +6,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { readText, writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { externalAddress } from "../../../base/address";
+import { t } from "../../../base/l10n";
 import { join } from "../../../base/paths";
 import type { HostRun } from "../../../extension-host/client/hostClient";
 import type { WindowServices } from "../../../extension-host/protocol/services";
@@ -66,15 +67,15 @@ export const secretServices: WindowServices["secrets"] = {
 };
 
 export const workspaceServices: WindowServices["workspace"] = {
-  requestTrust: (extension, reason) => requestTrust(reason ?? `The extension ${extensionCatalog.entry(extension)?.name ?? extension} needs to run something of this workspace.`),
+  requestTrust: (extension, reason) => requestTrust(reason ?? t("The extension {0} needs to run something of this workspace.", extensionCatalog.entry(extension)?.name ?? extension)),
   isTrusted: async (folder) => folder.scheme === "file" && isFolderTrusted(folder.fsPath),
   updateFolders: async (start, remove, add) => {
     const added = add.map(({ uri, name }) => {
-      if (uri.scheme !== "file") throw new Error(`A workspace can only have folders of the disk, and ${uri.toString()} is elsewhere.`);
+      if (uri.scheme !== "file") throw new Error(t("A workspace can only have folders of the disk, and {0} is elsewhere.", uri.toString()));
       return { path: uri.fsPath, name };
     });
     if (workbenchState() !== "workspace") {
-      if (remove > 0) throw new Error("The folder of this window cannot be taken out of it.");
+      if (remove > 0) throw new Error(t("The folder of this window cannot be taken out of it."));
       return addFoldersToWorkspace(added.map(({ path }) => path));
     }
     const removed = workspaceFolders.peek().slice(start, start + remove).map(({ path }) => path);

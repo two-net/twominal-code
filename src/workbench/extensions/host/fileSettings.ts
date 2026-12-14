@@ -5,6 +5,7 @@
 
 import { signal } from "@preact/signals";
 import { applyEdits, modify, parse } from "jsonc-parser";
+import { t } from "../../../base/l10n";
 import { isEqualOrParent, join } from "../../../base/paths";
 import { isObject, type SettingsContents, type SettingsLayers } from "../../../base/settingsModel";
 import { writeFileThroughEditor } from "../../../editor-core/workspaceEdit";
@@ -101,7 +102,7 @@ export function updateInFile(key: string, value: unknown, target: ConfigTarget, 
       return;
     }
     const where = folder ?? workspaceFolders.peek()[0]?.path;
-    if (!where) throw new Error(`There is no folder for '${key}'.`);
+    if (!where) throw new Error(t("There is no folder for '{0}'.", key));
     const text = edited((await readTextFile(fileOf(where, section)).catch(() => undefined)) || "{}", path, value);
     await writeFileThroughEditor(fileOf(where, section), text);
     set(where, section, contentOf(text));

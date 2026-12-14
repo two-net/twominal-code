@@ -3,6 +3,7 @@
 
 import { effect, signal } from "@preact/signals";
 import { parse } from "jsonc-parser";
+import { t } from "../../base/l10n";
 import { join } from "../../base/paths";
 import { writeFileThroughEditor } from "../../editor-core/workspaceEdit";
 import { extensionKey, isExtensionId } from "../../extension-host/manifest/manifest";
@@ -65,14 +66,14 @@ const TEMPLATE = `{
 
 export async function configureRecommendations(): Promise<void> {
   const folders = workspaceFolders.peek();
-  const folder = folders.length > 1 ? await pickWorkspaceFolder("Select a workspace folder") : folders[0];
+  const folder = folders.length > 1 ? await pickWorkspaceFolder(t("Select a workspace folder")) : folders[0];
   if (!folder) return;
   const path = join(folder.path, ".vscode", "extensions.json");
   try {
     if ((await readTextFile(path)) === undefined) await writeFileThroughEditor(path, TEMPLATE);
     await editors.openFile(path, { preview: false });
   } catch (error) {
-    notifications.error(`Cannot create ${path}: ${errorMessage(error)}`);
+    notifications.error(t("Cannot create {0}: {1}", path, errorMessage(error)));
   }
 }
 

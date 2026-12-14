@@ -3,6 +3,7 @@
 
 import { effect } from "@preact/signals";
 import { h } from "preact";
+import { t } from "../../base/l10n";
 import { registerCommand } from "../commands";
 import { configuration } from "../config/configuration";
 import { settingValue } from "../config/settingValue";
@@ -19,22 +20,22 @@ const PAGE_ID = "twominal.editor.trust";
 const STATUS_ID = "status.workspaceTrust";
 const MANAGE = "workbench.trust.manage";
 
-const pageInput = (): CustomInput => ({ kind: "custom", id: PAGE_ID, title: "Workspace Trust", icon: "shield", single: true, render: () => h(TrustPage, {}) });
+const pageInput = (): CustomInput => ({ kind: "custom", id: PAGE_ID, title: t("Workspace Trust"), icon: "shield", single: true, render: () => h(TrustPage, {}) });
 
 export function startTrustViews(): void {
   registerCustomEditor(PAGE_ID, pageInput);
-  registerCommand({ id: MANAGE, title: "Manage Workspace Trust", category: "Workspaces", run: () => void editors.openInput(pageInput(), { preview: false }) });
+  registerCommand({ id: MANAGE, title: t("Manage Workspace Trust"), category: t("Workspaces"), run: () => void editors.openInput(pageInput(), { preview: false }) });
   // An extension can run commands, too: trust is given only in a dialog.
-  registerCommand({ id: "twominal.trust.trustWorkspace", title: "Trust This Workspace...", category: "Workspaces", precondition: "!isWorkspaceTrusted", run: () => askForTrust(true) });
-  registerCommand({ id: "twominal.trust.addFolder", title: "Add Trusted Folder...", category: "Workspaces", run: addFolder });
+  registerCommand({ id: "twominal.trust.trustWorkspace", title: t("Trust This Workspace..."), category: t("Workspaces"), precondition: "!isWorkspaceTrusted", run: () => askForTrust(true) });
+  registerCommand({ id: "twominal.trust.addFolder", title: t("Add Trusted Folder..."), category: t("Workspaces"), run: addFolder });
   registerCommand({
     id: "twominal.trust.removeFolder",
-    title: "Stop Trusting a Folder...",
-    category: "Workspaces",
+    title: t("Stop Trusting a Folder..."),
+    category: t("Workspaces"),
     run: async () => {
       const items = trustedPaths.peek().map((path) => ({ label: tildify(path), path }));
-      if (!items.length) return void notifications.info("You have not trusted any folder.");
-      const picked = await quickInput.pick(items, { placeholder: "Choose a folder that you do not trust any more" });
+      if (!items.length) return void notifications.info(t("You have not trusted any folder."));
+      const picked = await quickInput.pick(items, { placeholder: t("Choose a folder that you do not trust any more") });
       if (picked) await forgetPaths([picked.path]);
     },
   });
@@ -48,8 +49,8 @@ export function startTrustViews(): void {
     else
       setStatusbarItem({
         id: STATUS_ID,
-        text: "$(shield) Restricted Mode",
-        tooltip: "Nothing that this folder brings along is run. Click to manage trust.",
+        text: t("$(shield) Restricted Mode"),
+        tooltip: t("Nothing that this folder brings along is run. Click to manage trust."),
         command: MANAGE,
         alignment: "left",
         priority: 10_000,

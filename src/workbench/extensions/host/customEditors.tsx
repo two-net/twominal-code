@@ -6,6 +6,7 @@
 import { computed, effect, signal, untracked } from "@preact/signals";
 import type { ComponentChildren } from "preact";
 import { Emitter, type Disposable } from "../../../base/event";
+import { t } from "../../../base/l10n";
 import { basename } from "../../../base/paths";
 import { monaco } from "../../../editor-core/monaco";
 import { TextFile } from "../../../editor-core/textFile";
@@ -48,12 +49,12 @@ async function providerOf(run: HostRun, type: string): Promise<Provider> {
       stop();
       end();
     };
-    const timer = setTimeout(() => done(() => fail(new Error(`The extension did not set up its editor '${type}'.`))), PROVIDER_LIMIT);
+    const timer = setTimeout(() => done(() => fail(new Error(t("The extension did not set up its editor '{0}'.", type)))), PROVIDER_LIMIT);
     const stop = providers.subscribe((now) => {
       const provider = now.get(type);
       // The first call comes before `stop` is there.
       if (provider) queueMicrotask(() => done(() => found(provider)));
-      else if (currentRun.peek() !== run) queueMicrotask(() => done(() => fail(new Error("The extension host ended."))));
+      else if (currentRun.peek() !== run) queueMicrotask(() => done(() => fail(new Error(t("The extension host ended.")))));
     });
   });
 }
@@ -122,7 +123,7 @@ class HostDocument implements OtherDocument {
   /** Who has it, with the document open: also one that came from a backup and was not looked at yet. */
   private async host(): Promise<{ run: HostRun; provider: Provider }> {
     const run = currentRun.peek();
-    if (!run) throw new Error("Extensions do not run now.");
+    if (!run) throw new Error(t("Extensions do not run now."));
     const provider = await providerOf(run, this.type);
     await this.open(run);
     return { run, provider };
@@ -174,7 +175,7 @@ class HostDocument implements OtherDocument {
   private orphan(): void {
     this.opening = undefined;
     const behind = otherDocuments.lost(this);
-    if (this.dirty.peek() && (behind || this.backupId === undefined)) notifications.warn(`The last changes to ${this.name.peek()} were lost, as the extension host ended.`);
+    if (this.dirty.peek() && (behind || this.backupId === undefined)) notifications.warn(t("The last changes to {0} were lost, as the extension host ended.", this.name.peek()));
     this.state.value = { ...NOTHING_DONE, dirty: this.backupId !== undefined };
   }
   static orphanAll(): void {
@@ -257,12 +258,12 @@ class CustomEditorInput extends PageInput {
     return contributedEditor(this.viewType)?.name ?? this.viewType;
   }
   protected get failure(): string {
-    return `${this.title} cannot be shown in the editor “${this.name}” of the extension ${nameOf(this.extension)}.`;
+    return t("{0} cannot be shown in the editor “{1}” of the extension {2}.", this.title, this.name, nameOf(this.extension));
   }
   protected override instead(): ComponentChildren {
     return (
       <button type="button" class="button" onClick={() => void this.useOwnEditor()}>
-        Open with the Usual Editor
+        {t("Open with the Usual Editor")}
       </button>
     );
   }
@@ -330,7 +331,7 @@ class CustomEditorInput extends PageInput {
   }
   abandon(): void {
     // Only the extension can do something with the changes.
-    if (this.held.peek()?.document instanceof HostDocument && this.document!.dirty.peek()) this.problem.value = "The extension is not there any more. The file has changes that were not saved.";
+    if (this.held.peek()?.document instanceof HostDocument && this.document!.dirty.peek()) this.problem.value = t("The extension is not there any more. The file has changes that were not saved.");
     else void this.useOwnEditor();
   }
 
@@ -374,7 +375,7 @@ class CustomEditorInput extends PageInput {
 
 setEditorChooser((uri, wanted) => {
   const found = wanted === undefined ? usualEditor(uri) : contributedEditor(wanted);
-  if (wanted !== undefined && !found) throw new Error(`There is no editor '${wanted}'.`);
+  if (wanted !== undefined && !found) throw new Error(t("There is no editor '{0}'.", wanted));
   if (wanted === undefined && found) tellOfRivals(uri, found);
   return found && (found.notebook ? new NotebookInput(found.type, found.extension, uri) : new CustomEditorInput(found.type, found.extension, uri));
 });

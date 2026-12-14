@@ -3,6 +3,7 @@
 // here, where the settings files are.
 
 import { effect, untracked } from "@preact/signals";
+import { t } from "../../../base/l10n";
 import type { HostRun } from "../../../extension-host/client/hostClient";
 import type { SettingsData, SettingsLayersData, SettingsTarget, WindowServices } from "../../../extension-host/protocol/services";
 import { merge, type SettingsContents, type SettingsLayers } from "../../../base/settingsModel";
@@ -39,7 +40,7 @@ function withTheme(layers: SettingsLayers, id: string): SettingsLayers {
 }
 async function setTheme(name: unknown): Promise<void> {
   const found = colorThemes.peek().find(({ id, label }) => id === name || label === name);
-  if (!found) throw new Error(`There is no theme '${String(name)}'.`);
+  if (!found) throw new Error(t("There is no theme '{0}'.", String(name)));
   await chooseTheme(found);
 }
 
@@ -61,7 +62,7 @@ export function followSettings({ host, store }: HostRun): void {
   store.add(configuration.onDidChangeLayers(send));
 }
 
-const NAMES: Record<SettingsTarget, string> = { user: "User Settings", workspace: "Workspace Settings", folder: "Folder Settings" };
+const NAMES: Record<SettingsTarget, string> = { user: t("User Settings"), workspace: t("Workspace Settings"), folder: t("Folder Settings") };
 
 /** The file that a setting goes to: what the extension says, or else what is nearest to the resource. */
 export function settingsTarget(key: string, asked: SettingsTarget | undefined, resource: string | undefined): { target: ConfigTarget; folder?: string } {
@@ -69,14 +70,14 @@ export function settingsTarget(key: string, asked: SettingsTarget | undefined, r
   const forUser = !!schema && isUserOnly(schema);
   const state = workbenchState();
   if (asked === "user" || (asked === undefined && (forUser || state === "empty"))) return { target: "user" };
-  const fail = (why: string) => new Error(`Unable to write '${key}' to ${NAMES[asked ?? "workspace"]} because ${why}.`);
-  if (forUser) throw fail("it can only be set in the user settings");
-  if (state === "empty") throw fail("no workspace is open");
+  const fail = (why: string) => new Error(t("Unable to write '{0}' to {1}: {2}", key, NAMES[asked ?? "workspace"], why));
+  if (forUser) throw fail(t("it can only be set in the user settings."));
+  if (state === "empty") throw fail(t("no workspace is open."));
   // With one folder, its settings are the workspace's.
   if (state === "folder" || asked === "workspace") return { target: "workspace" };
   const folder = resource === undefined ? undefined : folderOf(resource)?.path;
   if (folder) return { target: "folder", folder };
-  if (asked === "folder") throw fail("no folder of the workspace was named");
+  if (asked === "folder") throw fail(t("no folder of the workspace was named."));
   return { target: "workspace" };
 }
 

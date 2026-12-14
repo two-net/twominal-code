@@ -2,6 +2,7 @@
 // on the disk, finding files by name, the file systems of extensions, and
 // the marks that they put beside names.
 
+import { t } from "../../../base/l10n";
 import { monaco } from "../../../editor-core/monaco";
 import { resources, type FileTree, type Store, type Version } from "../../../editor-core/resources";
 import { matchGlob } from "../../../base/glob";
@@ -72,7 +73,7 @@ const storeOf = (files: HostRun["host"]["files"], uri: monaco.Uri, readonly: boo
       if (expect) {
         const { version } = await stat();
         const isOther = (a: Version, b: Version) => a.mtime !== b.mtime || a.size !== b.size;
-        if (isOther(version, expect)) throw Object.assign(new Error(`${uri.path} has changed meanwhile.`), { code: "ECONFLICT" });
+        if (isOther(version, expect)) throw Object.assign(new Error(t("{0} has changed meanwhile.", uri.path)), { code: "ECONFLICT" });
       }
       await files.write(uri, bytes, { create: true, overwrite: true });
       return (await stat()).version;
@@ -96,7 +97,7 @@ export const treeOf = (files: HostRun["host"]["files"]): FileTree => {
   return {
     exists,
     create: async (uri, contents, overwrite) => {
-      if (!overwrite && (await exists(uri))) throw new Error(`${uri.toString(true)} exists already.`);
+      if (!overwrite && (await exists(uri))) throw new Error(t("{0} exists already.", uri.toString(true)));
       await makeFolder(uri);
       await files.write(uri, contents, { create: true, overwrite });
     },
@@ -126,7 +127,7 @@ export class HostDecorations {
     const inside = !own && isFolder ? this.inside(path) : undefined;
     const data = own ?? inside;
     if (!data) return undefined;
-    return { letter: inside ? undefined : data.badge?.slice(0, 2), tooltip: inside ? "Contains emphasized items" : data.tooltip, color: data.color && themeColor(data.color), bubble: !!inside };
+    return { letter: inside ? undefined : data.badge?.slice(0, 2), tooltip: inside ? t("Contains emphasized items") : data.tooltip, color: data.color && themeColor(data.color), bubble: !!inside };
   };
 
   private inside(folder: string): FileDecorationData | undefined {
@@ -196,7 +197,7 @@ export function fileServices({ host, store }: HostRun): WindowServices["files"] 
     },
     trash: (uri) => deletePath(uri.fsPath, true),
     readOwn: async (uri) => {
-      if (uri.scheme !== "vscode") throw new Error(`${uri.scheme}: has no files of the app.`);
+      if (uri.scheme !== "vscode") throw new Error(t("{0}: has no files of the app.", uri.scheme));
       const { bytes } = await (await resources.store(monacoUri(uri))).read();
       return bytes;
     },
@@ -221,6 +222,12 @@ export function fileServices({ host, store }: HostRun): WindowServices["files"] 
   };
 }
 
+const CHANGING = {
+  create: t("Extensions are making changes for files that are created."),
+  rename: t("Extensions are making changes for files that are renamed."),
+  delete: t("Extensions are making changes for files that are deleted."),
+};
+
 /** Tells the host of changes, and lets extensions take part in what the user does with files. */
 export function followFiles({ host, store }: HostRun): void {
   store.add(onDidFilesChange((changes) => host.files.onChanged(changesData(changes))));
@@ -231,8 +238,8 @@ export function followFiles({ host, store }: HostRun): void {
         const source = new monaco.CancellationTokenSource();
         let notice: number | undefined;
         const timer = setTimeout(() => {
-          const skip = { label: "Skip", run: () => source.cancel() };
-          notice = notifications.info(`Extensions are making changes for files that are ${operation}d.`, { source: "Extensions", progress: "running", actions: [skip] });
+          const skip = { label: t("Skip"), run: () => source.cancel() };
+          notice = notifications.info(CHANGING[operation], { source: t("Extensions"), progress: "running", actions: [skip] });
         }, NOTICE_TIME);
         try {
           const edits = await host.files.willRun(operation, files, source.token);

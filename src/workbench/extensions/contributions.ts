@@ -8,6 +8,7 @@
 
 import { batch, effect, untracked, type ReadonlySignal } from "@preact/signals";
 import { DisposableStore, type Disposable } from "../../base/event";
+import { t } from "../../base/l10n";
 import { isEqualOrParent, resolvePath } from "../../base/paths";
 import type { ExtensionEntry } from "../../extension-host/client/catalog";
 import { errorMessage, readTextFile } from "../../platform/ipc";
@@ -49,7 +50,7 @@ export const texts = (value: unknown): string[] => (Array.isArray(value) ? value
 /** Reads a file of an extension; a missing one is an error. */
 export async function readExtensionFile(path: string): Promise<string> {
   const found = await readTextFile(path);
-  if (found === undefined) throw new Error(`${path} does not exist.`);
+  if (found === undefined) throw new Error(t("{0} does not exist.", path));
   return found;
 }
 

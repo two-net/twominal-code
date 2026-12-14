@@ -2,6 +2,7 @@
 // with `vscode.executeHoverProvider` and the like (SRS EXT-6). Monaco has
 // commands that ask all of its providers and put the answers in order.
 
+import { t } from "../../../base/l10n";
 import { languageFeatures } from "../../../editor-core/languageFeatures";
 import { monaco } from "../../../editor-core/monaco";
 import { textFiles } from "../../../editor-core/textFiles";
@@ -50,7 +51,7 @@ export function languageQueries(): Queries {
     // Without a number, those that are not ready are given as well.
     codeLens: async (uri, resolve) => ((await query<monaco.languages.CodeLens[]>("_executeCodeLensProvider", uri, resolve || undefined)) ?? []).map(data.codeLensData),
     locations: async (feature, uri, at) => ((await query<monaco.languages.LocationLink[]>(LOCATIONS[feature], uri, monacoPosition(at))) ?? []).map(data.locationData),
-    hover: async (uri, at) => ((await query<monaco.languages.Hover[]>("_executeHoverProvider", uri, monacoPosition(at))) ?? []).map(data.hoverData),
+    hover: async (uri, at) => ((await query<monaco.languages.Hover[]>(t("_executeHoverProvider"), uri, monacoPosition(at))) ?? []).map(data.hoverData),
     highlights: async (uri, at) => (await query<monaco.languages.DocumentHighlight[]>("_executeDocumentHighlights", uri, monacoPosition(at)))?.map(({ range, kind }) => ({ range: rangeData(range), kind })),
     symbols: async (uri) => {
       // Undefined tells that nobody knows, which is not the same as none.

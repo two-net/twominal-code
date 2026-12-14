@@ -48,7 +48,7 @@ async function changeFiles(operation: Operation, edits: readonly FileData[]): Pr
     if (overwrite || !(await isThere(uri))) return true;
     // Who says that it must not be overwritten wants to hear of it.
     if (ignoreIfExists && overwrite === undefined) return false;
-    throw new Error(`${uri.toString(true)} exists already.`);
+    throw new Error(t("{0} exists already.", uri.toString(true)));
   };
 
   if (operation === "create") {
@@ -65,7 +65,7 @@ async function changeFiles(operation: Operation, edits: readonly FileData[]): Pr
     const moves: Move[] = [];
     for (const { from, to, options } of edits) {
       const [source, target] = [monacoUri(from!), monacoUri(to!)];
-      if (!(await isThere(source))) throw new Error(`${source.toString(true)} does not exist.`);
+      if (!(await isThere(source))) throw new Error(t("{0} does not exist.", source.toString(true)));
       if (source.toString() === target.toString()) continue;
       // On most disks, a name that differs only in case is the same file.
       const isOther = source.scheme !== "file" || source.fsPath.toLowerCase() !== target.fsPath.toLowerCase();
@@ -79,7 +79,7 @@ async function changeFiles(operation: Operation, edits: readonly FileData[]): Pr
     for (const { from, options } of edits) {
       const uri = monacoUri(from!);
       if (await isThere(uri)) uris.push(uri);
-      else if (!options.ignoreIfNotExists) throw new Error(`${uri.toString(true)} does not exist.`);
+      else if (!options.ignoreIfNotExists) throw new Error(t("{0} does not exist.", uri.toString(true)));
       there.set(uri.toString(), false);
     }
     const [failure] = uris.length ? await deleteResources(uris, settingValue("files.enableTrash", true)) : [];
@@ -122,7 +122,7 @@ async function textAt(uri: monaco.Uri, changed: Changed): Promise<monaco.editor.
     return cell.cell.model;
   }
   const file = await textFiles.openResource(uri);
-  if (file.readonly.peek()) throw new Error(`${file.name.peek()} is read-only.`);
+  if (file.readonly.peek()) throw new Error(t("{0} is read-only.", file.name.peek()));
   if (!changed.files.has(file)) keepForAWhile(file);
   changed.files.add(file);
   return file.model;
@@ -158,7 +158,7 @@ async function changeNotebooks(edits: readonly NotebookData[], changed: Changed)
   const byNotebook = new Map<Notebook, NotebookData["edit"][]>();
   for (const { uri, edit } of edits) {
     const notebook = notebooks.get(monacoUri(uri));
-    if (!notebook) throw new Error(`${uri.toString()} is not an open notebook.`);
+    if (!notebook) throw new Error(t("{0} is not an open notebook.", uri.toString()));
     byNotebook.set(notebook, [...(byNotebook.get(notebook) ?? []), edit]);
   }
   for (const [notebook, own] of byNotebook) {
@@ -180,7 +180,7 @@ async function changeNotebooks(edits: readonly NotebookData[], changed: Changed)
 async function confirmed(edits: readonly EditData[], label: string | undefined): Promise<boolean> {
   const asking = [...new Set(edits.flatMap(({ metadata }) => (metadata?.needsConfirmation ? [metadata.description ? `${metadata.label}: ${metadata.description}` : metadata.label] : [])))];
   if (!asking.length) return true;
-  const answer = await message(`${label ?? "An extension wants to change files."}\n\n${asking.slice(0, 10).join("\n")}${asking.length > 10 ? `\n… and ${asking.length - 10} more` : ""}`, { title: product.name, kind: "warning", buttons: { ok: "Apply", cancel: "Cancel" } });
+  const answer = await message(`${label ?? t("An extension wants to change files.")}\n\n${asking.slice(0, 10).join("\n")}${asking.length > 10 ? `\n${t("… and {0} more", asking.length - 10)}` : ""}`, { title: product.name, kind: "warning", buttons: { ok: t("Apply"), cancel: t("Cancel") } });
   return answer === t("Apply") || answer === "Ok";
 }
 
@@ -214,7 +214,7 @@ export async function applyEditData(edits: readonly EditData[], options: EditOpt
       const together: (TextData | NotebookData)[] = [];
       for (let next = edits[i]; next && next.kind !== "file"; next = edits[++i]) together.push(next);
       const texts = together.filter((one): one is TextData => one.kind !== "notebook");
-      if (texts.length) await changeTexts(texts, changed, options.label ?? "Changes of an extension", options.editor);
+      if (texts.length) await changeTexts(texts, changed, options.label ?? t("Changes of an extension"), options.editor);
       await changeNotebooks(together.filter((one): one is NotebookData => one.kind === "notebook"), changed);
     }
   } finally {

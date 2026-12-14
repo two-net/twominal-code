@@ -5,6 +5,7 @@
 import { computed, effect, signal, untracked, type ReadonlySignal } from "@preact/signals";
 import type { ComponentChildren } from "preact";
 import { DisposableStore } from "../../../base/event";
+import { t } from "../../../base/l10n";
 import type { HostRun } from "../../../extension-host/client/hostClient";
 import type { ViewState } from "../../../extension-host/protocol/views";
 import { fileOfPage, packMessage, unpackMessage, type PanelData, type PanelState, type WebviewOptionsData, type WindowWebviews } from "../../../extension-host/protocol/webviews";
@@ -243,7 +244,7 @@ export class PanelInput extends PageInput {
     return icon ? iconOf(icon) : "window";
   }
   protected get failure(): string {
-    return `This editor of the extension ${nameOf(this.extension)} could not be opened again.`;
+    return t("This editor of the extension {0} could not be opened again.", nameOf(this.extension));
   }
 
   protected async fill(run: HostRun): Promise<void> {

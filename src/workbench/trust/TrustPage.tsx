@@ -2,6 +2,7 @@
 // that means, and the list of everything the user trusts (SRS EXT-10).
 
 import { open } from "@tauri-apps/plugin-dialog";
+import { t } from "../../base/l10n";
 import { basename } from "../../base/paths";
 import { extensionCatalog } from "../extensions/extensionsService";
 import { product } from "../product";
@@ -10,7 +11,7 @@ import { tildify } from "../ui/paths";
 import { forgetPaths, parentToTrust, pathsToTrust, trustedBy, trustedPaths, trustPaths, trustWorkspace, workspaceTrusted } from "./trust";
 
 export async function addFolder(): Promise<void> {
-  const chosen = await open({ directory: true, multiple: true, title: "Trust a Folder" });
+  const chosen = await open({ directory: true, multiple: true, title: t("Trust a Folder") });
   const paths = [chosen ?? []].flat();
   if (paths.length) await trustPaths(paths);
 }
@@ -40,16 +41,18 @@ export function TrustPage() {
   const around = [...new Set(paths.map((path) => trustedBy(path, entries)).filter((entry): entry is string => !!entry && !paths.includes(entry)))];
   const parent = parentToTrust();
   const off = extensionCatalog.entries.value.filter((entry) => entry.off?.kind === "untrusted");
-  const folder = paths.length === 1 ? "this folder" : "this workspace";
+  const single = paths.length === 1;
   return (
     <div class="trust-page">
       <h1>
-        <Codicon name={trusted ? "workspace-trusted" : "workspace-untrusted"} /> {!paths.length ? (trusted ? "This window is trusted" : "This window is in Restricted Mode") : trusted ? `You trust ${folder}` : `${folder[0].toUpperCase()}${folder.slice(1)} is in Restricted Mode`}
+        <Codicon name={trusted ? "workspace-trusted" : "workspace-untrusted"} /> {!paths.length ? (trusted ? t("This window is trusted") : t("This window is in Restricted Mode")) : single ? (trusted ? t("You trust this folder") : t("This folder is in Restricted Mode")) : trusted ? t("You trust this workspace") : t("This workspace is in Restricted Mode")}
       </h1>
       <p>
         {trusted
-          ? `${product.name} may run what a folder brings along. Trust only folders whose authors you trust.`
-          : `${product.name} does not run anything that ${folder} brings along. Reading and editing files works as always.`}
+          ? t("{0} may run what a folder brings along. Trust only folders whose authors you trust.", product.name)
+          : single
+            ? t("{0} does not run anything that this folder brings along. Reading and editing files works as always.", product.name)
+            : t("{0} does not run anything that this workspace brings along. Reading and editing files works as always.", product.name)}
       </p>
       {paths.map((path) => (
         <p key={path} class="trust-path">
@@ -57,64 +60,64 @@ export function TrustPage() {
         </p>
       ))}
       {around.map((entry) => (
-        <p key={entry}>It is trusted because you trust everything in {tildify(entry)}.</p>
+        <p key={entry}>{t("It is trusted because you trust everything in {0}.", tildify(entry))}</p>
       ))}
       <div class="trust-actions">
         {!trusted && !!paths.length && (
           <button type="button" class="button" onClick={() => void trustWorkspace()}>
-            Trust
+            {t("Trust")}
           </button>
         )}
         {!trusted && parent && (
           <button type="button" class="button secondary" onClick={() => void trustPaths([parent])}>
-            Trust All in “{basename(parent)}”
+            {t("Trust All in “{0}”", basename(parent))}
           </button>
         )}
         {trusted && !!own.length && (
           <button type="button" class="button secondary" onClick={() => void forgetPaths(own)}>
-            Don't Trust
+            {t("Don't Trust")}
           </button>
         )}
       </div>
       <div class="trust-columns">
         <Means
-          title="In a trusted folder"
+          title={t("In a trusted folder")}
           icon="check"
-          items={["Tasks run, and programs can be debugged", "Source control works, with the repository's own Git configuration and hooks", "All enabled extensions run", "All of the workspace's settings apply", "Agents follow what the folder sets up for them, and can be put in Bypass mode"]}
+          items={[t("Tasks run, and programs can be debugged"), t("Source control works, with the repository's own Git configuration and hooks"), t("All enabled extensions run"), t("All of the workspace's settings apply"), t("Agents follow what the folder sets up for them, and can be put in Bypass mode")]}
         />
         <Means
-          title="In Restricted Mode"
+          title={t("In Restricted Mode")}
           icon="x"
           items={[
-            "Tasks and debugging ask for your trust first",
-            "Source control is off",
-            `Extensions that do not say they are safe here are off${off.length ? `: ${off.map((entry) => entry.name).join(", ")}` : ""}`,
-            "Settings of the workspace that name a program or a shell are ignored, and so are its tool servers for agents",
-            "Agents ask before they act, and Bypass mode is not available",
-            "Agents leave alone what the folder sets up for them, or start only after you have agreed",
+            t("Tasks and debugging ask for your trust first"),
+            t("Source control is off"),
+            off.length ? t("Extensions that do not say they are safe here are off: {0}", off.map((entry) => entry.name).join(", ")) : t("Extensions that do not say they are safe here are off"),
+            t("Settings of the workspace that name a program or a shell are ignored, and so are its tool servers for agents"),
+            t("Agents ask before they act, and Bypass mode is not available"),
+            t("Agents leave alone what the folder sets up for them, or start only after you have agreed"),
           ]}
         />
       </div>
-      <h2>Trusted folders</h2>
-      <p>You trust these, and every folder inside them.</p>
+      <h2>{t("Trusted folders")}</h2>
+      <p>{t("You trust these, and every folder inside them.")}</p>
       {entries.length ? (
-        <ul class="trust-list" role="list" aria-label="Trusted folders">
+        <ul class="trust-list" role="list" aria-label={t("Trusted folders")}>
           {entries.map((path) => (
             <li key={path}>
               <span class="trust-path" title={path}>
                 {tildify(path)}
               </span>
-              <button type="button" class="action-button" title="Remove" aria-label={`Remove ${tildify(path)}`} onClick={() => void forgetPaths([path])}>
+              <button type="button" class="action-button" title={t("Remove")} aria-label={t("Remove {0}", tildify(path))} onClick={() => void forgetPaths([path])}>
                 <Codicon name="close" />
               </button>
             </li>
           ))}
         </ul>
       ) : (
-        <p class="trust-none">There are none.</p>
+        <p class="trust-none">{t("There are none.")}</p>
       )}
       <button type="button" class="button secondary" onClick={() => void addFolder()}>
-        Add Folder…
+        {t("Add Folder…")}
       </button>
     </div>
   );

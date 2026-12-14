@@ -5,6 +5,7 @@
 
 import { effect } from "@preact/signals";
 import { h } from "preact";
+import { t } from "../../base/l10n";
 import { firstRunClaim, firstRunComplete } from "../../platform/ipc";
 import { registerCommand } from "../commands";
 import { closeEntries } from "../editor/editorActions";
@@ -25,7 +26,7 @@ function closeImportEditor(): void {
 const importInput = (): CustomInput => ({
   kind: "custom",
   id: IMPORT_EDITOR_ID,
-  title: firstRunPending.peek() ? "Welcome" : "Import from VS Code",
+  title: firstRunPending.peek() ? t("Welcome") : t("Import from VS Code"),
   icon: "desktop-download",
   render: () => h(ImportEditor, { onClose: closeImportEditor }),
 });
@@ -60,8 +61,8 @@ async function offerFirstRun(): Promise<void> {
 export function startImport(): void {
   registerCommand({
     id: "workbench.action.importVSCodeSettings",
-    title: "Import Settings from VS Code...",
-    category: "Preferences",
+    title: t("Import Settings from VS Code..."),
+    category: t("Preferences"),
     run: () => openImportEditor(),
   });
   void offerFirstRun();

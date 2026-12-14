@@ -4,6 +4,7 @@
 
 import { batch, effect, untracked } from "@preact/signals";
 import { toDisposable } from "../../../base/event";
+import { t } from "../../../base/l10n";
 import type { HostRun } from "../../../extension-host/client/hostClient";
 import type { BreakpointData, ConfigurationData, SessionData, WindowDebug } from "../../../extension-host/protocol/debug";
 import { getOutputChannel } from "../../output/output";
@@ -19,7 +20,7 @@ import { monacoUri } from "./documents";
 
 const sessionOf = (id: string): DebugSession => {
   const session = sessions.peek().find((one) => one.id === id);
-  if (!session) throw new Error("The debug session is over.");
+  if (!session) throw new Error(t("The debug session is over."));
   return session;
 };
 

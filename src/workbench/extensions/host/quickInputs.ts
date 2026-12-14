@@ -3,6 +3,7 @@
 // goes there.
 
 import { batch, effect, signal, type Signal } from "@preact/signals";
+import { t } from "../../../base/l10n";
 import { basename, dirname } from "../../../base/paths";
 import type { HostRun } from "../../../extension-host/client/hostClient";
 import type { IconData, QuickButtonData, QuickInputData, QuickItemData, WindowServices } from "../../../extension-host/protocol/services";
@@ -80,7 +81,7 @@ export function quickInputServices({ host, store }: HostRun): WindowServices["qu
       severity: SEVERITIES[(data.validation?.severity ?? 3) as 1 | 2 | 3] ?? "error",
       buttons: data.buttons.map(({ icon, tooltip, location, checked, back }: QuickButtonData, index): QuickInputButton => ({
         icon: iconOf(icon),
-        tooltip: tooltip ?? (back ? "Back" : undefined),
+        tooltip: tooltip ?? (back ? t("Back") : undefined),
         location: PLACES[(location ?? 1) as 1 | 2 | 3] ?? "title",
         checked,
         run: () => quickInput.onButton(id, index, checked === undefined ? undefined : !checked),

@@ -5,6 +5,7 @@ import { batch, effect, type ReadonlySignal } from "@preact/signals";
 import { StandaloneServices } from "monaco-editor/editor/standalone/browser/standaloneServices";
 import { ILanguageConfigurationService } from "monaco-editor/editor/common/languages/languageConfigurationRegistry";
 import { DisposableStore, type Disposable } from "../../../base/event";
+import { t } from "../../../base/l10n";
 import { decode, encode, encodingFromBOM, isEncoding, sniff } from "../../../editor-core/encoding";
 import { monaco } from "../../../editor-core/monaco";
 import { resources } from "../../../editor-core/resources";
@@ -235,7 +236,7 @@ export function documentServices({ host, store }: HostRun): WindowServices["docu
 
   const fileOf = (uri: UriLike): TextFile => {
     const file = textFiles.byUri(monacoUri(uri).toString());
-    if (!file) throw new Error(`${uri.toString()} is not open.`);
+    if (!file) throw new Error(t("{0} is not open.", uri.toString()));
     return file;
   };
   /** The encoding for a text: the one that is asked for, or the one of a file. */
@@ -251,10 +252,10 @@ export function documentServices({ host, store }: HostRun): WindowServices["docu
       // Somebody may have opened it with another one, also just now.
       if (encoding && isEncoding(encoding) && file.encoding.peek() !== encoding) {
         if (file.isUntitled) file.setEncodingForSave(encoding);
-        else if (file.dirty.peek()) throw new Error(`${file.name.peek()} has unsaved changes, so it cannot be read again as ${encoding}.`);
+        else if (file.dirty.peek()) throw new Error(t("{0} has unsaved changes, so it cannot be read again as {1}.", file.name.peek(), encoding));
         else if (!(known === undefined && hasBOM(file.encoding.peek()))) await file.reopenWithEncoding(encoding);
       }
-      if (file.model.getValueLength() > MAX_LENGTH) throw new Error("Files above 50MB cannot be synchronized with extensions.");
+      if (file.model.getValueLength() > MAX_LENGTH) throw new Error(t("Files above 50MB cannot be synchronized with extensions."));
       keepForAWhile(file);
       return file.resource;
     },
@@ -273,7 +274,7 @@ export function documentServices({ host, store }: HostRun): WindowServices["docu
       return results.every(Boolean);
     },
     setLanguage: async (uri, language) => {
-      if (!monaco.languages.getLanguages().some(({ id }) => id === language)) throw new Error(`Unknown language id: ${language}`);
+      if (!monaco.languages.getLanguages().some(({ id }) => id === language)) throw new Error(t("Unknown language id: {0}", language));
       const cell = notebooks.withCell(monaco.editor.getModel(monacoUri(uri)));
       if (cell) cell.notebook.setLanguage(cell.cell, language);
       else monaco.editor.setModelLanguage(fileOf(uri).model, language);
@@ -299,7 +300,7 @@ export function documentServices({ host, store }: HostRun): WindowServices["docu
           },
           // It is another one if its number is; the size is not known without reading.
           stat: async () => version(-1),
-          write: () => Promise.reject(new Error("This document is read-only.")),
+          write: () => Promise.reject(new Error(t("This document is read-only."))),
         };
       });
       schemes.set(scheme, registration);
@@ -320,7 +321,7 @@ export function documentServices({ host, store }: HostRun): WindowServices["docu
     // UTF-16 has a mark in front, as without it nobody could tell.
     encode: async (text, options) => encode(text, encodingOf(options), true),
     decode: async (content, options) => {
-      if (!encodingFromBOM(content) && sniff(content).binary) throw new Error("The content is binary and cannot be decoded as text.");
+      if (!encodingFromBOM(content) && sniff(content).binary) throw new Error(t("The content is binary and cannot be decoded as text."));
       return decode(content, encodingOf(options)).text;
     },
   };

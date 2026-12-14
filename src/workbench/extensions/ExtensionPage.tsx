@@ -28,7 +28,7 @@ const NAMES: Record<Tab, RegExp> = { readme: /^readme(\.md|\.txt|\.markdown)?$/i
 async function openLink(href: string): Promise<void> {
   if (!/^(https?|mailto):/i.test(href)) return;
   // The text of a link can say something else than where it goes.
-  const answer = await message(`Open this link?\n\n${href}`, { title: product.name, kind: "info", buttons: { ok: "Open", cancel: "Cancel" } });
+  const answer = await message(t("Open this link?\n\n{0}", href), { title: product.name, kind: "info", buttons: { ok: t("Open"), cancel: t("Cancel") } });
   if (answer === t("Open") || answer === "Ok") await openUrl(href).catch((error) => notifications.error(errorMessage(error)));
 }
 
@@ -132,12 +132,12 @@ export function ExtensionPage({ id }: { id: string }) {
   const misfit = entry ? offText(entry.off) : (knownProblem(id) ?? (details && engineProblem(details.engine)));
   const shown = text?.of === key ? text : undefined;
   const facts: [string, string | undefined][] = [
-    ["Identifier", entry?.id ?? details?.id ?? id],
-    ["Version", entry?.version ?? details?.version],
-    ["Newest", entry?.update],
-    ["Published", details?.date && new Date(details.date).toLocaleDateString()],
-    ["Made for VS Code", manifest?.engine ?? details?.engine],
-    ["Source", entry ? (entry.installed.source.kind === "file" ? "VSIX file" : entry.installed.source.kind === "builtin" ? `Part of ${product.name}` : entry.installed.source.address) : undefined],
+    [t("Identifier"), entry?.id ?? details?.id ?? id],
+    [t("Version"), entry?.version ?? details?.version],
+    [t("Newest"), entry?.update],
+    [t("Published"), details?.date && new Date(details.date).toLocaleDateString()],
+    [t("Made for VS Code"), manifest?.engine ?? details?.engine],
+    [t("Source"), entry ? (entry.installed.source.kind === "file" ? t("VSIX file") : entry.installed.source.kind === "builtin" ? t("Part of {0}", product.name) : entry.installed.source.address) : undefined],
   ];
   const categories = manifest?.categories ?? details?.categories ?? [];
   return (
@@ -148,10 +148,10 @@ export function ExtensionPage({ id }: { id: string }) {
           <h1>{name}</h1>
           <p class="extensions-publisher">
             {details?.publisher ?? manifest?.publisher ?? id.split(".")[0]}
-            {details?.verified && <Codicon name="verified-filled" title="The registry has verified this publisher" aria-label="Verified publisher" />}
-            {details && <span>{shortCount(details.downloads)} installs</span>}
-            {details?.rating != null && <span>Rated {details.rating.toFixed(1)} of 5</span>}
-            {details?.deprecated && <span>Deprecated</span>}
+            {details?.verified && <Codicon name="verified-filled" title={t("The registry has verified this publisher")} aria-label={t("Verified publisher")} />}
+            {details && <span>{t("{0} installs", shortCount(details.downloads))}</span>}
+            {details?.rating != null && <span>{t("Rated {0} of 5", details.rating.toFixed(1))}</span>}
+            {details?.deprecated && <span>{t("Deprecated")}</span>}
           </p>
           <p>{manifest?.description ?? details?.description}</p>
           <div class="extension-page-actions">{(entry || details) && <ExtensionActions id={id} name={name} large />}</div>
@@ -171,7 +171,7 @@ export function ExtensionPage({ id }: { id: string }) {
       {!entry && details && !details.checksum && (
         <div class="agent-note agent-note-warning">
           <Codicon name="warning" />
-          <span>The registry has no checksum for this extension, so its download cannot be verified.</span>
+          <span>{t("The registry has no checksum for this extension, so its download cannot be verified.")}</span>
         </div>
       )}
       {!entry && problem && (
@@ -182,15 +182,15 @@ export function ExtensionPage({ id }: { id: string }) {
       )}
       <div class="extension-page-body">
         <main>
-          <div class="extension-page-tabs" role="tablist" aria-label="About the extension" onKeyDown={moveBetweenTabs}>
+          <div class="extension-page-tabs" role="tablist" aria-label={t("About the extension")} onKeyDown={moveBetweenTabs}>
             {(["readme", "changelog"] as const).map((one) => (
               <button type="button" key={one} {...tabProps("extension-page", one, tab === one)} class="extension-page-tab" onClick={() => setTab(one)}>
-                {one === "readme" ? "Details" : "Changelog"}
+                {one === "readme" ? t("Details") : t("Changelog")}
               </button>
             ))}
           </div>
           <div {...tabContentProps("extension-page", tab)}>
-            {shown?.text ? <Text text={shown.text} /> : <p class="extensions-publisher">{shown?.error ?? (shown ? (tab === "readme" ? "It has no README." : "It has no changelog.") : problem ? "" : "Reading…")}</p>}
+            {shown?.text ? <Text text={shown.text} /> : <p class="extensions-publisher">{shown?.error ?? (shown ? (tab === "readme" ? t("It has no README.") : t("It has no changelog.")) : problem ? "" : t("Reading…"))}</p>}
           </div>
         </main>
         <aside>
@@ -206,18 +206,18 @@ export function ExtensionPage({ id }: { id: string }) {
             )}
           </dl>
           <p class="extension-page-links">
-            <Link url={manifest?.homepage ?? details?.homepage}>Website</Link>
-            <Link url={manifest?.repository ?? details?.repository}>Repository</Link>
-            <Link url={manifest?.bugs ?? details?.bugs}>Issues</Link>
+            <Link url={manifest?.homepage ?? details?.homepage}>{t("Website")}</Link>
+            <Link url={manifest?.repository ?? details?.repository}>{t("Repository")}</Link>
+            <Link url={manifest?.bugs ?? details?.bugs}>{t("Issues")}</Link>
           </p>
           {!!categories.length && (
             <>
-              <h3>Categories</h3>
+              <h3>{t("Categories")}</h3>
               <p>{categories.join(", ")}</p>
             </>
           )}
-          <Others title="Needs" ids={manifest?.extensionDependencies ?? details?.dependencies ?? []} />
-          <Others title="Comes with" ids={manifest?.extensionPack ?? details?.pack ?? []} />
+          <Others title={t("Needs")} ids={manifest?.extensionDependencies ?? details?.dependencies ?? []} />
+          <Others title={t("Comes with")} ids={manifest?.extensionPack ?? details?.pack ?? []} />
         </aside>
       </div>
     </div>

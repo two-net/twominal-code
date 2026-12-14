@@ -2,6 +2,7 @@
 // content is read when an extension asks for it.
 
 import { createFileDataTransferItem, createStringDataTransferItem, VSDataTransfer } from "monaco-editor/base/common/dataTransfer";
+import { t } from "../../../base/l10n";
 import { monaco } from "../../../editor-core/monaco";
 import type { HostRun } from "../../../extension-host/client/hostClient";
 import type { TransferData } from "../../../extension-host/protocol/languages";
@@ -17,14 +18,14 @@ export class Transfers {
     const items: TransferData["items"] = [];
     for (const [type, item] of transfer) {
       const file = item.asFile();
-      files.push(() => (file ? file.data() : Promise.reject(new Error("This is not a file."))));
+      files.push(() => (file ? file.data() : Promise.reject(new Error(t("This is not a file.")))));
       items.push(file ? { type, file: { name: file.name, uri: file.uri } } : { type, text: await item.asString() });
     }
     this.open.set(id, files);
     return { id, items };
   }
   read(id: number, index: number): Promise<Uint8Array> {
-    return this.open.get(id)?.[index]?.() ?? Promise.reject(new Error("What was pasted or dropped is gone."));
+    return this.open.get(id)?.[index]?.() ?? Promise.reject(new Error(t("What was pasted or dropped is gone.")));
   }
   release(id: number): void {
     this.open.delete(id);

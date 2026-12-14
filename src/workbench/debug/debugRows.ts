@@ -86,7 +86,7 @@ async function setValue(row: VariableRow): Promise<void> {
   try {
     await session.setVariable(parentReference!, variable.name, value);
   } catch (error) {
-    notifications.error(errorMessage(error), { source: "Debug" });
+    notifications.error(errorMessage(error), { source: t("Debug") });
   }
   inspectionVersion.value++;
 }

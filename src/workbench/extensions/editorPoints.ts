@@ -8,6 +8,7 @@
 import { effect, signal } from "@preact/signals";
 import { DisposableStore, toDisposable, type Disposable } from "../../base/event";
 import { matchGlob } from "../../base/glob";
+import { t } from "../../base/l10n";
 import { basename, extname } from "../../base/paths";
 import { monaco } from "../../editor-core/monaco";
 import { registerCommand } from "../commands";
@@ -87,11 +88,11 @@ export function tellOfRivals(uri: monaco.Uri, chosen: ContributedEditor): void {
   const pattern = patternFor(uri);
   if (rivals.length < 2 || told.has(pattern)) return;
   told.add(pattern);
-  notifications.info(`${rivals.map(({ name }) => `“${name}”`).join(", ")} are all default editors for '${pattern}'.`, {
-    source: "Extensions",
+  notifications.info(t("{0} are all default editors for '{1}'.", rivals.map(({ name }) => `“${name}”`).join(", "), pattern), {
+    source: t("Extensions"),
     actions: [
-      { label: `Keep “${chosen.name}”`, run: () => associate(uri, chosen.type) },
-      { label: "Choose...", run: async () => void (await configureDefault(uri)) },
+      { label: t("Keep “{0}”", chosen.name), run: () => associate(uri, chosen.type) },
+      { label: t("Choose..."), run: async () => void (await configureDefault(uri)) },
     ],
   });
 }
@@ -103,15 +104,15 @@ interface EditorItem extends QuickPickItem {
 /** What there is to choose from for a file. */
 function choices(uri: monaco.Uri, current?: string): EditorItem[] {
   const usual = usualEditor(uri)?.type ?? OWN_EDITOR;
-  const note = (type: string) => [type === current && "Active", type === usual && "Default"].filter(Boolean).join(" and ");
+  const note = (type: string) => (type === current ? (type === usual ? t("Active and Default") : t("Active")) : type === usual ? t("Default") : "");
   const associated = associatedType(uri);
   const known = new Map([...editorsFor(uri), ...(associated ? [contributedEditor(associated)] : [])].flatMap((editor) => (editor ? [[editor.type, editor.name]] : [])));
-  return [...known, [OWN_EDITOR, isImagePath(uri.path) ? "Image Preview" : "Text Editor"]].map(([type, label]) => ({ label: label!, type, description: note(type!) || undefined }));
+  return [...known, [OWN_EDITOR, isImagePath(uri.path) ? t("Image Preview") : t("Text Editor")]].map(([type, label]) => ({ label: label!, type, description: note(type!) || undefined }));
 }
 
 /** Asks for the editor that such files open in from now on. */
 async function configureDefault(uri: monaco.Uri): Promise<string | undefined> {
-  const wanted = await quickInput.pick(choices(uri), { placeholder: `Select new default editor for '${patternFor(uri)}'` });
+  const wanted = await quickInput.pick(choices(uri), { placeholder: t("Select new default editor for '{0}'", patternFor(uri)) });
   if (wanted) await associate(uri, wanted.type!);
   return wanted?.type;
 }
@@ -119,8 +120,8 @@ async function configureDefault(uri: monaco.Uri): Promise<string | undefined> {
 /** Asks for an editor. Undefined if the user wants none. */
 async function pickType(uri: monaco.Uri, current: string | undefined): Promise<string | undefined> {
   const items = choices(uri, current);
-  const configure: EditorItem = { label: `Configure default editor for '${patternFor(uri)}'...`, separator: "" };
-  const chosen = await quickInput.pick([...items, configure], { placeholder: `Select editor for '${basename(uri.path)}'`, activeItem: items.find(({ type }) => type === current) ?? items[0] });
+  const configure: EditorItem = { label: t("Configure default editor for '{0}'...", patternFor(uri)), separator: "" };
+  const chosen = await quickInput.pick([...items, configure], { placeholder: t("Select editor for '{0}'", basename(uri.path)), activeItem: items.find(({ type }) => type === current) ?? items[0] });
   return chosen === undefined || chosen.type ? chosen?.type : configureDefault(uri);
 }
 
@@ -207,18 +208,18 @@ export function startEditorPoints(): void {
       type: "object",
       default: {},
       json: { additionalProperties: { type: "string" } },
-      description: 'Which editor opens which files, by pattern, for example `"*.hex": "hexEditor.hexedit"`. What is set here comes before what editors ask for themselves.',
-      category: "Workbench › Editor Management",
+      description: t('Which editor opens which files, by pattern, for example `"*.hex": "hexEditor.hexedit"`. What is set here comes before what editors ask for themselves.'),
+      category: t("Workbench › Editor Management"),
     },
   ]);
-  registerCommand({ id: "workbench.action.reopenWithEditor", title: "Reopen Editor With...", category: "View", run: (...args: unknown[]) => {
+  registerCommand({ id: "workbench.action.reopenWithEditor", title: t("Reopen Editor With..."), category: t("View"), run: (...args: unknown[]) => {
     activateGiven(args);
     return reopenWith(args.find((arg) => typeof arg === "string"));
   } });
   // The name that extensions use.
-  registerCommand({ id: "reopenActiveEditorWith", title: "Reopen Editor With", f1: false, run: (type: unknown) => reopenWith(typeof type === "string" ? type : undefined) });
-  registerCommand({ id: "workbench.action.reopenTextEditor", title: "Reopen Editor with Text Editor", category: "View", run: () => reopenWith(OWN_EDITOR) });
-  registerCommand({ id: "explorer.openWith", title: "Open With...", category: "File", precondition: "filesExplorerFocus && !explorerResourceIsFolder", run: (given: unknown) => openWith(given ?? focusedPaths()[0]) });
+  registerCommand({ id: "reopenActiveEditorWith", title: t("Reopen Editor With"), f1: false, run: (type: unknown) => reopenWith(typeof type === "string" ? type : undefined) });
+  registerCommand({ id: "workbench.action.reopenTextEditor", title: t("Reopen Editor with Text Editor"), category: t("View"), run: () => reopenWith(OWN_EDITOR) });
+  registerCommand({ id: "explorer.openWith", title: t("Open With..."), category: t("File"), precondition: "filesExplorerFocus && !explorerResourceIsFolder", run: (given: unknown) => openWith(given ?? focusedPaths()[0]) });
   // Extensions offer their own buttons for switching with it.
   const available = createContextKey("activeEditorAvailableEditorIds", "");
   effect(() => {

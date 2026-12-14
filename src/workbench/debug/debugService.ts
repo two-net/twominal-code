@@ -199,7 +199,7 @@ export async function pickDynamic(one: Debugger): Promise<LaunchChoice | undefin
     return undefined;
   }
   if (!configurations.length) {
-    notifications.info(t("{0} has no configurations for this workspace.", one.label), { source: "Debug" });
+    notifications.info(t("{0} has no configurations for this workspace.", one.label), { source: t("Debug") });
     return undefined;
   }
   const picked = await quickInput.pick(configurations.map((config) => ({ label: config.name, config })), { placeholder: t("Select Launch Configuration"), keepOrder: true });
@@ -267,7 +267,7 @@ export async function startDebugging({ name, source, config, folder, keepUnsaved
   if (!target) {
     const problem = t("Could not find launch configuration '{0}' in the workspace.", wanted.name);
     if (mustExist) throw new Error(problem);
-    notifications.error(problem, { source: "Debug" });
+    notifications.error(problem, { source: t("Debug") });
     return false;
   }
   return start(target, options);
@@ -278,7 +278,7 @@ async function startWithoutConfiguration(options: StartOptions): Promise<boolean
   const available = offeredDebuggers();
   if (!available.length) {
     notifications.info(t('No debugger was found on this machine. Twominal Code can debug with lldb-dap (C, C++, Rust, Swift), debugpy (Python) and Delve (Go), with an extension for other languages, or with an adapter in the "twominal.debug.adapters" setting.'), {
-      source: "Debug",
+      source: t("Debug"),
       actions: [findExtension("")],
     });
     return false;
@@ -336,7 +336,7 @@ async function complete({ entry, inputs, chosen }: ConfigTarget, noDebug: boolea
   const config = { ...found, name: found.name ?? chosen?.label ?? found.type } as LaunchConfig;
   const problem = configProblem(config);
   if (problem) {
-    notifications.error(problem, { source: "Debug", actions: [{ label: t("Open 'launch.json'"), run: () => void openLaunchJson(entry.folder?.path) }] });
+    notifications.error(problem, { source: t("Debug"), actions: [{ label: t("Open 'launch.json'"), run: () => void openLaunchJson(entry.folder?.path) }] });
     return undefined;
   }
   try {
@@ -345,7 +345,7 @@ async function complete({ entry, inputs, chosen }: ConfigTarget, noDebug: boolea
     const own = debuggerFor(config.type)?.variables ?? {};
     return await resolveVariables(config, { ...context, command: (id, value) => context.command!(own[id] ?? id, value) });
   } catch (error) {
-    if (error instanceof VariableError) notifications.error(error.message, { source: "Debug" });
+    if (error instanceof VariableError) notifications.error(error.message, { source: t("Debug") });
     else if (!(error instanceof VariableCancelled)) throw error;
     return undefined;
   }
@@ -368,7 +368,7 @@ async function start(target: Target, options: StartOptions): Promise<boolean> {
 async function startCompound(entry: CompoundEntry, set: LaunchSet, options: StartOptions): Promise<boolean> {
   const compound: Compound = entry.compound;
   if (!compound.configurations.length) {
-    notifications.error(t('Compound must have "configurations" attribute set in order to start multiple configurations.'), { source: "Debug" });
+    notifications.error(t('Compound must have "configurations" attribute set in order to start multiple configurations.'), { source: t("Debug") });
     return false;
   }
   if (compound.preLaunchTask && !(await runPreLaunchTask(compound.preLaunchTask, entry.folder?.path))) return false;
@@ -381,7 +381,7 @@ async function startCompound(entry: CompoundEntry, set: LaunchSet, options: Star
       found ??= folderName ? undefined : set.configurations.filter((c) => c.config.name === name).length === 1 ? set.configurations.find((c) => c.config.name === name) : undefined;
       if (!found) {
         const message = folderName ? t("Can not find folder with name '{0}' for configuration '{1}' in compound '{2}'.", folderName, name, compound.name) : t("There are multiple launch configurations '{0}' in the workspace. Use folder name to qualify the configuration.", name);
-        notifications.error(set.configurations.some((c) => c.config.name === name) ? message : t("Could not find launch configuration '{0}' in the workspace.", name), { source: "Debug" });
+        notifications.error(set.configurations.some((c) => c.config.name === name) ? message : t("Could not find launch configuration '{0}' in the workspace.", name), { source: t("Debug") });
         return false;
       }
       compoundRoots.set(found.config.name + "\u0000" + sourceOf(found), root);
@@ -480,7 +480,7 @@ async function launchSession(config: LaunchConfig, entry: LaunchEntry, options: 
   const folder = entry.folder?.path;
   const adapter = adapterFor(config);
   if ("message" in adapter) {
-    notifications.error(adapter.message, { source: "Debug", actions: adapter.search ? [findExtension(adapter.search)] : [] });
+    notifications.error(adapter.message, { source: t("Debug"), actions: adapter.search ? [findExtension(adapter.search)] : [] });
     return false;
   }
   const { launch } = adapter;
@@ -517,7 +517,7 @@ async function launchSession(config: LaunchConfig, entry: LaunchEntry, options: 
     return true;
   } catch (error) {
     if (!session.ended.peek()) {
-      notifications.error(errorMessage(error), { source: "Debug", actions: entry.folder ? [{ label: t("Open 'launch.json'"), run: () => void openLaunchJson(entry.folder?.path) }] : [] });
+      notifications.error(errorMessage(error), { source: t("Debug"), actions: entry.folder ? [{ label: t("Open 'launch.json'"), run: () => void openLaunchJson(entry.folder?.path) }] : [] });
       await session.disconnect({ terminateDebuggee: true });
       session.client.close();
     }
@@ -559,7 +559,7 @@ export async function openFrame(session: DebugSession, frame: StackFrame, preser
   const column = Math.max(1, frame.column || 1);
   await editors
     .openPlace(uri, { selection: { startLineNumber: line, startColumn: column, endLineNumber: line, endColumn: column }, preview: true, preserveFocus })
-    .catch((e: unknown) => notifications.error(t("Could not load source '{0}': {1}.", frame.source?.path ?? frame.source?.name ?? "", errorMessage(e)), { source: "Debug" }));
+    .catch((e: unknown) => notifications.error(t("Could not load source '{0}': {1}.", frame.source?.path ?? frame.source?.name ?? "", errorMessage(e)), { source: t("Debug") }));
 }
 
 // ---- The session host ----
@@ -659,7 +659,7 @@ const host: SessionHost = {
   ended(session) {
     const code = session.adapterExitCode;
     if (!session.stopRequested && code !== null && code !== 0) {
-      notifications.error(t("Debug adapter process has terminated unexpectedly (exit code: {0})", code), { source: "Debug" });
+      notifications.error(t("Debug adapter process has terminated unexpectedly (exit code: {0})", code), { source: t("Debug") });
     }
     void sessionEnded(session);
   },
@@ -696,7 +696,7 @@ async function sessionEnded(session: DebugSession): Promise<void> {
   if (restarting.has(session)) return;
   const post = taskName(session.configuration.postDebugTask);
   if (post && !session.parent) {
-    await runTaskForDebug(post, info?.entry.folder?.path).catch((e: unknown) => notifications.error(errorMessage(e), { source: "Debug" }));
+    await runTaskForDebug(post, info?.entry.folder?.path).catch((e: unknown) => notifications.error(errorMessage(e), { source: t("Debug") }));
   }
   if (!sessions.peek().length && settingValue<boolean>("debug.openExplorerOnEnd", false)) openViewContainer("workbench.view.explorer", false);
 }
@@ -711,7 +711,7 @@ function current(): { session: DebugSession; thread: ThreadModel | undefined } |
 }
 
 function report(error: unknown): void {
-  notifications.error(errorMessage(error), { source: "Debug" });
+  notifications.error(errorMessage(error), { source: t("Debug") });
 }
 
 export async function continueOrPause(kind: "continue" | "pause"): Promise<void> {
@@ -876,7 +876,7 @@ async function launchFolder(): Promise<string | undefined> {
 async function createLaunchJson(chosen?: Debugger, folder?: string): Promise<void> {
   folder ??= await launchFolder();
   if (!folder) {
-    notifications.info(t("Open a folder to create a launch.json file."), { source: "Debug" });
+    notifications.info(t("Open a folder to create a launch.json file."), { source: t("Debug") });
     return;
   }
   const path = join(folder, ".vscode", "launch.json");
@@ -931,7 +931,7 @@ export async function addConfiguration(one?: Debugger, folder?: string): Promise
   if (!editor || !model) return;
   const place = placeForConfiguration(model.getValue());
   if (!place) {
-    notifications.error(t('{0} has no list of "configurations".', path), { source: "Debug" });
+    notifications.error(t('{0} has no list of "configurations".', path), { source: t("Debug") });
     return;
   }
   editor.setPosition(model.getPositionAt(place.offset));
@@ -942,7 +942,7 @@ function reportIssues(issues: readonly string[]): void {
   if (!issues.length) return;
   for (const issue of issues) adapterChannel().appendLine(issue);
   notifications.warn(t("There are problems in launch.json. See the output for details."), {
-    source: "Debug",
+    source: t("Debug"),
     actions: [
       {
         label: t("Show Output"),

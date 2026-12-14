@@ -6,6 +6,7 @@
 import { computed, effect } from "@preact/signals";
 import { asksFirst } from "../../../agent-host/catalog";
 import { RequestRefused, RequestStopped } from "../../../agent-host/modelRequests";
+import { t } from "../../../base/l10n";
 import type { HostRun } from "../../../extension-host/client/hostClient";
 import type { ModelData, WindowAi } from "../../../extension-host/protocol/ai";
 import { cancelled } from "../../../extension-host/protocol/rpc";
@@ -32,7 +33,7 @@ const MAX_TOKENS = 100_000;
 const models = computed((): ModelData[] =>
   agentHost()
     .catalog.ready.value.filter(asksFirst)
-    .map(({ id, name, installed }) => ({ id, vendor: VENDOR, family: id, version: installed?.version ?? "", name, detail: "Your agent", maxInputTokens: MAX_TOKENS })),
+    .map(({ id, name, installed }) => ({ id, vendor: VENDOR, family: id, version: installed?.version ?? "", name, detail: t("Your agent"), maxInputTokens: MAX_TOKENS })),
 );
 
 const nameOf = (extension: string) => extensionCatalog.entry(extension)?.name ?? extension;
@@ -52,9 +53,9 @@ async function decide(extension: string, reason: string | undefined): Promise<bo
   if ((await accessOf(SERVICE)).allowed(extension, ACCOUNT)) return true;
   if (refused.has(extension)) return false;
   const text = [
-    `The extension “${nameOf(extension)}” wants to use your agents as language models.`,
+    t("The extension “{0}” wants to use your agents as language models.", nameOf(extension)),
     reason,
-    "What it asks is sent to an agent with your account there, and counts as your use. The agent may read files of this workspace for it. It changes nothing and runs no commands.",
+    t("What it asks is sent to an agent with your account there, and counts as your use. The agent may read files of this workspace for it. It changes nothing and runs no commands."),
   ];
   const yes = (await ask(text.filter(Boolean).join("\n\n"), "info", ["Allow", "Don't Allow"])) === 0;
   if (yes) await allow(SERVICE, ACCOUNT, extension);
@@ -75,9 +76,9 @@ function mayAsk(id: string, reason: string | undefined): Promise<boolean> {
 export async function manageModelAccess(): Promise<void> {
   const allowed = (await accessOf(SERVICE)).extensions(ACCOUNT);
   const all = [...new Set([...allowed, ...refused])].sort();
-  if (!all.length) return void notifications.info("No extension has asked to use your agents as language models.");
+  if (!all.length) return void notifications.info(t("No extension has asked to use your agents as language models."));
   const items = all.map((extension) => ({ label: nameOf(extension), description: extension, extension }));
-  const chosen = await quickInput.pickMany(items, { title: "Extensions That May Use Your Agents as Language Models", placeholder: "Those that may", matchOnDescription: true, checked: items.filter(({ extension }) => allowed.includes(extension)) });
+  const chosen = await quickInput.pickMany(items, { title: t("Extensions That May Use Your Agents as Language Models"), placeholder: t("Those that may"), matchOnDescription: true, checked: items.filter(({ extension }) => allowed.includes(extension)) });
   if (!chosen) return;
   for (const item of items) {
     const { extension } = item;
@@ -102,7 +103,7 @@ export function aiServices({ host, store }: HostRun): WindowAi {
     mayAsk,
     request: async (id, model, request, cancel) => {
       const found = models.peek().find((one) => one.id === model);
-      if (!found) throw failure("This agent is not there any more.", "NotFound");
+      if (!found) throw failure(t("This agent is not there any more."), "NotFound");
       const folder = workspaceFolders.peek()[0]?.path ?? product.paths.dataDir;
       try {
         await agentHost().models.ask(found, folder, request.extension, questionOf(request), (piece) => partOfPiece(piece).forEach((part) => host.ai.onPart(id, part)), signalOf(cancel));

@@ -4,6 +4,7 @@
 // file keeps its comments and formatting and nothing we set is overwritten.
 
 import { applyEdits, modify, parse, type ParseError } from "jsonc-parser";
+import { t } from "../../base/l10n";
 import { normalizeKey } from "../keybindings/keybindingsFile";
 
 export interface MergeResult {
@@ -22,7 +23,7 @@ const FORMAT = { formattingOptions: { insertSpaces: true, tabSize: 4, eol: "\n" 
 function parseJsonc(text: string, what: string): unknown {
   const errors: ParseError[] = [];
   const value = parse(text, errors, { allowTrailingComma: true, disallowComments: false });
-  if (errors.length) throw new Error(`${what} is not valid JSON.`);
+  if (errors.length) throw new Error(t("{0} is not valid JSON.", what));
   return value;
 }
 
@@ -52,13 +53,13 @@ function deepEqual(a: unknown, b: unknown): boolean {
  * such as `"[rust]"` is merged one level down.
  */
 export function mergeObjectFile(ours: string | undefined, theirs: string, what: string): MergeResult {
-  const their = parseJsonc(theirs, `VS Code's ${what}`);
-  if (!isObject(their)) throw new Error(`VS Code's ${what} is not a JSON object.`);
+  const their = parseJsonc(theirs, t("VS Code's {0}", what));
+  if (!isObject(their)) throw new Error(t("VS Code's {0} is not a JSON object.", what));
   if (isBlank(ours, "{}") && !hasOwnComments(ours)) {
     return { text: theirs, added: Object.keys(their).length, kept: 0, copied: true };
   }
-  const own = parseJsonc(ours!, `Your ${what}`);
-  if (!isObject(own)) throw new Error(`Your ${what} is not a JSON object.`);
+  const own = parseJsonc(ours!, t("Your {0}", what));
+  if (!isObject(own)) throw new Error(t("Your {0} is not a JSON object.", what));
   let text = ours!;
   let added = 0;
   let kept = 0;
@@ -93,14 +94,14 @@ const bindingId = (b: Binding) => JSON.stringify([normalizeKey(typeof b.key === 
 
 /** Merges keybindings.json: their bindings we lack are added at the end, in their order. */
 export function mergeKeybindingsFile(ours: string | undefined, theirs: string, template?: string): MergeResult {
-  const their = parseJsonc(theirs, "VS Code's keybindings.json");
-  if (!Array.isArray(their)) throw new Error("VS Code's keybindings.json is not a list.");
+  const their = parseJsonc(theirs, t("VS Code's keybindings.json"));
+  if (!Array.isArray(their)) throw new Error(t("VS Code's keybindings.json is not a list."));
   const bindings = their.filter((b): b is Binding => isObject(b) && typeof b.command === "string");
   if (isBlank(ours, "[]") && !hasOwnComments(ours, template)) {
     return { text: theirs, added: bindings.length, kept: 0, copied: true };
   }
-  const own = parseJsonc(ours!, "Your keybindings.json");
-  if (!Array.isArray(own)) throw new Error("Your keybindings.json is not a list.");
+  const own = parseJsonc(ours!, t("Your keybindings.json"));
+  if (!Array.isArray(own)) throw new Error(t("Your keybindings.json is not a list."));
   const have = new Set(own.filter(isObject).map((b) => bindingId(b as Binding)));
   let text = ours!;
   let index = own.length;

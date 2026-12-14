@@ -4,6 +4,7 @@
 
 import { effect, untracked } from "@preact/signals";
 import { toDisposable } from "../../../base/event";
+import { t } from "../../../base/l10n";
 import type { HostRun } from "../../../extension-host/client/hostClient";
 import type { ShellTextData, TaskData, TaskExecutionData, WindowTasks } from "../../../extension-host/protocol/tasks";
 import { contributedTypes, DEFAULT_PRESENTATION, type CommandString, type Task } from "../../tasks/taskConfig";
@@ -126,7 +127,7 @@ export function taskServices(run: HostRun): WindowTasks {
     execute: async (id, data) => {
       const set = await loadTasks();
       const configured = data.configured === undefined ? undefined : set.tasks.find((task) => taskKey(task) === data.configured);
-      if (data.configured !== undefined && !configured) throw new Error("Task not found");
+      if (data.configured !== undefined && !configured) throw new Error(t("Task not found"));
       const started = runTask(configured ?? taskOf(run, data), { set, id });
       // One that did not start, or only groups others, has not been told of.
       const told = () => runs.get(run)?.has(id);
@@ -186,7 +187,7 @@ export function followTasks(run: HostRun): void {
 export function taskProviders(ready: () => Promise<HostRun | undefined>): TaskProviders {
   const limited = async <T>(what: Promise<T>): Promise<T> => {
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const late = new Promise<never>((_, reject) => (timer = setTimeout(() => reject(new Error("The extension takes too long.")), LIST_LIMIT)));
+    const late = new Promise<never>((_, reject) => (timer = setTimeout(() => reject(new Error(t("The extension takes too long."))), LIST_LIMIT)));
     return Promise.race([what, late]).finally(() => clearTimeout(timer));
   };
   return {

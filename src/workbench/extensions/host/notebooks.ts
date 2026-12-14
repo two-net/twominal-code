@@ -4,6 +4,7 @@
 
 import { effect, untracked } from "@preact/signals";
 import { DisposableStore } from "../../../base/event";
+import { t } from "../../../base/l10n";
 import { until } from "../../../base/until";
 import type { monaco } from "../../../editor-core/monaco";
 import type { HostRun } from "../../../extension-host/client/hostClient";
@@ -201,7 +202,7 @@ export function followNotebooks(run: HostRun, documents: HostDocuments): void {
 /** The type of notebook that a file is by its name. */
 function typeFor(uri: monaco.Uri): string {
   const found = editorsFor(uri).find(({ notebook }) => notebook) satisfies Partial<NotebookType> | undefined;
-  if (!found) throw new Error(`No extension reads ${uri.toString(true)} as a notebook.`);
+  if (!found) throw new Error(t("No extension reads {0} as a notebook.", uri.toString(true)));
   return found.type;
 }
 
@@ -219,7 +220,7 @@ export function notebookServices({ host, store }: HostRun): WindowNotebooks {
   };
   const at = (uri: Parameters<typeof monacoUri>[0]): Notebook => {
     const notebook = notebooks.get(monacoUri(uri));
-    if (!notebook) throw new Error(`${uri.toString()} is not open.`);
+    if (!notebook) throw new Error(t("{0} is not open.", uri.toString()));
     return notebook;
   };
   const cellAt = (uri: Parameters<typeof monacoUri>[0], handle: number): [Notebook, Cell] | undefined => {

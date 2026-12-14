@@ -2,6 +2,7 @@
 // evaluates in the focused frame, with history on Up and Down.
 
 import { useEffect, useLayoutEffect, useRef } from "preact/hooks";
+import { t } from "../../base/l10n";
 import { configuration } from "../config/configuration";
 import { settingValue } from "../config/settingValue";
 import { showContextMenu } from "../ui/contextMenu";
@@ -22,7 +23,7 @@ function Item({ item }: { item: ReplItem }) {
   const className = `repl-item repl-kind-${item.kind}${item.category ? ` repl-${item.category}` : ""}`;
   if (item.variablesReference && item.session && !item.session.ended.value) {
     return (
-      <div class={className} style={indent} role="tree" aria-label={item.kind === "result" ? "Result" : "Output"}>
+      <div class={className} style={indent} role="tree" aria-label={item.kind === "result" ? t("Result") : t("Output")}>
         {item.kind === "result" && <Codicon name="chevron-left" class="repl-marker" />}
         <VariableTree session={item.session} item={{ key: `repl/${item.id}`, name: "", value: item.text, reference: item.variablesReference }} depth={0} />
       </div>
@@ -31,9 +32,9 @@ function Item({ item }: { item: ReplItem }) {
   return (
     <div class={className} style={indent}>
       {item.kind === "input" && <Codicon name="chevron-right" class="repl-marker" />}
-      {item.kind === "output" && item.category === "stderr" && <Codicon name="error" class="repl-marker repl-error-marker" aria-label="Error output" />}
+      {item.kind === "output" && item.category === "stderr" && <Codicon name="error" class="repl-marker repl-error-marker" aria-label={t("Error output")} />}
       {item.kind === "result" && <Codicon name="chevron-left" class="repl-marker" />}
-      {item.kind === "error" && <Codicon name="error" class="repl-marker repl-error-marker" aria-label="Error" />}
+      {item.kind === "error" && <Codicon name="error" class="repl-marker repl-error-marker" aria-label={t("Error")} />}
       <span class="repl-text">{item.text}</span>
     </div>
   );
@@ -66,16 +67,16 @@ export function ReplView() {
   };
   return (
     <div class="repl" style={{ fontSize: `${size}px`, "--repl-line": `${Math.round(size * 1.45)}px` }} onContextMenu={(e) => (e.preventDefault(), void showContextMenu([
-      { label: "Copy All", command: "workbench.debug.action.copyAll" },
+      { label: t("Copy All"), command: "workbench.debug.action.copyAll" },
       "-",
-      { label: "Clear Console", command: "workbench.debug.panel.action.clearReplAction" },
+      { label: t("Clear Console"), command: "workbench.debug.panel.action.clearReplAction" },
     ]))}>
       <div
         class="repl-items"
         ref={list}
         // Not a log: programs print more than one can listen to. Answers to what is typed below are announced.
         role="region"
-        aria-label="Debug Console"
+        aria-label={t("Debug Console")}
         tabIndex={0}
         onKeyDown={(e) => moveBetweenRows(e, ".debug-row")}
         onScroll={(e) => {
@@ -93,8 +94,8 @@ export function ReplView() {
           ref={input}
           rows={1}
           data-autofocus
-          aria-label="Debug Console input"
-          placeholder={active ? "" : "Please start a debug session to evaluate expressions"}
+          aria-label={t("Debug Console input")}
+          placeholder={active ? "" : t("Please start a debug session to evaluate expressions")}
           disabled={!active}
           onInput={(e) => {
             const el = e.currentTarget;
@@ -124,7 +125,7 @@ export function ReplView() {
 
 export function ReplActions() {
   return (
-    <button class="action-button" title="Clear Console" aria-label="Clear Console" onClick={() => repl.clear()}>
+    <button class="action-button" title={t("Clear Console")} aria-label={t("Clear Console")} onClick={() => repl.clear()}>
       <Codicon name="clear-all" />
     </button>
   );

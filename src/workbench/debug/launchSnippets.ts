@@ -3,6 +3,7 @@
 // checks the file with what each debugger says about itself.
 
 import { findNodeAtLocation, parseTree } from "jsonc-parser";
+import { t } from "../../base/l10n";
 import type { ConfigurationSnippet, Debugger } from "./adapters";
 
 type Json = Record<string, unknown>;
@@ -40,14 +41,14 @@ export function placeForConfiguration(text: string): { offset: number; before: s
 
 /** What every configuration can have. */
 const COMMON: Json = {
-  name: { type: "string", description: "The name in the list of configurations." },
-  preLaunchTask: { anyOf: [{ type: "string" }, { type: "object", required: ["type"] }], description: "A task that has to be done before debugging starts." },
-  postDebugTask: { anyOf: [{ type: "string" }, { type: "object", required: ["type"] }], description: "A task that runs when debugging is over." },
-  debugServer: { type: "number", description: "For authors of debuggers: the port of a debug adapter that runs already. It is used instead of starting one." },
-  internalConsoleOptions: { enum: ["neverOpen", "openOnSessionStart", "openOnFirstSessionStart"], default: "openOnFirstSessionStart", description: "When the Debug Console opens by itself." },
+  name: { type: "string", description: t("The name in the list of configurations.") },
+  preLaunchTask: { anyOf: [{ type: "string" }, { type: "object", required: ["type"] }], description: t("A task that has to be done before debugging starts.") },
+  postDebugTask: { anyOf: [{ type: "string" }, { type: "object", required: ["type"] }], description: t("A task that runs when debugging is over.") },
+  debugServer: { type: "number", description: t("For authors of debuggers: the port of a debug adapter that runs already. It is used instead of starting one.") },
+  internalConsoleOptions: { enum: ["neverOpen", "openOnSessionStart", "openOnFirstSessionStart"], default: "openOnFirstSessionStart", description: t("When the Debug Console opens by itself.") },
   presentation: {
     type: "object",
-    description: "Where this stands in the list of configurations, and whether it does.",
+    description: t("Where this stands in the list of configurations, and whether it does."),
     properties: { hidden: { type: "boolean" }, group: { type: "string" }, order: { type: "number" } },
     additionalProperties: false,
   },
@@ -69,10 +70,10 @@ export function launchSchema(debuggers: readonly Debugger[]): Json {
     allowComments: true,
     default: { version: "0.2.0", configurations: [], compounds: [] },
     properties: {
-      version: { type: "string", default: "0.2.0", description: "The version of the format of this file." },
+      version: { type: "string", default: "0.2.0", description: t("The version of the format of this file.") },
       configurations: {
         type: "array",
-        description: "What can be started from the Run and Debug view. Suggestions offer what your debuggers can do.",
+        description: t("What can be started from the Run and Debug view. Suggestions offer what your debuggers can do."),
         items: {
           type: "object",
           required: ["type", "request", "name"],
@@ -81,32 +82,32 @@ export function launchSchema(debuggers: readonly Debugger[]): Json {
             ...COMMON,
             type: {
               type: "string",
-              description: "The debugger that is used.",
+              description: t("The debugger that is used."),
               anyOf: [...types.map(({ type, deprecated }) => ({ const: type, ...(deprecated ? { deprecationMessage: deprecated } : {}) })), { type: "string" }],
             },
-            request: { type: "string", description: "\"launch\" starts the program, \"attach\" connects to one that runs already." },
+            request: { type: "string", description: t('"launch" starts the program, "attach" connects to one that runs already.') },
           },
           allOf: [...perDebugger, ...perType],
         },
       },
       compounds: {
         type: "array",
-        description: "Groups of configurations that start together.",
+        description: t("Groups of configurations that start together."),
         items: {
           type: "object",
           required: ["name", "configurations"],
           properties: {
             name: COMMON.name,
             presentation: COMMON.presentation,
-            preLaunchTask: { type: "string", description: "A task that has to be done before the first of the configurations starts." },
-            stopAll: { type: "boolean", default: false, description: "Whether stopping one of them stops the others too." },
-            configurations: { type: "array", items: { anyOf: [{ type: "string" }, { type: "object", required: ["name"], properties: { name: { type: "string" }, folder: { type: "string" } } }] }, description: "The names of the configurations to start." },
+            preLaunchTask: { type: "string", description: t("A task that has to be done before the first of the configurations starts.") },
+            stopAll: { type: "boolean", default: false, description: t("Whether stopping one of them stops the others too.") },
+            configurations: { type: "array", items: { anyOf: [{ type: "string" }, { type: "object", required: ["name"], properties: { name: { type: "string" }, folder: { type: "string" } } }] }, description: t("The names of the configurations to start.") },
           },
         },
       },
       inputs: {
         type: "array",
-        description: "Values that you are asked for when a configuration starts. `${input:id}` stands for one.",
+        description: t("Values that you are asked for when a configuration starts. `${input:id}` stands for one."),
         items: {
           type: "object",
           required: ["id", "type"],

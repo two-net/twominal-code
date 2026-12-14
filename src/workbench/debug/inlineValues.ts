@@ -3,6 +3,7 @@
 // go. Where none does, "on" shows the variables that the lines name.
 
 import { effect } from "@preact/signals";
+import { t } from "../../base/l10n";
 import { monaco } from "../../editor-core/monaco";
 import { inlineValues, type InlineValue } from "../../editor-core/languageFeatures";
 import { configuration } from "../config/configuration";
@@ -95,7 +96,7 @@ function attach(editor: monaco.editor.ICodeEditor): void {
     shown.set(
       [...lines].map(([line, text]) => {
         const column = model.getLineMaxColumn(line);
-        return { range: new monaco.Range(line, column, line, column), options: { description: "inline values", showIfCollapsed: true, after: { content: text, inlineClassName: "debug-inline-value", inlineClassNameAffectsLetterSpacing: true } } };
+        return { range: new monaco.Range(line, column, line, column), options: { description: t("inline values"), showIfCollapsed: true, after: { content: text, inlineClassName: "debug-inline-value", inlineClassNameAffectsLetterSpacing: true } } };
       }),
     );
   }

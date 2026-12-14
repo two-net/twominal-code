@@ -3,6 +3,7 @@
 // rules count: nested files, the user's own, and that tracked files never are.
 
 import { effect, untracked } from "@preact/signals";
+import { plural, t } from "../../base/l10n";
 import { textFiles } from "../../editor-core/textFiles";
 import { currentText, replaceFileText } from "../../editor-core/workspaceEdit";
 import { monaco } from "../../editor-core/monaco";
@@ -30,7 +31,7 @@ export async function addToGitignore(paths: readonly string[]): Promise<void> {
     const rel = repository?.rel(path);
     if (repository && rel) wanted.set(repository, [...(wanted.get(repository) ?? []), rel]);
   }
-  if (!wanted.size) return void notifications.info("Choose files that are in a Git repository.", { source: "Git" });
+  if (!wanted.size) return void notifications.info(t("Choose files that are in a Git repository."), { source: "Git" });
   for (const [repository, rels] of wanted) {
     const added = rels.filter((rel) => !isIgnored(rel, repository.ignored.peek()));
     const file = repository.abs(".gitignore");
@@ -39,10 +40,10 @@ export async function addToGitignore(paths: readonly string[]): Promise<void> {
         // What an editor has unsaved counts, as in VS Code.
         const there = textFiles.get(file) || (await stat(file).catch(() => undefined));
         await replaceFileText(file, withIgnored(there ? await currentText(file) : "", added));
-      } else notifications.info(`Git ignores ${rels.length === 1 ? `'${rels[0]}'` : "these files"} already.`, { source: "Git" });
+      } else notifications.info(plural(rels.length, "Git ignores '{1}' already.", "Git ignores these files already.", rels[0]), { source: "Git" });
       if (added.length) await editors.openFile(file, { preview: false });
     } catch (err) {
-      notifications.error(`Cannot change .gitignore: ${errorMessage(err)}`);
+      notifications.error(t("Cannot change .gitignore: {0}", errorMessage(err)));
     }
   }
 }
@@ -54,14 +55,14 @@ export function startIgnoreFiles(targets: (args: unknown[]) => readonly string[]
       key: EXCLUDE,
       type: "boolean",
       default: false,
-      description: "Controls whether files that Git ignores, such as those in `.gitignore`, are left out of the Explorer. Similar to `files.exclude`. Files that Git tracks are always shown.",
-      category: "Features › Explorer",
+      description: t("Controls whether files that Git ignores, such as those in `.gitignore`, are left out of the Explorer. Similar to `files.exclude`. Files that Git tracks are always shown."),
+      category: t("Features › Explorer"),
       scope: "resource",
     },
   ]);
   registerCommand({
     id: "git.ignore",
-    title: "Add to .gitignore",
+    title: t("Add to .gitignore"),
     category: "Git",
     precondition: "gitOpenRepositoryCount != 0",
     run: (...args: unknown[]) => {

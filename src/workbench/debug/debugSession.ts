@@ -4,7 +4,7 @@
 // and their stacks when it stops; stepping; terminate and disconnect.
 
 import { computed, signal } from "@preact/signals";
-import { language } from "../../base/l10n";
+import { language, t } from "../../base/l10n";
 import { basename } from "../../base/paths";
 import { isAddress } from "../../extension-host/protocol/debug";
 import type { BreakpointModel } from "./breakpoints";
@@ -440,7 +440,7 @@ export class DebugSession {
       await this.host.startDebugging(this, args as StartDebuggingArguments);
       return {};
     }
-    throw new Error(`Unsupported request '${command}'.`);
+    throw new Error(t("Unsupported request '{0}'.", command));
   }
 
   private onClose(code: number | null): void {

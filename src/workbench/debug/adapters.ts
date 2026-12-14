@@ -5,6 +5,7 @@
 
 import { computed, signal } from "@preact/signals";
 import { toDisposable, type Disposable } from "../../base/event";
+import { t } from "../../base/l10n";
 import { debugFindAdapter, type AdapterLaunch } from "../../platform/ipc";
 import { settingValue } from "../config/settingValue";
 import { holds } from "../menus";
@@ -50,17 +51,17 @@ export interface Debugger {
 
 /** Types whose extension is known by name, for the message when it is missing. */
 const EXTENSION_TYPES: Record<string, string> = {
-  node: "JavaScript Debugger",
-  "pwa-node": "JavaScript Debugger",
-  chrome: "JavaScript Debugger",
-  "pwa-chrome": "JavaScript Debugger",
-  msedge: "JavaScript Debugger",
-  "pwa-msedge": "JavaScript Debugger",
-  "node-terminal": "JavaScript Debugger",
-  extensionHost: "JavaScript Debugger",
+  node: t("JavaScript Debugger"),
+  "pwa-node": t("JavaScript Debugger"),
+  chrome: t("JavaScript Debugger"),
+  "pwa-chrome": t("JavaScript Debugger"),
+  msedge: t("JavaScript Debugger"),
+  "pwa-msedge": t("JavaScript Debugger"),
+  "node-terminal": t("JavaScript Debugger"),
+  extensionHost: t("JavaScript Debugger"),
   lldb: "CodeLLDB",
-  java: "Debugger for Java",
-  php: "PHP Debug",
+  java: t("Debugger for Java"),
+  php: t("PHP Debug"),
   dart: "Dart",
 };
 /** Those whose debugger may only be used in Microsoft's own products. */
@@ -77,12 +78,12 @@ const BUILTINS: Builtin[] = [
     make: (command, args) => ({
       type: "lldb-dap",
       aliases: ["lldb-vscode"],
-      label: "LLDB DAP",
+      label: t("LLDB DAP"),
       languages: ["c", "cpp", "objective-c", "objective-cpp", "rust", "swift"],
       launch: { kind: "executable", command, args },
       configurations: [
-        { type: "lldb-dap", request: "launch", name: "Launch", program: "${workspaceFolder}/<your program>", args: [], cwd: "${workspaceFolder}" },
-        { type: "lldb-dap", request: "attach", name: "Attach", pid: "${command:pickMyProcess}" },
+        { type: "lldb-dap", request: "launch", name: t("Launch"), program: "${workspaceFolder}/<your program>", args: [], cwd: "${workspaceFolder}" },
+        { type: "lldb-dap", request: "attach", name: t("Attach"), pid: "${command:pickMyProcess}" },
       ],
     }),
   },
@@ -91,13 +92,13 @@ const BUILTINS: Builtin[] = [
     make: (command, args) => ({
       type: "debugpy",
       aliases: ["python"],
-      label: "Python Debugger",
+      label: t("Python Debugger"),
       languages: ["python"],
       launch: { kind: "executable", command, args },
-      initialConfiguration: () => ({ type: "debugpy", request: "launch", name: "Python Debugger: Current File", program: "${file}", console: "integratedTerminal" }),
+      initialConfiguration: () => ({ type: "debugpy", request: "launch", name: t("Python Debugger: Current File"), program: "${file}", console: "integratedTerminal" }),
       configurations: [
-        { type: "debugpy", request: "launch", name: "Python Debugger: Current File", program: "${file}", console: "integratedTerminal" },
-        { type: "debugpy", request: "attach", name: "Python Debugger: Remote Attach", connect: { host: "localhost", port: 5678 }, pathMappings: [{ localRoot: "${workspaceFolder}", remoteRoot: "." }] },
+        { type: "debugpy", request: "launch", name: t("Python Debugger: Current File"), program: "${file}", console: "integratedTerminal" },
+        { type: "debugpy", request: "attach", name: t("Python Debugger: Remote Attach"), connect: { host: "localhost", port: 5678 }, pathMappings: [{ localRoot: "${workspaceFolder}", remoteRoot: "." }] },
       ],
     }),
   },
@@ -105,11 +106,11 @@ const BUILTINS: Builtin[] = [
     name: "dlv",
     make: (command, args) => ({
       type: "go",
-      label: "Go (Delve)",
+      label: t("Go (Delve)"),
       languages: ["go"],
       launch: { kind: "executableServer", command, args },
-      initialConfiguration: () => ({ type: "go", request: "launch", name: "Launch Package", mode: "auto", program: "${fileDirname}" }),
-      configurations: [{ type: "go", request: "launch", name: "Launch Package", mode: "auto", program: "${fileDirname}" }],
+      initialConfiguration: () => ({ type: "go", request: "launch", name: t("Launch Package"), mode: "auto", program: "${fileDirname}" }),
+      configurations: [{ type: "go", request: "launch", name: t("Launch Package"), mode: "auto", program: "${fileDirname}" }],
     }),
   },
 ];
@@ -162,7 +163,7 @@ function fromSettings(): Debugger[] {
       launch = { kind: entry.server ? "executableServer" : "executable", command: entry.command, args: Array.isArray(entry.args) ? entry.args.map(String) : [], env: entry.env };
     }
     if (!launch) continue;
-    out.push({ type, label: entry.label ?? type, languages: Array.isArray(entry.languages) ? entry.languages : [], launch, configurations: [{ type, request: "launch", name: `Launch ${entry.label ?? type}` }] });
+    out.push({ type, label: entry.label ?? type, languages: Array.isArray(entry.languages) ? entry.languages : [], launch, configurations: [{ type, request: "launch", name: t("Launch {0}", entry.label ?? type) }] });
   }
   return out;
 }
@@ -189,15 +190,15 @@ export function debuggerFor(type: string): Debugger | undefined {
 
 /** Why there is no debugger for `type`, in VS Code's words, with what we know, and what to search for. */
 export function unsupportedType(type: string): { message: string; search?: string } {
-  const base = `Configured debug type '${type}' is not supported.`;
+  const base = t("Configured debug type '{0}' is not supported.", type);
   const extension = EXTENSION_TYPES[type];
-  if (extension) return { message: `${base} It needs the ${extension} extension.`, search: extension };
+  if (extension) return { message: `${base} ${t("It needs the {0} extension.", extension)}`, search: extension };
   const microsoft = MICROSOFT_TYPES[type];
-  if (microsoft) return { message: `${base} It comes from the ${microsoft} extension, whose license allows it only in Microsoft's own products.${microsoft === "C/C++" ? " lldb-dap and CodeLLDB debug the same programs." : ""}` };
-  if (type === "lldb-dap" || type === "lldb-vscode") return { message: `${base} lldb-dap was not found: install Xcode or the Command Line Tools, or LLVM, or put lldb-dap on your PATH.` };
-  if (type === "debugpy" || type === "python") return { message: `${base} debugpy was not found: install the Python Debugger extension, or run \`python3 -m pip install debugpy\`.`, search: "Python Debugger" };
-  if (type === "go") return { message: `${base} Delve was not found: install the Go extension, or run \`go install github.com/go-delve/delve/cmd/dlv@latest\`.`, search: "Go" };
-  return { message: `${base} Install an extension for it, or add its adapter to the "twominal.debug.adapters" setting.`, search: type };
+  if (microsoft) return { message: [base, t("It comes from the {0} extension, whose license allows it only in Microsoft's own products.", microsoft), ...(microsoft === "C/C++" ? [t("lldb-dap and CodeLLDB debug the same programs.")] : [])].join(" ") };
+  if (type === "lldb-dap" || type === "lldb-vscode") return { message: `${base} ${t("lldb-dap was not found: install Xcode or the Command Line Tools, or LLVM, or put lldb-dap on your PATH.")}` };
+  if (type === "debugpy" || type === "python") return { message: `${base} ${t("debugpy was not found: install the Python Debugger extension, or run `python3 -m pip install debugpy`.")}`, search: t("Python Debugger") };
+  if (type === "go") return { message: `${base} ${t("Delve was not found: install the Go extension, or run `go install github.com/go-delve/delve/cmd/dlv@latest`.")}`, search: "Go" };
+  return { message: `${base} ${t('Install an extension for it, or add its adapter to the "twominal.debug.adapters" setting.')}`, search: type };
 }
 
 /** Looks for the built-in adapters on this machine (once; again on request). */

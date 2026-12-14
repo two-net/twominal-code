@@ -2,6 +2,7 @@
 // earlier names, with what is not committed yet above them.
 
 import { effect } from "@preact/signals";
+import { t } from "../../base/l10n";
 import { basename } from "../../base/paths";
 import { monaco } from "../../editor-core/monaco";
 import { stat, type GitFileCommit } from "../../platform/ipc";
@@ -23,7 +24,7 @@ const isFolder = (path: string): Promise<boolean> => stat(path).then(({ kind }) 
 
 const source: TimelineSource = {
   id: GIT_SOURCE,
-  label: "Git History",
+  label: t("Git History"),
   schemes: ["file"],
   read: async (uri, { cursor, limit }) => {
     const repository = uri && repositoryFor(uri.fsPath);
@@ -46,7 +47,7 @@ const source: TimelineSource = {
 };
 
 export const hashOf = ({ hash }: GitFileCommit): string => hash.slice(0, 7);
-export const titleOf = ({ message }: GitFileCommit): string => message.split("\n")[0] || "(no message)";
+export const titleOf = ({ message }: GitFileCommit): string => message.split("\n")[0] || t("(no message)");
 
 export interface OpenWhere {
   preview?: boolean;

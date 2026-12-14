@@ -3,6 +3,7 @@
 
 import { effect, signal } from "@preact/signals";
 import { render } from "preact";
+import { t } from "../../base/l10n";
 import { monaco } from "../../editor-core/monaco";
 import { settingValue } from "../config/settingValue";
 import { configuration } from "../config/configuration";
@@ -122,7 +123,7 @@ class EditorComments {
       [...this.commentable.values()]
         .flatMap(({ ranges }) => ranges)
         .flatMap((range) => without(range, marked))
-        .map((range) => ({ range, options: { glyphMarginClassName: `codicon codicon-add glyph-button ${ADD}`, glyphMargin: { position: monaco.editor.GlyphMarginLane.Center }, glyphMarginHoverMessage: { value: "Add a comment" } } })),
+        .map((range) => ({ range, options: { glyphMarginClassName: `codicon codicon-add glyph-button ${ADD}`, glyphMargin: { position: monaco.editor.GlyphMarginLane.Center }, glyphMarginHoverMessage: { value: t("Add a comment") } } })),
     );
   }
 
@@ -222,8 +223,8 @@ class EditorComments {
     const uri = this.editor.getModel()?.uri;
     const takers = this.takers(lines);
     if (!uri) return;
-    if (!takers.length) return void notifications.status(lines ? "This line takes no comments." : "This file takes no comments.", 5000);
-    const controller = takers.length === 1 ? takers[0] : (await quickInput.pick(takers.map((one) => ({ label: one.label, controller: one })), { placeholder: "Who is the comment for?" }))?.controller;
+    if (!takers.length) return void notifications.status(lines ? t("This line takes no comments.") : t("This file takes no comments."), 5000);
+    const controller = takers.length === 1 ? takers[0] : (await quickInput.pick(takers.map((one) => ({ label: one.label, controller: one })), { placeholder: t("Who is the comment for?") }))?.controller;
     const thread = await controller?.begin(uri, lines);
     if (!thread) return;
     this.begun.value = thread;
@@ -308,10 +309,10 @@ export async function reactHere(): Promise<void> {
   const thread = active()?.nearest();
   if (!thread) return;
   const items = thread.info.peek().comments.flatMap((comment) =>
-    comment.reactions.map((reaction, i) => ({ label: reaction.label, description: reaction.mine ? "Yours" : undefined, separator: i ? undefined : `${comment.author.name}: ${plainText(comment.body).trim().split("\n")[0]!.slice(0, 80)}`, comment, reaction })),
+    comment.reactions.map((reaction, i) => ({ label: reaction.label, description: reaction.mine ? t("Yours") : undefined, separator: i ? undefined : `${comment.author.name}: ${plainText(comment.body).trim().split("\n")[0]!.slice(0, 80)}`, comment, reaction })),
   );
-  if (!thread.controller.reactions || !items.length) return void notifications.info("These comments take no reactions.");
-  const picked = await quickInput.pick(items, { placeholder: "Choose a reaction, or one of yours to take it back", keepOrder: true });
+  if (!thread.controller.reactions || !items.length) return void notifications.info(t("These comments take no reactions."));
+  const picked = await quickInput.pick(items, { placeholder: t("Choose a reaction, or one of yours to take it back"), keepOrder: true });
   if (picked) await thread.react(picked.comment, picked.reaction);
 }
 

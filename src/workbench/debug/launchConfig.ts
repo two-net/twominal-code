@@ -3,6 +3,7 @@
 // read as VS Code reads them: the OS's section over the rest, hidden ones
 // left out, and the order `presentation` asks for.
 
+import { t } from "../../base/l10n";
 import type { InputConfig, Os, TaskFolder } from "../tasks/taskConfig";
 
 export interface Presentation {
@@ -76,7 +77,7 @@ export function parseLaunchFile(json: unknown, os: Os, source: LaunchSource): La
     const config = forPlatform(item, os);
     const name = typeof config.name === "string" ? config.name : undefined;
     if (!name) {
-      file.issues.push("A launch configuration has no 'name' and is left out.");
+      file.issues.push(t("A launch configuration has no 'name' and is left out."));
       continue;
     }
     file.configurations.push({ ...source, config: config as LaunchConfig });
@@ -107,8 +108,8 @@ export function parseLaunchFile(json: unknown, os: Os, source: LaunchSource): La
 
 /** What makes a configuration unusable, in VS Code's words; none when it can start. */
 export function configProblem(config: LaunchConfig): string | undefined {
-  if (typeof config.type !== "string" || !config.type) return "Missing property 'type' for the chosen launch configuration.";
-  if (config.request !== "launch" && config.request !== "attach") return `Attribute 'request' has an unsupported value '${String(config.request)}' in the chosen debug configuration.`;
+  if (typeof config.type !== "string" || !config.type) return t("Missing property 'type' for the chosen launch configuration.");
+  if (config.request !== "launch" && config.request !== "attach") return t("Attribute 'request' has an unsupported value '{0}' in the chosen debug configuration.", String(config.request));
   return undefined;
 }
 

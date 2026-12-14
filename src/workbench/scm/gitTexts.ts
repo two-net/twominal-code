@@ -1,6 +1,7 @@
 // Files as Git has them: "git:" addresses, in the form that VS Code's Git
 // extension gives them, so that other extensions can name and open them.
 
+import { t } from "../../base/l10n";
 import { monaco } from "../../editor-core/monaco";
 import { resources } from "../../editor-core/resources";
 import { repositoryFor } from "./scmService";
@@ -32,8 +33,8 @@ async function read(uri: monaco.Uri): Promise<Uint8Array> {
   if (ref === NOTHING) return new Uint8Array();
   const repository = repositoryFor(path);
   const rel = repository?.rel(path);
-  if (!repository || rel === undefined) throw new Error(`${path} is in no repository of this window.`);
-  if (!isRef(ref)) throw new Error(`"${ref}" names no commit.`);
+  if (!repository || rel === undefined) throw new Error(t("{0} is in no repository of this window.", path));
+  if (!isRef(ref)) throw new Error(t('"{0}" names no commit.', ref));
   if (ref === "~") return repository.bytesAt("", rel).catch(() => repository.bytesAt("HEAD", rel));
   return repository.bytesAt(ref, rel);
 }
@@ -45,6 +46,6 @@ export function startGitTexts(): void {
       return { bytes, version: { mtime: 0, size: bytes.length }, readonly: true };
     },
     stat: async () => ({ mtime: 0, size: (await read(uri)).length }),
-    write: () => Promise.reject(new Error("What is in Git cannot be changed in an editor.")),
+    write: () => Promise.reject(new Error(t("What is in Git cannot be changed in an editor."))),
   }));
 }

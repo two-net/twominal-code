@@ -2,6 +2,8 @@
 // and the adapter's own requests (runInTerminal, startDebugging), over any
 // transport that carries one JSON message at a time.
 
+import { t } from "../../base/l10n";
+
 export interface DapTransport {
   send(message: string): void;
   onMessage(listener: (message: string) => void): void;
@@ -44,7 +46,7 @@ export function errorText(response: { message?: string; body?: unknown }, comman
     const text = error.format.replace(/\{([^}]+)\}/g, (match, name: string) => error.variables?.[name] ?? match);
     return { text, showUser: !!error.showUser };
   }
-  return { text: response.message || `The debug adapter could not do '${command}'.`, showUser: false };
+  return { text: response.message || t("The debug adapter could not do '{0}'.", command), showUser: false };
 }
 
 export type ReverseRequestHandler = (command: string, args: unknown) => Promise<unknown>;
@@ -56,7 +58,7 @@ export class DapClient {
   private readonly closeListeners = new Set<(code: number | null) => void>();
   private closedCode: number | null | undefined;
   reverseRequests: ReverseRequestHandler = async (command) => {
-    throw new Error(`Unsupported request '${command}'.`);
+    throw new Error(t("Unsupported request '{0}'.", command));
   };
 
   constructor(private readonly transport: DapTransport) {
@@ -69,7 +71,7 @@ export class DapClient {
   }
 
   request<T = unknown>(command: string, args?: unknown): Promise<T> {
-    if (this.isClosed) return Promise.reject(new DapError("The debug adapter has ended.", command));
+    if (this.isClosed) return Promise.reject(new DapError(t("The debug adapter has ended."), command));
     const seq = this.seq++;
     return new Promise<T>((resolve, reject) => {
       this.pending.set(seq, { resolve: resolve as (body: unknown) => void, reject, command });
@@ -134,7 +136,7 @@ export class DapClient {
   private closed(code: number | null): void {
     if (this.isClosed) return;
     this.closedCode = code;
-    for (const { reject, command } of this.pending.values()) reject(new DapError("The debug adapter has ended.", command));
+    for (const { reject, command } of this.pending.values()) reject(new DapError(t("The debug adapter has ended."), command));
     this.pending.clear();
     for (const listener of [...this.closeListeners]) listener(code);
   }

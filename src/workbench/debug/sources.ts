@@ -2,6 +2,7 @@
 // address that an extension has, or a text that only the adapter can give.
 // Those have the scheme "debug:".
 
+import { t } from "../../base/l10n";
 import { monaco } from "../../editor-core/monaco";
 import { resources } from "../../editor-core/resources";
 import { DEBUG_SCHEME, isAddress, placeOfSource } from "../../extension-host/protocol/debug";
@@ -33,7 +34,7 @@ export function startDebugSources(sessions: () => readonly DebugSession[]): void
       const known = named.get(uri.toString());
       const session = known?.session ?? sessions().find(({ id }) => id === query.get("session"));
       const source = known?.source ?? { path: uri.path, sourceReference: Number(query.get("ref")) };
-      if (!session || session.ended.peek()) throw new Error("The debug session that has this source is over.");
+      if (!session || session.ended.peek()) throw new Error(t("The debug session that has this source is over."));
       return new TextEncoder().encode(await session.source(source));
     };
     return {
@@ -42,7 +43,7 @@ export function startDebugSources(sessions: () => readonly DebugSession[]): void
         return { bytes, version: { mtime: 0, size: bytes.length }, readonly: true };
       },
       stat: async () => ({ mtime: 0, size: -1 }),
-      write: () => Promise.reject(new Error("This source cannot be changed.")),
+      write: () => Promise.reject(new Error(t("This source cannot be changed."))),
     };
   });
 }

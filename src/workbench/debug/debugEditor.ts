@@ -3,6 +3,7 @@
 // logpoints), the current and focused frames' lines, and the debug hover.
 
 import { effect, untracked } from "@preact/signals";
+import { t } from "../../base/l10n";
 import { evaluatableExpressions } from "../../editor-core/languageFeatures";
 import { textFiles } from "../../editor-core/textFiles";
 import { monaco } from "../../editor-core/monaco";
@@ -130,9 +131,9 @@ function redecorate(): void {
 // ---- Editing breakpoints ----
 
 const PLACEHOLDERS = {
-  condition: "Break when expression evaluates to true. 'Enter' to accept, 'esc' to cancel.",
-  hitCondition: "Break when hit count condition is met. 'Enter' to accept, 'esc' to cancel.",
-  logMessage: "Message to log when breakpoint is hit. Expressions within {} are interpolated. 'Enter' to accept, 'esc' to cancel.",
+  condition: t("Break when expression evaluates to true. 'Enter' to accept, 'esc' to cancel."),
+  hitCondition: t("Break when hit count condition is met. 'Enter' to accept, 'esc' to cancel."),
+  logMessage: t("Message to log when breakpoint is hit. Expressions within {} are interpolated. 'Enter' to accept, 'esc' to cancel."),
 } as const;
 
 type BreakpointField = keyof typeof PLACEHOLDERS;
@@ -142,12 +143,12 @@ export async function editBreakpoint(target: { breakpoint?: SourceBreakpoint; pa
   const existing = target.breakpoint;
   if (!field) {
     const items = [
-      { label: "Expression", field: "condition" as const, description: existing?.condition },
-      { label: "Hit Count", field: "hitCondition" as const, description: existing?.hitCondition },
-      { label: "Log Message", field: "logMessage" as const, description: existing?.logMessage },
+      { label: t("Expression"), field: "condition" as const, description: existing?.condition },
+      { label: t("Hit Count"), field: "hitCondition" as const, description: existing?.hitCondition },
+      { label: t("Log Message"), field: "logMessage" as const, description: existing?.logMessage },
     ];
     const active = items.find((i) => i.description) ?? items[0];
-    const picked = await quickInput.pick(items, { placeholder: "Edit Breakpoint", activeItem: active, keepOrder: true });
+    const picked = await quickInput.pick(items, { placeholder: t("Edit Breakpoint"), activeItem: active, keepOrder: true });
     if (!picked) return;
     field = picked.field;
   }
@@ -172,19 +173,19 @@ function glyphMenu(model: monaco.editor.ITextModel, line: number): ContextMenuIt
   const args: [LineOfFile] = [{ path, line }];
   if (!here.length) {
     const items: ContextMenuItem[] = [
-      { label: "Add Breakpoint", command: "editor.debug.action.toggleBreakpoint", args },
-      { label: "Add Conditional Breakpoint...", command: "editor.debug.action.conditionalBreakpoint", args },
-      { label: "Add Logpoint...", command: "editor.debug.action.addLogPoint", args },
+      { label: t("Add Breakpoint"), command: "editor.debug.action.toggleBreakpoint", args },
+      { label: t("Add Conditional Breakpoint..."), command: "editor.debug.action.conditionalBreakpoint", args },
+      { label: t("Add Logpoint..."), command: "editor.debug.action.addLogPoint", args },
     ];
-    if (debugState.peek() === "stopped") items.push("-", { label: "Run to Line", command: "editor.debug.action.runToCursor", args });
+    if (debugState.peek() === "stopped") items.push("-", { label: t("Run to Line"), command: "editor.debug.action.runToCursor", args });
     return items;
   }
   const b = here[0]!;
-  const noun = b.logMessage ? "Logpoint" : "Breakpoint";
+  const { logMessage, enabled } = b;
   return [
-    { label: `Remove ${noun}`, command: "editor.debug.action.toggleBreakpoint", args },
-    { label: `Edit ${noun}...`, command: "editor.debug.action.editBreakpoint", args },
-    { label: b.enabled ? `Disable ${noun}` : `Enable ${noun}`, command: "debug.enableOrDisableBreakpoint", args },
+    { label: logMessage ? t("Remove Logpoint") : t("Remove Breakpoint"), command: "editor.debug.action.toggleBreakpoint", args },
+    { label: logMessage ? t("Edit Logpoint...") : t("Edit Breakpoint..."), command: "editor.debug.action.editBreakpoint", args },
+    { label: logMessage ? (enabled ? t("Disable Logpoint") : t("Enable Logpoint")) : enabled ? t("Disable Breakpoint") : t("Enable Breakpoint"), command: "debug.enableOrDisableBreakpoint", args },
   ];
 }
 
@@ -291,7 +292,7 @@ async function provideHover(model: monaco.editor.ITextModel, position: monaco.Po
   if (reference) {
     const children = await session.variables(reference).catch(() => [] as Variable[]);
     const shown = children.slice(0, 50).map((c) => `${c.name}: ${c.value}`);
-    if (children.length > shown.length) shown.push(`… ${children.length - shown.length} more`);
+    if (children.length > shown.length) shown.push(t("… {0} more", children.length - shown.length));
     if (shown.length) text += `\n${shown.map((l) => `  ${l}`).join("\n")}`;
   }
   if (text.length > MAX_HOVER) text = `${text.slice(0, MAX_HOVER)}…`;

@@ -2,6 +2,7 @@
 // VS Code's Git extension (MIT): its resource groups, status letters,
 // colours and folder propagation, plus the change bars of the editor gutter.
 
+import { t } from "../../base/l10n";
 import { diffLines } from "../../base/lines";
 import type { GitFileStatus, GitHead } from "../../platform/ipc";
 
@@ -127,25 +128,25 @@ export function statusLetter(type: StatusType): string {
 }
 
 const TEXTS: Record<StatusType, string> = {
-  INDEX_MODIFIED: "Index Modified",
-  MODIFIED: "Modified",
-  INDEX_ADDED: "Index Added",
-  INDEX_DELETED: "Index Deleted",
-  DELETED: "Deleted",
-  INDEX_RENAMED: "Index Renamed",
-  INDEX_COPIED: "Index Copied",
-  UNTRACKED: "Untracked",
-  IGNORED: "Ignored",
-  INTENT_TO_ADD: "Intent to Add",
-  INTENT_TO_RENAME: "Intent to Rename",
-  TYPE_CHANGED: "Type Changed",
-  BOTH_DELETED: "Conflict: Both Deleted",
-  ADDED_BY_US: "Conflict: Added By Us",
-  DELETED_BY_THEM: "Conflict: Deleted By Them",
-  ADDED_BY_THEM: "Conflict: Added By Them",
-  DELETED_BY_US: "Conflict: Deleted By Us",
-  BOTH_ADDED: "Conflict: Both Added",
-  BOTH_MODIFIED: "Conflict: Both Modified",
+  INDEX_MODIFIED: t("Index Modified"),
+  MODIFIED: t("Modified"),
+  INDEX_ADDED: t("Index Added"),
+  INDEX_DELETED: t("Index Deleted"),
+  DELETED: t("Deleted"),
+  INDEX_RENAMED: t("Index Renamed"),
+  INDEX_COPIED: t("Index Copied"),
+  UNTRACKED: t("Untracked"),
+  IGNORED: t("Ignored"),
+  INTENT_TO_ADD: t("Intent to Add"),
+  INTENT_TO_RENAME: t("Intent to Rename"),
+  TYPE_CHANGED: t("Type Changed"),
+  BOTH_DELETED: t("Conflict: Both Deleted"),
+  ADDED_BY_US: t("Conflict: Added By Us"),
+  DELETED_BY_THEM: t("Conflict: Deleted By Them"),
+  ADDED_BY_THEM: t("Conflict: Added By Them"),
+  DELETED_BY_US: t("Conflict: Deleted By Us"),
+  BOTH_ADDED: t("Conflict: Both Added"),
+  BOTH_MODIFIED: t("Conflict: Both Modified"),
 };
 
 export function statusText(type: StatusType): string {

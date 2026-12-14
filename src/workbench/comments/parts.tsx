@@ -4,6 +4,7 @@
 import type { Signal } from "@preact/signals";
 import type { ComponentChildren } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
+import { t } from "../../base/l10n";
 import { ago } from "../agents/agentText";
 import { executeCommand } from "../commands";
 import { settingValue } from "../config/settingValue";
@@ -115,7 +116,7 @@ function CommentBody({ thread, comment }: { thread: CommentThread; comment: Comm
   const argument = thread.args.comment(comment);
   const given = comment.reactions.filter(({ count }) => count > 0);
   return (
-    <div class="comment" role="article" aria-label={`Comment by ${comment.author.name}`}>
+    <div class="comment" role="article" aria-label={t("Comment by {0}", comment.author.name)}>
       <Picture author={comment.author} />
       <div class="comment-content">
         <div class="comment-head">
@@ -132,8 +133,8 @@ function CommentBody({ thread, comment }: { thread: CommentThread; comment: Comm
                 <button
                   type="button"
                   class="action-button"
-                  title="Add Reaction..."
-                  aria-label="Add Reaction"
+                  title={t("Add Reaction...")}
+                  aria-label={t("Add Reaction")}
                   aria-haspopup="menu"
                   onClick={() => void showContextMenu(comment.reactions.map((reaction) => ({ label: reaction.label, checked: reaction.mine, choice: () => void thread.react(comment, reaction) })))}
                 >
@@ -144,7 +145,7 @@ function CommentBody({ thread, comment }: { thread: CommentThread; comment: Comm
           </span>
         </div>
         {comment.editing ? (
-          <Writer text={thread.changeOf(comment)} menu="comments/comment/context" context={context} argument={() => thread.args.comment(comment, thread.changeOf(comment).peek())} label={`Change the comment by ${comment.author.name}`} focus onLeave={() => thread.setOpen(false)} />
+          <Writer text={thread.changeOf(comment)} menu="comments/comment/context" context={context} argument={() => thread.args.comment(comment, thread.changeOf(comment).peek())} label={t("Change the comment by {0}", comment.author.name)} focus onLeave={() => thread.setOpen(false)} />
         ) : (
           <div class="comment-text">
             <HoverText text={comment.body} />
@@ -172,7 +173,7 @@ function Buttons({ menu, context, argument, children }: { menu: string; context:
       <MenuActions menu={menu} context={context} args={[argument]} hideMore />
       {children}
       {rest.length > 0 && (
-        <button type="button" class="action-button" title="More Actions..." aria-label="More Actions" aria-haspopup="menu" onClick={() => void showContextMenu(asContextMenu(rest, [argument]))}>
+        <button type="button" class="action-button" title={t("More Actions...")} aria-label={t("More Actions")} aria-haspopup="menu" onClick={() => void showContextMenu(asContextMenu(rest, [argument]))}>
           <Codicon name="ellipsis" />
         </button>
       )}
@@ -185,7 +186,7 @@ export function titleOf(thread: CommentThread): string {
   const { label, comments } = thread.info.value;
   if (label) return label;
   const names = [...new Set(comments.map(({ author }) => author.name).filter(Boolean))];
-  return names.length ? `Participants: ${names.join(", ")}` : "Start discussion";
+  return names.length ? t("Participants: {0}", names.join(", ")) : t("Start discussion");
 }
 
 interface ThreadBoxProps {
@@ -230,14 +231,14 @@ export function ThreadBox({ thread, begun, onWrite, onLeave, onClose }: ThreadBo
       <div class="comment-thread-head">
         <Codicon name={resolved ? "comment" : "comment-unresolved"} />
         <span class="comment-thread-title">{titleOf(thread)}</span>
-        {resolved && <span class="comment-label">Resolved</span>}
+        {resolved && <span class="comment-label">{t("Resolved")}</span>}
         <Buttons menu="comments/commentThread/title" context={context} argument={argument} />
-        <button type="button" class="action-button" title="Collapse" aria-label="Collapse" onClick={onClose}>
+        <button type="button" class="action-button" title={t("Collapse")} aria-label={t("Collapse")} onClick={onClose}>
           <Codicon name="chevron-up" />
         </button>
       </div>
       {!empty && (
-        <div class="comment-list" style={{ maxHeight: height }} role="group" tabIndex={0} aria-label="Comments">
+        <div class="comment-list" style={{ maxHeight: height }} role="group" tabIndex={0} aria-label={t("Comments")}>
           {comments.map((comment) => (
             <CommentBody key={comment.id} thread={thread} comment={comment} />
           ))}
@@ -252,8 +253,8 @@ export function ThreadBox({ thread, begun, onWrite, onLeave, onClose }: ThreadBo
               menu="comments/commentThread/context"
               context={{ ...context, commentIsEmpty: !thread.answer.value.trim() }}
               argument={() => thread.args.reply(thread.answer.peek())}
-              label={empty ? "New comment" : "Reply"}
-              placeholder={controller.placeholder ?? (empty ? "Type a new comment" : "Reply...")}
+              label={empty ? t("New comment") : t("Reply")}
+              placeholder={controller.placeholder ?? (empty ? t("Type a new comment") : t("Reply..."))}
               focus={wanted || answering}
               onFocused={() => {
                 // The box for an answer stays, also once nobody asks for it any more.
@@ -265,7 +266,7 @@ export function ThreadBox({ thread, begun, onWrite, onLeave, onClose }: ThreadBo
             />
           ) : (
             <button type="button" class="comment-reply" onClick={() => setAnswering(true)}>
-              {controller.prompt ?? "Reply..."}
+              {controller.prompt ?? t("Reply...")}
             </button>
           )}
         </div>

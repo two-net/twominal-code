@@ -1,6 +1,7 @@
 // From one change to the next: in a file against what it was before, or
 // between the sides of a comparison.
 
+import { t } from "../../base/l10n";
 import { monaco } from "../../editor-core/monaco";
 import { registerCommand } from "../commands";
 import { editors } from "../editor/editors";
@@ -27,8 +28,8 @@ function goToChange(forward: boolean): void {
 }
 
 export function registerChangeCommands(): void {
-  registerCommand({ id: NEXT_CHANGE, title: "Go to Next Change", category: "Source Control", run: () => goToChange(true) });
-  registerCommand({ id: PREVIOUS_CHANGE, title: "Go to Previous Change", category: "Source Control", run: () => goToChange(false) });
+  registerCommand({ id: NEXT_CHANGE, title: t("Go to Next Change"), category: t("Source Control"), run: () => goToChange(true) });
+  registerCommand({ id: PREVIOUS_CHANGE, title: t("Go to Previous Change"), category: t("Source Control"), run: () => goToChange(false) });
   // An agent's changes have the same keys, where there are some.
   registerDefaultKeybindings([
     { command: NEXT_CHANGE, key: "alt+f5", when: "editorTextFocus && !twominal.agents.changesInEditor" },

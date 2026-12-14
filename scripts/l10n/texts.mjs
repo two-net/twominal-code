@@ -46,7 +46,7 @@ function isProse(text) {
   const words = text.replace(/\$\([a-z0-9~-]+\)/g, " ").replace(/\{\d+\}/g, "Xx").trim();
   // Names of CSS classes, one after the other.
   const tokens = words.split(/\s+/);
-  if (tokens.every((token) => /^[a-z][\w-]*$/.test(token)) && tokens.filter((token) => token.includes("-")).length * 2 >= tokens.length) return false;
+  if (tokens.every((token) => /^([a-z][\w-]*|Xx)$/.test(token)) && tokens.filter((token) => token.includes("-")).length * 2 >= tokens.length) return false;
   // Selectors, styles, types and the like have signs that sentences do not.
   if (/[{};<>=\\^|]|::|\w\(\)|^[.#[@/:]|^--?\w|^\S+\/\S+$|^[\w-]+:\s*\d|px\b|^[a-z-]+\(/.test(words) && !/[.!?…]$/.test(words)) return false;
   return /^\p{Lu}\p{Ll}+(?:…|\.\.\.|[.!?])?$/u.test(words) || /\p{L}{2,}[,:;)”"’']* ["“‘'(]?\p{L}+/u.test(words);

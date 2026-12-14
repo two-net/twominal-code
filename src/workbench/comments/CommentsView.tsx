@@ -1,6 +1,7 @@
 // The Comments panel (SRS EXT-6): the threads of all files.
 
 import { effect, signal, untracked } from "@preact/signals";
+import { plural, t } from "../../base/l10n";
 import { basename } from "../../base/paths";
 import type { monaco } from "../../editor-core/monaco";
 import { ago } from "../agents/agentText";
@@ -53,14 +54,14 @@ function rowOf({ value: { uri, thread } }: TreeNode<Item>): TreeRow {
   const [first, ...rest] = info.comments;
   if (!first) return { label: "", text: "" };
   const said = firstLine(plainText(first.body));
-  const place = info.range ? `[Ln ${info.range.startLineNumber}]` : "[File]";
-  const more = rest.length ? `${rest.length} ${rest.length === 1 ? "reply" : "replies"}, the last by ${rest.at(-1)!.author.name}` : "";
+  const place = info.range ? t("[Ln {0}]", info.range.startLineNumber) : t("[File]");
+  const more = rest.length ? plural(rest.length, "1 reply, the last by {1}", "{0} replies, the last by {1}", rest.at(-1)!.author.name) : "";
   const time = first.time === undefined ? "" : ago(first.time);
   return {
     label: `${first.author.name}: ${said}`,
     text: `${first.author.name}: ${said}`,
     icon: <Codicon name={info.resolved ? "comment" : "comment-unresolved"} />,
-    description: [place, time, more, info.resolved ? "resolved" : ""].filter(Boolean).join(" · "),
+    description: [place, time, more, info.resolved ? t("resolved") : ""].filter(Boolean).join(" · "),
     hover: () => first.body,
   };
 }
@@ -75,18 +76,18 @@ async function open({ value: { uri, thread } }: TreeNode<Item>, keep: boolean): 
 }
 
 export function CommentsView() {
-  if (model.loaded.value && model.isEmpty) return <div class="view-empty">{written().length ? "All comments are resolved." : "There are no comments in this workspace yet."}</div>;
-  return <Tree model={model} label="Comments" row={rowOf} onOpen={(node, keep) => void open(node, keep)} foldsOnClick={({ value }) => !value.thread} />;
+  if (model.loaded.value && model.isEmpty) return <div class="view-empty">{written().length ? t("All comments are resolved.") : t("There are no comments in this workspace yet.")}</div>;
+  return <Tree model={model} label={t("Comments")} row={rowOf} onOpen={(node, keep) => void open(node, keep)} foldsOnClick={({ value }) => !value.thread} />;
 }
 
 export function CommentsActions() {
   const all = showResolved.value;
   return (
     <>
-      <button type="button" class={`action-button${all ? "" : " checked"}`} title="Show Only Unresolved Comments" aria-label="Show Only Unresolved Comments" aria-pressed={!all} onClick={() => void executeCommand("twominal.comments.toggleResolved")}>
+      <button type="button" class={`action-button${all ? "" : " checked"}`} title={t("Show Only Unresolved Comments")} aria-label={t("Show Only Unresolved Comments")} aria-pressed={!all} onClick={() => void executeCommand("twominal.comments.toggleResolved")}>
         <Codicon name="filter" />
       </button>
-      <button type="button" class="action-button" title="Collapse All" aria-label="Collapse All" onClick={() => void executeCommand("twominal.comments.collapseFiles")}>
+      <button type="button" class="action-button" title={t("Collapse All")} aria-label={t("Collapse All")} onClick={() => void executeCommand("twominal.comments.collapseFiles")}>
         <Codicon name="collapse-all" />
       </button>
     </>

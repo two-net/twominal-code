@@ -3,6 +3,7 @@
 
 import { computed, effect, signal, type Signal } from "@preact/signals";
 import type { Disposable } from "../../base/event";
+import { t } from "../../base/l10n";
 import { isEqualOrParent } from "../../base/paths";
 import type { monaco } from "../../editor-core/monaco";
 import type { MenuContext } from "../menus";
@@ -110,7 +111,7 @@ export function startSourceStatus(): void {
     for (const id of shown) if (!now.includes(id)) removeStatusbarItem(id);
     shown = now;
     for (const [index, { title, tooltip }] of commands.entries()) {
-      setStatusbarItem({ id: now[index]!, text: title, tooltip, name: "Source Control", command: RUN_STATUS, args: [source!.key, index], alignment: "left", priority: 1000 - index / 100 });
+      setStatusbarItem({ id: now[index]!, text: title, tooltip, name: t("Source Control"), command: RUN_STATUS, args: [source!.key, index], alignment: "left", priority: 1000 - index / 100 });
     }
   });
 }

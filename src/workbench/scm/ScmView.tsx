@@ -4,6 +4,7 @@
 // extensions, each has a section.
 
 import { signal } from "@preact/signals";
+import { t } from "../../base/l10n";
 import { basename, dirname, join } from "../../base/paths";
 import { executeCommand } from "../commands";
 import { configuration } from "../config/configuration";
@@ -29,15 +30,15 @@ import { activeSource, sources } from "./sources";
 import { SourceActions, SourceSection } from "./SourceView";
 
 const GROUP_TITLES: Record<GroupId, string> = {
-  merge: "Merge Changes",
-  index: "Staged Changes",
-  workingTree: "Changes",
-  untracked: "Untracked Changes",
+  merge: t("Merge Changes"),
+  index: t("Staged Changes"),
+  workingTree: t("Changes"),
+  untracked: t("Untracked Changes"),
 };
 const GROUP_ORDER: GroupId[] = ["merge", "index", "workingTree", "untracked"];
 
 export function ScmView() {
-  return <Panes container="workbench.view.scm" own={[{ id: "workbench.scm", title: "Changes", expanded: changesExpanded, body: () => <ChangesView /> }]} />;
+  return <Panes container="workbench.view.scm" own={[{ id: "workbench.scm", title: t("Changes"), expanded: changesExpanded, body: () => <ChangesView /> }]} />;
 }
 
 const changesExpanded = signal(true);
@@ -52,7 +53,7 @@ function ChangesView() {
   const alone = (git ? repositories.length : 0) + others.length === 1;
   return (
     <div class="scm-view">
-      {busy && <div class="scm-progress" role="progressbar" aria-label="Running git" />}
+      {busy && <div class="scm-progress" role="progressbar" aria-label={t("Running git")} />}
       {git &&
         repositories.map((repository) =>
           alone ? (
@@ -94,10 +95,10 @@ function RepositorySection({ repository }: { repository: Repository }) {
         count={repository.count.value}
         actions={
           <>
-            {action("check", "Commit", () => executeCommand("git.commit", root))}
-            {action("refresh", "Refresh", () => executeCommand("git.refresh", root))}
+            {action("check", t("Commit"), () => executeCommand("git.commit", root))}
+            {action("refresh", t("Refresh"), () => executeCommand("git.refresh", root))}
             <MenuActions menu="scm/title" context={context} args={args} hideMore />
-            {action("ellipsis", "More Actions...", () => showContextMenu(repositoryMenu(repository)))}
+            {action("ellipsis", t("More Actions..."), () => showContextMenu(repositoryMenu(repository)))}
           </>
         }
         onMenu={() => showContextMenu([...contextMenu("scm/sourceControl", [], { context, args, without: "inline" }), ...contextMenu("scm/repository", [], { context, args, without: "inline" })])}
@@ -118,37 +119,37 @@ function EmptyState() {
     <div class="scm-view scm-empty">
       {state === "noGit" && (
         <>
-          <p>Git was not found. Install it or configure it using the 'git.path' setting.</p>
+          <p>{t("Git was not found. Install it or configure it using the 'git.path' setting.")}</p>
           <button class="button" onClick={() => void executeCommand("workbench.action.openSettings", "git.path")}>
-            Open Settings
+            {t("Open Settings")}
           </button>
         </>
       )}
       {state === "noFolder" && (
         <>
-          <p>In order to use Git features, you can open a folder containing a Git repository.</p>
+          <p>{t("In order to use Git features, you can open a folder containing a Git repository.")}</p>
           <button class="button" onClick={() => void executeCommand("workbench.action.files.openFolder")}>
-            Open Folder
+            {t("Open Folder")}
           </button>
         </>
       )}
       {state === "noRepo" && (
         <>
-          <p>The folder currently open doesn't have a Git repository. You can initialize a repository which will enable source control features powered by Git.</p>
+          <p>{t("The folder currently open doesn't have a Git repository. You can initialize a repository which will enable source control features powered by Git.")}</p>
           <button class="button" onClick={() => void executeCommand("git.init")}>
-            Initialize Repository
+            {t("Initialize Repository")}
           </button>
         </>
       )}
       {state === "untrusted" && (
         <>
-          <p>Source control is off in Restricted Mode, because a repository can have Git run programs.</p>
+          <p>{t("Source control is off in Restricted Mode, because a repository can have Git run programs.")}</p>
           <button class="button" onClick={() => void executeCommand("workbench.trust.manage")}>
-            Manage Workspace Trust
+            {t("Manage Workspace Trust")}
           </button>
         </>
       )}
-      {state === "disabled" && <p>Git is disabled ("git.enabled": false).</p>}
+      {state === "disabled" && <p>{t('Git is disabled ("git.enabled": false).')}</p>}
       <Welcomes view="scm" />
     </div>
   );
@@ -165,7 +166,7 @@ function CommitBox({ repository }: { repository: Repository }) {
     <div class="scm-input">
       <MessageBox
         value={value}
-        placeholder={branch ? `Message (${key} to commit on '${branch}')` : `Message (${key} to commit)`}
+        placeholder={branch ? t("Message ({0} to commit on '{1}')", key, branch) : t("Message ({0} to commit)", key)}
         onInput={(text) => (repository.input.value = text)}
         onFocus={() => {
           // ⌘Enter commits this repository.
@@ -174,22 +175,22 @@ function CommitBox({ repository }: { repository: Repository }) {
         }}
       />
       <div class="scm-commit-row">
-        <button class="button scm-commit" disabled={!hasChanges} title="Commit" onClick={() => void executeCommand("git.commit", repository.root)}>
-          <Codicon name="check" /> Commit
+        <button class="button scm-commit" disabled={!hasChanges} title={t("Commit")} onClick={() => void executeCommand("git.commit", repository.root)}>
+          <Codicon name="check" /> {t("Commit")}
         </button>
         <button
           class="button scm-commit-more"
           disabled={!hasChanges && !head.commit}
-          title="More Actions..."
-          aria-label="More commit actions"
+          title={t("More Actions...")}
+          aria-label={t("More commit actions")}
           onClick={() =>
             void showContextMenu([
-              { label: "Commit", command: "git.commit", args: [repository.root] },
-              { label: "Commit Staged", command: "git.commitStaged", args: [repository.root] },
-              { label: "Commit All", command: "git.commitAll", args: [repository.root] },
+              { label: t("Commit"), command: "git.commit", args: [repository.root] },
+              { label: t("Commit Staged"), command: "git.commitStaged", args: [repository.root] },
+              { label: t("Commit All"), command: "git.commitAll", args: [repository.root] },
               "-",
-              { label: "Commit (Amend)", command: "git.commitAmend", args: [repository.root], enabled: !!head.commit },
-              { label: "Undo Last Commit", command: "git.undoCommit", args: [repository.root], enabled: !!head.commit },
+              { label: t("Commit (Amend)"), command: "git.commitAmend", args: [repository.root], enabled: !!head.commit },
+              { label: t("Undo Last Commit"), command: "git.undoCommit", args: [repository.root], enabled: !!head.commit },
             ])
           }
         >
@@ -206,7 +207,7 @@ function Groups({ repository }: { repository: Repository }) {
   void configuration.version.value;
   const shown = GROUP_ORDER.filter((id) => groups[id].length > 0 || id === "workingTree");
   return (
-    <div class="scm-groups" role="tree" aria-label="Changes" data-vim-keys onKeyDown={(e) => moveBetweenRows(e, ".scm-row")}>
+    <div class="scm-groups" role="tree" aria-label={t("Changes")} data-vim-keys onKeyDown={(e) => moveBetweenRows(e, ".scm-row")}>
       {shown.map((id) => {
         const resources = groups[id];
         const key = `${repository.root}:${id}`;
@@ -238,21 +239,21 @@ function Groups({ repository }: { repository: Repository }) {
 function GroupActions({ id, root }: { id: GroupId; root: string }) {
   switch (id) {
     case "merge":
-      return action("add", "Stage All Merge Changes", () => executeCommand("git.stageAllMerge", root));
+      return action("add", t("Stage All Merge Changes"), () => executeCommand("git.stageAllMerge", root));
     case "index":
-      return action("remove", "Unstage All Changes", () => executeCommand("git.unstageAll", root));
+      return action("remove", t("Unstage All Changes"), () => executeCommand("git.unstageAll", root));
     case "workingTree":
       return (
         <>
-          {action("discard", "Discard All Changes", () => executeCommand("git.cleanAll", root))}
-          {action("add", "Stage All Changes", () => executeCommand("git.stageAll", root))}
+          {action("discard", t("Discard All Changes"), () => executeCommand("git.cleanAll", root))}
+          {action("add", t("Stage All Changes"), () => executeCommand("git.stageAll", root))}
         </>
       );
     case "untracked":
       return (
         <>
-          {action("discard", "Discard All Untracked Changes", () => executeCommand("git.cleanAllUntracked", root))}
-          {action("add", "Stage All Untracked Changes", () => executeCommand("git.stageAllUntracked", root))}
+          {action("discard", t("Discard All Untracked Changes"), () => executeCommand("git.cleanAllUntracked", root))}
+          {action("add", t("Stage All Untracked Changes"), () => executeCommand("git.stageAllUntracked", root))}
         </>
       );
   }
@@ -297,9 +298,9 @@ function ResourceRow({ repository, resource }: { repository: Repository; resourc
       {folder && <span class="scm-folder">{folder}</span>}
       <span class="scm-row-actions">
         <MenuActions menu="scm/resourceState/context" shown="inline" context={changeContext(repository, resource)} args={[changeArgument(repository, resource)]} />
-        {!deleted && action("go-to-file", "Open File", () => openFile(repository, resource, { preview: false }))}
-        {!staged && action("discard", resource.type === "UNTRACKED" ? "Delete File" : "Discard Changes", () => executeCommand("git.clean", resource))}
-        {staged ? action("remove", "Unstage Changes", () => executeCommand("git.unstage", resource)) : action("add", "Stage Changes", () => executeCommand("git.stage", resource))}
+        {!deleted && action("go-to-file", t("Open File"), () => openFile(repository, resource, { preview: false }))}
+        {!staged && action("discard", resource.type === "UNTRACKED" ? t("Delete File") : t("Discard Changes"), () => executeCommand("git.clean", resource))}
+        {staged ? action("remove", t("Unstage Changes"), () => executeCommand("git.unstage", resource)) : action("add", t("Stage Changes"), () => executeCommand("git.stage", resource))}
       </span>
       <span class="scm-letter" style={{ color }}>
         {statusLetter(resource.type)}
@@ -320,14 +321,14 @@ function resourceMenu(repository: Repository, resource: GitResource): ContextMen
   const staged = resource.group === "index";
   const deleted = resource.type === "DELETED" || resource.type === "INDEX_DELETED";
   const own: ContextMenuItem[] = [
-    { label: "Open Changes", command: "git.openChange", args: [resource] },
-    { label: "Open File", command: "git.openFile", args: [resource], enabled: !deleted },
+    { label: t("Open Changes"), command: "git.openChange", args: [resource] },
+    { label: t("Open File"), command: "git.openFile", args: [resource], enabled: !deleted },
     { group: "1_modification" },
-    staged ? { label: "Unstage Changes", command: "git.unstage", args: [resource] } : { label: "Stage Changes", command: "git.stage", args: [resource] },
-    ...(staged ? [] : [{ label: "Discard Changes", command: "git.clean", args: [resource] }]),
-    ...(resource.group === "workingTree" || resource.group === "untracked" ? [{ label: "Add to .gitignore", command: "git.ignore", args: [resource] }] : []),
+    staged ? { label: t("Unstage Changes"), command: "git.unstage", args: [resource] } : { label: t("Stage Changes"), command: "git.stage", args: [resource] },
+    ...(staged ? [] : [{ label: t("Discard Changes"), command: "git.clean", args: [resource] }]),
+    ...(resource.group === "workingTree" || resource.group === "untracked" ? [{ label: t("Add to .gitignore"), command: "git.ignore", args: [resource] }] : []),
     { group: "2_view" },
-    { label: "Reveal in Explorer View", command: "workbench.files.action.showActiveFileInExplorer", args: [repository.abs(resource.rel)], enabled: !deleted },
+    { label: t("Reveal in Explorer View"), command: "workbench.files.action.showActiveFileInExplorer", args: [repository.abs(resource.rel)], enabled: !deleted },
   ];
   return contextMenu("scm/resourceState/context", own, { context: changeContext(repository, resource), args: [changeArgument(repository, resource)], without: "inline" });
 }
@@ -337,21 +338,21 @@ function repositoryMenu(repository?: Repository): ContextMenuItem[] {
   const args = repository ? [repository.root] : undefined;
   const own: ContextMenuItem[] = [
     { group: "1_branch" },
-    { label: "Checkout to...", command: "git.checkout", args },
-    { label: "Create Branch...", command: "git.branch", args },
-    { label: "Create Branch From...", command: "git.branchFrom", args },
+    { label: t("Checkout to..."), command: "git.checkout", args },
+    { label: t("Create Branch..."), command: "git.branch", args },
+    { label: t("Create Branch From..."), command: "git.branchFrom", args },
     { group: "2_commit" },
-    { label: "Commit", command: "git.commit", args },
-    { label: "Commit Staged", command: "git.commitStaged", args },
-    { label: "Commit All", command: "git.commitAll", args },
-    { label: "Commit (Amend)", command: "git.commitAmend", args },
-    { label: "Undo Last Commit", command: "git.undoCommit", args },
+    { label: t("Commit"), command: "git.commit", args },
+    { label: t("Commit Staged"), command: "git.commitStaged", args },
+    { label: t("Commit All"), command: "git.commitAll", args },
+    { label: t("Commit (Amend)"), command: "git.commitAmend", args },
+    { label: t("Undo Last Commit"), command: "git.undoCommit", args },
     { group: "3_changes" },
-    { label: "Stage All Changes", command: "git.stageAll", args },
-    { label: "Unstage All Changes", command: "git.unstageAll", args },
-    { label: "Discard All Changes", command: "git.cleanAll", args },
+    { label: t("Stage All Changes"), command: "git.stageAll", args },
+    { label: t("Unstage All Changes"), command: "git.unstageAll", args },
+    { label: t("Discard All Changes"), command: "git.cleanAll", args },
     { group: "9_output" },
-    { label: "Show Git Output", command: "git.showOutput" },
+    { label: t("Show Git Output"), command: "git.showOutput" },
   ];
   return contextMenu("scm/title", own, { context: repositoryContext(repository), args: repository ? [sourceControl(repository)] : [], without: "navigation" });
 }
@@ -365,14 +366,14 @@ export function ScmActions() {
   const only = repositories.length === 1 && !others.length ? repositories[0] : undefined;
   return (
     <>
-      <button class="action-button" title="Commit" aria-label="Commit" onClick={() => void executeCommand("git.commit", ...(only ? [only.root] : []))}>
+      <button class="action-button" title={t("Commit")} aria-label={t("Commit")} onClick={() => void executeCommand("git.commit", ...(only ? [only.root] : []))}>
         <Codicon name="check" />
       </button>
-      <button class="action-button" title="Refresh" aria-label="Refresh" onClick={() => void executeCommand("git.refresh")}>
+      <button class="action-button" title={t("Refresh")} aria-label={t("Refresh")} onClick={() => void executeCommand("git.refresh")}>
         <Codicon name="refresh" />
       </button>
       <MenuActions menu="scm/title" context={repositoryContext(only)} args={only ? [sourceControl(only)] : []} hideMore />
-      <button class="action-button" title="More Actions..." aria-label="More Actions" aria-haspopup="menu" onClick={() => void showContextMenu(repositoryMenu(only))}>
+      <button class="action-button" title={t("More Actions...")} aria-label={t("More Actions")} aria-haspopup="menu" onClick={() => void showContextMenu(repositoryMenu(only))}>
         <Codicon name="ellipsis" />
       </button>
     </>

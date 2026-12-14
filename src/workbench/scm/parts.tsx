@@ -4,6 +4,7 @@
 import { signal } from "@preact/signals";
 import type { ComponentChildren } from "preact";
 import { useLayoutEffect, useRef } from "preact/hooks";
+import { plural, t } from "../../base/l10n";
 import { configuration } from "../config/configuration";
 import { settingValue } from "../config/settingValue";
 import { createContextKey } from "../context";
@@ -70,7 +71,7 @@ export function SectionHeader({ id, title, name, detail, active, count, actions,
   );
 }
 
-const changesText = (count: number) => (count === 1 ? "1 change" : `${count} changes`);
+const changesText = (count: number) => (plural(count, "1 change", "{0} changes"));
 
 export function GroupHeader({ id, label, count, actions, onMenu: menu }: HeaderProps & { label: string; count: number }) {
   const folded = isCollapsed(id);
@@ -119,7 +120,7 @@ export function MessageBox({ value, placeholder, disabled, onInput, onFocus }: {
       style={{ fontSize: `${size}px`, lineHeight: `${line}px` }}
       rows={1}
       data-autofocus
-      aria-label="Source Control Input"
+      aria-label={t("Source Control Input")}
       aria-description={placeholder}
       placeholder={placeholder}
       disabled={disabled}

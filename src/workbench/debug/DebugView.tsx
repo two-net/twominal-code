@@ -3,6 +3,7 @@
 
 import { signal, type Signal } from "@preact/signals";
 import { useEffect, useRef, useState } from "preact/hooks";
+import { t, tParts } from "../../base/l10n";
 import { basename } from "../../base/paths";
 import { executeCommand } from "../commands";
 import { settingValue } from "../config/settingValue";
@@ -73,13 +74,13 @@ export function DebugActions() {
   const label = (c: (typeof choices)[number]) => (c.where ? `${c.name} (${c.where})` : c.name);
   return (
     <div class="debug-start">
-      <button class="action-button debug-start-button" title={withKey("Start Debugging", "workbench.action.debug.start")} aria-label="Start Debugging" onClick={() => void executeCommand("workbench.action.debug.start")}>
+      <button class="action-button debug-start-button" title={withKey(t("Start Debugging"), "workbench.action.debug.start")} aria-label={t("Start Debugging")} onClick={() => void executeCommand("workbench.action.debug.start")}>
         <Codicon name="debug-start" />
       </button>
       <select
         class="debug-config-select"
-        aria-label="Debug Launch Configurations"
-        title={selected ? label(choices[index] ?? { ...selected, compound: false }) : "No Configurations"}
+        aria-label={t("Debug Launch Configurations")}
+        title={selected ? label(choices[index] ?? { ...selected, compound: false }) : t("No Configurations")}
         value={String(index)}
         onChange={(e) => {
           const value = (e.currentTarget as HTMLSelectElement).value;
@@ -91,16 +92,16 @@ export function DebugActions() {
           selectChoice(choices[Number(value)]);
         }}
       >
-        {!choices.length && <option value="-1">No Configurations</option>}
+        {!choices.length && <option value="-1">{t("No Configurations")}</option>}
         {choices.map((c, i) => (
           <option key={`${c.source}:${c.name}`} value={String(i)}>
             {label(c)}
           </option>
         ))}
         <option disabled>──────────</option>
-        <option value="add">Add Configuration...</option>
+        <option value="add">{t("Add Configuration...")}</option>
       </select>
-      <button class="action-button" title="Open 'launch.json'" aria-label="Open launch.json" onClick={() => void executeCommand("workbench.action.debug.configure")}>
+      <button class="action-button" title={t("Open 'launch.json'")} aria-label={t("Open launch.json")} onClick={() => void executeCommand("workbench.action.debug.configure")}>
         <Codicon name="gear" />
       </button>
     </div>
@@ -128,10 +129,10 @@ const startExpanded = signal(true);
 
 export function registerDebugPanes(): void {
   const pane = (id: string, name: string, expanded: Signal<boolean>) => registerAppPane({ id, container: DEBUG_VIEW_ID, name, expanded });
-  pane("workbench.debug.variablesView", "Variables", sectionState.variables);
-  pane("workbench.debug.watchExpressionsView", "Watch", sectionState.watch);
-  pane("workbench.debug.callStackView", "Call Stack", sectionState.callStack);
-  pane("workbench.debug.breakPointsView", "Breakpoints", sectionState.breakpoints);
+  pane("workbench.debug.variablesView", t("Variables"), sectionState.variables);
+  pane("workbench.debug.watchExpressionsView", t("Watch"), sectionState.watch);
+  pane("workbench.debug.callStackView", t("Call Stack"), sectionState.callStack);
+  pane("workbench.debug.breakPointsView", t("Breakpoints"), sectionState.breakpoints);
 }
 
 export function DebugView() {
@@ -139,23 +140,23 @@ export function DebugView() {
   const active = sessions.value.length > 0;
   const own: OwnPane[] =
     !hasConfigs && !active
-      ? [{ id: "workbench.debug.welcome", title: "Run", expanded: startExpanded, body: () => <DebugWelcome /> }]
+      ? [{ id: "workbench.debug.welcome", title: t("Run"), expanded: startExpanded, body: () => <DebugWelcome /> }]
       : [
-          { id: "workbench.debug.variablesView", title: "Variables", expanded: sectionState.variables, actions: <ActionButton icon="collapse-all" title="Collapse All" command="variables.collapse" />, body: () => <VariablesView /> },
+          { id: "workbench.debug.variablesView", title: t("Variables"), expanded: sectionState.variables, actions: <ActionButton icon="collapse-all" title={t("Collapse All")} command="variables.collapse" />, body: () => <VariablesView /> },
           {
             id: "workbench.debug.watchExpressionsView",
-            title: "Watch",
+            title: t("Watch"),
             expanded: sectionState.watch,
             actions: (
               <>
-                <ActionButton icon="add" title="Add Expression" command="workbench.debug.viewlet.action.addWatchExpression" />
-                <ActionButton icon="collapse-all" title="Collapse All" command="watch.collapse" />
-                <ActionButton icon="close-all" title="Remove All Expressions" command="workbench.debug.viewlet.action.removeAllWatchExpressions" />
+                <ActionButton icon="add" title={t("Add Expression")} command="workbench.debug.viewlet.action.addWatchExpression" />
+                <ActionButton icon="collapse-all" title={t("Collapse All")} command="watch.collapse" />
+                <ActionButton icon="close-all" title={t("Remove All Expressions")} command="workbench.debug.viewlet.action.removeAllWatchExpressions" />
               </>
             ),
             body: () => <WatchView />,
           },
-          { id: "workbench.debug.callStackView", title: "Call Stack", expanded: sectionState.callStack, body: () => <CallStackView /> },
+          { id: "workbench.debug.callStackView", title: t("Call Stack"), expanded: sectionState.callStack, body: () => <CallStackView /> },
         ];
   return <Panes container={DEBUG_VIEW_ID} own={[...own, breakpointsPane()]} />;
 }
@@ -165,15 +166,16 @@ function DebugWelcome() {
     <div class="view-empty">
       <p>
         <button class="button" data-autofocus onClick={() => void executeCommand("workbench.action.debug.start")}>
-          Run and Debug
+          {t("Run and Debug")}
         </button>
       </p>
       <p>
-        To customize Run and Debug,{" "}
-        <a href="#" onClick={(e) => (e.preventDefault(), void executeCommand("workbench.action.debug.configure"))}>
-          create a launch.json file
-        </a>
-        .
+        {tParts(
+          "To customize Run and Debug, {0}.",
+          <a href="#" onClick={(e) => (e.preventDefault(), void executeCommand("workbench.action.debug.configure"))}>
+            {t("create a launch.json file")}
+          </a>,
+        )}
       </p>
       <Welcomes view="debug" />
     </div>
@@ -256,7 +258,7 @@ export function VariableTree({ session, item, depth, onContext }: { session: Deb
         tabIndex={0}
         aria-level={depth + 1}
         aria-expanded={expandable ? expanded : undefined}
-        aria-label={[item.name, item.error ? `Error: ${item.value}` : item.value].filter(Boolean).join(": ")}
+        aria-label={[item.name, item.error ? t("Error: {0}", item.value ?? "") : item.value].filter(Boolean).join(": ")}
         style={{ paddingLeft: `${depth * 12 + 4}px` }}
         title={item.type ? `${item.name}: ${item.type}` : item.value}
         onClick={() => expandable && toggleExpanded(item.key)}
@@ -291,9 +293,9 @@ function variableMenu(session: DebugSession, item: TreeItem): ContextMenuItem[] 
   if (!variable) return [];
   const args: [VariableRow] = [{ session, key: item.key, variable, parentReference: item.parentReference }];
   const items: ContextMenuItem[] = [];
-  if (canSet(args[0])) items.push({ label: "Set Value", command: "debug.setVariable", args });
-  items.push({ label: "Copy Value", command: "workbench.debug.viewlet.action.copyValue", args });
-  if (variable.evaluateName) items.push({ label: "Copy as Expression", command: "debug.copyEvaluatePath", args }, "-", { label: "Add to Watch", command: "debug.addToWatchExpressions", args });
+  if (canSet(args[0])) items.push({ label: t("Set Value"), command: "debug.setVariable", args });
+  items.push({ label: t("Copy Value"), command: "workbench.debug.viewlet.action.copyValue", args });
+  if (variable.evaluateName) items.push({ label: t("Copy as Expression"), command: "debug.copyEvaluatePath", args }, "-", { label: t("Add to Watch"), command: "debug.addToWatchExpressions", args });
   return contextMenu("debug/variables/context", items, {
     context: { debugType: session.configuration.type, debugProtocolVariableMenuContext: variable.__vscodeVariableMenuContext, variableEvaluateNamePresent: !!variable.evaluateName },
     args: [{ sessionId: session.id, container: { variablesReference: item.parentReference, name: "" }, variable }],
@@ -327,7 +329,7 @@ function VariablesView() {
   }, [session, frame, version]);
   if (!session || !scopes || debugState.value !== "stopped") return null;
   return (
-    <div class="debug-tree" role="tree" aria-label="Variables" data-vim-keys onKeyDown={(e) => moveBetweenRows(e, ".debug-row")}>
+    <div class="debug-tree" role="tree" aria-label={t("Variables")} data-vim-keys onKeyDown={(e) => moveBetweenRows(e, ".debug-row")}>
       {scopes.scopes.map((scope) => (
         <VariableTree
           key={scope.name}
@@ -366,8 +368,8 @@ function WatchInput({ watch }: { watch?: WatchExpression }) {
       <input
         ref={input}
         class="debug-inline-input"
-        aria-label="Type watch expression"
-        placeholder="Expression to watch"
+        aria-label={t("Type watch expression")}
+        placeholder={t("Expression to watch")}
         value={watch?.expression ?? ""}
         onKeyDown={(e) => {
           if (e.key === "Enter") done(true, true);
@@ -414,19 +416,19 @@ function WatchView() {
     };
   }, [session, frame, version, watches]);
   return (
-    <div class="debug-tree" role="tree" aria-label="Watch" data-vim-keys onKeyDown={(e) => moveBetweenRows(e, ".debug-row")}>
+    <div class="debug-tree" role="tree" aria-label={t("Watch")} data-vim-keys onKeyDown={(e) => moveBetweenRows(e, ".debug-row")}>
       {watches.map((w) => {
         if (editing === w.id) return <WatchInput key={w.id} watch={w} />;
         const value = values.get(w.id);
-        const item: TreeItem = { key: `watch/${w.id}`, name: w.expression, value: value?.value ?? "not available", reference: value?.reference ?? 0, error: value?.error, watch: { watch: w, value: value?.value } };
+        const item: TreeItem = { key: `watch/${w.id}`, name: w.expression, value: value?.value ?? t("not available"), reference: value?.reference ?? 0, error: value?.error, watch: { watch: w, value: value?.value } };
         const args = [item.watch];
         const menu: ContextMenuItem[] = [
-          { label: "Edit Expression", command: "debug.renameWatchExpression", args },
-          { label: "Copy Value", command: "workbench.debug.viewlet.action.copyValue", args },
-          { label: "Copy Expression", command: "debug.copyWatchExpression", args },
+          { label: t("Edit Expression"), command: "debug.renameWatchExpression", args },
+          { label: t("Copy Value"), command: "workbench.debug.viewlet.action.copyValue", args },
+          { label: t("Copy Expression"), command: "debug.copyWatchExpression", args },
           "-",
-          { label: "Remove Expression", command: "debug.removeWatchExpression", args },
-          { label: "Remove All Expressions", command: "workbench.debug.viewlet.action.removeAllWatchExpressions" },
+          { label: t("Remove Expression"), command: "debug.removeWatchExpression", args },
+          { label: t("Remove All Expressions"), command: "workbench.debug.viewlet.action.removeAllWatchExpressions" },
         ];
         const showMenu = () => void showContextMenu(contextMenu("debug/watch/context", menu, { context: { debugType: session?.configuration.type, watchItemType: "expression", viewItem: "expression" }, args: [{ name: w.expression, evaluateName: w.expression }] }));
         return (
@@ -438,7 +440,7 @@ function WatchView() {
                 <span class="debug-twistie" />
                 <span class="debug-name">{w.expression}</span>
                 <span class="debug-separator">: </span>
-                <span class="debug-value debug-value-null">not available</span>
+                <span class="debug-value debug-value-null">{t("not available")}</span>
               </div>
             )}
           </div>
@@ -471,20 +473,20 @@ function threadMenu(session: DebugSession, thread: ThreadModel): ContextMenuItem
   const args: [CallStackRow] = [{ session, thread }];
   const own: ContextMenuItem[] = thread.stopped.peek()
     ? [
-        { label: "Continue", command: "workbench.action.debug.continue", args },
-        { label: "Step Over", command: "workbench.action.debug.stepOver", args },
-        { label: "Step Into", command: "workbench.action.debug.stepInto", args },
-        { label: "Step Out", command: "workbench.action.debug.stepOut", args },
+        { label: t("Continue"), command: "workbench.action.debug.continue", args },
+        { label: t("Step Over"), command: "workbench.action.debug.stepOver", args },
+        { label: t("Step Into"), command: "workbench.action.debug.stepInto", args },
+        { label: t("Step Out"), command: "workbench.action.debug.stepOut", args },
         "-",
-        { label: "Copy Call Stack", command: "debug.copyStackTrace", args },
+        { label: t("Copy Call Stack"), command: "debug.copyStackTrace", args },
       ]
-    : [{ label: "Pause", command: "workbench.action.debug.pause", args }];
+    : [{ label: t("Pause"), command: "workbench.action.debug.pause", args }];
   return contextMenu(CALL_STACK_MENU, own, callStackItem("thread", session, thread));
 }
 function sessionMenu(session: DebugSession): ContextMenuItem[] {
   const own: ContextMenuItem[] = [
-    { label: "Restart", command: "workbench.action.debug.restart", args: [{ session }] },
-    session.isAttach ? { label: "Disconnect", command: "workbench.action.debug.disconnect", args: [{ session }] } : { label: "Stop", command: "workbench.action.debug.stop", args: [{ session }] },
+    { label: t("Restart"), command: "workbench.action.debug.restart", args: [{ session }] },
+    session.isAttach ? { label: t("Disconnect"), command: "workbench.action.debug.disconnect", args: [{ session }] } : { label: t("Stop"), command: "workbench.action.debug.stop", args: [{ session }] },
   ];
   return contextMenu(CALL_STACK_MENU, own, callStackItem("session", session));
 }
@@ -514,7 +516,7 @@ function FrameRow({ session, thread, frame, depth }: { session: DebugSession; th
       tabIndex={0}
       aria-level={depth + 1}
       aria-selected={focused}
-      aria-label={[frame.name, placeOfFrame(frame), thread.frames.value[0] === frame && "where it is paused", !hasSource && "without source"].filter(Boolean).join(", ")}
+      aria-label={[frame.name, placeOfFrame(frame), thread.frames.value[0] === frame && t("where it is paused"), !hasSource && t("without source")].filter(Boolean).join(", ")}
       style={{ paddingLeft: `${depth * 12 + 4}px` }}
       title={source?.path ? `${frame.name} — ${source.path}:${frame.line}` : frame.name}
       onClick={() => open(true)}
@@ -524,7 +526,7 @@ function FrameRow({ session, thread, frame, depth }: { session: DebugSession; th
       }}
       onContextMenu={(e) => {
         e.preventDefault();
-        const own: ContextMenuItem[] = [{ label: "Copy Call Stack", command: "debug.copyStackTrace", args: [{ session, thread }] }];
+        const own: ContextMenuItem[] = [{ label: t("Copy Call Stack"), command: "debug.copyStackTrace", args: [{ session, thread }] }];
         void showContextMenu(contextMenu(CALL_STACK_MENU, own, callStackItem("stackFrame", session, thread, frame)));
       }}
     >
@@ -582,13 +584,13 @@ function ThreadNode({ thread, depth, showRow }: { thread: ThreadModel; depth: nu
         >
           <span class="debug-twistie">{stopped && <Codicon name={expanded ? "chevron-down" : "chevron-right"} />}</span>
           <span class="debug-thread-name">{thread.name}</span>
-          <span class="debug-state-label">{stopped ? stoppedLabel(stopped.reason, stopped.description) : "Running"}</span>
+          <span class="debug-state-label">{stopped ? stoppedLabel(stopped.reason, stopped.description) : t("Running")}</span>
         </div>
       )}
       {expanded && stopped && frames.map((frame) => <FrameRow key={frame.id} session={session} thread={thread} frame={frame} depth={frameDepth} />)}
       {expanded && stopped && thread.canLoadMore && (
         <div class="debug-row debug-load-more" role="treeitem" aria-level={frameDepth + 1} tabIndex={0} style={{ paddingLeft: `${frameDepth * 12 + 20}px` }} onClick={() => void session.fetchFrames(thread, frames.length, 20)} onKeyDown={(e) => isPress(e) && (e.preventDefault(), void session.fetchFrames(thread, frames.length, 20))}>
-          Load More Stack Frames
+          {t("Load More Stack Frames")}
         </div>
       )}
     </>
@@ -621,7 +623,7 @@ function SessionNode({ session, depth, showRow }: { session: DebugSession; depth
             <Codicon name="chevron-down" />
           </span>
           <span class="debug-thread-name">{session.name}</span>
-          <span class="debug-state-label">{state === "stopped" ? "Paused" : state === "initializing" ? "Initializing" : "Running"}</span>
+          <span class="debug-state-label">{state === "stopped" ? t("Paused") : state === "initializing" ? t("Initializing") : t("Running")}</span>
         </div>
       )}
       {threads.map((t) => (
@@ -638,7 +640,7 @@ function CallStackView() {
   const roots = sessions.value.filter((s) => !s.parent);
   const many = sessions.value.length > 1;
   return (
-    <div class="debug-tree" role="tree" aria-label="Call Stack" data-vim-keys onKeyDown={(e) => moveBetweenRows(e, ".debug-row")}>
+    <div class="debug-tree" role="tree" aria-label={t("Call Stack")} data-vim-keys onKeyDown={(e) => moveBetweenRows(e, ".debug-row")}>
       {roots.map((s) => (
         <SessionNode key={s.id} session={s} depth={0} showRow={many} />
       ))}
@@ -655,25 +657,25 @@ function openBreakpoint(b: SourceBreakpoint, preserveFocus: boolean): void {
 
 function breakpointMenu(b: SourceBreakpoint | FunctionBreakpoint): ContextMenuItem[] {
   const isSource = "path" in b;
-  const noun = isSource && b.logMessage ? "Logpoint" : "Breakpoint";
+  const isLogpoint = isSource && !!b.logMessage;
   const args = [b];
-  const own: ContextMenuItem[] = isSource ? [] : [{ label: "Edit Function Breakpoint...", command: "debug.editFunctionBreakpoint", args }];
+  const own: ContextMenuItem[] = isSource ? [] : [{ label: t("Edit Function Breakpoint..."), command: "debug.editFunctionBreakpoint", args }];
   return [
     ...own,
-    { label: isSource && b.logMessage ? "Edit Logpoint..." : "Edit Condition...", command: "debug.editBreakpoint", args },
-    { label: b.enabled ? `Disable ${noun}` : `Enable ${noun}`, command: "debug.toggleBreakpoint", args },
+    { label: isLogpoint ? t("Edit Logpoint...") : t("Edit Condition..."), command: "debug.editBreakpoint", args },
+    { label: isLogpoint ? (b.enabled ? t("Disable Logpoint") : t("Enable Logpoint")) : b.enabled ? t("Disable Breakpoint") : t("Enable Breakpoint"), command: "debug.toggleBreakpoint", args },
     "-",
-    { label: `Remove ${noun}`, command: "debug.removeBreakpoint", args },
-    { label: "Remove All Breakpoints", command: "workbench.debug.viewlet.action.removeAllBreakpoints" },
+    { label: isLogpoint ? t("Remove Logpoint") : t("Remove Breakpoint"), command: "debug.removeBreakpoint", args },
+    { label: t("Remove All Breakpoints"), command: "workbench.debug.viewlet.action.removeAllBreakpoints" },
     "-",
-    { label: "Enable All Breakpoints", command: "workbench.debug.viewlet.action.enableAllBreakpoints" },
-    { label: "Disable All Breakpoints", command: "workbench.debug.viewlet.action.disableAllBreakpoints" },
+    { label: t("Enable All Breakpoints"), command: "workbench.debug.viewlet.action.enableAllBreakpoints" },
+    { label: t("Disable All Breakpoints"), command: "workbench.debug.viewlet.action.disableAllBreakpoints" },
   ];
 }
 
 export async function addFunctionBreakpoint(): Promise<void> {
   sectionState.breakpoints.value = true;
-  const name = await quickInput.input({ placeholder: "Function to break on" });
+  const name = await quickInput.input({ placeholder: t("Function to break on") });
   if (name?.trim()) breakpoints.addFunction(name.trim());
 }
 
@@ -690,11 +692,11 @@ function Check({ checked, label, onChange }: { checked: boolean; label: string; 
 function spokenBreakpoint(b: SourceBreakpoint | FunctionBreakpoint, place: string, status: { verified: boolean; message?: string } | undefined, activated: boolean): string {
   const source = "path" in b ? b : undefined;
   return [
-    `${source?.logMessage ? "Logpoint" : "path" in b ? "Breakpoint" : "Function breakpoint"} ${place}`,
-    !activated ? "deactivated" : !b.enabled ? "disabled" : status && !status.verified && (status.message ?? "unverified"),
-    b.condition && `Condition: ${b.condition}`,
-    b.hitCondition && `Hit Count: ${b.hitCondition}`,
-    source?.logMessage && `Log Message: ${source.logMessage}`,
+    source?.logMessage ? t("Logpoint {0}", place) : source ? t("Breakpoint {0}", place) : t("Function breakpoint {0}", place),
+    !activated ? t("deactivated") : !b.enabled ? t("disabled") : status && !status.verified && (status.message ?? t("unverified")),
+    b.condition && t("Condition: {0}", b.condition),
+    b.hitCondition && t("Hit Count: {0}", b.hitCondition),
+    source?.logMessage && t("Log Message: {0}", source.logMessage),
   ]
     .filter(Boolean)
     .join(", ");
@@ -702,19 +704,19 @@ function spokenBreakpoint(b: SourceBreakpoint | FunctionBreakpoint, place: strin
 
 const breakpointsPane = (): OwnPane => ({
   id: "workbench.debug.breakPointsView",
-  title: "Breakpoints",
+  title: t("Breakpoints"),
   expanded: sectionState.breakpoints,
   actions: (
     <>
-      <ActionButton icon="add" title="Add Function Breakpoint" command="workbench.debug.viewlet.action.addFunctionBreakpointAction" />
+      <ActionButton icon="add" title={t("Add Function Breakpoint")} command="workbench.debug.viewlet.action.addFunctionBreakpointAction" />
       <ActionButton
         icon="activate-breakpoints"
-        title="Toggle Activate Breakpoints"
-        label="Deactivate All Breakpoints"
+        title={t("Toggle Activate Breakpoints")}
+        label={t("Deactivate All Breakpoints")}
         command="workbench.debug.viewlet.action.toggleBreakpointsActivatedAction"
         checked={!breakpoints.activated.value}
       />
-      <ActionButton icon="close-all" title="Remove All Breakpoints" command="workbench.debug.viewlet.action.removeAllBreakpoints" />
+      <ActionButton icon="close-all" title={t("Remove All Breakpoints")} command="workbench.debug.viewlet.action.removeAllBreakpoints" />
     </>
   ),
   body: () => <BreakpointsView />,
@@ -728,7 +730,7 @@ function BreakpointsView() {
   const activated = breakpoints.activated.value;
   const multiRoot = workspaceFolders.value.length > 1;
   return (
-      <div class="debug-tree" role="tree" aria-label="Breakpoints" data-vim-keys onKeyDown={(e) => moveBetweenRows(e, ".debug-row")}>
+      <div class="debug-tree" role="tree" aria-label={t("Breakpoints")} data-vim-keys onKeyDown={(e) => moveBetweenRows(e, ".debug-row")}>
         {exceptions.map((e) => (
           <div key={e.filter} class="debug-row" role="treeitem" aria-checked={e.enabled} aria-label={e.label} tabIndex={0} title={e.description ?? e.label} onClick={() => breakpoints.setException(e.filter, { enabled: !e.enabled })} onKeyDown={(event) => isPress(event) && (event.preventDefault(), breakpoints.setException(e.filter, { enabled: !e.enabled }))}>
             <Check checked={e.enabled} label={e.label} onChange={(checked) => breakpoints.setException(e.filter, { enabled: checked })} />
@@ -736,7 +738,7 @@ function BreakpointsView() {
           </div>
         ))}
         {functions.map((b) => (
-          <div key={b.id} ref={breakpointRows.row(b)} class={`debug-row${activated ? "" : " deactivated"}`} role="treeitem" aria-checked={b.enabled} aria-label={spokenBreakpoint(b, b.name, status.get(b.id), activated)} tabIndex={0} title={b.condition ? `Condition: ${b.condition}` : b.name} onDblClick={() => void renameFunction(b)} onContextMenu={(e) => (e.preventDefault(), void showContextMenu(breakpointMenu(b)))}>
+          <div key={b.id} ref={breakpointRows.row(b)} class={`debug-row${activated ? "" : " deactivated"}`} role="treeitem" aria-checked={b.enabled} aria-label={spokenBreakpoint(b, b.name, status.get(b.id), activated)} tabIndex={0} title={b.condition ? t("Condition: {0}", b.condition) : b.name} onDblClick={() => void renameFunction(b)} onContextMenu={(e) => (e.preventDefault(), void showContextMenu(breakpointMenu(b)))}>
             <Check checked={b.enabled} label={b.name} onChange={(checked) => breakpoints.setEnabled([b], checked)} />
             <Codicon name={breakpointIcon(b, status.get(b.id), activated, true)} class={`debug-bp-icon ${iconTone(breakpointIcon(b, status.get(b.id), activated, true))}`} />
             <span class="debug-bp-name">{b.name}</span>
@@ -754,9 +756,9 @@ function BreakpointsView() {
               class={`debug-row${activated ? "" : " deactivated"}`}
               role="treeitem"
               aria-checked={b.enabled}
-              aria-label={spokenBreakpoint(b, [name, dir, `line ${s?.line ?? b.line}`].filter(Boolean).join(", "), s, activated)}
+              aria-label={spokenBreakpoint(b, [name, dir, t("line {0}", s?.line ?? b.line)].filter(Boolean).join(", "), s, activated)}
               tabIndex={0}
-              title={[isCell(b.path) ? name : b.path, b.condition && `Condition: ${b.condition}`, b.hitCondition && `Hit Count: ${b.hitCondition}`, b.logMessage && `Log Message: ${b.logMessage}`, s && !s.verified && (s.message ?? "Unverified Breakpoint")].filter(Boolean).join("\n")}
+              title={[isCell(b.path) ? name : b.path, b.condition && t("Condition: {0}", b.condition), b.hitCondition && t("Hit Count: {0}", b.hitCondition), b.logMessage && t("Log Message: {0}", b.logMessage), s && !s.verified && (s.message ?? t("Unverified Breakpoint"))].filter(Boolean).join("\n")}
               onClick={() => openBreakpoint(b, true)}
               onDblClick={() => openBreakpoint(b, false)}
               onKeyDown={(e) => {

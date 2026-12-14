@@ -4,6 +4,7 @@
 
 import { batch, computed, signal } from "@preact/signals";
 import { Emitter } from "../../base/event";
+import { t } from "../../base/l10n";
 import { basename, join, relative } from "../../base/paths";
 import {
   errorMessage,
@@ -41,9 +42,9 @@ export function showGitLog(): void {
 
 /** Shows a failed git command as VS Code does: "Git: <message>", with the log a click away. */
 export function showGitError(err: unknown): void {
-  const message = errorMessage(err).split("\n").find((line) => line.trim()) ?? "Git failed";
-  notifications.error(`Git: ${message.replace(/^(fatal|error): /, "")}`, {
-    actions: [{ label: "Open Git Log", run: showGitLog }],
+  const message = errorMessage(err).split("\n").find((line) => line.trim()) ?? t("Git failed");
+  notifications.error(t("Git: {0}", message.replace(/^(fatal|error): /, "")), {
+    actions: [{ label: t("Open Git Log"), run: showGitLog }],
   });
 }
 

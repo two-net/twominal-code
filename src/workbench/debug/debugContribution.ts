@@ -5,6 +5,7 @@
 import { computed, effect } from "@preact/signals";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { h } from "preact";
+import { t } from "../../base/l10n";
 import { dapKillWindow } from "../../platform/ipc";
 import { executeCommand, registerCommand } from "../commands";
 import { configuration } from "../config/configuration";
@@ -61,13 +62,13 @@ const SECTION = "Features › Debug";
 
 function registerDebugSettings(): void {
   registerSettings([
-    { key: "debug.allowBreakpointsEverywhere", type: "boolean", default: false, description: "Allow setting breakpoints in any file.", category: SECTION },
+    { key: "debug.allowBreakpointsEverywhere", type: "boolean", default: false, description: t("Allow setting breakpoints in any file."), category: SECTION },
     {
       key: "debug.openDebug",
       type: "string",
       enum: ["neverOpen", "openOnSessionStart", "openOnFirstSessionStart", "openOnDebugBreak"],
       default: "openOnDebugBreak",
-      description: "Controls when the debug view should open.",
+      description: t("Controls when the debug view should open."),
       category: SECTION,
     },
     {
@@ -75,25 +76,25 @@ function registerDebugSettings(): void {
       type: "string",
       enum: ["neverOpen", "openOnSessionStart", "openOnFirstSessionStart"],
       default: "openOnFirstSessionStart",
-      description: "Controls when the internal Debug Console should open.",
+      description: t("Controls when the internal Debug Console should open."),
       category: SECTION,
     },
     {
       key: "debug.toolBarLocation",
       type: "string",
       enum: ["floating", "docked", "hidden"],
-      enumDescriptions: ["Show debug toolbar in all views.", "Show debug toolbar only in debug views.", "Do not show debug toolbar."],
+      enumDescriptions: [t("Show debug toolbar in all views."), t("Show debug toolbar only in debug views."), t("Do not show debug toolbar.")],
       default: "floating",
-      description: "Controls the location of the debug toolbar. Either `floating` in all views, `docked` in the debug view, or `hidden`.",
+      description: t("Controls the location of the debug toolbar. Either `floating` in all views, `docked` in the debug view, or `hidden`."),
       category: SECTION,
     },
     {
       key: "debug.showInStatusBar",
       type: "string",
       enum: ["never", "always", "onFirstSessionStart"],
-      enumDescriptions: ["Never show debug item in status bar", "Always show debug item in status bar", "Show debug item in status bar only after debug was started for the first time"],
+      enumDescriptions: [t("Never show debug item in status bar"), t("Always show debug item in status bar"), t("Show debug item in status bar only after debug was started for the first time")],
       default: "onFirstSessionStart",
-      description: "Controls when the debug status bar item should be visible.",
+      description: t("Controls when the debug status bar item should be visible."),
       category: SECTION,
     },
     {
@@ -101,48 +102,48 @@ function registerDebugSettings(): void {
       type: "string",
       enum: ["allEditorsInActiveGroup", "nonUntitledEditorsInActiveGroup", "none"],
       enumDescriptions: [
-        "Save all editors in the active group before starting a debug session.",
-        "Save all editors in the active group except untitled ones before starting a debug session.",
-        "Don't save any editors before starting a debug session.",
+        t("Save all editors in the active group before starting a debug session."),
+        t("Save all editors in the active group except untitled ones before starting a debug session."),
+        t("Don't save any editors before starting a debug session."),
       ],
       default: "allEditorsInActiveGroup",
-      description: "Controls what editors to save before starting a debug session.",
+      description: t("Controls what editors to save before starting a debug session."),
       category: SECTION,
     },
     {
       key: "debug.onTaskErrors",
       type: "string",
       enum: ["debugAnyway", "showErrors", "prompt", "abort"],
-      enumDescriptions: ["Ignore task errors and start debugging.", "Show the Problems view and do not start debugging.", "Prompt user.", "Cancel debugging."],
+      enumDescriptions: [t("Ignore task errors and start debugging."), t("Show the Problems view and do not start debugging."), t("Prompt user."), t("Cancel debugging.")],
       default: "prompt",
-      description: "Controls what to do when errors are encountered after running a preLaunchTask.",
+      description: t("Controls what to do when errors are encountered after running a preLaunchTask."),
       category: SECTION,
     },
-    { key: "debug.focusWindowOnBreak", type: "boolean", default: true, description: "Controls whether the workbench window should be focused when the debugger breaks.", category: SECTION },
-    { key: "debug.focusEditorOnBreak", type: "boolean", default: true, description: "Controls whether the editor should be focused when the debugger breaks.", category: SECTION },
-    { key: "debug.openExplorerOnEnd", type: "boolean", default: false, description: "Automatically open the explorer view at the end of a debug session.", category: SECTION },
-    { key: "debug.showBreakpointsInOverviewRuler", type: "boolean", default: false, description: "Controls whether breakpoints should be shown in the overview ruler.", category: SECTION },
+    { key: "debug.focusWindowOnBreak", type: "boolean", default: true, description: t("Controls whether the workbench window should be focused when the debugger breaks."), category: SECTION },
+    { key: "debug.focusEditorOnBreak", type: "boolean", default: true, description: t("Controls whether the editor should be focused when the debugger breaks."), category: SECTION },
+    { key: "debug.openExplorerOnEnd", type: "boolean", default: false, description: t("Automatically open the explorer view at the end of a debug session."), category: SECTION },
+    { key: "debug.showBreakpointsInOverviewRuler", type: "boolean", default: false, description: t("Controls whether breakpoints should be shown in the overview ruler."), category: SECTION },
     {
       key: "debug.inlineValues",
       type: "string",
       enum: ["on", "off", "auto"],
       enumDescriptions: [
-        "Always.",
-        "Never.",
-        "For languages where an extension says which values belong to a line.",
+        t("Always."),
+        t("Never."),
+        t("For languages where an extension says which values belong to a line."),
       ],
       default: "auto",
-      description: "Whether the values of variables stand beside their lines in the editor while a program is paused.",
+      description: t("Whether the values of variables stand beside their lines in the editor while a program is paused."),
       category: SECTION,
     },
-    { key: "debug.console.fontSize", type: "number", default: 13, minimum: 6, maximum: 100, description: "Controls the font size in pixels in the debug console.", category: SECTION },
-    { key: "debug.console.wordWrap", type: "boolean", default: true, description: "Controls if the lines should wrap in the debug console.", category: SECTION },
+    { key: "debug.console.fontSize", type: "number", default: 13, minimum: 6, maximum: 100, description: t("Controls the font size in pixels in the debug console."), category: SECTION },
+    { key: "debug.console.wordWrap", type: "boolean", default: true, description: t("Controls if the lines should wrap in the debug console."), category: SECTION },
     {
       key: "twominal.debug.adapters",
       type: "object",
       default: {},
       description:
-        'Debug adapters for launch configuration types, by type. Give `command` and `args` for an adapter that speaks on stdin and stdout (add `"server": true` when it listens on the port that replaces `{port}` in its args), or the `port` of an adapter that is already running. `languages` lists the languages whose files can have breakpoints.',
+        t('Debug adapters for launch configuration types, by type. Give `command` and `args` for an adapter that speaks on stdin and stdout (add `"server": true` when it listens on the port that replaces `{port}` in its args), or the `port` of an adapter that is already running. `languages` lists the languages whose files can have breakpoints.'),
       scope: "application",
       category: SECTION,
     },
@@ -207,10 +208,10 @@ async function selectAndStart(): Promise<void> {
   const dynamic = await dynamicDebuggers();
   const items: (QuickPickItem & { choice?: LaunchChoice; maker?: Debugger })[] = [
     ...choices.map((choice) => ({ label: choice.name, description: choice.where, choice })),
-    ...dynamic.map((maker, i) => ({ label: `${maker.label}...`, separator: i ? undefined : "contributed", maker })),
-    { label: "Add Configuration...", separator: choices.length || dynamic.length ? " " : undefined },
+    ...dynamic.map((maker, i) => ({ label: `${maker.label}...`, separator: i ? undefined : t("contributed"), maker })),
+    { label: t("Add Configuration..."), separator: choices.length || dynamic.length ? " " : undefined },
   ];
-  const picked = await quickInput.pick(items, { placeholder: "Select a launch configuration", keepOrder: true });
+  const picked = await quickInput.pick(items, { placeholder: t("Select a launch configuration"), keepOrder: true });
   if (!picked) return;
   const choice = picked.choice ?? (picked.maker && (await pickDynamic(picked.maker)));
   if (!choice) return picked.maker ? undefined : addConfiguration();
@@ -222,29 +223,29 @@ function registerDebugCommands(): void {
   const inDebug = "inDebugMode";
   const stopped = "debugState == 'stopped'";
   const commands: { id: string; title: string; precondition?: string; f1?: boolean; run: (...args: unknown[]) => unknown }[] = [
-    { id: "workbench.action.debug.start", title: "Start Debugging", run: (arg) => startDebugging(startArgs(arg)) },
-    { id: "workbench.action.debug.run", title: "Start Without Debugging", run: (arg) => startDebugging({ ...startArgs(arg), noDebug: true }) },
-    { id: "debug.startFromConfig", title: "Start Debugging from Configuration", f1: false, run: (config) => startDebugging({ config: config as LaunchConfig }) },
-    { id: "workbench.action.debug.selectandstart", title: "Select and Start Debugging", run: () => selectAndStart() },
-    { id: "workbench.action.debug.stop", title: "Stop", precondition: inDebug, run: (row) => stopSession(focusGiven(row)?.session) },
-    { id: "workbench.action.debug.disconnect", title: "Disconnect", precondition: inDebug, run: (row) => stopSession(focusGiven(row)?.session, true) },
-    { id: "workbench.action.debug.restart", title: "Restart", precondition: inDebug, run: (row) => restartSession(focusGiven(row)?.session) },
-    { id: "workbench.action.debug.continue", title: "Continue", precondition: stopped, run: (row) => (focusGiven(row), continueOrPause("continue")) },
-    { id: "workbench.action.debug.pause", title: "Pause", precondition: "debugState == 'running'", run: (row) => (focusGiven(row), continueOrPause("pause")) },
-    { id: "workbench.action.debug.stepOver", title: "Step Over", precondition: stopped, run: (row) => (focusGiven(row), step("next")) },
-    { id: "workbench.action.debug.stepInto", title: "Step Into", precondition: stopped, run: (row) => (focusGiven(row), step("stepIn")) },
-    { id: "workbench.action.debug.stepOut", title: "Step Out", precondition: stopped, run: (row) => (focusGiven(row), step("stepOut")) },
-    { id: "workbench.action.debug.configure", title: "Open 'launch.json'", run: () => openLaunchJson() },
-    { id: "debug.addConfiguration", title: "Add Configuration...", run: () => addConfiguration() },
-    { id: "editor.debug.action.toggleBreakpoint", title: "Toggle Breakpoint", run: (line) => toggleBreakpoint(false, line) },
-    { id: "editor.debug.action.toggleInlineBreakpoint", title: "Inline Breakpoint", run: () => toggleBreakpoint(true) },
-    { id: "editor.debug.action.conditionalBreakpoint", title: "Add Conditional Breakpoint...", run: (line) => editAt(line, "condition") },
-    { id: "editor.debug.action.addLogPoint", title: "Add Logpoint...", run: (line) => editAt(line, "logMessage") },
-    { id: "editor.debug.action.editBreakpoint", title: "Edit Breakpoint", run: (line) => editAt(line) },
-    { id: "debug.enableOrDisableBreakpoint", title: "Enable or Disable Breakpoint", run: (line) => enableOrDisable(line) },
+    { id: "workbench.action.debug.start", title: t("Start Debugging"), run: (arg) => startDebugging(startArgs(arg)) },
+    { id: "workbench.action.debug.run", title: t("Start Without Debugging"), run: (arg) => startDebugging({ ...startArgs(arg), noDebug: true }) },
+    { id: "debug.startFromConfig", title: t("Start Debugging from Configuration"), f1: false, run: (config) => startDebugging({ config: config as LaunchConfig }) },
+    { id: "workbench.action.debug.selectandstart", title: t("Select and Start Debugging"), run: () => selectAndStart() },
+    { id: "workbench.action.debug.stop", title: t("Stop"), precondition: inDebug, run: (row) => stopSession(focusGiven(row)?.session) },
+    { id: "workbench.action.debug.disconnect", title: t("Disconnect"), precondition: inDebug, run: (row) => stopSession(focusGiven(row)?.session, true) },
+    { id: "workbench.action.debug.restart", title: t("Restart"), precondition: inDebug, run: (row) => restartSession(focusGiven(row)?.session) },
+    { id: "workbench.action.debug.continue", title: t("Continue"), precondition: stopped, run: (row) => (focusGiven(row), continueOrPause("continue")) },
+    { id: "workbench.action.debug.pause", title: t("Pause"), precondition: "debugState == 'running'", run: (row) => (focusGiven(row), continueOrPause("pause")) },
+    { id: "workbench.action.debug.stepOver", title: t("Step Over"), precondition: stopped, run: (row) => (focusGiven(row), step("next")) },
+    { id: "workbench.action.debug.stepInto", title: t("Step Into"), precondition: stopped, run: (row) => (focusGiven(row), step("stepIn")) },
+    { id: "workbench.action.debug.stepOut", title: t("Step Out"), precondition: stopped, run: (row) => (focusGiven(row), step("stepOut")) },
+    { id: "workbench.action.debug.configure", title: t("Open 'launch.json'"), run: () => openLaunchJson() },
+    { id: "debug.addConfiguration", title: t("Add Configuration..."), run: () => addConfiguration() },
+    { id: "editor.debug.action.toggleBreakpoint", title: t("Toggle Breakpoint"), run: (line) => toggleBreakpoint(false, line) },
+    { id: "editor.debug.action.toggleInlineBreakpoint", title: t("Inline Breakpoint"), run: () => toggleBreakpoint(true) },
+    { id: "editor.debug.action.conditionalBreakpoint", title: t("Add Conditional Breakpoint..."), run: (line) => editAt(line, "condition") },
+    { id: "editor.debug.action.addLogPoint", title: t("Add Logpoint..."), run: (line) => editAt(line, "logMessage") },
+    { id: "editor.debug.action.editBreakpoint", title: t("Edit Breakpoint"), run: (line) => editAt(line) },
+    { id: "debug.enableOrDisableBreakpoint", title: t("Enable or Disable Breakpoint"), run: (line) => enableOrDisable(line) },
     {
       id: "editor.debug.action.runToCursor",
-      title: "Run to Cursor",
+      title: t("Run to Cursor"),
       precondition: stopped,
       run: (line) => {
         const at = activeLocation();
@@ -252,10 +253,10 @@ function registerDebugCommands(): void {
         if (at) return runToCursor(at.path, at.selections[0]?.positionLineNumber ?? 1);
       },
     },
-    { id: "editor.debug.action.showDebugHover", title: "Show Hover", precondition: inDebug, run: () => activeLocation()?.editor.trigger("debug", "editor.action.showHover", {}) },
+    { id: "editor.debug.action.showDebugHover", title: t("Show Hover"), precondition: inDebug, run: () => activeLocation()?.editor.trigger("debug", "editor.action.showHover", {}) },
     {
       id: "editor.debug.action.selectionToRepl",
-      title: "Evaluate in Debug Console",
+      title: t("Evaluate in Debug Console"),
       precondition: inDebug,
       run: () => {
         const text = selectedText();
@@ -266,37 +267,37 @@ function registerDebugCommands(): void {
     },
     {
       id: "editor.debug.action.selectionToWatch",
-      title: "Add to Watch",
+      title: t("Add to Watch"),
       run: () => {
         const text = selectedText();
         if (text) addWatch(text);
       },
     },
-    { id: "workbench.debug.viewlet.action.addFunctionBreakpointAction", title: "Add Function Breakpoint", run: () => addFunctionBreakpoint() },
-    { id: "workbench.debug.viewlet.action.removeAllBreakpoints", title: "Remove All Breakpoints", run: () => breakpoints.removeAll() },
-    { id: "workbench.debug.viewlet.action.enableAllBreakpoints", title: "Enable All Breakpoints", run: () => breakpoints.setAllEnabled(true) },
-    { id: "workbench.debug.viewlet.action.disableAllBreakpoints", title: "Disable All Breakpoints", run: () => breakpoints.setAllEnabled(false) },
-    { id: "workbench.debug.viewlet.action.toggleBreakpointsActivatedAction", title: "Toggle Activate Breakpoints", run: () => breakpoints.setActivated(!breakpoints.activated.peek()) },
-    { id: "workbench.debug.viewlet.action.addWatchExpression", title: "Add Expression", run: () => addWatchExpression() },
-    { id: "workbench.debug.viewlet.action.removeAllWatchExpressions", title: "Remove All Expressions", run: () => removeWatch() },
-    { id: "workbench.debug.panel.action.clearReplAction", title: "Clear Console", run: () => repl.clear() },
-    { id: "workbench.debug.action.copyAll", title: "Copy All of Debug Console", run: () => writeText(repl.items.peek().map((item) => item.text).join("\n")) },
+    { id: "workbench.debug.viewlet.action.addFunctionBreakpointAction", title: t("Add Function Breakpoint"), run: () => addFunctionBreakpoint() },
+    { id: "workbench.debug.viewlet.action.removeAllBreakpoints", title: t("Remove All Breakpoints"), run: () => breakpoints.removeAll() },
+    { id: "workbench.debug.viewlet.action.enableAllBreakpoints", title: t("Enable All Breakpoints"), run: () => breakpoints.setAllEnabled(true) },
+    { id: "workbench.debug.viewlet.action.disableAllBreakpoints", title: t("Disable All Breakpoints"), run: () => breakpoints.setAllEnabled(false) },
+    { id: "workbench.debug.viewlet.action.toggleBreakpointsActivatedAction", title: t("Toggle Activate Breakpoints"), run: () => breakpoints.setActivated(!breakpoints.activated.peek()) },
+    { id: "workbench.debug.viewlet.action.addWatchExpression", title: t("Add Expression"), run: () => addWatchExpression() },
+    { id: "workbench.debug.viewlet.action.removeAllWatchExpressions", title: t("Remove All Expressions"), run: () => removeWatch() },
+    { id: "workbench.debug.panel.action.clearReplAction", title: t("Clear Console"), run: () => repl.clear() },
+    { id: "workbench.debug.action.copyAll", title: t("Copy All of Debug Console"), run: () => writeText(repl.items.peek().map((item) => item.text).join("\n")) },
     {
       id: "workbench.debug.action.focusRepl",
-      title: "Focus on Debug Console",
+      title: t("Focus on Debug Console"),
       f1: false,
       run: () => executeCommand("workbench.panel.repl.view.focus"),
     },
     {
       id: "workbench.panel.repl.view.focus",
-      title: "Focus on Debug Console View",
+      title: t("Focus on Debug Console View"),
       run: () => {
         openPanel(REPL_VIEW_ID, true);
         focusReplInput();
       },
     },
   ];
-  for (const command of commands) registerCommand({ ...command, category: "Debug" });
+  for (const command of commands) registerCommand({ ...command, category: t("Debug") });
   registerDebugRowCommands();
   // On a Mac, VS Code has only ⌘⌫. These keys worked here before.
   registerDefaultKeybindings(["delete", "backspace"].map((key) => ({ command: "debug.removeBreakpoint", key, when: "breakpointsFocused && !inputFocus" })));
@@ -370,7 +371,7 @@ function startStatus(): void {
     setStatusbarItem({
       id: "status.debug",
       text: `$(debug-alt-small) ${choice.where ? `${choice.name} (${choice.where})` : choice.name}`,
-      tooltip: "Select and Start Debug Configuration",
+      tooltip: t("Select and Start Debug Configuration"),
       command: "workbench.action.debug.selectandstart",
       alignment: "left",
       priority: 30,
@@ -383,7 +384,7 @@ export function startDebug(): void {
   registerDebugSettings();
   registerViewContainer({
     id: DEBUG_VIEW_ID,
-    title: "Run and Debug",
+    title: t("Run and Debug"),
     icon: "debug-alt",
     order: 3,
     render: () => h(DebugView, {}),
@@ -391,8 +392,8 @@ export function startDebug(): void {
   });
   registerDebugPanes();
   registerPanelView(
-    { id: REPL_VIEW_ID, title: "Debug Console", order: 35, render: () => h(ReplView, {}), actions: () => h(ReplActions, {}) },
-    { id: "workbench.debug.action.toggleRepl", title: "Debug Console" },
+    { id: REPL_VIEW_ID, title: t("Debug Console"), order: 35, render: () => h(ReplView, {}), actions: () => h(ReplActions, {}) },
+    { id: "workbench.debug.action.toggleRepl", title: t("Debug Console") },
   );
   mainOverlays.value = [...mainOverlays.peek(), () => h(DebugToolbar, { docked: false })];
   registerDebugCommands();

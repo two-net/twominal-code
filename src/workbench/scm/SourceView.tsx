@@ -1,5 +1,6 @@
 // The changes of an extension's source control, in the Source Control view.
 
+import { t } from "../../base/l10n";
 import { basename } from "../../base/paths";
 import { fileDecoration } from "../decorations/decorations";
 import { keybindingLabel } from "../keybindings/defaults";
@@ -24,7 +25,7 @@ export function SourceActions({ source }: { source: ScmSource }) {
     <>
       {accept && action("check", accept.tooltip || plain(accept.title), () => source.accept())}
       <MenuActions menu="scm/title" context={sourceContext(source)} args={[source.argument]} hideMore />
-      {action("ellipsis", "More Actions...", () => titleMenu(source))}
+      {action("ellipsis", t("More Actions..."), () => titleMenu(source))}
     </>
   );
 }
@@ -38,7 +39,7 @@ export function SourceSection({ source, alone }: { source: ScmSource; alone: boo
   const body = (
     <>
       <SourceInput source={source} />
-      <div class="scm-groups" role="tree" aria-label={`${label}: Changes`} data-vim-keys onKeyDown={(e) => moveBetweenRows(e, ".scm-row")}>
+      <div class="scm-groups" role="tree" aria-label={t("{0}: Changes", label)} data-vim-keys onKeyDown={(e) => moveBetweenRows(e, ".scm-row")}>
         {source.groups.value.map((group) => group.changes.length || !group.hideWhenEmpty ? <Group key={group.handle} source={source} group={group} context={context} /> : null)}
       </div>
     </>

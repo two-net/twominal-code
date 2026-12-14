@@ -3,7 +3,7 @@
 
 import { effect } from "@preact/signals";
 import { message } from "@tauri-apps/plugin-dialog";
-import { t } from "../../base/l10n";
+import { plural, t } from "../../base/l10n";
 import { basename } from "../../base/paths";
 import { deletePath, type GitRef } from "../../platform/ipc";
 import { announce } from "../accessibility/announce";
@@ -37,24 +37,24 @@ const SECTION = "Extensions › Git";
 
 function registerScmSettings(): void {
   registerSettings([
-    { key: "git.enabled", type: "boolean", default: true, description: "Whether Git is enabled.", scope: "resource", category: SECTION },
+    { key: "git.enabled", type: "boolean", default: true, description: t("Whether Git is enabled."), scope: "resource", category: SECTION },
     {
       key: "git.path",
       type: "string",
       default: null,
-      description: "Path and filename of the git executable, e.g. `C:\\Program Files\\Git\\bin\\git.exe` (Windows). This can also be an array of string values containing multiple paths to look up.",
+      description: t("Path and filename of the git executable, e.g. `C:\\Program Files\\Git\\bin\\git.exe` (Windows). This can also be an array of string values containing multiple paths to look up."),
       scope: "application",
       category: SECTION,
     },
-    { key: "git.autorefresh", type: "boolean", default: true, description: "Whether auto refreshing is enabled.", category: SECTION },
-    { key: "git.decorations.enabled", type: "boolean", default: true, description: "Controls whether Git contributes colors and badges to the Explorer and the Open Editors view.", category: SECTION },
+    { key: "git.autorefresh", type: "boolean", default: true, description: t("Whether auto refreshing is enabled."), category: SECTION },
+    { key: "git.decorations.enabled", type: "boolean", default: true, description: t("Controls whether Git contributes colors and badges to the Explorer and the Open Editors view."), category: SECTION },
     {
       key: "git.countBadge",
       type: "string",
       enum: ["all", "tracked", "off"],
-      enumDescriptions: ["Count all changes.", "Count only tracked changes.", "Turn off counter."],
+      enumDescriptions: [t("Count all changes."), t("Count only tracked changes."), t("Turn off counter.")],
       default: "all",
-      description: "Controls the Git count badge.",
+      description: t("Controls the Git count badge."),
       category: SECTION,
     },
     {
@@ -62,25 +62,25 @@ function registerScmSettings(): void {
       type: "string",
       enum: ["mixed", "separate", "hidden"],
       enumDescriptions: [
-        "All changes, tracked and untracked, appear together and behave equally.",
-        "Untracked changes appear separately in the Source Control view. They are also excluded from several actions.",
-        "Untracked changes are hidden and excluded from several actions.",
+        t("All changes, tracked and untracked, appear together and behave equally."),
+        t("Untracked changes appear separately in the Source Control view. They are also excluded from several actions."),
+        t("Untracked changes are hidden and excluded from several actions."),
       ],
       default: "mixed",
-      description: "Controls how untracked changes behave.",
+      description: t("Controls how untracked changes behave."),
       scope: "resource",
       category: SECTION,
     },
-    { key: "git.openDiffOnClick", type: "boolean", default: true, description: "Controls whether the diff editor should be opened when clicking a change. Otherwise the regular editor will be opened.", scope: "resource", category: SECTION },
-    { key: "git.enableSmartCommit", type: "boolean", default: false, description: "Commit all changes when there are no staged changes.", scope: "resource", category: SECTION },
-    { key: "git.suggestSmartCommit", type: "boolean", default: true, description: "Suggests to enable smart commit (commit all changes when there are no staged changes).", scope: "resource", category: SECTION },
+    { key: "git.openDiffOnClick", type: "boolean", default: true, description: t("Controls whether the diff editor should be opened when clicking a change. Otherwise the regular editor will be opened."), scope: "resource", category: SECTION },
+    { key: "git.enableSmartCommit", type: "boolean", default: false, description: t("Commit all changes when there are no staged changes."), scope: "resource", category: SECTION },
+    { key: "git.suggestSmartCommit", type: "boolean", default: true, description: t("Suggests to enable smart commit (commit all changes when there are no staged changes)."), scope: "resource", category: SECTION },
     {
       key: "git.smartCommitChanges",
       type: "string",
       enum: ["all", "tracked"],
-      enumDescriptions: ["Automatically stage all changes.", "Automatically stage tracked changes only."],
+      enumDescriptions: [t("Automatically stage all changes."), t("Automatically stage tracked changes only.")],
       default: "all",
-      description: "Control which changes are automatically staged by Smart Commit.",
+      description: t("Control which changes are automatically staged by Smart Commit."),
       scope: "resource",
       category: SECTION,
     },
@@ -88,46 +88,46 @@ function registerScmSettings(): void {
       key: "git.promptToSaveFilesBeforeCommit",
       type: "string",
       enum: ["always", "staged", "never"],
-      enumDescriptions: ["Check for any unsaved files.", "Check only for unsaved staged files.", "Disable this check."],
+      enumDescriptions: [t("Check for any unsaved files."), t("Check only for unsaved staged files."), t("Disable this check.")],
       default: "always",
-      description: "Controls whether Git should check for unsaved files before committing.",
+      description: t("Controls whether Git should check for unsaved files before committing."),
       scope: "resource",
       category: SECTION,
     },
-    { key: "git.confirmEmptyCommits", type: "boolean", default: true, description: "Always confirm the creation of empty commits for the 'Git: Commit Empty' command.", scope: "resource", category: SECTION },
+    { key: "git.confirmEmptyCommits", type: "boolean", default: true, description: t("Always confirm the creation of empty commits for the 'Git: Commit Empty' command."), scope: "resource", category: SECTION },
     {
       key: "git.branchWhitespaceChar",
       type: "string",
       default: "-",
-      description: "The character to replace whitespace in new branch names, and to separate segments of a randomly generated branch name.",
+      description: t("The character to replace whitespace in new branch names, and to separate segments of a randomly generated branch name."),
       category: SECTION,
     },
-    { key: "scm.inputFontSize", type: "number", default: 13, minimum: 6, maximum: 100, description: "Controls the font size for the input message in pixels.", category: SECTION },
+    { key: "scm.inputFontSize", type: "number", default: 13, minimum: 6, maximum: 100, description: t("Controls the font size for the input message in pixels."), category: SECTION },
     {
       key: "scm.diffDecorations",
       type: "string",
       enum: ["all", "gutter", "overview", "minimap", "none"],
-      enumDescriptions: ["Show the diff decorations in all available locations.", "Show the diff decorations only in the editor gutter.", "Show the diff decorations only in the overview ruler.", "Show the diff decorations only in the minimap.", "Do not show the diff decorations."],
+      enumDescriptions: [t("Show the diff decorations in all available locations."), t("Show the diff decorations only in the editor gutter."), t("Show the diff decorations only in the overview ruler."), t("Show the diff decorations only in the minimap."), t("Do not show the diff decorations.")],
       default: "all",
-      description: "Controls diff decorations in the editor.",
-      category: "Features › SCM",
+      description: t("Controls diff decorations in the editor."),
+      category: t("Features › SCM"),
     },
     {
       key: "scm.diffDecorationsGutterWidth",
       type: "number",
       enum: [1, 2, 3, 4, 5],
       default: 3,
-      description: "Controls the width(px) of diff decorations in gutter (added & modified).",
-      category: "Features › SCM",
+      description: t("Controls the width(px) of diff decorations in gutter (added & modified)."),
+      category: t("Features › SCM"),
     },
     {
       key: "scm.diffDecorationsGutterVisibility",
       type: "string",
       enum: ["always", "hover"],
-      enumDescriptions: ["Show the diff decorator in the gutter at all times.", "Show the diff decorator in the gutter only on hover."],
+      enumDescriptions: [t("Show the diff decorator in the gutter at all times."), t("Show the diff decorator in the gutter only on hover.")],
       default: "always",
-      description: "Controls the visibility of the Source Control diff decorator in the gutter.",
-      category: "Features › SCM",
+      description: t("Controls the visibility of the Source Control diff decorator in the gutter."),
+      category: t("Features › SCM"),
     },
     {
       key: "scm.diffDecorationsGutterPattern",
@@ -135,13 +135,13 @@ function registerScmSettings(): void {
       default: { added: false, modified: true },
       json: {
         properties: {
-          added: { type: "boolean", description: "Use pattern for the diff decorations in gutter for added lines." },
-          modified: { type: "boolean", description: "Use pattern for the diff decorations in gutter for modified lines." },
+          added: { type: "boolean", description: t("Use pattern for the diff decorations in gutter for added lines.") },
+          modified: { type: "boolean", description: t("Use pattern for the diff decorations in gutter for modified lines.") },
         },
         additionalProperties: false,
       },
-      description: "Controls whether a pattern is used for the diff decorations in gutter. It tells added lines from modified ones without their colours.",
-      category: "Features › SCM",
+      description: t("Controls whether a pattern is used for the diff decorations in gutter. It tells added lines from modified ones without their colours."),
+      category: t("Features › SCM"),
     },
   ]);
 }
@@ -175,26 +175,29 @@ function targetResources(repository: Repository, args: unknown[], prefer: GitRes
 }
 
 async function confirm(text: string, ok: string): Promise<boolean> {
-  const answer = await message(text, { title: product.name, kind: "warning", buttons: { ok, cancel: "Cancel" } });
+  const answer = await message(text, { title: product.name, kind: "warning", buttons: { ok, cancel: t("Cancel") } });
   return answer === ok || answer === "Ok";
 }
+
+/** New files are in no commit, so they go to the Trash. */
+const trashed = (count: number) => (count ? ` ${plural(count, "1 untracked file will be moved to the Trash.", "{0} untracked files will be moved to the Trash.")}` : "");
 
 async function discard(repository: Repository, resources: GitResource[], confirmText?: string): Promise<void> {
   const untracked = resources.filter((r) => r.type === "UNTRACKED");
   const tracked = resources.filter((r) => r.type !== "UNTRACKED" && r.group !== "index");
   if (untracked.length + tracked.length === 0) return;
   let text = confirmText;
-  let button = "Discard Changes";
+  let button = t("Discard Changes");
   if (!text) {
     if (resources.length === 1 && untracked.length === 1) {
-      text = `Are you sure you want to delete '${basename(untracked[0]!.rel)}'? You can restore it from the Trash.`;
-      button = "Move to Trash";
+      text = t("Are you sure you want to delete '{0}'? You can restore it from the Trash.", basename(untracked[0]!.rel));
+      button = t("Move to Trash");
     } else if (resources.length === 1) {
-      text = `Are you sure you want to discard changes in '${basename(tracked[0]!.rel)}'?`;
-      button = "Discard File";
+      text = t("Are you sure you want to discard changes in '{0}'?", basename(tracked[0]!.rel));
+      button = t("Discard File");
     } else {
-      text = `Are you sure you want to discard changes in ${resources.length} files?${untracked.length ? ` ${untracked.length} untracked file${untracked.length === 1 ? "" : "s"} will be moved to the Trash.` : ""}`;
-      button = `Discard ${resources.length} Files`;
+      text = t("Are you sure you want to discard changes in {0} files?", resources.length) + trashed(untracked.length);
+      button = t("Discard {0} Files", resources.length);
     }
   }
   if (!(await confirm(text, button))) return;
@@ -208,7 +211,7 @@ async function commit(repository: Repository, options: { amend?: boolean; all?: 
   await repository.refresh().catch(() => undefined);
   const groups = repository.groups.peek();
   if (groups.merge.length && !options.amend) {
-    notifications.warn("Resolve the merge conflicts and stage the files before committing.");
+    notifications.warn(t("Resolve the merge conflicts and stage the files before committing."));
     return;
   }
   // Unsaved files would not be in the commit.
@@ -216,11 +219,14 @@ async function commit(repository: Repository, options: { amend?: boolean; all?: 
   const dirty = unsaved.peek().filter((f) => f.path && repository.rel(f.path) !== undefined);
   const relevant = promptSave === "staged" ? dirty.filter((f) => groups.index.some((r) => r.rel === repository.rel(f.path!))) : dirty;
   if (promptSave !== "never" && relevant.length) {
-    const names = relevant.length === 1 ? `'${basename(relevant[0]!.path!)}'` : `${relevant.length} files`;
-    const answer = await message(`The following file has unsaved changes which won't be included in the commit if you proceed: ${names}.\n\nWould you like to save it before committing?`, {
+    const text =
+      relevant.length === 1
+        ? `${t("The following file has unsaved changes which won't be included in the commit if you proceed: '{0}'.", basename(relevant[0]!.path!))}\n\n${t("Would you like to save it before committing?")}`
+        : `${t("There are {0} files with unsaved changes which won't be included in the commit if you proceed.", relevant.length)}\n\n${t("Would you like to save them before committing?")}`;
+    const answer = await message(text, {
       title: product.name,
       kind: "warning",
-      buttons: { yes: "Save All & Commit Changes", no: "Commit Changes", cancel: "Cancel" },
+      buttons: { yes: t("Save All & Commit Changes"), no: t("Commit Changes"), cancel: t("Cancel") },
     });
     if (answer === t("Cancel") || answer === "Cancel") return;
     if (answer === t("Save All & Commit Changes") || answer === "Yes") {
@@ -232,33 +238,33 @@ async function commit(repository: Repository, options: { amend?: boolean; all?: 
   const staged = repository.groups.peek().index.length > 0;
   if (!staged && !all && !options.amend) {
     if (options.stagedOnly) {
-      notifications.info("There are no staged changes to commit.");
+      notifications.info(t("There are no staged changes to commit."));
       return;
     }
     const changes = repository.groups.peek().workingTree.length + repository.groups.peek().untracked.length;
     if (changes === 0) {
-      notifications.info("There are no changes to commit.");
+      notifications.info(t("There are no changes to commit."));
       return;
     }
     if (settingValue("git.enableSmartCommit", false, { resource: repository.root })) {
       all = settingValue<string>("git.smartCommitChanges", "all", { resource: repository.root }) === "tracked" ? "tracked" : true;
     } else if (settingValue("git.suggestSmartCommit", true, { resource: repository.root })) {
-      const answer = await message("There are no staged changes to commit.\n\nWould you like to stage all your changes and commit them directly?", {
+      const answer = await message(`${t("There are no staged changes to commit.")}\n\n${t("Would you like to stage all your changes and commit them directly?")}`, {
         title: product.name,
         kind: "warning",
-        buttons: { yes: "Yes", no: "Always", cancel: "Cancel" },
+        buttons: { yes: t("Yes"), no: t("Always"), cancel: t("Cancel") },
       });
       if (answer === t("Cancel") || answer === "Cancel") return;
       if (answer === t("Always") || answer === "No") await configuration.update("git.enableSmartCommit", true, "user").catch(showGitError);
       all = settingValue<string>("git.smartCommitChanges", "all", { resource: repository.root }) === "tracked" ? "tracked" : true;
     } else {
-      notifications.info("There are no staged changes to commit.");
+      notifications.info(t("There are no staged changes to commit."));
       return;
     }
   }
   let text = repository.input.peek();
   if (!text.trim() && !options.amend) {
-    const entered = await quickInput.input({ placeholder: "Message", prompt: "Please provide a commit message" });
+    const entered = await quickInput.input({ placeholder: t("Message"), prompt: t("Please provide a commit message") });
     if (entered === undefined || !entered.trim()) return;
     text = entered;
   }
@@ -270,7 +276,7 @@ async function commit(repository: Repository, options: { amend?: boolean; all?: 
   const ok = await repository.commit(text, { amend: options.amend, all: !!all });
   if (!ok) return;
   repository.input.value = "";
-  announce(`Committed: ${text.split("\n", 1)[0] || "the last commit once more"}`);
+  announce(text.trim() ? t("Committed: {0}", text.trim().split("\n", 1)[0]!) : t("Committed the last commit once more"));
 }
 
 async function pickRef(repository: Repository, placeholder: string, options: { actions?: boolean } = {}): Promise<(QuickPickItem & { ref?: GitRef; action?: string }) | undefined> {
@@ -281,17 +287,17 @@ async function pickRef(repository: Repository, placeholder: string, options: { a
   const items = refs.then((list) => {
     const result: (QuickPickItem & { ref?: GitRef; action?: string })[] = [];
     if (options.actions) {
-      result.push({ label: "Create new branch...", icon: "plus", action: "create" });
-      result.push({ label: "Create new branch from...", icon: "plus", action: "createFrom" });
-      result.push({ label: "Checkout detached...", icon: "debug-disconnect", action: "detached" });
+      result.push({ label: t("Create new branch..."), icon: "plus", action: "create" });
+      result.push({ label: t("Create new branch from..."), icon: "plus", action: "createFrom" });
+      result.push({ label: t("Checkout detached..."), icon: "debug-disconnect", action: "detached" });
     }
     const add = (kind: GitRef["kind"], title: string, icon: string, describe: (r: GitRef) => string) => {
       const refsOfKind = list.filter((r) => r.kind === kind);
       refsOfKind.forEach((ref, i) => result.push({ label: ref.name, icon, description: describe(ref), ref, separator: i === 0 ? title : undefined }));
     };
-    add("head", "branches", "git-branch", (r) => (r.current ? `${r.commit} (current)` : r.commit));
-    add("remote", "remote branches", "cloud", (r) => `Remote branch at ${r.commit}`);
-    add("tag", "tags", "tag", (r) => `Tag at ${r.commit}`);
+    add("head", t("branches"), "git-branch", (r) => (r.current ? t("{0} (current)", r.commit) : r.commit));
+    add("remote", t("remote branches"), "cloud", (r) => t("Remote branch at {0}", r.commit));
+    add("tag", t("tags"), "tag", (r) => t("Tag at {0}", r.commit));
     return result;
   });
   return quickInput.pick(items, { placeholder, matchOnDescription: true, keepOrder: true });
@@ -299,22 +305,22 @@ async function pickRef(repository: Repository, placeholder: string, options: { a
 
 function branchNameRules(value: string): string | undefined {
   const name = value.trim();
-  if (!name) return "Please provide a new branch name";
-  if (/[~^:?*[\\\s]|\.\.|@\{|\/\/|^[/.-]|[/.]$|\.lock$/.test(name)) return `'${name}' is not a valid branch name`;
+  if (!name) return t("Please provide a new branch name");
+  if (/[~^:?*[\\\s]|\.\.|@\{|\/\/|^[/.-]|[/.]$|\.lock$/.test(name)) return t("'{0}' is not a valid branch name", name);
   return undefined;
 }
 
 async function createBranch(repository: Repository, from: boolean): Promise<void> {
   let base: string | undefined;
   if (from) {
-    const picked = await pickRef(repository, "Select a ref to create the branch from");
+    const picked = await pickRef(repository, t("Select a ref to create the branch from"));
     if (!picked?.ref) return;
     base = picked.ref.name;
   }
   const whitespace = settingValue("git.branchWhitespaceChar", "-");
   const entered = await quickInput.input({
-    placeholder: "Branch name",
-    prompt: "Please provide a new branch name",
+    placeholder: t("Branch name"),
+    prompt: t("Please provide a new branch name"),
     validate: (value) => branchNameRules(value.trim().replace(/\s+/g, whitespace)),
   });
   if (entered === undefined) return;
@@ -324,7 +330,7 @@ async function createBranch(repository: Repository, from: boolean): Promise<void
 }
 
 async function checkout(repository: Repository, detachedOnly = false): Promise<void> {
-  const picked = await pickRef(repository, detachedOnly ? "Select a ref to checkout in detached mode" : "Select a branch or tag to checkout", { actions: !detachedOnly });
+  const picked = await pickRef(repository, detachedOnly ? t("Select a ref to checkout in detached mode") : t("Select a branch or tag to checkout"), { actions: !detachedOnly });
   if (!picked) return;
   if (picked.action === "create") return createBranch(repository, false);
   if (picked.action === "createFrom") return createBranch(repository, true);
@@ -380,7 +386,7 @@ function registerScmCommands(): void {
         }
         repository ??= await pickRepository();
         if (!repository) {
-          if (scm.state.peek() === "noRepo") notifications.info("There is no Git repository in this workspace.");
+          if (scm.state.peek() === "noRepo") notifications.info(t("There is no Git repository in this workspace."));
           return;
         }
         return run(repository, ...args);
@@ -388,7 +394,7 @@ function registerScmCommands(): void {
     });
   registerCommand({
     id: "git.refresh",
-    title: "Refresh",
+    title: t("Refresh"),
     category: "Git",
     run: (...args: unknown[]) => {
       const repositories = givenRepository(args) ? [givenRepository(args)!] : scm.repositories.peek();
@@ -396,49 +402,49 @@ function registerScmCommands(): void {
       return Promise.all(repositories.map((r) => r.refresh().catch(showGitError)));
     },
   });
-  registerCommand({ id: "git.init", title: "Initialize Repository", category: "Git", run: (folder?: unknown) => initRepository(typeof folder === "string" ? folder : undefined) });
-  registerCommand({ id: "git.showOutput", title: "Show Git Output", category: "Git", run: () => showGitLog() });
-  git("git.openChange", "Open Changes", async (repository, ...args) => {
+  registerCommand({ id: "git.init", title: t("Initialize Repository"), category: "Git", run: (folder?: unknown) => initRepository(typeof folder === "string" ? folder : undefined) });
+  registerCommand({ id: "git.showOutput", title: t("Show Git Output"), category: "Git", run: () => showGitLog() });
+  git("git.openChange", t("Open Changes"), async (repository, ...args) => {
     const [resource] = targetResources(repository, args, ["workingTree", "untracked", "index", "merge"]);
     if (resource) await openChange(repository, resource, { preview: false });
-    else notifications.info("The file has no changes.");
+    else notifications.info(t("The file has no changes."));
   }, { file: true });
-  git("git.openFile", "Open File", async (repository, ...args) => {
+  git("git.openFile", t("Open File"), async (repository, ...args) => {
     const [resource] = targetResources(repository, args, ["workingTree", "untracked", "index", "merge"]);
     if (resource) await editors.openFile(repository.abs(resource.rel), { preview: false });
   }, { file: true });
-  git("git.stage", "Stage Changes", (repository, ...args) => {
+  git("git.stage", t("Stage Changes"), (repository, ...args) => {
     const resources = targetResources(repository, args, ["workingTree", "untracked", "merge"]);
     if (resources.length) return repository.stage(resources.map((r) => r.rel));
   }, { file: true });
-  git("git.stageAll", "Stage All Changes", (repository) => {
+  git("git.stageAll", t("Stage All Changes"), (repository) => {
     const g = repository.groups.peek();
     const rels = [...g.workingTree, ...g.untracked, ...g.merge].map((r) => r.rel);
     if (rels.length) return repository.stage(rels);
   });
-  git("git.stageAllTracked", "Stage All Tracked Changes", (repository) => {
+  git("git.stageAllTracked", t("Stage All Tracked Changes"), (repository) => {
     const rels = repository.groups.peek().workingTree.filter((r) => r.type !== "UNTRACKED").map((r) => r.rel);
     if (rels.length) return repository.stage(rels);
   });
-  git("git.stageAllUntracked", "Stage All Untracked Changes", (repository) => {
+  git("git.stageAllUntracked", t("Stage All Untracked Changes"), (repository) => {
     const g = repository.groups.peek();
     const rels = [...g.workingTree, ...g.untracked].filter((r) => r.type === "UNTRACKED").map((r) => r.rel);
     if (rels.length) return repository.stage(rels);
   });
-  git("git.stageAllMerge", "Stage All Merge Changes", (repository) => {
+  git("git.stageAllMerge", t("Stage All Merge Changes"), (repository) => {
     const rels = repository.groups.peek().merge.map((r) => r.rel);
     if (rels.length) return repository.stage(rels);
   });
-  git("git.unstage", "Unstage Changes", (repository, ...args) => {
+  git("git.unstage", t("Unstage Changes"), (repository, ...args) => {
     const resources = targetResources(repository, args, ["index"]);
     if (resources.length) return repository.unstage(resources.map((r) => r.rel));
   }, { file: true });
-  git("git.unstageAll", "Unstage All Changes", (repository) => {
+  git("git.unstageAll", t("Unstage All Changes"), (repository) => {
     const rels = repository.groups.peek().index.map((r) => r.rel);
     if (rels.length) return repository.unstage(rels);
   });
-  git("git.clean", "Discard Changes", (repository, ...args) => discard(repository, targetResources(repository, args, ["workingTree", "untracked"])), { file: true });
-  git("git.cleanAll", "Discard All Changes", (repository) => {
+  git("git.clean", t("Discard Changes"), (repository, ...args) => discard(repository, targetResources(repository, args, ["workingTree", "untracked"])), { file: true });
+  git("git.cleanAll", t("Discard All Changes"), (repository) => {
     const g = repository.groups.peek();
     const resources = [...g.workingTree, ...g.untracked];
     if (!resources.length) return;
@@ -446,35 +452,35 @@ function registerScmCommands(): void {
     return discard(
       repository,
       resources,
-      `Are you sure you want to discard ALL changes in ${resources.length} file${resources.length === 1 ? "" : "s"}?${untracked ? ` ${untracked} untracked file${untracked === 1 ? "" : "s"} will be moved to the Trash.` : ""}\n\nTracked changes are lost for good.`,
+      `${plural(resources.length, "Are you sure you want to discard ALL changes in 1 file?", "Are you sure you want to discard ALL changes in {0} files?")}${trashed(untracked)}\n\n${t("Tracked changes are lost for good.")}`,
     );
   });
-  git("git.cleanAllUntracked", "Discard All Untracked Changes", (repository) => {
+  git("git.cleanAllUntracked", t("Discard All Untracked Changes"), (repository) => {
     const g = repository.groups.peek();
     const resources = [...g.workingTree, ...g.untracked].filter((r) => r.type === "UNTRACKED");
     if (resources.length) return discard(repository, resources);
   });
-  git("git.commit", "Commit", (repository) => commit(repository));
-  git("git.commitStaged", "Commit Staged", (repository) => commit(repository, { stagedOnly: true }));
-  git("git.commitAll", "Commit All", (repository) => commit(repository, { all: true }));
-  git("git.commitAmend", "Commit (Amend)", (repository) => commit(repository, { amend: true }));
-  git("git.commitStagedAmend", "Commit Staged (Amend)", (repository) => commit(repository, { amend: true }));
-  git("git.undoCommit", "Undo Last Commit", async (repository) => {
+  git("git.commit", t("Commit"), (repository) => commit(repository));
+  git("git.commitStaged", t("Commit Staged"), (repository) => commit(repository, { stagedOnly: true }));
+  git("git.commitAll", t("Commit All"), (repository) => commit(repository, { all: true }));
+  git("git.commitAmend", t("Commit (Amend)"), (repository) => commit(repository, { amend: true }));
+  git("git.commitStagedAmend", t("Commit Staged (Amend)"), (repository) => commit(repository, { amend: true }));
+  git("git.undoCommit", t("Undo Last Commit"), async (repository) => {
     if (!repository.head.peek().commit) {
-      notifications.info("Can't undo because HEAD doesn't point to any commit.");
+      notifications.info(t("Can't undo because HEAD doesn't point to any commit."));
       return;
     }
     const undone = await repository.undoCommit();
     if (undone !== undefined && !repository.input.peek().trim()) repository.input.value = undone;
   });
-  git("git.checkout", "Checkout to...", (repository) => checkout(repository));
-  git("git.checkoutDetached", "Checkout to (Detached)...", (repository) => checkout(repository, true));
-  git("git.branch", "Create Branch...", (repository) => createBranch(repository, false));
-  git("git.branchFrom", "Create Branch From...", (repository) => createBranch(repository, true));
+  git("git.checkout", t("Checkout to..."), (repository) => checkout(repository));
+  git("git.checkoutDetached", t("Checkout to (Detached)..."), (repository) => checkout(repository, true));
+  git("git.branch", t("Create Branch..."), (repository) => createBranch(repository, false));
+  git("git.branchFrom", t("Create Branch From..."), (repository) => createBranch(repository, true));
   registerCommand({
     id: "scm.acceptInput",
-    title: "Commit",
-    category: "Source Control",
+    title: t("Commit"),
+    category: t("Source Control"),
     precondition: "scmRepository",
     // The message box focused last is the active repository's.
     run: () => {
@@ -484,7 +490,7 @@ function registerScmCommands(): void {
       if (repository) return commit(repository);
     },
   });
-  registerCommand({ id: RUN_STATUS, title: "Run Source Control Command", f1: false, run: (key: unknown, index: unknown) => sources.peek().find((source) => source.key === key)?.runStatus(Number(index)) });
+  registerCommand({ id: RUN_STATUS, title: t("Run Source Control Command"), f1: false, run: (key: unknown, index: unknown) => sources.peek().find((source) => source.key === key)?.runStatus(Number(index)) });
 }
 
 function startBranchStatus(): void {
@@ -505,7 +511,7 @@ function startBranchStatus(): void {
     setStatusbarItem({
       id: "status.scm.branch",
       text: `$(${icon}) ${label}${sync}`,
-      tooltip: `${repository.name} (Git) - ${head.branch ?? "detached"}${head.upstream ? ` → ${head.upstream}` : ""}, Checkout Branch/Tag...`,
+      tooltip: t("{0} (Git) - {1}, Checkout Branch/Tag...", repository.name, `${head.branch ?? t("detached")}${head.upstream ? ` → ${head.upstream}` : ""}`),
       command: "git.checkout",
       args: [repository.root],
       alignment: "left",
@@ -522,7 +528,7 @@ export function startScm(): void {
   effect(() => provider.set(activeSource.value?.info.value.id ?? (scm.repositories.value.length ? "git" : undefined)));
   registerViewContainer({
     id: SCM_ID,
-    title: "Source Control",
+    title: t("Source Control"),
     icon: "source-control",
     order: 2,
     render: () => <ScmView />,

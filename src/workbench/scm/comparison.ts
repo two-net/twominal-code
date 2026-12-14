@@ -1,6 +1,7 @@
 // Compares open files with what they were, in a worker: with many changes or
 // many lines that takes longer than a key may wait (SRS PERF-2, PERF-6).
 
+import { t } from "../../base/l10n";
 import type { Answer, Question } from "./comparing";
 import ComparingWorker from "./comparing.worker?worker";
 import type { DirtyChange } from "./gitModel";
@@ -17,7 +18,7 @@ function ask(question: Question, transfer: Transferable[] = []): void {
       waiting.delete(data.id);
     };
     worker.onerror = (event) => {
-      for (const { reject } of waiting.values()) reject(new Error(event.message || "The worker failed."));
+      for (const { reject } of waiting.values()) reject(new Error(event.message || t("The worker failed.")));
       waiting.clear();
     };
   }

@@ -8,7 +8,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { message } from "@tauri-apps/plugin-dialog";
 import { parse, printParseErrorCode, type ParseError } from "jsonc-parser";
 import { Emitter } from "../../base/event";
-import { t } from "../../base/l10n";
+import { plural, t } from "../../base/l10n";
 import { os } from "../../base/os";
 import { basename, join } from "../../base/paths";
 import { until } from "../../base/until";
@@ -114,7 +114,7 @@ export async function loadLaunch(): Promise<LaunchSet> {
     if (text === undefined) continue;
     const errors: ParseError[] = [];
     const json = parse(text, errors, { allowTrailingComma: true });
-    if (errors.length) set.issues.push(`${path}: the file has syntax errors (${printParseErrorCode(errors[0]!.error)} at offset ${errors[0]!.offset}).`);
+    if (errors.length) set.issues.push(t("{0}: the file has syntax errors ({1} at offset {2}).", path, printParseErrorCode(errors[0]!.error), errors[0]!.offset));
     const file = parseLaunchFile(json, os, { folder: { path: folder.path, name: folder.name }, inWorkspaceFile: false });
     set.configurations.push(...file.configurations);
     set.compounds.push(...file.compounds);
@@ -199,10 +199,10 @@ export async function pickDynamic(one: Debugger): Promise<LaunchChoice | undefin
     return undefined;
   }
   if (!configurations.length) {
-    notifications.info(`${one.label} has no configurations for this workspace.`, { source: "Debug" });
+    notifications.info(t("{0} has no configurations for this workspace.", one.label), { source: "Debug" });
     return undefined;
   }
-  const picked = await quickInput.pick(configurations.map((config) => ({ label: config.name, config })), { placeholder: "Select Launch Configuration", keepOrder: true });
+  const picked = await quickInput.pick(configurations.map((config) => ({ label: config.name, config })), { placeholder: t("Select Launch Configuration"), keepOrder: true });
   return picked && { name: picked.config.name, where: one.label, source: `extension:${one.type}`, compound: false, type: picked.config.type, config: picked.config };
 }
 
@@ -265,7 +265,7 @@ export async function startDebugging({ name, source, config, folder, keepUnsaved
   if (made?.config && wanted.source === made.source && wanted.name === made.name) return start({ kind: "config", entry: { config: made.config, folder: activeFolder(), inWorkspaceFile: false }, inputs: [] }, options);
   const target = findTarget(set, wanted.name, wanted.source) ?? (folder === undefined ? undefined : findTarget(set, wanted.name, "workspace"));
   if (!target) {
-    const problem = `Could not find launch configuration '${wanted.name}' in the workspace.`;
+    const problem = t("Could not find launch configuration '{0}' in the workspace.", wanted.name);
     if (mustExist) throw new Error(problem);
     notifications.error(problem, { source: "Debug" });
     return false;
@@ -277,7 +277,7 @@ export async function startDebugging({ name, source, config, folder, keepUnsaved
 async function startWithoutConfiguration(options: StartOptions): Promise<boolean> {
   const available = offeredDebuggers();
   if (!available.length) {
-    notifications.info("No debugger was found on this machine. Twominal Code can debug with lldb-dap (C, C++, Rust, Swift), debugpy (Python) and Delve (Go), with an extension for other languages, or with an adapter in the \"twominal.debug.adapters\" setting.", {
+    notifications.info(t('No debugger was found on this machine. Twominal Code can debug with lldb-dap (C, C++, Rust, Swift), debugpy (Python) and Delve (Go), with an extension for other languages, or with an adapter in the "twominal.debug.adapters" setting.'), {
       source: "Debug",
       actions: [findExtension("")],
     });
@@ -285,8 +285,8 @@ async function startWithoutConfiguration(options: StartOptions): Promise<boolean
   }
   const language = editors.activeCodeEditor()?.getModel()?.getLanguageId();
   const suggested = available.filter((d) => language && d.languages.includes(language));
-  const items = [...suggested, ...available.filter((d) => !suggested.includes(d))].map((d) => ({ label: d.label, debugger: d, description: suggested.includes(d) ? "suggested" : undefined }));
-  const picked = items.length === 1 && suggested.length === 1 ? items[0] : await quickInput.pick(items, { placeholder: "Select debugger", keepOrder: true });
+  const items = [...suggested, ...available.filter((d) => !suggested.includes(d))].map((d) => ({ label: d.label, debugger: d, description: suggested.includes(d) ? t("suggested") : undefined }));
+  const picked = items.length === 1 && suggested.length === 1 ? items[0] : await quickInput.pick(items, { placeholder: t("Select debugger"), keepOrder: true });
   if (!picked) return false;
   const chosen = picked.debugger;
   // An extension gets an empty one, and fills in what debugs the active file.
@@ -296,7 +296,7 @@ async function startWithoutConfiguration(options: StartOptions): Promise<boolean
   return false;
 }
 
-const findExtension = (what: string) => ({ label: "Find an Extension", run: () => executeCommand("workbench.extensions.search", what && `${what} @category:debuggers`) });
+const findExtension = (what: string) => ({ label: t("Find an Extension"), run: () => executeCommand("workbench.extensions.search", what && `${what} @category:debuggers`) });
 
 const folderAt = (path: string): TaskFolder | undefined => {
   const folder = workspaceFolders.peek().find((one) => one.path === path);
@@ -336,7 +336,7 @@ async function complete({ entry, inputs, chosen }: ConfigTarget, noDebug: boolea
   const config = { ...found, name: found.name ?? chosen?.label ?? found.type } as LaunchConfig;
   const problem = configProblem(config);
   if (problem) {
-    notifications.error(problem, { source: "Debug", actions: [{ label: "Open 'launch.json'", run: () => void openLaunchJson(entry.folder?.path) }] });
+    notifications.error(problem, { source: "Debug", actions: [{ label: t("Open 'launch.json'"), run: () => void openLaunchJson(entry.folder?.path) }] });
     return undefined;
   }
   try {
@@ -368,7 +368,7 @@ async function start(target: Target, options: StartOptions): Promise<boolean> {
 async function startCompound(entry: CompoundEntry, set: LaunchSet, options: StartOptions): Promise<boolean> {
   const compound: Compound = entry.compound;
   if (!compound.configurations.length) {
-    notifications.error(`Compound must have "configurations" attribute set in order to start multiple configurations.`, { source: "Debug" });
+    notifications.error(t('Compound must have "configurations" attribute set in order to start multiple configurations.'), { source: "Debug" });
     return false;
   }
   if (compound.preLaunchTask && !(await runPreLaunchTask(compound.preLaunchTask, entry.folder?.path))) return false;
@@ -380,8 +380,8 @@ async function startCompound(entry: CompoundEntry, set: LaunchSet, options: Star
       let found = set.configurations.find((c) => c.config.name === name && (folderName ? c.folder?.name === folderName : sourceOf(c) === sourceOf(entry)));
       found ??= folderName ? undefined : set.configurations.filter((c) => c.config.name === name).length === 1 ? set.configurations.find((c) => c.config.name === name) : undefined;
       if (!found) {
-        const message = folderName ? `Can not find folder with name '${folderName}' for configuration '${name}' in compound '${compound.name}'.` : `There are multiple launch configurations '${name}' in the workspace. Use folder name to qualify the configuration.`;
-        notifications.error(set.configurations.some((c) => c.config.name === name) ? message : `Could not find launch configuration '${name}' in the workspace.`, { source: "Debug" });
+        const message = folderName ? t("Can not find folder with name '{0}' for configuration '{1}' in compound '{2}'.", folderName, name, compound.name) : t("There are multiple launch configurations '{0}' in the workspace. Use folder name to qualify the configuration.", name);
+        notifications.error(set.configurations.some((c) => c.config.name === name) ? message : t("Could not find launch configuration '{0}' in the workspace.", name), { source: "Debug" });
         return false;
       }
       compoundRoots.set(found.config.name + "\u0000" + sourceOf(found), root);
@@ -405,7 +405,7 @@ async function runPreLaunchTask(reference: NonNullable<LaunchConfig["preLaunchTa
     const answer = await message(errorMessage(error), {
       title: product.name,
       kind: "error",
-      buttons: { yes: "Debug Anyway", no: "Configure Task", cancel: "Cancel" },
+      buttons: { yes: t("Debug Anyway"), no: t("Configure Task"), cancel: t("Cancel") },
     });
     if (answer === t("Debug Anyway") || answer === "Yes") return true;
     if (answer === t("Configure Task") || answer === "No") await configureTasks();
@@ -422,14 +422,12 @@ async function runPreLaunchTask(reference: NonNullable<LaunchConfig["preLaunchTa
   }
   if (onTaskErrors === "abort") return false;
   const text =
-    errors > 1
-      ? `Errors exist after running preLaunchTask '${label}'.`
-      : errors === 1
-        ? `Error exists after running preLaunchTask '${label}'.`
-        : typeof summary?.exitCode === "number"
-          ? `The preLaunchTask '${label}' terminated with exit code ${summary.exitCode}.`
-          : `The preLaunchTask '${label}' terminated.`;
-  const answer = await message(text, { title: product.name, kind: "warning", buttons: { yes: "Debug Anyway", no: "Show Errors", cancel: "Abort" } });
+    errors > 0
+      ? plural(errors, "Error exists after running preLaunchTask '{1}'.", "Errors exist after running preLaunchTask '{1}'.", label)
+      : typeof summary?.exitCode === "number"
+        ? t("The preLaunchTask '{0}' terminated with exit code {1}.", label, summary.exitCode)
+        : t("The preLaunchTask '{0}' terminated.", label);
+  const answer = await message(text, { title: product.name, kind: "warning", buttons: { yes: t("Debug Anyway"), no: t("Show Errors"), cancel: t("Abort") } });
   if (answer === t("Debug Anyway") || answer === "Yes") return true;
   if (answer === t("Show Errors") || answer === "No") openPanel(PROBLEMS_VIEW_ID, true);
   return false;
@@ -490,7 +488,7 @@ async function launchSession(config: LaunchConfig, entry: LaunchEntry, options: 
   let transport: DapTransport | undefined;
   try {
     transport = (await debugExtensions.connect({ id, type: config.type, name: config.name, parent: parent?.id, folder, configuration: config }, launch)) ?? (launch && (await connect(launch, config.type)));
-    if (!transport) throw new Error(`The debugger '${config.type}' is from an extension, and extensions do not run now.`);
+    if (!transport) throw new Error(t("The debugger '{0}' is from an extension, and extensions do not run now.", config.type));
   } catch (error) {
     report(error);
     return false;
@@ -519,7 +517,7 @@ async function launchSession(config: LaunchConfig, entry: LaunchEntry, options: 
     return true;
   } catch (error) {
     if (!session.ended.peek()) {
-      notifications.error(errorMessage(error), { source: "Debug", actions: entry.folder ? [{ label: "Open 'launch.json'", run: () => void openLaunchJson(entry.folder?.path) }] : [] });
+      notifications.error(errorMessage(error), { source: "Debug", actions: entry.folder ? [{ label: t("Open 'launch.json'"), run: () => void openLaunchJson(entry.folder?.path) }] : [] });
       await session.disconnect({ terminateDebuggee: true });
       session.client.close();
     }
@@ -561,7 +559,7 @@ export async function openFrame(session: DebugSession, frame: StackFrame, preser
   const column = Math.max(1, frame.column || 1);
   await editors
     .openPlace(uri, { selection: { startLineNumber: line, startColumn: column, endLineNumber: line, endColumn: column }, preview: true, preserveFocus })
-    .catch((e: unknown) => notifications.error(`Could not load source '${frame.source?.path ?? frame.source?.name}': ${errorMessage(e)}.`, { source: "Debug" }));
+    .catch((e: unknown) => notifications.error(t("Could not load source '{0}': {1}.", frame.source?.path ?? frame.source?.name ?? "", errorMessage(e)), { source: "Debug" }));
 }
 
 // ---- The session host ----
@@ -605,7 +603,7 @@ const host: SessionHost = {
     } else {
       launch = { shell: args.args[0], args: args.args.slice(1) };
     }
-    launch = { ...launch, cwd: args.cwd || undefined, env: args.env ?? undefined, title, waitOnExit: () => "Press any key to close the terminal." };
+    launch = { ...launch, cwd: args.cwd || undefined, env: args.env ?? undefined, title, waitOnExit: () => t("Press any key to close the terminal.") };
     for (const t of [...debugTerminals.keys()]) if (t.isDisposed) debugTerminals.delete(t);
     const idle = [...debugTerminals].find(([t, name]) => name === title && !t.running)?.[0];
     let terminal: TerminalInstance;
@@ -619,7 +617,7 @@ const host: SessionHost = {
     setActiveTerminal(terminal);
     openPanel(TERMINAL_VIEW_ID, false);
     const pid = await waitForPid(terminal);
-    if (pid === undefined) throw new Error(`The terminal process failed to launch (${launch.shell}).`);
+    if (pid === undefined) throw new Error(t("The terminal process failed to launch ({0}).", launch.shell ?? ""));
     return args.argsCanBeInterpretedByShell ? { shellProcessId: pid } : { processId: pid };
   },
   async startDebugging(parent, args: StartDebuggingArguments) {
@@ -629,11 +627,11 @@ const host: SessionHost = {
     config.name ??= parent.name;
     const entry: LaunchEntry = { config, folder: info?.entry.folder, inWorkspaceFile: info?.entry.inWorkspaceFile ?? false };
     const { noDebug } = parent.configuration;
-    if (!(await start({ kind: "config", entry, inputs: [] }, { parent, managedByParent: true, noDebug: noDebug === true }))) throw new Error("The child session could not start.");
+    if (!(await start({ kind: "config", entry, inputs: [] }, { parent, managedByParent: true, noDebug: noDebug === true }))) throw new Error(t("The child session could not start."));
   },
   stopped(session, thread, details: StoppedEventBody) {
     const [frame] = thread?.frames.peek() ?? [];
-    announce([stoppedLabel(details.reason, details.description), details.text, frame && `in ${frame.name}`, frame && placeOfFrame(frame)].filter(Boolean).join(", "), { urgent: true });
+    announce([stoppedLabel(details.reason, details.description), details.text, frame && t("in {0}", frame.name), frame && placeOfFrame(frame)].filter(Boolean).join(", "), { urgent: true });
     const current = focusedSession.peek();
     // Focus moves to a stop unless the person looks at another stopped thread.
     const keep = current && current !== session && !current.ended.peek() && focusedThread.peek()?.stopped.peek();
@@ -661,7 +659,7 @@ const host: SessionHost = {
   ended(session) {
     const code = session.adapterExitCode;
     if (!session.stopRequested && code !== null && code !== 0) {
-      notifications.error(`Debug adapter process has terminated unexpectedly (exit code: ${code})`, { source: "Debug" });
+      notifications.error(t("Debug adapter process has terminated unexpectedly (exit code: {0})", code), { source: "Debug" });
     }
     void sessionEnded(session);
   },
@@ -814,24 +812,24 @@ export async function runToCursor(path: string, line: number): Promise<void> {
 
 // ---- Evaluation ----
 
-export const stoppedLabel = (reason: string | undefined, description?: string) => description ?? (reason ? `Paused on ${reason}` : "Paused");
+export const stoppedLabel = (reason: string | undefined, description?: string) => description ?? (reason ? t("Paused on {0}", reason) : t("Paused"));
 /** "app.ts, line 12", as far as it is known. */
-export const placeOfFrame = ({ source, line }: StackFrame) => [source && (source.name ?? basename(source.path ?? "")), line > 0 && `line ${line}`].filter(Boolean).join(", ");
+export const placeOfFrame = ({ source, line }: StackFrame) => [source && (source.name ?? basename(source.path ?? "")), line > 0 && t("line {0}", line)].filter(Boolean).join(", ");
 
 export async function evaluateInRepl(expression: string): Promise<void> {
   repl.input(expression);
   const session = focusedSession.peek();
   if (!session || session.ended.peek()) {
-    repl.error("No active debug session to evaluate in.");
+    repl.error(t("No active debug session to evaluate in."));
     return;
   }
   try {
     const result = await session.evaluate(expression, focusedFrame.peek()?.id, "repl");
     repl.result(session, result.result, result.variablesReference);
-    announce(result.result || "No result", { about: "repl" });
+    announce(result.result || t("No result"), { about: "repl" });
   } catch (error) {
     repl.error(errorMessage(error));
-    announce(`Error: ${errorMessage(error)}`, { about: "repl" });
+    announce(t("Error: {0}", errorMessage(error)), { about: "repl" });
   }
   inspectionVersion.value++;
 }
@@ -871,14 +869,14 @@ const LAUNCH_TEMPLATE = (configurations: LaunchConfig[]) =>
 async function launchFolder(): Promise<string | undefined> {
   const folders = workspaceFolders.peek();
   if (folders.length <= 1) return folders[0]?.path;
-  return (await pickWorkspaceFolder("Select a workspace folder to create a launch.json file in"))?.path;
+  return (await pickWorkspaceFolder(t("Select a workspace folder to create a launch.json file in")))?.path;
 }
 
 /** Creates a folder's launch.json with a debugger's starter configurations, then opens it. */
 async function createLaunchJson(chosen?: Debugger, folder?: string): Promise<void> {
   folder ??= await launchFolder();
   if (!folder) {
-    notifications.info("Open a folder to create a launch.json file.", { source: "Debug" });
+    notifications.info(t("Open a folder to create a launch.json file."), { source: "Debug" });
     return;
   }
   const path = join(folder, ".vscode", "launch.json");
@@ -888,7 +886,7 @@ async function createLaunchJson(chosen?: Debugger, folder?: string): Promise<voi
   if (isNew) {
     if (!picked) {
       const items: (QuickPickItem & { debugger?: Debugger })[] = offeredDebuggers().map((d) => ({ label: d.label, debugger: d }));
-      const choice = items.length ? await quickInput.pick(items, { placeholder: "Select debugger" }) : undefined;
+      const choice = items.length ? await quickInput.pick(items, { placeholder: t("Select debugger") }) : undefined;
       if (items.length && !choice) return;
       picked = choice?.debugger;
     }
@@ -921,7 +919,7 @@ export async function addConfiguration(one?: Debugger, folder?: string): Promise
   await editors.openFile(path, { preview: false });
   const items = (one ? [one] : offeredDebuggers()).flatMap((d) => snippetsOf(d).map((snippet) => ({ label: snippet.label, description: one ? undefined : d.label, detail: snippet.description, snippet })));
   if (!items.length) return;
-  const picked = await quickInput.pick(items, { placeholder: "Select a configuration to add" });
+  const picked = await quickInput.pick(items, { placeholder: t("Select a configuration to add") });
   if (!picked) return;
   // It is drawn a moment after it was opened.
   const shown = () => {
@@ -933,7 +931,7 @@ export async function addConfiguration(one?: Debugger, folder?: string): Promise
   if (!editor || !model) return;
   const place = placeForConfiguration(model.getValue());
   if (!place) {
-    notifications.error(`${path} has no list of "configurations".`, { source: "Debug" });
+    notifications.error(t('{0} has no list of "configurations".', path), { source: "Debug" });
     return;
   }
   editor.setPosition(model.getPositionAt(place.offset));
@@ -943,11 +941,11 @@ export async function addConfiguration(one?: Debugger, folder?: string): Promise
 function reportIssues(issues: readonly string[]): void {
   if (!issues.length) return;
   for (const issue of issues) adapterChannel().appendLine(issue);
-  notifications.warn("There are problems in launch.json. See the output for details.", {
+  notifications.warn(t("There are problems in launch.json. See the output for details."), {
     source: "Debug",
     actions: [
       {
-        label: "Show Output",
+        label: t("Show Output"),
         run: () => {
           adapterChannel();
           activeOutputChannel.value = "debugAdapters";

@@ -5,6 +5,7 @@
 import { effect, signal, untracked } from "@preact/signals";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { t } from "../../base/l10n";
 import { basename, isEqualOrParent } from "../../base/paths";
 import { languageFor } from "../../editor-core/languages";
 import { monaco } from "../../editor-core/monaco";
@@ -49,7 +50,7 @@ export function repositoryFor(path: string): Repository | undefined {
 }
 
 /** The repository a command acts on: the only one, or the one picked. */
-export async function pickRepository(placeholder = "Choose a repository"): Promise<Repository | undefined> {
+export async function pickRepository(placeholder = t("Choose a repository")): Promise<Repository | undefined> {
   const repositories = scm.repositories.peek();
   if (repositories.length <= 1) return repositories[0];
   const picked = await quickInput.pick(
@@ -134,7 +135,7 @@ export async function initRepository(folder?: string): Promise<void> {
     else {
       const picked = await quickInput.pick(
         candidates.map((f) => ({ label: f.name, description: tildify(f.path), icon: "root-folder", path: f.path })),
-        { placeholder: "Choose Workspace Folder to Initialize a Git Repo" },
+        { placeholder: t("Choose Workspace Folder to Initialize a Git Repo") },
       );
       folder = picked?.path;
     }
@@ -195,12 +196,12 @@ function startDecorations(): void {
     const decorations = repository.decorations.value;
     if (isFolder) {
       const color = decorations.folders.get(rel);
-      if (color) return { color: gitColorVar(color), bubble: true, tooltip: "Contains emphasized items" };
+      if (color) return { color: gitColorVar(color), bubble: true, tooltip: t("Contains emphasized items") };
     } else {
       const file = decorations.files.get(rel);
       if (file) return { letter: file.letter, color: gitColorVar(file.color), tooltip: file.tooltip, strikethrough: file.strikethrough };
     }
-    if (rel && isIgnored(rel, decorations.ignored)) return { color: gitColorVar("ignored"), tooltip: "Ignored" };
+    if (rel && isIgnored(rel, decorations.ignored)) return { color: gitColorVar("ignored"), tooltip: t("Ignored") };
     return undefined;
   });
   // The provider reads signals the decorations' readers do not see.
@@ -242,9 +243,9 @@ async function diffTexts(repository: Repository, resource: GitResource): Promise
 
 function diffTitle(resource: GitResource): string {
   const name = basename(resource.rel);
-  if (resource.type === "DELETED" || resource.type === "INDEX_DELETED") return `${name} (Deleted)`;
-  if (resource.group === "index") return resource.origRel ? `${basename(resource.origRel)} → ${name} (Index)` : `${name} (Index)`;
-  return `${name} (Working Tree)`;
+  if (resource.type === "DELETED" || resource.type === "INDEX_DELETED") return t("{0} (Deleted)", name);
+  if (resource.group === "index") return resource.origRel ? t("{0} → {1} (Index)", basename(resource.origRel), name) : t("{0} (Index)", name);
+  return t("{0} (Working Tree)", name);
 }
 
 /** Whether a change opens as a diff (`git.openDiffOnClick`), or as the file itself. */

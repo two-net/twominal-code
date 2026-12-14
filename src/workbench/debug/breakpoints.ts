@@ -4,6 +4,7 @@
 // (verified, the line it moved to) is kept apart from what the person set.
 
 import { computed, signal } from "@preact/signals";
+import { t } from "../../base/l10n";
 import type { Breakpoint as DapBreakpoint, ExceptionBreakpointsFilter, SourceBreakpointArgs } from "./protocol";
 
 export interface SourceBreakpoint {
@@ -261,15 +262,15 @@ function clean<T extends object>(value: T): T {
 
 /** The hover text on a breakpoint's glyph, in VS Code's words. */
 export function breakpointMessage(b: SourceBreakpoint, status: BreakpointStatus | undefined, activated: boolean): string {
-  if (!b.enabled) return b.logMessage ? "Disabled Logpoint" : "Disabled Breakpoint";
-  if (!activated) return b.logMessage ? "Disabled Logpoint" : "Disabled Breakpoint";
-  if (status && !status.verified) return status.message ?? (b.logMessage ? "Unverified Logpoint" : "Unverified Breakpoint");
+  if (!b.enabled) return b.logMessage ? t("Disabled Logpoint") : t("Disabled Breakpoint");
+  if (!activated) return b.logMessage ? t("Disabled Logpoint") : t("Disabled Breakpoint");
+  if (status && !status.verified) return status.message ?? (b.logMessage ? t("Unverified Logpoint") : t("Unverified Breakpoint"));
   const parts: string[] = [];
-  if (b.logMessage) parts.push(`Log Message: ${b.logMessage}`);
-  if (b.condition) parts.push(`Condition: ${b.condition}`);
-  if (b.hitCondition) parts.push(`Hit Count: ${b.hitCondition}`);
+  if (b.logMessage) parts.push(t("Log Message: {0}", b.logMessage));
+  if (b.condition) parts.push(t("Condition: {0}", b.condition));
+  if (b.hitCondition) parts.push(t("Hit Count: {0}", b.hitCondition));
   if (status?.message) parts.push(status.message);
-  return parts.length ? parts.join("\n") : b.logMessage ? "Logpoint" : "Breakpoint";
+  return parts.length ? parts.join("\n") : b.logMessage ? t("Logpoint") : t("Breakpoint");
 }
 
 /** The codicon for a breakpoint's glyph. */

@@ -1,0 +1,141 @@
+// The architecture is a requirement that can be checked (SRS §5.5). These
+// tests read the source and the documents. If one fails, the code has most
+// likely taken a shortcut; if the architecture is what has to change, the
+// diagram in SRS.md comes first and docs/architecture.md with it.
+
+import { describe, expect, it } from "vitest";
+import { native, program, textOf, using, type Source } from "./sources.node";
+
+const SRS = textOf("SRS.md");
+
+/** Every file of the app, by its path in the repository. */
+const sources: Source[] = [...program.map(({ name, text }) => ({ name: `src/${name}`, text })), ...native.map(({ name, text }) => ({ name: `src-tauri/src/${name}`, text }))];
+
+// ---- The components ----
+
+/** Where each component is. Imports have no ending. The window's own part on the Rust side belongs to the workbench. */
+const COMPONENTS: Readonly<Record<string, RegExp>> = {
+  "Workbench interface": /^src\/(workbench\/|splash(\.ts)?$)|^src-tauri\/src\/((appearance|launch|links|menu|pages|quit|splash|workspace_windows)\.rs$|shell_command\/|bin\/twc\.rs$)/,
+  "Editor core": /^src\/editor-core\//,
+  "Agent host": /^src\/agent-host\//,
+  "Extension host": /^src\/extension-host\//,
+  "Terminal service": /^src-tauri\/src\/terminal(\.rs$|\/)/,
+  "Platform services": /^(src|src-tauri\/src)\/platform\//,
+};
+
+/** What belongs to no component, and why. `uses`: whether it may use them. */
+const OUTSIDE: readonly { files: RegExp; why: string; uses: boolean }[] = [
+  { files: /^src\/base\//, why: "what several components need and none of them owns, such as paths and events", uses: false },
+  { files: /^src\/types\//, why: "types of modules from elsewhere", uses: false },
+  { files: /^src\/(start|main)(\.tsx?)?$|^src-tauri\/src\/(lib|main)\.rs$/, why: "puts the components together", uses: true },
+  { files: /^src\/perf\//, why: "measures the app, and is not in a release", uses: true },
+];
+
+const componentsOf = (path: string): string[] => Object.keys(COMPONENTS).filter((name) => COMPONENTS[name]!.test(path));
+const outside = (path: string) => OUTSIDE.filter(({ files }) => files.test(path));
+
+// ---- The diagram ----
+
+/** The arrows of a Mermaid diagram between components, by their names. Dotted ones lead out of the app. */
+function arrowsIn(document: string): [string, string][] {
+  const diagram = /```mermaid\n(flowchart[^]*?)```/.exec(document)?.[1] ?? "";
+  const names = new Map([...diagram.matchAll(/\b(\w+)\[([^[\]()]+)\]/g)].map(([, id, name]) => [id!, name!]));
+  return [...diagram.matchAll(/^\s*(\w+)(?:\[[^\]]*\])?\s*-->\s*(\w+)/gm)].map(([, from, to]) => [names.get(from!)!, names.get(to!)!]);
+}
+
+const arrows = arrowsIn(SRS);
+
+/** A component may use those that its arrows lead to, directly or through others. */
+function reachedFrom(component: string): Set<string> {
+  const reached = new Set<string>();
+  const follow = (from: string) => {
+    for (const [start, end] of arrows) {
+      if (start !== from || reached.has(end)) continue;
+      reached.add(end);
+      follow(end);
+    }
+  };
+  follow(component);
+  return reached;
+}
+
+// ---- What uses what ----
+
+/** The files of the app that a module names, by their paths in the repository, without their endings. */
+function usedBy({ name, text }: Source): string[] {
+  if (name.endsWith(".rs")) {
+    // `t!` is in `platform::l10n`.
+    const modules = [...text.matchAll(/^(?!\s*\/\/).*?\bcrate::(\w+)/gm)].map(([, module]) => module!).filter((module) => module !== "t");
+    return modules.map((module) => (native.some((file) => file.name === `${module}.rs`) ? `src-tauri/src/${module}.rs` : `src-tauri/src/${module}/`));
+  }
+  return [...text.matchAll(/(?:\bfrom|\bimport|\bimport\(|\bnew URL\()\s*"(\.[^"]*)"/g)].map(([, target]) => new URL(target!, `file:///${name}`).pathname.slice(1));
+}
+
+const isEntry = (path: string) => outside(path).some(({ uses }) => uses);
+
+describe("the six components (ARC-1)", () => {
+  it("are those of the SRS", () => {
+    const named = /\| ARC-1 \|[^|]*responsibility: ([^.|]+)\./.exec(SRS)![1]!.split(/, | and /);
+    expect(Object.keys(COMPONENTS).map((name) => name.toLowerCase())).toEqual(named);
+    expect(new Set(arrows.flat())).toEqual(new Set(Object.keys(COMPONENTS)));
+  });
+
+  it("have every file, each in one of them", () => {
+    expect(sources.length).toBeGreaterThan(400);
+    const places = sources.map(({ name }) => ({ name, places: [...componentsOf(name), ...outside(name).map(({ why }) => why)] }));
+    expect(places.filter((file) => file.places.length !== 1)).toEqual([]);
+    for (const component of Object.keys(COMPONENTS)) expect(sources.some(({ name }) => componentsOf(name)[0] === component), component).toBe(true);
+  });
+});
+
+describe("dependencies point one way (ARC-2)", () => {
+  it("in the diagram, without a circle", () => {
+    expect(arrows.length).toBeGreaterThan(5);
+    expect(Object.keys(COMPONENTS).filter((component) => reachedFrom(component).has(component))).toEqual([]);
+  });
+
+  it("in the code, as in the diagram", () => {
+    const wrong = sources.flatMap((file) => {
+      if (isEntry(file.name)) return [];
+      const [component] = componentsOf(file.name);
+      const allowed = component ? new Set([component, ...reachedFrom(component)]) : new Set<string>();
+      return usedBy(file)
+        .filter((path) => {
+          const [used] = componentsOf(path);
+          return used ? !allowed.has(used) : isEntry(path);
+        })
+        .map((path) => `${file.name} -> ${path}`);
+    });
+    expect(wrong).toEqual([]);
+  });
+
+  it("and the test sees what each side uses", () => {
+    const uses = (name: string) => usedBy(sources.find((file) => file.name === name)!);
+    expect(uses("src/agent-host/review.ts")).toContain("src/editor-core/workspaceEdit");
+    expect(uses("src-tauri/src/menu.rs")).toContain("src-tauri/src/platform/");
+    expect(uses("src-tauri/src/pages.rs")).toContain("src-tauri/src/terminal.rs");
+  });
+
+  it("only the typed client calls the commands of the Rust side", () => {
+    expect(using(program, /import [^;]*\binvoke\b[^;]* from "@tauri-apps\/api\/core"/)).toEqual(["platform/ipc.ts"]);
+    // Dialogs, menus and the like are for the window, which is the workbench.
+    expect(using(program, /from "@tauri-apps\//).filter((name) => !/^(workbench|platform)\/|^start\.ts$/.test(name))).toEqual([]);
+  });
+
+  it("the window and the program that runs extensions share only what goes between them", () => {
+    const inside = (path: string) => path.startsWith("src/extension-host/node/");
+    const shared = /^src\/(extension-host\/(protocol|manifest)|base)\//;
+    const wrong = sources.flatMap((file) =>
+      usedBy(file)
+        .filter((path) => (inside(file.name) ? !inside(path) && !shared.test(path) : inside(path)))
+        .map((path) => `${file.name} -> ${path}`),
+    );
+    expect(wrong).toEqual([]);
+  });
+});
+
+describe("one way in for each kind of add-on (ARC-3)", () => {
+  it("only the protocol folder knows the wire format (ACP-4)", () => {
+    expect(using(program, /@agentclientprotocol\/sdk/).filter((name) => !name.startsWith("agent-host/protocol/"))).toEqual([]);
+  });
+});

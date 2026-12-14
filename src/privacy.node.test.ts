@@ -2,26 +2,10 @@
 // code and no prompts (SEC-4). These tests hold the few ways out that there
 // are. Whoever needs another one has to come by here and say what it is for.
 
-import { readdirSync, readFileSync } from "node:fs";
+import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-
-const ROOT = join(import.meta.dirname, "..");
-const filesIn = (folder: string, kind: RegExp) =>
-  readdirSync(join(ROOT, folder), { recursive: true, encoding: "utf8" })
-    .map((name) => name.replaceAll("\\", "/"))
-    .filter((name) => kind.test(name))
-    .map((name) => ({ name, text: readFileSync(join(ROOT, folder, name), "utf8") }));
-
-/** What runs in the window and in the extension host. */
-const program = filesIn("src", /\.(tsx?|mjs|html)$/).filter(({ name }) => !/\.test\.tsx?$|\.node\.ts$|^agent-host\/testing\//.test(name));
-/** The Rust side, without its tests, which are at the end of each file. */
-const native = filesIn("src-tauri/src", /\.rs$/).map(({ name, text }) => ({ name, text: text.split(/^#\[cfg\(test\)\]\n(?:pub )?mod /m)[0] }));
-const using = (files: typeof program, what: RegExp) =>
-  files
-    .filter(({ text }) => what.test(text))
-    .map(({ name }) => name)
-    .sort();
+import { native, program, ROOT, textOf, using } from "./sources.node";
 
 describe("nothing is sent by the product itself (SEC-3, SEC-4)", () => {
   it("looks at all of the program", () => {
@@ -36,13 +20,13 @@ describe("nothing is sent by the product itself (SEC-3, SEC-4)", () => {
   });
 
   it("the window could not reach another host if it tried", () => {
-    const { csp, devCsp } = (JSON.parse(readFileSync(join(ROOT, "src-tauri/tauri.conf.json"), "utf8")) as { app: { security: Record<"csp" | "devCsp", string> } }).app.security;
+    const { csp, devCsp } = (JSON.parse(textOf("src-tauri/tauri.conf.json")) as { app: { security: Record<"csp" | "devCsp", string> } }).app.security;
     for (const policy of [csp, devCsp]) {
       const sources = policy.split(";").flatMap((directive) => directive.trim().split(/\s+/).slice(1));
       expect(sources.filter((source) => !/^'[\w-]+'$|^(data|blob|asset|ipc):$|^(http|ws):\/\/(asset\.localhost|ipc\.localhost|localhost|127\.0\.0\.1)(:(\d+|\*))?$/.test(source))).toEqual([]);
       expect(policy).toMatch(/default-src 'self'/);
     }
-    const { permissions } = JSON.parse(readFileSync(join(ROOT, "src-tauri/capabilities/default.json"), "utf8")) as { permissions: string[] };
+    const { permissions } = JSON.parse(textOf("src-tauri/capabilities/default.json")) as { permissions: string[] };
     expect(readdirSync(join(ROOT, "src-tauri/capabilities"))).toEqual(["default.json"]);
     expect(permissions.filter((one) => !/^(core|dialog|opener|clipboard-manager|log|notification):/.test(one))).toEqual([]);
   });

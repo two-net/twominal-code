@@ -69,7 +69,7 @@ flowchart LR
   TS --> PS
 ```
 
-The workbench may use the editor core. The editor core never imports from the workbench, and neither do the two hosts: the workbench hands the agent host what it needs as `AgentServices` (terminals, tool servers, questions to the user), and the extension host gets `WindowServices`. `architecture.test.ts` checks this. All of them reach Rust only through `src/platform/ipc.ts`.
+The workbench may use the editor core. The editor core never imports from the workbench, and neither do the two hosts: the workbench hands the agent host what it needs as `AgentServices` (terminals, tool servers, questions to the user), and the extension host gets `WindowServices`. `src/architecture.node.test.ts` checks this against the diagram in the SRS, on the Rust side too. All of them reach Rust only through `src/platform/ipc.ts`.
 
 ## Keys and the focus
 

@@ -62,6 +62,9 @@ struct Registry {
     session_changes: u64,
     /// The next window built shows the splash screen.
     splash_next: bool,
+    /// The windows of the last session are being opened. Until all of them
+    /// are, the list on the disk is the better one.
+    starting: bool,
 }
 
 #[derive(Debug, Clone, Copy, Default)]
@@ -224,8 +227,12 @@ impl WindowRegistry {
 
 /// Writes the open windows to the state store.
 pub fn persist_session<R: Runtime>(app: &AppHandle<R>) {
+    let registry = app.state::<WindowRegistry>();
+    if registry.lock().starting {
+        return;
+    }
     if let Some(store) = app.try_state::<StateStore>() {
-        store.set_windows(app.state::<WindowRegistry>().sessions(), None);
+        store.set_windows(registry.sessions(), None);
     }
 }
 
@@ -546,7 +553,8 @@ fn open_path_with<R: Runtime>(
 }
 
 /// Opens the windows of the last session, as `window.restoreWindows` says,
-/// then `paths`. With nothing to open, an empty window.
+/// then `paths`. With nothing to open, an empty window. Windows with unsaved
+/// changes always come back (SRS REL-1).
 ///
 /// One of them shows the splash screen (SPL-8): the one in front, or with
 /// `paths` the first window they open.
@@ -555,35 +563,27 @@ pub fn start<R: Runtime>(app: &AppHandle<R>, paths: Vec<PathBuf>) -> tauri::Resu
     let mode = session::user_setting(&app_paths, "window.restoreWindows")
         .and_then(|v| v.as_str().map(str::to_owned))
         .unwrap_or_else(|| "all".to_owned());
-    // "all" and the others give way to paths named at launch; "preserve" does not.
-    let restore = match mode.as_str() {
-        "none" => false,
-        "preserve" => true,
-        _ => paths.is_empty(),
-    };
     let registry = app.state::<WindowRegistry>();
     let splash = splash::enabled(&app_paths);
+    let data_dir = &app_paths.data_dir;
+    let (opened, last) = app.state::<StateStore>().windows();
+    let windows = windows_to_restore(
+        opened,
+        last,
+        &mode,
+        !paths.is_empty(),
+        session::empty_windows_with_backups(data_dir),
+        |id| session::has_backups(data_dir, id),
+        |path| Path::new(path).exists(),
+    );
     let mut restored = 0;
-    if restore {
-        let (opened, last) = app.state::<StateStore>().windows();
-        let mut windows = windows_to_restore(opened, last, &mode);
-        windows.retain(|window| match &window.target {
-            Some(target) => Path::new(&target.path).exists(),
-            // An empty window comes back only with unsaved work in it.
-            None => session::has_backups(&app_paths.data_dir, &window.workspace_id),
-        });
-        let front = windows.len().saturating_sub(1);
-        for (i, window) in windows.iter().enumerate() {
-            registry.set_splash(splash && paths.is_empty() && i == front);
-            let frame = frame_on_screen(app, window);
-            let result = match &window.target {
-                Some(target) => open_path_with(app, PathBuf::from(&target.path), frame),
-                None => open_empty_with(app, window.workspace_id.clone(), frame),
-            };
-            match result {
-                Ok(()) => restored += 1,
-                Err(err) => log::error!("cannot reopen a window: {err}"),
-            }
+    let front = windows.len().saturating_sub(1);
+    registry.lock().starting = true;
+    for (i, window) in windows.iter().enumerate() {
+        registry.set_splash(splash && paths.is_empty() && i == front);
+        match reopen(app, window, data_dir) {
+            Ok(()) => restored += 1,
+            Err(err) => log::error!("cannot reopen a window: {err}"),
         }
     }
     let result = if !paths.is_empty() {
@@ -597,33 +597,84 @@ pub fn start<R: Runtime>(app: &AppHandle<R>, paths: Vec<PathBuf>) -> tauri::Resu
     };
     // Windows opened from here on are not part of the launch.
     registry.set_splash(false);
+    registry.lock().starting = false;
+    persist_session(app);
     result
 }
 
-/// The windows a launch reopens: those open at the end of the last session
-/// (or the last one closed, if none was), filtered by the mode.
+fn reopen<R: Runtime>(
+    app: &AppHandle<R>,
+    window: &WindowSession,
+    data_dir: &Path,
+) -> tauri::Result<()> {
+    let frame = frame_on_screen(app, window);
+    match &window.target {
+        // Its folder is gone: what was not saved there is shown without it.
+        Some(target) if target.kind != RecentKind::File && !Path::new(&target.path).exists() => {
+            log::warn!("{} is gone, but has unsaved changes", target.path);
+            let id = session::move_backups_to_empty(data_dir, &window.workspace_id)?;
+            open_empty_with(app, id, frame)
+        }
+        Some(target) => open_path_with(app, PathBuf::from(&target.path), frame),
+        None => open_empty_with(app, window.workspace_id.clone(), frame),
+    }
+}
+
+/// The windows a launch reopens, the one in front last: those open at the end
+/// of the last session (or the last one closed, if none was), filtered by the
+/// mode and by what is still there. Whatever the mode, those with unsaved
+/// changes are among them, also empty ones that no session has any more.
+///
+/// `named`: the launch names paths, to which all modes but "preserve" give way.
 fn windows_to_restore(
     opened: Vec<WindowSession>,
     last: Option<WindowSession>,
     mode: &str,
+    named: bool,
+    empty_with_backups: Vec<String>,
+    has_backups: impl Fn(&str) -> bool,
+    exists: impl Fn(&str) -> bool,
 ) -> Vec<WindowSession> {
-    let mut windows = if opened.is_empty() {
+    let known = if opened.is_empty() {
         last.into_iter().collect()
     } else {
         opened
     };
-    match mode {
-        "one" => {
-            let keep = windows.pop();
-            windows = keep.into_iter().collect();
-        }
-        "folders" => windows.retain(|w| {
-            w.target
+    let mut windows: Vec<WindowSession> = empty_with_backups
+        .into_iter()
+        .filter(|id| !known.iter().any(|w| w.workspace_id == *id))
+        .map(|workspace_id| WindowSession {
+            workspace_id,
+            target: None,
+            bounds: None,
+            maximized: false,
+            fullscreen: false,
+        })
+        .collect();
+    let front = known.len().saturating_sub(1);
+    let wanted = |i: usize, window: &WindowSession| {
+        let by_mode = match mode {
+            "none" => false,
+            "preserve" => true,
+            _ if named => false,
+            "one" => i == front,
+            "folders" => window
+                .target
                 .as_ref()
-                .is_some_and(|t| matches!(t.kind, RecentKind::Folder | RecentKind::Workspace))
-        }),
-        _ => {}
-    }
+                .is_some_and(|t| t.kind != RecentKind::File),
+            _ => true,
+        };
+        // An empty window comes back only with unsaved work in it.
+        let is_there = window.target.as_ref().is_some_and(|t| exists(&t.path));
+        (by_mode && is_there) || has_backups(&window.workspace_id)
+    };
+    windows.extend(
+        known
+            .into_iter()
+            .enumerate()
+            .filter(|(i, window)| wanted(*i, window))
+            .map(|(_, window)| window),
+    );
     windows
 }
 
@@ -807,9 +858,8 @@ fn describe(path: &Path) -> Target {
 mod tests {
     use super::*;
 
-    #[test]
-    fn restore_modes_choose_windows() {
-        let window = |id: &str, kind: Option<RecentKind>| WindowSession {
+    fn saved(id: &str, kind: Option<RecentKind>) -> WindowSession {
+        WindowSession {
             workspace_id: id.into(),
             target: kind.map(|kind| Recent {
                 path: format!("/{id}"),
@@ -818,30 +868,66 @@ mod tests {
             bounds: None,
             maximized: false,
             fullscreen: false,
-        };
+        }
+    }
+
+    /// The ids of what comes back of a folder "a", a file "b" and two empty
+    /// windows, "c" and "d", of which "d" was in front.
+    fn restored(mode: &str, named: bool, unsaved: &[&str], gone: &[&str]) -> Vec<String> {
         let opened = vec![
-            window("a", Some(RecentKind::Folder)),
-            window("b", Some(RecentKind::File)),
-            window("c", None),
+            saved("a", Some(RecentKind::Folder)),
+            saved("b", Some(RecentKind::File)),
+            saved("c", None),
+            saved("d", None),
         ];
-        let ids = |windows: Vec<WindowSession>| {
-            windows
+        windows_to_restore(
+            opened,
+            None,
+            mode,
+            named,
+            vec!["c".into(), "lost".into()]
                 .into_iter()
-                .map(|w| w.workspace_id)
-                .collect::<Vec<_>>()
-        };
-        assert_eq!(
-            ids(windows_to_restore(opened.clone(), None, "all")),
-            ["a", "b", "c"]
-        );
-        // The last focused is last.
-        assert_eq!(ids(windows_to_restore(opened.clone(), None, "one")), ["c"]);
-        assert_eq!(ids(windows_to_restore(opened, None, "folders")), ["a"]);
+                .filter(|id: &String| unsaved.contains(&id.as_str()))
+                .collect(),
+            |id| unsaved.contains(&id),
+            |path| !gone.contains(&&path[1..]),
+        )
+        .into_iter()
+        .map(|w| w.workspace_id)
+        .collect()
+    }
+
+    #[test]
+    fn restore_modes_choose_windows() {
+        assert_eq!(restored("all", false, &[], &[]), ["a", "b"]);
+        assert_eq!(restored("all", false, &[], &["a"]), ["b"]);
+        assert_eq!(restored("folders", false, &[], &[]), ["a"]);
+        assert!(restored("none", false, &[], &[]).is_empty());
+        // The last focused is last. It is an empty one, with nothing in it.
+        assert!(restored("one", false, &[], &[]).is_empty());
+        // Only one mode does not give way to what the launch names.
+        assert!(restored("all", true, &[], &[]).is_empty());
+        assert_eq!(restored("preserve", true, &[], &[]), ["a", "b"]);
         // With none open at the end, the last one closed.
-        assert_eq!(
-            ids(windows_to_restore(vec![], Some(window("z", None)), "all")),
-            ["z"]
-        );
+        let last = Some(saved("z", Some(RecentKind::Folder)));
+        let windows = windows_to_restore(vec![], last, "all", false, vec![], |_| false, |_| true);
+        assert_eq!(windows[0].workspace_id, "z");
+    }
+
+    #[test]
+    fn windows_with_unsaved_changes_always_come_back() {
+        for mode in ["none", "one", "folders", "all", "preserve"] {
+            for named in [false, true] {
+                let back = restored(mode, named, &["b", "c"], &["b"]);
+                assert!(back.ends_with(&["b".into(), "c".into()]), "{mode}");
+                // Each only once.
+                assert_eq!(back.iter().filter(|id| *id == "c").count(), 1);
+            }
+        }
+        // One that the last session does not know is behind the others.
+        assert_eq!(restored("all", false, &["lost"], &[]), ["lost", "a", "b"]);
+        // So is one whose folder is gone.
+        assert_eq!(restored("none", false, &["a"], &["a"]), ["a"]);
     }
 
     fn registry_with(folders: &[(&str, &str)]) -> WindowRegistry {

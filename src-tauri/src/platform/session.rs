@@ -46,6 +46,9 @@ pub fn workspace_id(path: &Path) -> String {
     format!("{:016x}", fnv1a(path.to_string_lossy().as_bytes()))
 }
 
+/// What the storage ids of empty windows begin with.
+const EMPTY: &str = "empty-";
+
 /// A new storage id for an empty window.
 pub fn empty_workspace_id() -> String {
     static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
@@ -55,7 +58,7 @@ pub fn empty_workspace_id() -> String {
         .unwrap_or_default();
     let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let seed = format!("{nanos}-{}-{n}", std::process::id());
-    format!("empty-{:016x}", fnv1a(seed.as_bytes()))
+    format!("{EMPTY}{:016x}", fnv1a(seed.as_bytes()))
 }
 
 /// Keeps an id to one path segment, whatever the webview or a file says.
@@ -85,6 +88,13 @@ fn backup_file(dir: &Path, key: &str) -> PathBuf {
     dir.join(format!("{:016x}", fnv1a(key.as_bytes())))
 }
 
+/// Whether a file has the name that `backup_file` gives.
+fn is_backup(entry: &std::fs::DirEntry) -> bool {
+    let name = entry.file_name();
+    let name = name.to_string_lossy();
+    name.len() == 16 && name.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
 #[derive(Debug, Serialize, Deserialize, PartialEq)]
 pub struct Backup {
     pub key: String,
@@ -103,19 +113,23 @@ pub fn write_backup(dir: &Path, backup: &[u8]) -> std::io::Result<()> {
     atomic_write(&backup_file(dir, key), backup).map_err(std::io::Error::other)
 }
 
-fn read_backup(path: &Path) -> Option<Backup> {
-    let text = std::fs::read_to_string(path).ok()?;
-    let (header, content) = text.split_once('\n')?;
-    let header: Value = serde_json::from_str(header).ok()?;
-    Some(Backup {
-        key: header["key"].as_str()?.to_owned(),
-        meta: header["meta"].clone(),
-        content: content.to_owned(),
-    })
+fn read_backup(path: &Path) -> std::io::Result<Backup> {
+    let text = std::fs::read_to_string(path)?;
+    let parse = || {
+        let (header, content) = text.split_once('\n')?;
+        let header: Value = serde_json::from_str(header).ok()?;
+        Some(Backup {
+            key: header["key"].as_str()?.to_owned(),
+            meta: header["meta"].clone(),
+            content: content.to_owned(),
+        })
+    };
+    parse().ok_or_else(|| std::io::Error::new(std::io::ErrorKind::InvalidData, "it is damaged"))
 }
 
 /// The backups of a window. What a run that ended in the middle of writing one
-/// left behind goes.
+/// left behind goes. One that says nothing is put aside, so that it does not
+/// bring the window back each time.
 pub fn read_backups(dir: &Path) -> Vec<Backup> {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return Vec::new();
@@ -123,18 +137,20 @@ pub fn read_backups(dir: &Path) -> Vec<Backup> {
     let mut backups: Vec<Backup> = entries
         .flatten()
         .filter(|e| {
-            let temporary = is_temporary(&e.file_name().to_string_lossy());
-            if temporary == Some(Temporary::LeftOver) {
+            if is_temporary(&e.file_name().to_string_lossy()) == Some(Temporary::LeftOver) {
                 let _ = std::fs::remove_file(e.path());
             }
-            temporary.is_none()
+            is_backup(e)
         })
-        .filter_map(|e| {
-            let backup = read_backup(&e.path());
-            if backup.is_none() {
-                log::warn!("ignoring unreadable backup {}", e.path().display());
+        .filter_map(|e| match read_backup(&e.path()) {
+            Ok(backup) => Some(backup),
+            Err(err) => {
+                log::error!("cannot read the backup {}: {err}", e.path().display());
+                if err.kind() == std::io::ErrorKind::InvalidData {
+                    let _ = std::fs::rename(e.path(), e.path().with_extension("bad"));
+                }
+                None
             }
-            backup
         })
         .collect();
     backups.sort_by(|a, b| a.key.cmp(&b.key));
@@ -156,11 +172,32 @@ pub fn delete_backup(dir: &Path, key: &str) -> std::io::Result<()> {
 pub fn has_backups(data_dir: &Path, id: &str) -> bool {
     backup_dir(data_dir, id)
         .and_then(|dir| std::fs::read_dir(dir).ok())
-        .is_some_and(|entries| {
-            entries
-                .flatten()
-                .any(|e| is_temporary(&e.file_name().to_string_lossy()).is_none())
-        })
+        .is_some_and(|entries| entries.flatten().any(|e| is_backup(&e)))
+}
+
+/// The empty windows that have unsaved work in them. Nothing else than their
+/// storage ids tells of them.
+pub fn empty_windows_with_backups(data_dir: &Path) -> Vec<String> {
+    let Ok(entries) = std::fs::read_dir(data_dir.join("backups")) else {
+        return Vec::new();
+    };
+    let mut ids: Vec<String> = entries
+        .flatten()
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .filter(|id| id.starts_with(EMPTY) && has_backups(data_dir, id))
+        .collect();
+    ids.sort();
+    ids
+}
+
+/// Gives a window's backups to a new, empty one and returns its storage id:
+/// for a folder that is gone. If it comes back, the rest is still there.
+pub fn move_backups_to_empty(data_dir: &Path, from: &str) -> std::io::Result<String> {
+    let id = empty_workspace_id();
+    let invalid = || std::io::Error::other("bad storage id");
+    let source = backup_dir(data_dir, from).ok_or_else(invalid)?;
+    std::fs::rename(source, backup_dir(data_dir, &id).ok_or_else(invalid)?)?;
+    Ok(id)
 }
 
 /// Moves a window's storage and backups to another id, when it turns into a
@@ -522,7 +559,7 @@ mod tests {
         std::fs::write(&state, "{}").unwrap();
         let backups = backup_dir(data, "old").unwrap();
         std::fs::create_dir_all(&backups).unwrap();
-        std::fs::write(backups.join("x.json"), "1").unwrap();
+        std::fs::write(backups.join("0123456789abcdef"), "1").unwrap();
         // Something already stored for the new id stays as it is.
         let kept = storage_file(data, "kept").unwrap();
         std::fs::create_dir_all(kept.parent().unwrap()).unwrap();
@@ -624,6 +661,38 @@ mod tests {
         assert!(!has_backups(dir.path(), "abc"));
         assert_eq!(read_backups(&backups), vec![]);
         assert!(!left.exists() && ours.exists());
+        // One that the disk has damaged is put aside.
+        let damaged = backups.join("0123456789abcdef");
+        std::fs::write(&damaged, [0; 100]).unwrap();
+        assert!(has_backups(dir.path(), "abc"));
+        assert_eq!(read_backups(&backups), vec![]);
+        assert!(!has_backups(dir.path(), "abc"));
+        assert!(damaged.with_extension("bad").exists());
+    }
+
+    #[test]
+    fn backups_lead_to_their_windows() {
+        let dir = tempfile::tempdir().unwrap();
+        let data = dir.path();
+        assert!(empty_windows_with_backups(data).is_empty());
+        let backup = Backup {
+            key: "untitled:Untitled-1".into(),
+            meta: json!({ "untitled": "Untitled-1" }),
+            content: "text".into(),
+        };
+        for id in ["empty-2", "empty-1", "0123"] {
+            write_backup(&backup_dir(data, id).unwrap(), &bytes(&backup)).unwrap();
+        }
+        std::fs::create_dir_all(backup_dir(data, "empty-3").unwrap()).unwrap();
+        assert_eq!(empty_windows_with_backups(data), ["empty-1", "empty-2"]);
+        // The folder of one is gone.
+        let state = storage_file(data, "0123").unwrap();
+        std::fs::create_dir_all(state.parent().unwrap()).unwrap();
+        std::fs::write(&state, "{}").unwrap();
+        let id = move_backups_to_empty(data, "0123").unwrap();
+        assert!(empty_windows_with_backups(data).contains(&id));
+        assert_eq!(read_backups(&backup_dir(data, &id).unwrap()), vec![backup]);
+        assert!(!has_backups(data, "0123") && state.exists());
     }
 
     #[test]

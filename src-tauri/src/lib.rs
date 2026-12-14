@@ -268,6 +268,13 @@ pub fn run() {
                 .collect();
             let cwd = std::env::current_dir().unwrap_or_default();
             app.manage(launch::SafeMode(launch::safe_mode(&argv)));
+            // The packages do it when they are installed. An AppImage is only a file.
+            #[cfg(target_os = "linux")]
+            if std::env::var_os("APPIMAGE").is_some() {
+                if let Err(err) = app.deep_link().register_all() {
+                    log::warn!("links to the app will not open it: {err}");
+                }
+            }
             // macOS says by an event what to open, which comes before this.
             let opened = app.deep_link().get_current().ok().flatten();
             let (files, links) = launch::files_and_links(opened.unwrap_or_default());

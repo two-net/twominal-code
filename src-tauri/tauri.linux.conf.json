@@ -1,0 +1,53 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "bundle": {
+    "targets": [
+      "deb",
+      "rpm",
+      "appimage"
+    ],
+    "fileAssociations": [
+      {
+        "ext": [
+          "code-workspace"
+        ],
+        "name": "Code Workspace",
+        "mimeType": "application/x-code-workspace"
+      },
+      {
+        "ext": [
+          "txt"
+        ],
+        "name": "Text",
+        "mimeType": "text/plain"
+      }
+    ],
+    "linux": {
+      "deb": {
+        "section": "devel",
+        "depends": [
+          "libdbus-1-3"
+        ],
+        "recommends": [
+          "git",
+          "xdg-utils"
+        ],
+        "files": {
+          "/usr/share/mime/packages/twominal-code.xml": "installer/linux-mime.xml"
+        }
+      },
+      "rpm": {
+        "depends": [
+          "dbus-libs"
+        ],
+        "recommends": [
+          "git",
+          "xdg-utils"
+        ],
+        "files": {
+          "/usr/share/mime/packages/twominal-code.xml": "installer/linux-mime.xml"
+        }
+      }
+    }
+  }
+}

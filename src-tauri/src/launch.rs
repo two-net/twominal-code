@@ -5,6 +5,7 @@
 //! process's argv and working directory. `twc` always passes `-- <absolute
 //! paths>`, but the app also accepts `twominal-code <paths>` started by hand.
 
+use std::borrow::Cow;
 use std::path::{Path, PathBuf};
 
 use tauri::{AppHandle, Manager, Runtime, Url};
@@ -86,6 +87,15 @@ pub fn files_and_links(urls: Vec<Url>) -> (Vec<PathBuf>, Vec<Url>) {
     (paths.collect(), links)
 }
 
+/// The menu of Windows' Explorer starts the app with `"C:\"` for the root of a
+/// drive, which is read as `C:"`. No name on Windows has a quote.
+fn with_its_end(arg: &str) -> Cow<'_, str> {
+    match arg.strip_suffix('"') {
+        Some(rest) if cfg!(windows) => format!(r"{rest}\").into(),
+        _ => arg.into(),
+    }
+}
+
 /// Returns the paths named on the command line, made absolute against `cwd`.
 ///
 /// `argv[0]` is the executable and is skipped. Options before `--` are ignored
@@ -113,7 +123,7 @@ pub fn parse(argv: &[String], cwd: &Path) -> Vec<PathBuf> {
             }
         }
         if !arg.is_empty() {
-            paths.push(cwd.join(arg));
+            paths.push(cwd.join(with_its_end(arg).as_ref()));
         }
     }
     paths
@@ -133,6 +143,15 @@ mod tests {
     #[test]
     fn no_arguments_means_no_paths() {
         assert!(parse(&argv(&[]), Path::new("/work")).is_empty());
+    }
+
+    #[test]
+    #[cfg(windows)]
+    fn the_root_of_a_drive_comes_with_a_quote() {
+        assert_eq!(
+            parse(&argv(&["C:\""]), Path::new(r"D:\work")),
+            [PathBuf::from(r"C:\")]
+        );
     }
 
     #[test]

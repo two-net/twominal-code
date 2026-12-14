@@ -5,8 +5,8 @@
 //! returns at once. If the app is already running, the new app process hands
 //! the paths to it (single-instance plugin) and exits.
 //!
-//! This binary uses only the standard library, so it stays small and never
-//! links the webview stack.
+//! This binary uses only the standard library, and on Windows the names of the
+//! system's functions, so it stays small and never links the webview stack.
 
 use std::ffi::OsString;
 use std::io;
@@ -96,9 +96,29 @@ fn launch(app: &Path, paths: &[PathBuf]) -> io::Result<()> {
         const DETACHED_PROCESS: u32 = 0x0000_0008;
         const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
         command.creation_flags(DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP);
+        keep_own_streams();
     }
 
     command.spawn().map(drop)
+}
+
+/// A program on Windows gets every stream that its parent was given, also if
+/// it is told to have others. Whoever reads what `twc` writes, such as
+/// `twc . | more`, would then wait until the app ends.
+#[cfg(windows)]
+fn keep_own_streams() {
+    use std::os::windows::io::AsRawHandle;
+    use windows_sys::Win32::Foundation::{SetHandleInformation, HANDLE_FLAG_INHERIT};
+    for stream in [
+        io::stdin().as_raw_handle(),
+        io::stdout().as_raw_handle(),
+        io::stderr().as_raw_handle(),
+    ] {
+        // SAFETY: they stay open as long as this runs. If there is none, this fails and nothing is lost.
+        unsafe {
+            SetHandleInformation(stream, HANDLE_FLAG_INHERIT, 0);
+        }
+    }
 }
 
 fn main() -> ExitCode {

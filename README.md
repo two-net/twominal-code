@@ -15,7 +15,7 @@ Twominal Code is a local-first desktop code editor. It runs VS Code extensions, 
 - programming ligatures (`=>`, `!==`) in the editor, diffs and the terminal, with Cascadia Code included as the default font; see [Fonts and ligatures](#fonts-and-ligatures)
 - animated state changes, with a Full, Reduced or Off setting that follows the operating system by default; see [Motion](#motion)
 - a splash screen that shows how far the start is, and offers a way out if it gets stuck; see [Starting](#starting)
-- session restore with hot exit: windows, editors and unsaved changes come back after a quit or a crash
+- session restore with hot exit: windows, editors and unsaved changes come back after a quit, a crash or a power loss; see [Unsaved changes](#unsaved-changes)
 - the integrated terminal: your login shell, several terminals and side-by-side splits, terminals in the editor area, and terminal profiles from `terminal.integrated.*` settings; see [Terminal](#terminal)
 - Git source control: stage, commit and switch branches from the Source Control view, with Git colours in the explorer and change bars in the editor (it uses your installed `git`)
 - multi-root workspaces: several folders in one window, opened from or saved to a VS Code `.code-workspace` file, with search, Quick Open, Git and terminals covering each folder, and settings per folder
@@ -119,7 +119,7 @@ The search box knows VS Code's filters, such as `@installed`, `@disabled`, `@upd
 
 **What comes with the app.** VS Code's own languages, with their grammars, snippets and typing rules, and its themes. For TypeScript, JavaScript, JSON, CSS and HTML there is also what VS Code knows about them: completions, type checks of the whole project, definitions, renaming and the rest. Emmet's abbreviations work too. Markdown files get links that can be followed and renamed, and a preview, formulas included: `Cmd+K V` opens it beside the text, where it follows the text as you type and scroll, and `Shift+Cmd+V` shows it in place of the text. Jupyter notebooks open as notebooks. Type `@builtin` in the search box to see all of them. They can be disabled, but not removed. They are built from VS Code's source without its telemetry: none of them reports anything to Microsoft or to us. Two of them fetch what they need from the web: the JSON extension gets schemas from a few known places (`json.schemaDownload.enable`), and TypeScript gets the types of packages that a JavaScript project uses from npm (`js/ts.tsserver.automaticTypeAcquisition.enabled`).
 
-**When they run.** An extension starts when something needs it: a command of its own, a file in its language, or a file in the folder that it looks for. All of a window's extensions run in one process beside the window, so a slow one does not hold up your typing. If one keeps the others waiting for three seconds, Twominal Code names it and offers to restart them all. If the process crashes, it is started again. After three crashes within five minutes it stays off until you choose **Restart Extensions**. **Developer: Show Running Extensions** in the Command Palette lists what has started, why, and how long each took. What extensions print is in **Output › Extension Host**. They run on a Node.js 24 that comes with the app, so you need none of your own.
+**When they run.** An extension starts when something needs it: a command of its own, a file in its language, or a file in the folder that it looks for. All of a window's extensions run in one process beside the window, so a slow one does not hold up your typing. If one keeps the others waiting for three seconds, Twominal Code names it and offers to restart them all. If the process crashes, it is started again. After three crashes within five minutes it stays off until you choose **Restart Extensions**, which the Extensions view then offers. **Developer: Show Running Extensions** in the Command Palette lists what has started, why, and how long each took. What extensions print is in **Output › Extension Host**. They run on a Node.js 24 that comes with the app, so you need none of your own.
 
 **Formatting and fixes.** If two extensions can format a language, Twominal Code asks once which one is to do it, and keeps the answer in `editor.defaultFormatter` for that language. **Format Document With...** uses another one for once. `editor.formatOnSave` formats what you save, and `editor.codeActionsOnSave` first applies fixes, such as `"source.fixAll": "explicit"` or `"source.organizeImports": "explicit"`. A save waits for them, but not for ever: if an extension takes too long, the file is saved without them and the log says so. What extensions say about a language, such as the version of a tool, is behind one item of the status bar.
 
@@ -186,7 +186,7 @@ Twominal Code works with AI coding agents that speak the [Agent Client Protocol]
 2. **New Thread** starts the agent in your project's folder. If it is not signed in, **Sign In** runs the agent's own sign-in.
 3. Write what you want done. The pickers below the box show the models and efforts the agent offers, and `/` lists its commands.
 
-Every thread has its own process, so a crash ends only that thread. Threads stay readable after a restart, and go on when you write again if the agent can resume them. **Agents: Resume Session From Agent...** lists sessions the agent itself has kept for the folder.
+Every thread has its own process, so a crash ends only that thread, and **Restart** in the thread starts it again. Without a network, the places for agents say so: agents cannot reach their models then, unless one uses a model on your computer. Everything else goes on working. Threads stay readable after a restart, and go on when you write again if the agent can resume them. **Agents: Resume Session From Agent...** lists sessions the agent itself has kept for the folder.
 
 The view is docked in the secondary side bar, opposite the primary one; the setting `twominal.agents.location` puts it in the primary side bar or the panel. Several threads can work at once, with different agents. The title of the one that is shown leads to the others. A thread that is not in view says when it is done, has failed or needs your permission: in the window, and through the system while you are in another program. A click on what the system shows leads to the thread. `twominal.agents.notifications` chooses `all`, `app` (only in the window) or `off`.
 
@@ -512,6 +512,14 @@ open -a "Twominal Code" --args --disable-extensions
 
 The Extensions view still lists your extensions in safe mode, so you can disable or remove one that causes trouble.
 
+## Unsaved changes
+
+What you have not saved is kept in a backup: a second after you stop typing, and at least every five seconds while you go on. So after a crash, at most the last five seconds or so are missing. After a power loss it can be a little more, as a disk decides itself when it has written what it was given; but what is there is whole. A file is also backed up before it is saved, so it is whole in one place if the computer stops in between.
+
+The next start opens every window that has unsaved changes, whatever `window.restoreWindows` says and whichever folder you start with. If a window's folder is gone, its changes come back in an empty window. If a file was changed on the disk in the meantime, saving asks before it overwrites that. If a backup cannot be written, such as on a full disk, Twominal Code warns you, and asks about unsaved files when you quit.
+
+If the page of a window crashes (macOS), the window loads it again with your unsaved changes. Its terminals end. After three crashes within five minutes you are asked first.
+
 ## Where Twominal Code keeps its files
 
 Your own files, in the config folder:
@@ -579,6 +587,8 @@ cargo test
 `npm run compat` tries the 100 extensions that are downloaded most from Open VSX (SRS EXT-13), and writes the result into [docs/compatibility.md](docs/compatibility.md): each is started in a window without a screen, and its languages and views are used. It needs Docker, because these are the programs of many publishers: each runs in a container with no network, an empty home folder and none of your files. `npm run compat -- <id>` tries only those you name, and shows the log. `scripts/compat/extensions.json` has the list with its versions, and `npm run compat -- --list` makes it anew.
 
 `npm run perf` measures the app against the targets of SRS 5.1, and says which are met: how long it takes to start, typing, scrolling, animations, four agents at work, a text of 50 MB, and what it uses at rest. It builds the app as it is released, but under another name and with folders of its own, so your settings and the app you use stay as they are. This takes some 15 minutes, in which the window has to stay in front and the computer should be left alone. `npm run perf -- typing` runs only what you name, and `npm run perf -- --docs` writes the result into [docs/performance.md](docs/performance.md). It runs on macOS only so far.
+
+`npm run crash` ends the same build of the app, or parts of it, while it works, and looks at what is left (SRS 5.2): unsaved text, files that are being saved, the extension host, agents and the page of a window. It also starts the app without a network; your computer stays online. It takes a few minutes. `npm run crash -- typing` runs only what you name. It runs on macOS only so far.
 
 [docs/architecture.md](docs/architecture.md) describes how the code is laid out.
 

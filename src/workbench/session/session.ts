@@ -98,7 +98,7 @@ registerSettings([
       "Never reopen a window. Unless a folder or workspace is opened (e.g. from the command line), an empty window will appear.",
     ],
     default: "all",
-    description: "Controls how windows are being reopened after starting for the first time. This setting has no effect when the application is already running.",
+    description: "Controls how windows are being reopened after starting for the first time. This setting has no effect when the application is already running. Windows with unsaved changes are always reopened.",
     category: "Window",
   },
 ]);

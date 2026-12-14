@@ -355,6 +355,14 @@ The reference hardware is in Q2. What the screen itself takes to show a frame is
 | REL-2 | A crash of the extension environment or of any agent shall never close a window. Each shall be restartable in place. | M |
 | REL-3 | Editing, terminal, Git and installed extensions shall work without a network. Agent features shall show a clear offline state. | S |
 
+How each is checked. `npm run crash` does it in the real app, where the table says so.
+
+| ID | Checked as | Met if |
+|---|---|---|
+| REL-1 | `npm run crash` ends the app while somebody types without a pause, and while a text of 50 MB is saved, and starts it again. A power loss cannot be tried: the code has the disk keep the order of writes, and the run makes half a file by hand. | At most the last 5 seconds of typing are missing after a crash, a text that was being saved is whole in its file or in its backup, and each window with unsaved changes is back |
+| REL-2 | `npm run crash` ends the extension host three times, one of two agents, and the page of the window. | The window stays, whatever else runs goes on, and what ended can be started again where it was |
+| REL-3 | `npm run crash` starts the app so that the system lets it, and all that it starts, reach no other computer. | Editing, terminals, Git and installed extensions work, and each place for agents says that there is no network |
+
 ### 5.3 Security and privacy
 
 | ID | Requirement | P |

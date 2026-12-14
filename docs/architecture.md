@@ -338,7 +338,7 @@ A thread beside the host's (`watchdog.ts`) sees whether the host still answers. 
 - A text: the same `TextFile` that text editors have, so saving, undoing and hot exit are theirs.
 - A document that only the extension understands. It lives in the host (`node/api/customEditors.ts`), with the list of what can be undone. The window knows whether it has changes, and asks for it to be saved, undone or backed up.
 
-`workbench/editor/documents.ts` has the second kind (`OtherDocument`) beside the texts: auto save, and a backup a second after a change. The extension writes the backup into its own storage, and the window keeps its name with the other backups. `unsaved` is the list of everything with changes; whoever warns before something is lost has to ask for that one, not for the text files.
+`workbench/editor/documents.ts` has the second kind (`OtherDocument`) beside the texts: auto save, and backups as often as for texts. The extension writes the backup into its own storage, and the window keeps its name with the other backups. `unsaved` is the list of everything with changes; whoever warns before something is lost has to ask for that one, not for the text files.
 
 **Terminals.** `workbench/terminal/` does not know extensions. A `TerminalInstance` has a program, which is one in a pty or a `PseudoProgram`: somebody who gets the keys and says what is shown. It is in the panel, in an editor (`terminalEditor.tsx`) or nowhere yet (`putElsewhere`); `everyTerminal` has them all. `host/terminals.ts` tells the host about each one, whoever made it, and makes those that extensions ask for.
 
@@ -404,9 +404,28 @@ The targets are in SRS 5.1, and `npm run perf` measures them (see [Tests](#tests
 - **Terminal output is gathered for 8 ms** (`forward` in `terminal.rs`), because each message costs the page the same, whatever its size. The first piece after a pause goes at once. If the page cannot keep up, the program has to wait.
 - **At rest, nothing looks whether something happened.** The end of a process is waited for (`Ending` in `platform/child.rs`), not polled. And WebKit animates the caret of the text box with the focus, also of the unseen ones that Monaco and xterm take keys in. So after 10 seconds without input, `motion/hiddenCaret.ts` selects an invisible character there instead, and puts everything back before the next input arrives. It does nothing while a screen reader is on.
 
+## When something ends unexpectedly
+
+SRS 5.2, and `npm run crash` tries it (see [Tests](#tests)).
+
+**Unsaved changes (REL-1).**
+
+- **When a backup is written:** `ChangeTimers` (`base/changeTimers.ts`) waits for a second without a change, but never longer than five after the first one.
+- **How:** `BackupFiles` (`editor-core/backupFiles.ts`) has one queue for each backup, so a later one is never overtaken by an earlier one. `backups.ts` uses it for texts, `workbench/editor/documents.ts` for what only an extension understands.
+- **Saving:** first the backup, then the file, then the backup goes. `TextFile.doSave` waits for `TextFile.keepSafe`, because a save shortens the file before it writes. **Whatever else writes over a user's unsaved text has to call `backups.ensure(file)` first.**
+- **Power loss:** `settle` (`platform/fs.rs`) has the disk keep the order of writes, so a file is never there by name with nothing in it. On macOS that is a barrier, which costs much less than waiting until the disk has written everything, so the very last backup can still be lost. `atomic_write` does it before the rename, and `WriteOptions.sync` asks for it when the user's own file is written in place.
+- **Restoring:** a backup also has the version of the file it belongs to, its encoding and its line ends. So a file that changed on the disk meanwhile gives the usual question on saving. A text whose file cannot be read is shown all the same (`TextFile.restored`).
+- **Windows:** `windows_to_restore` (`workspace_windows.rs`) adds every window that has backups to those that the settings name. A window whose folder is gone gives its backups to a new empty one.
+
+**Processes (REL-2).** The extension host and each agent are processes of their own, and end alone. The page of a window is one, too: if it ends on macOS, `pages.rs` frees what belonged to it, as when a window closes, and loads it again. After three times in five minutes it asks first, since something in the page may end it each time. `WindowContext.recovered` tells the new page, which tells the user. Tauri reports this on macOS only.
+
+**A panic** in Rust ends its thread or fails its command, not the app, and the log has it. So releases are built with `panic = "unwind"`, and `pages.rs` does not compile without it.
+
+**No network (REL-3).** `workbench/network.ts` has the signal `offline`, for whoever shows an agent feature. `network_online` (`platform/network.rs`) asks the system whether it has a route to the internet, by connecting a UDP socket to an address that is reserved for documentation. **That sends nothing**, so no server hears of it (SEC-3). It asks only while such a feature is on the screen, and again and again only while there is no network or an agent works. Nothing is blocked by it: a route does not mean that a server answers, and an agent may use a model on this computer.
+
 ## Files on disk
 
-All local and human-readable (ARC-6). The README lists them, under "Where Twominal Code keeps its files". Writes are atomic. JSONC files are changed with `jsonc-parser` edits, so their comments survive.
+All local and human-readable (ARC-6). The README lists them, under "Where Twominal Code keeps its files". Writes are atomic, apart from those to the user's own files, which are written in place so that links, rights and watchers keep working. JSONC files are changed with `jsonc-parser` edits, so their comments survive.
 
 ## Tests
 
@@ -415,4 +434,6 @@ All local and human-readable (ARC-6). The README lists them, under "Where Twomin
 
 `npm run check`, `npm test`, `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` and `cargo test` must all pass before each commit.
 
-`npm run perf` (`scripts/perf/`) measures the targets of SRS 5.1 in the real app. `run.mjs` builds it with `VITE_PERF`, under a name and with folders of its own. For each scenario it makes a project, settings and sessions (`data.mjs`), starts the app with a `perf.json` in the project that says what to do, and judges what comes back (`report.mjs`). In the window, `src/perf/` does what a user does: it opens files, presses keys, turns the wheel, and notes when each frame was drawn. `main.tsx` loads it only in that build, so the released app has nothing of it. A key counts from when a worker says it is due, not from when the page gets to it, so a page that is busy cannot hide how late it is. Use at rest is counted from outside, as the processor time of all processes that belong to the app.
+`npm run perf` (`scripts/perf/`) measures the targets of SRS 5.1 in the real app. `run.mjs` builds it with `VITE_PERF`, under a name and with folders of its own. For each scenario it makes a project, settings and sessions (`data.mjs`), starts the app with a `perf.json` in the project that says what to do, and judges what comes back (`report.mjs`). `app.mjs` has what starts and ends that app. In the window, `src/perf/` does what a user does: it opens files, presses keys, turns the wheel, and notes when each frame was drawn. `main.tsx` loads it only in that build, so the released app has nothing of it. A key counts from when a worker says it is due, not from when the page gets to it, so a page that is busy cannot hide how late it is. Use at rest is counted from outside, as the processor time of all processes that belong to the app.
+
+`npm run crash` (`scripts/crash/run.mjs`) uses the same build to check SRS 5.2. The page (`src/perf/crash.ts`) works as a user does, and the script ends the app with `SIGKILL`, or a process of it that the page names. Then the app starts again, or the page is loaded again, and says what it has. After a `SIGKILL` the system still writes what it was given, so this says nothing about a power loss. For REL-3, `sandbox-exec` starts the app with no way to another computer. The system then refuses a route at once, as it does without a network; a network that comes and goes is tried in `network.test.tsx` only.

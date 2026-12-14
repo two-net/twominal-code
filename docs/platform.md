@@ -28,6 +28,18 @@ Each of these belongs to its window and ends when the window closes:
 - agents, and their connections to the lane tools
 - watchers
 
+## Three systems
+
+The app is the same on macOS, Windows and Linux (SRS §5.6). `isMac()`, `isWindows()` and `os()` in `src/base/os.ts` are the only way to ask for the system in the window. **`src/platforms.node.test.ts` lists every file that asks, here and in Rust, with the reason.** If it fails, first look for a way that does not need the question.
+
+- **A path is spelled in one way.** Windows takes `C:\x`, `c:\x` and `c:/x` for one file, but the app compares texts. So inside the app it is `c:\x`, as the editor and VS Code have it, and labels show a capital drive (`shown` in `workbench/ui/paths.ts`). What comes from outside goes through `spelled` (`platform/paths.rs`) or `resolvePath` (`src/base/paths.ts`). Join paths with `join`, and compare folders with `isEqualOrParent`.
+- **Names that differ only in case** are one file on macOS and Windows, and two on Linux. A change of case alone must never replace another file.
+- **What a program starts ends with it.** On Unix that is its process group, on Windows its job (`platform/child.rs`). Windows cannot ask a program without a window to end, so there it is ended at once.
+- **A `.cmd` file is run by `cmd.exe`**, which reads its line in its own way. Rust's `Command` quotes for it, and Node does not. `src/base/shells.ts` knows how each shell quotes, for terminals, tasks and such programs.
+- **A file that somebody has open** cannot be replaced on Windows, and a virus scanner has each new file open for a moment. `platform/fs.rs` and `extension-host/node/replace.ts` try again for a moment.
+- **The page has each key first, and the menu bar what the page leaves.** macOS does that by itself. GTK would ask the menu first (`menu::page_first`), and WebView2 gives the window no key at all, so there the page asks for a menu when nothing wanted Alt with a letter (`workbench/ui/menuKeys.ts`).
+- **The end of a terminal:** on Windows the output of a pseudo-terminal does not end with its shell. `terminal.rs` waits for the shell, and then closes it.
+
 ## When something ends unexpectedly
 
 SRS 5.2, and `npm run crash` tries it (see [Tests](testing.md#tests)).
@@ -41,7 +53,7 @@ SRS 5.2, and `npm run crash` tries it (see [Tests](testing.md#tests)).
 - **Restoring:** a backup also has the version of the file it belongs to, its encoding and its line ends. So a file that changed on the disk meanwhile gives the usual question on saving. A text whose file cannot be read is shown all the same (`TextFile.restored`).
 - **Windows:** `windows_to_restore` (`workspace_windows.rs`) adds every window that has backups to those that the settings name. A window whose folder is gone gives its backups to a new empty one.
 
-**Processes (REL-2).** The extension host and each agent are processes of their own, and end alone. The page of a window is one, too: if it ends on macOS, `pages.rs` frees what belonged to it, as when a window closes, and loads it again. After three times in five minutes it asks first, since something in the page may end it each time. `WindowContext.recovered` tells the new page, which tells the user. Tauri reports this on macOS only.
+**Processes (REL-2).** The extension host and each agent are processes of their own, and end alone. The page of a window is one, too: if it ends, `pages.rs` frees what belonged to it, as when a window closes, and loads it again. After three times in five minutes it asks first, since something in the page may end it each time. `WindowContext.recovered` tells the new page, which tells the user. On Windows all pages share one browser process. If that ends, no page can be loaded again, and the app offers to restart.
 
 **A panic** in Rust ends its thread or fails its command, not the app, and the log has it. So releases are built with `panic = "unwind"`, and `pages.rs` does not compile without it.
 

@@ -395,7 +395,7 @@ How each is checked. An agent is a program of its own that runs with the user's 
 | ACC-4 | Interface zoom and font sizes shall be adjustable. | S |
 | ACC-5 | The interface shall be ready for translation. English is the only language required for 1.0. | S |
 
-How each is checked. `npm run access` opens each view in the real app and looks at it in the ways named below. It runs on macOS only so far. How the interface sounds cannot be measured: for ACC-3, a person has to listen.
+How each is checked. `npm run access` opens each view in the real app and looks at it in the ways named below, on each system (5.6). How the interface sounds cannot be measured: for ACC-3, a person has to listen.
 
 | ID | Checked as | Met if |
 |---|---|---|
@@ -456,6 +456,15 @@ Two limits. What an extension writes with `workspace.fs` or with its own Node.js
 | PORT-1 | The product shall run on current versions of macOS, Windows and Linux (A1). | M |
 | PORT-2 | Features, settings and file formats shall be the same on every platform. | M |
 
+How each is checked. `.github/workflows/check.yml` runs with every change, on a computer with each system. There a program plays the user.
+
+| ID | Checked as | Met if |
+|---|---|---|
+| PORT-1 | All checks and tests. Then the installer is built and run, and `npm run crash` and `npm run access` use the app that it has installed. `npm run crash -- day` opens a folder with `twc`, edits and saves, runs a command in a terminal, commits, installs an extension, asks an agent, quits with unsaved text and starts again. | All pass on macOS, Windows and Linux. Only `npm run crash -- offline` is left out on Windows, which cannot take the network from one app |
+| PORT-2 | `src/platforms.node.test.ts` reads the source: who asks for the system, default keys, settings, paths, and the types of files in "Open with". The same tests run on each system, and use the same files. | Whoever asks for the system is in a list with the reason. Settings differ only in their defaults and texts, and a command has a key on each system unless VS Code has none there |
+
+Three limits. What only a person can tell, such as input methods, screens with scaling, graphics cards and how a screen reader sounds, has been looked at on macOS only. The speed (5.1) is measured on macOS only, until Q2 is answered for the others. And processors are ARM on macOS and x64 on Windows and Linux.
+
 ## 6. Out of scope for 1.0
 
 - Remote development over SSH, in containers or in virtual machines.
@@ -493,8 +502,8 @@ Version 1.0 is accepted when all of the following hold on every platform in A1:
 | ID | Question |
 |---|---|
 | Q1 | Will extension compatibility be reached by building on the open-source VS Code codebase, as other compatible editors do, or by an independent implementation of its API? This document is neutral, but the answer decides how realistic section 3.11 and section 5.5 are together. **Answered:** an independent implementation. The workbench is the product's own, built around the Monaco editor, and the extension host (ARC-3) implements the VS Code API ([#20](https://github.com/two-net/twominal-code/issues/20)). |
-| Q2 | What is the reference hardware for the targets in 5.1? **Answered** for macOS: a MacBook Pro 14" of 2023 with an M2 Pro and 32 GB, and its own display. The computers for Windows and Linux are chosen with those platforms ([#18](https://github.com/two-net/twominal-code/issues/18)) ([#21](https://github.com/two-net/twominal-code/issues/21)). |
-| Q3 | Do all three platforms in A1 ship together, or one first? |
+| Q2 | What is the reference hardware for the targets in 5.1? **Answered** for macOS: a MacBook Pro 14" of 2023 with an M2 Pro and 32 GB, and its own display. **Open** for Windows and Linux, where `npm run perf` runs as well ([#21](https://github.com/two-net/twominal-code/issues/21)). |
+| Q3 | Do all three platforms in A1 ship together, or one first? **Answered:** all three together ([#22](https://github.com/two-net/twominal-code/issues/22)). |
 | Q4 | What is the command-line launcher called? **Answered:** `twc` ([#23](https://github.com/two-net/twominal-code/issues/23)). |
 | Q5 | Is the product open source, and under which license? |
 | Q6 | Should Vim mode be on by default (A3), given the keyboard-first goal? |

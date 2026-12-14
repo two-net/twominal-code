@@ -32,7 +32,12 @@ Nothing waits for the splash screen but one frame, and the workbench's script is
 
 If a stage throws, or 15 seconds pass, the same screen names the stage and offers the logs and safe mode. This works in every window. It is part of the page, so it cannot appear while a script blocks the page, or when Rust hangs before there is a window.
 
-**What the system opens.** On Windows and Linux, the files come as arguments. On macOS they come in an event, together with the app's links: before `setup` at a launch, and later through the deep-link plugin. `launch::files_and_links` parts them. While that plugin tells of the event, all plugins are locked, and a new window asks them. So whatever can open a window has to wait until the event is over, as `lib.rs` does, or the app hangs. macOS may also write an "ü" in a path as a "u" and its dots; `paths::as_on_disk` gives the name that the folder lists. The types of files are in `tauri.macos.conf.json` and only there, because the installer for Windows would make the app the one that opens them. An entry with content types is matched by these alone, so its extensions would not count.
+**What the system opens.** On Windows and Linux, the files come as arguments. On macOS they come in an event, together with the app's links: before `setup` at a launch, and later through the deep-link plugin. `launch::files_and_links` parts them. While that plugin tells of the event, all plugins are locked, and a new window asks them. So whatever can open a window has to wait until the event is over, as `lib.rs` does, or the app hangs. macOS may also write an "ü" in a path as a "u" and its dots; `paths::as_on_disk` gives the name that the folder lists.
+**The types of files** that the app offers to open are in three places, because Tauri's `fileAssociations` would make it the app that opens them on Windows, and for folders on Linux:
+
+- `tauri.macos.conf.json`. An entry with content types is matched by these alone, so its extensions would not count.
+- `installer/windows.nsh`, with the same list, which `src/platforms.node.test.ts` compares.
+- `tauri.linux.conf.json`, with `text/plain`, which the system knows as the parent of all source code, and `installer/linux-mime.xml` for workspaces.
 
 **Safe mode** is the app started with `--disable-extensions`. `product.safeMode` is then set, and `ExtensionCatalog` says of every extension that it is off. Loading extensions is a stage of its own, which safe mode skips: the list is read once the window is up.
 
@@ -77,7 +82,7 @@ Whatever the mouse can do, the keyboard can (ACC-1). These parts see to it:
 - **The keys of the menu bar** (⌘C, ⌘V) are the web view's. Commands from the palette or from other keys come too late for what a page may do, so `workbench/clipboard.ts` does it with the app's own access. Monaco gets its `clipboardService` from there. Do not use `navigator.clipboard`: on macOS it asks the user each time.
 - **Files** go through `platform/pasteboard.rs`. The Explorer remembers what it cut. It moves those files only while the clipboard still has the same ones, and copies all others.
 - **Reading the clipboard may be shown to the user** by macOS. Read it when the user pastes, and not to find out whether a menu item makes sense.
-- **A drop from another program** names files without their folders. `pathsOfDrop` (`ui/systemDrop.ts`) reads the pasteboard that macOS keeps for drags, and takes only the files that this drop names. `main.tsx` refuses files where no view takes them, or the web view would open them in place of the workbench.
+- **A drop from another program** names files without their folders. `pathsOfDrop` (`ui/systemDrop.ts`) asks `platform/pasteboard.rs` where they are, and takes only the files that this drop names. macOS keeps a pasteboard for drags, on Linux the web view's widget gets a list, and on Windows the page hands over the files and WebView2 knows their paths. `main.tsx` refuses files where no view takes them, or the web view would open them in place of the workbench.
 
 ## Telling the user who is elsewhere
 

@@ -57,13 +57,17 @@ Each folder or workspace opens in its own window; opening it again brings that w
 
 The **Uninstall 'twc' Command from PATH** item next to it undoes this.
 
-### From Finder
+### From Finder, File Explorer and other file managers
 
-On macOS, Twominal Code is in the **Open With** menu of text files, source code and folders. It does not become the app that opens them on a double-click, unless you choose that yourself with **Get Info › Open with**. You can also drop files and folders on its icon in the Dock. A file opens in the window that has its folder, or else in one of its own.
+Twominal Code offers to open text files and source code, and does not become the app that opens them on a double-click unless you choose that yourself. A file opens in the window that has its folder, or else in one of its own.
 
-**Copy** and **Paste** in the Explorer use the system's clipboard, so you can copy files to Finder and back. Files that you cut in the Explorer move when you paste them there. Files from another program are always copied.
+- **macOS:** in **Open With**, also for folders. You can also drop files and folders on the icon in the Dock.
+- **Windows:** in **Open with**. Folders have **Open with Twominal Code** in their menu, on Windows 11 under **Show more options**.
+- **Linux:** in **Open With**, if the .deb or .rpm package is installed. Not for folders, since many systems would then open them here and not in the file manager.
 
-You can also drop files and folders from Finder:
+**Copy** and **Paste** in the Explorer use the system's clipboard, so you can copy files to the file manager and back. Files that you cut in the Explorer move when you paste them there. Files from another program are always copied.
+
+You can also drop files and folders from the file manager:
 
 - **on the Explorer**, to copy them into the folder under the pointer
 - **on an editor or its tabs**, to open them there; a folder opens in its own window
@@ -85,8 +89,8 @@ Known limits, until later work:
 
 - Extensions get VS Code's stable extension API, version 1.150. What VS Code calls proposed API is still being worked on there and is not for installed extensions here, so one that cannot do without it does not run. The output “Extension Host” says which of it an extension asks for.
 - In [safe mode](#starting), TypeScript, JavaScript, JSON, CSS and HTML only have what the Monaco editor knows about them, without type checks.
-- On Windows and Linux, files can be dropped from a file manager only on the message to an agent. The system does not say where they are. Copy and paste them instead.
-- It has been built and tested on macOS only so far ([#18](https://github.com/two-net/twominal-code/issues/18)).
+- On Windows and Linux, programs test the app with every change, but no person has used it there yet. Input methods, screens with scaling and screen readers are what they cannot judge.
+- Windows PowerShell 5.1 may forbid scripts (`Get-ExecutionPolicy`). The terminal respects that, and then it cannot tell where a command begins and ends.
 - On macOS, the first time a debugger starts a program, the system asks for permission to use the developer tools. Until that is allowed, a C, C++, Rust or Swift debug session waits at the start.
 
 ## Workspace trust
@@ -389,6 +393,8 @@ The default keys are VS Code's:
 | **⌥F5**, **⇧⌥F5** | Go to the next change of a file, or to the one before |
 | **⌘K ⇧⌘N** | Go to the notifications. **⌘⌫** clears one, Escape closes the list |
 
+On Windows and Linux, **Alt** with the underlined letter of a menu opens it, as **Alt+F** does with **File**. A terminal, an editor or a command that uses the same keys has them first.
+
 Tab stops once in a list and once in a row of tabs; the arrow keys go on from there. If what has the focus goes away, such as a button that did its work or a side bar that you hide, the focus goes to what is nearby, or to the editor.
 
 Some commands have no key until you give them one. **Agents: Go to Next Entry of the Thread** and **Go to Previous Entry of the Thread** go through what an agent did. **Test: Show the Menu of the Test at Cursor** is what a click beside the test opens.
@@ -397,7 +403,7 @@ Dividers move with **Increase Current View Size** and **Decrease Current View Si
 
 ## With a screen reader
 
-On macOS and Windows the app notices that a screen reader runs. The editor and the terminal then keep their text ready for it, which costs them some speed. Linux does not say so: set `editor.accessibilitySupport` to `on` there, or use **Toggle Screen Reader Accessibility Mode**. `off` stops it from asking.
+The app notices that a screen reader runs. The editor and the terminal then keep their text ready for it, which costs them some speed. If it does not notice yours, set `editor.accessibilitySupport` to `on`, or use **Toggle Screen Reader Accessibility Mode**. `off` stops it from asking.
 
 - **What happens elsewhere is announced**: how much a search has found, the keys of a shortcut that you have begun, where and why a program stopped in the debugger, how tests ended, and what went into a commit. Agents are announced when they have finished and when they ask for something, with the command and the files it is about. What streams in is not read out.
 - **What is only drawn can be read as text.** **Open Accessible View** (**⌥F2**, on Linux **⇧⌥F2**) opens the output of a terminal, or what an agent proposes in a file, in an editor of its own.
@@ -555,7 +561,7 @@ What you have not saved is kept in a backup: a second after you stop typing, and
 
 The next start opens every window that has unsaved changes, whatever `window.restoreWindows` says and whichever folder you start with. If a window's folder is gone, its changes come back in an empty window. If a file was changed on the disk in the meantime, saving asks before it overwrites that. If a backup cannot be written, such as on a full disk, Twominal Code warns you, and asks about unsaved files when you quit.
 
-If the page of a window crashes (macOS), the window loads it again with your unsaved changes. Its terminals end. After three crashes within five minutes you are asked first.
+If the page of a window crashes, the window loads it again with your unsaved changes. Its terminals end. After three crashes within five minutes you are asked first.
 
 ## Where Twominal Code keeps its files
 
@@ -626,11 +632,13 @@ cargo test
 
 `npm run compat` tries the 100 extensions that are downloaded most from Open VSX (SRS EXT-13), and writes the result into [docs/compatibility.md](docs/compatibility.md): each is started in a window without a screen, and its languages and views are used. It needs Docker, because these are the programs of many publishers: each runs in a container with no network, an empty home folder and none of your files. `npm run compat -- <id>` tries only those you name, and shows the log. `scripts/compat/extensions.json` has the list with its versions, and `npm run compat -- --list` makes it anew.
 
-`npm run perf` measures the app against the targets of SRS 5.1, and says which are met: how long it takes to start, typing, scrolling, animations, four agents at work, a text of 50 MB, and what it uses at rest. It builds the app as it is released, but under another name and with folders of its own, so your settings and the app you use stay as they are. This takes some 15 minutes, in which the window has to stay in front and the computer should be left alone. `npm run perf -- typing` runs only what you name, and `npm run perf -- --docs` writes the result into [docs/performance.md](docs/performance.md). It runs on macOS only so far.
+GitHub runs these checks with every change, on macOS, Windows and Linux (`.github/workflows/check.yml`). It also builds the installers, which you find with each run, and tries the installed app with the last two of the programs below.
 
-`npm run crash` ends the same build of the app, or parts of it, while it works, and looks at what is left (SRS 5.2): unsaved text, files that are being saved, the extension host, agents and the page of a window. It also starts the app without a network; your computer stays online. It takes a few minutes. `npm run crash -- typing` runs only what you name. It runs on macOS only so far.
+`npm run perf` measures the app against the targets of SRS 5.1, and says which are met: how long it takes to start, typing, scrolling, animations, four agents at work, a text of 50 MB, and what it uses at rest. It builds the app as it is released, but under another name and with folders of its own, so your settings and the app you use stay as they are. This takes some 15 minutes, in which the window has to stay in front and the computer should be left alone. `npm run perf -- typing` runs only what you name, and `npm run perf -- --docs` writes the result into [docs/performance.md](docs/performance.md).
 
-`npm run access` opens each view in the same build of the app, and checks what the keyboard and screen readers need (SRS 5.4): names, roles and contrast, with axe-core; whether Tab and the arrow keys lead everywhere and the focus shows; whether all is in sight at high zoom; and whether every text can be translated. It needs the screen for a few minutes. `npm run access -- keys` runs only the checks you name, and `--view=Search` only looks at one view. It runs on macOS only so far.
+`npm run crash` ends the same build of the app, or parts of it, while it works, and looks at what is left (SRS 5.2): unsaved text, files that are being saved, the extension host, agents and the page of a window. It also starts the app without a network, except on Windows; your computer stays online. First of all, `day` does what somebody does in a day. All of it takes a few minutes. `npm run crash -- typing` runs only what you name.
+
+`npm run access` opens each view in the same build of the app, and checks what the keyboard and screen readers need (SRS 5.4): names, roles and contrast, with axe-core; whether Tab and the arrow keys lead everywhere and the focus shows; whether all is in sight at high zoom; and whether every text can be translated. It needs the screen for a few minutes. `npm run access -- keys` runs only the checks you name, and `--view=Search` only looks at one view.
 
 [docs/architecture.md](docs/architecture.md) shows on one page how the code is laid out, and links to what there is to know about each part.
 
@@ -659,6 +667,16 @@ In the code, every text that people read is in `t("...")`, and `npm test` says i
 ```sh
 npm run tauri build
 ```
+
+This builds the installers for the system it runs on, in `src-tauri/target/release/bundle`:
+
+| System | Installers | The app was tried on |
+| --- | --- | --- |
+| macOS | `.dmg` | macOS 26 and 27, Apple silicon |
+| Windows | `.exe`, for the user who runs it, without administrator rights | Windows Server 2025, x64 |
+| Linux | `.deb`, `.rpm` and `.AppImage` | Ubuntu 24.04, x64 and ARM. The `.rpm` was started on Fedora 45 |
+
+A Linux package needs at least the glibc of the system it was built on. Those from GitHub need glibc 2.39 and WebKitGTK 4.1, as Ubuntu 24.04 has them. The installers are not signed yet, so macOS and Windows warn about them.
 
 The app's icons are generated from [`branding/app-icon.svg`](branding/app-icon.svg). See the [brand guide](branding/README.md).
 

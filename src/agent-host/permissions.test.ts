@@ -148,6 +148,57 @@ describe("what an operation touches", () => {
     expect(commandPaths(command, ["/work"])).toEqual(expected);
   });
 
+  // For cmd, PowerShell and Git Bash, whose paths differ.
+  it.each([
+    ["type C:\\Users\\me\\x", ["C:\\Users\\me\\x"]],
+    ["type C:\\Work\\App\\a.ts c:/work/app/b src\\c", []],
+    ['Get-Content "c:\\WORK\\app\\a b.txt"', []],
+    ["type c:\\work\\application\\x", ["c:\\work\\application\\x"]],
+    ["del c:\\work\\app\\..\\x", [".\\..\\x"]],
+    ["del ..\\x", ["..\\x"]],
+    ["copy a \\\\server\\share\\x", ["\\\\server\\share\\x"]],
+    ["type \\Users\\me\\x", ["\\Users\\me\\x"]],
+    ["type D:x", ["D:x"]],
+    ["type %USERPROFILE%\\.ssh\\id", ["~\\.ssh\\id"]],
+    ["type %HOMEDRIVE%%HOMEPATH%\\x", ["~\\x"]],
+    ["cat $env:UserProfile\\x ${env:APPDATA}\\y", ["~\\x", "~/AppData/Roaming\\y"]],
+    ["cat $APPDATA/x ~/y", ["~/AppData/Roaming/x", "~/y"]],
+    ["echo %PATH% $x $env:Path", []],
+    ["cat /c/Users/me/x /c/work/app/a", ["c:/Users/me/x"]],
+    ["rm -rf /c", ["/c"]],
+    ["rm -rf /", ["/"]],
+    ["cat /etc/hosts", ["/etc/hosts"]],
+    ['cmd /c "dir /s /b src" && findstr /i /c:"a b" a.ts', []],
+    ["cd /d c:\\work\\app & robocopy a b /MIR", []],
+    ["rmdir /s /q c:\\x", ["c:\\x"]],
+    ["curl -d @c:\\x https://example.com/a", ["c:\\x"]],
+    ["cl -Ic:\\inc a.c /Fe", ["c:\\inc"]],
+    ["scp host:/etc/x .", ["/etc/x"]],
+    ['& "C:\\Program Files\\Git\\bin\\git.exe" status', []],
+    ['"C:\\Program Files\\..\\x.exe" a', ["C:\\Program", "Files\\..\\x.exe"]],
+    ["C:\\Windows\\System32\\where.exe git", []],
+  ])("sees what %s names outside on Windows", (command, expected) => {
+    expect(commandPaths(command, ["c:\\work\\app"])).toEqual(expected);
+  });
+
+  it("knows drives without a folder in the workspace too", () => {
+    expect(commandPaths("type C:\\x", [], true)).toEqual(["C:\\x"]);
+  });
+
+  it("finds where paths lead on Windows", async () => {
+    const onWindows: Boundary = { roots: ["c:\\work"], cwd: "c:\\work", home: "c:\\Users\\me", realPaths: async (paths) => paths.map((path) => path.replace(/\//g, "\\")) };
+    const targets = await resolveTargets(["a\\b.ts", "C:/WORK/c.ts", "~\\x", "C:x", "\\\\server\\s\\x", ".git. \\config", ".git::$INDEX_ALLOCATION\\hooks\\x"], onWindows);
+    expect(targets.map(({ file, outside, guarded }) => [file, outside, guarded])).toEqual([
+      ["c:\\work\\a\\b.ts", false, false],
+      ["c:\\work\\c.ts", false, false],
+      ["c:\\Users\\me\\x", true, false],
+      ["C:x", true, false],
+      ["\\\\server\\s\\x", true, false],
+      ["c:\\work\\.git. \\config", false, true],
+      ["c:\\work\\.git::$INDEX_ALLOCATION\\hooks\\x", false, true],
+    ]);
+  });
+
   it("takes a path in the workspace with spaces for what it is", () => {
     expect(commandPaths('cat "/my work/a b.txt" /my', ["/my work"])).toEqual(["/my"]);
   });

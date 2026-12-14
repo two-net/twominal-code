@@ -3,7 +3,7 @@
 // workspace (SRS ACP-14). A tool call's title is the agent's own words, so it
 // is shown but nothing is decided by it.
 
-import { isEqualOrParent, join, relative, resolvePath } from "../base/paths";
+import { isEqualOrParent, isWindowsPath, join, relative, resolvePath } from "../base/paths";
 import { PROFILES } from "./profiles";
 import { object, text } from "./protocol/read";
 import type { ToolCall, ToolContent, ToolKind } from "./protocol/types";
@@ -52,7 +52,9 @@ const GUARDED_FILES = new Set([
 ]);
 
 function isGuarded(real: string, root: string): boolean {
-  const parts = (relative(root, real) ?? "").toLowerCase().split("/");
+  // Windows leaves out dots and spaces at the end of a name, and ":" begins the name of a part of the file.
+  const named = (part: string) => (isWindowsPath(root) ? part.replace(/:.*$/, "").replace(/[. ]+$/, "") : part);
+  const parts = (relative(root, real) ?? "").toLowerCase().split("/").map(named);
   const name = parts.at(-1) ?? "";
   return parts.some((part) => GUARDED_FOLDERS.has(part)) || GUARDED_FILES.has(name) || name.endsWith(".code-workspace");
 }
@@ -63,7 +65,9 @@ export async function resolveTargets(paths: readonly string[], boundary: Boundar
   if (!given.length) return [];
   const absolute = given.map((path) => {
     const expanded = path.replace(/^(~|\$HOME|\$\{HOME\})(?=$|[\\/])/, () => boundary.home ?? "~");
-    return /^[\\/]|^[a-zA-Z]:[\\/]/.test(expanded) ? expanded : `${boundary.cwd.replace(/[\\/]+$/, "")}/${expanded}`;
+    // "C:x" is in whatever folder that drive is at. Nobody knows it here, so it is not inside.
+    const onDrive = isWindowsPath(boundary.cwd) ? /^[a-zA-Z]:/ : /^[a-zA-Z]:[\\/]/;
+    return /^[\\/]/.test(expanded) || onDrive.test(expanded) ? expanded : join(boundary.cwd, expanded);
   });
   const all = [...boundary.roots, ...absolute];
   const real = await boundary.realPaths(all).catch(() => undefined);
@@ -119,28 +123,66 @@ export function commandOf(call: Pick<ToolCall, "kind" | "title" | "rawInput">): 
 
 const QUIET_DEVICE = /^\/dev\/(null|zero|random|urandom|stdin|stdout|stderr|tty|fd\/\d+)$/;
 
+/** Variables that have a place in them on Windows, and about where that is. It is outside in any case. */
+const PLACES: Readonly<Record<string, string>> = {
+  userprofile: "~", homepath: "~", home: "~", appdata: "~/AppData/Roaming", localappdata: "~/AppData/Local", temp: "~/AppData/Local/Temp", tmp: "~/AppData/Local/Temp", onedrive: "~/OneDrive",
+  systemroot: "C:/Windows", windir: "C:/Windows", programdata: "C:/ProgramData", allusersprofile: "C:/ProgramData", programfiles: "C:/PROGRA~1", public: "C:/Users/Public", systemdrive: "C:",
+};
+
+// What looks like a path in the root folder and is an option, for programs that have such options.
+// Git Bash has some of the second kind too, and there "/c" and "/d" are drives.
+const SWITCHES: readonly [programs: RegExp, options: RegExp][] = [
+  [/^(findstr|robocopy|xcopy|msbuild|taskkill|tasklist|icacls|schtasks|reg|attrib|where|cl|csc|signtool)$/, /^\/[\w?+-]+$/],
+  [/^(dir|del|erase|rd|rmdir|copy|move|start|tree|mklink)$/, /^\/([abe-z?]|[a-z]{2}|-[a-z])$/i],
+  [/^cmd$/, /^\/[a-z?]$/i],
+];
+
+/** A command for Windows, with the places in it written as paths: for cmd, PowerShell and Git Bash. */
+function plainOnWindows(command: string): string {
+  const place = (text: string, ...names: (string | undefined)[]) => PLACES[names.slice(0, 3).find(Boolean)!.toLowerCase()] ?? text;
+  return command
+    .replace(/%homedrive%(?=%homepath%)/gi, "")
+    .replace(/%(\w+)(?:\(x86\))?%|\$\{(?:env:)?(\w+)(?:\(x86\))?\}|\$(?:env:)?(\w+)/gi, place)
+    .replace(/\b(cd|chdir)\s+\/d\s+(?=[^\s;&|])/gi, "$1 ")
+    .replace(/(^|[\s"'`=(;|&<>,])\/([a-zA-Z])(?=\/)/g, "$1$2:")
+    // A program's own place, as below.
+    .replace(/(^|[;&|(]\s*)(?:&\s*)?(?:"[a-z]:[\\/]+(?:windows[\\/]+(?:system32|syswow64)|program files(?: \(x86\))?)[\\/][^"*?]*\.exe"|[a-z]:[\\/]+windows[\\/]+(?:system32|syswow64)[\\/][^\s"*?]*\.exe)(?=\s|$)/gi, (text, start: string) => (/\.\.[\\/]/.test(text) ? text : start));
+}
+
+/** A folder as a pattern: on Windows in any case, and with either separator. */
+function patternOf(folder: string): string {
+  const exact = (part: string) => part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return isWindowsPath(folder) ? folder.split(/[\\/]+/).map(exact).join("[\\\\/]+") : exact(folder);
+}
+
 /**
  * The paths a command names that may lie outside the workspace: absolute
  * ones, ones under the home folder, and ones with "..". This reads the text,
  * it does not run it, so a command that builds a path can hide it.
  */
-export function commandPaths(command: string, roots: readonly string[]): string[] {
-  let rest = command;
+export function commandPaths(command: string, roots: readonly string[], windows = roots.some(isWindowsPath)): string[] {
+  let rest = windows ? plainOnWindows(command) : command;
   // Paths in the workspace are fine, also ones with spaces.
   for (const root of roots) {
     const folder = root.replace(/[\\/]+$/, "");
     if (!folder) continue;
-    const escaped = folder.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    rest = rest.replace(new RegExp(`${escaped}(?=$|[\\\\/\\s"'\`;|&)<>,:])`, "g"), ".");
+    rest = rest.replace(new RegExp(`${patternOf(folder)}(?=$|[\\\\/\\s"'\`;|&)<>,:])`, windows ? "gi" : "g"), ".");
   }
   // A program's own place is no access: /usr/bin/git is git.
   rest = rest.replace(/(^|[;&|(]\s*)(?:\/usr\/local|\/opt\/homebrew|\/usr)?\/s?bin\/(?=[\w.+-]+(?:\s|$))/g, "$1");
   const found = new Set<string>();
-  for (const word of rest.split(/[\s;|&()<>"'`=,]+/)) {
-    for (const piece of /^[a-z][a-z0-9+.-]*:\/\//i.test(word) ? [] : word.split(/:(?![\\/]{2})/)) {
-      const path = piece.replace(/^@/, "").replace(/^-[A-Za-z](?=[~/])/, "");
-      const leads = /^(\/|~|\$HOME\b|\$\{HOME\})/.test(path) || /^[a-zA-Z]:[\\/]/.test(path) || path.split(/[\\/]/).includes("..");
-      if (leads && !QUIET_DEVICE.test(path)) found.add(path);
+  for (const part of windows ? rest.split(/[\n;&|]+/) : [rest]) {
+    const program = /^[\s("]*(?:[^\s"]*[\\/])?([\w-]+)/.exec(part)?.[1]?.toLowerCase() ?? "";
+    const isOption = (path: string) => windows && SWITCHES.some(([programs, options]) => programs.test(program) && options.test(path));
+    for (const word of part.split(/[\s;|&()<>"'`=,]+/)) {
+      if (/^[a-z][a-z0-9+.-]*:\/\//i.test(word)) continue;
+      // A colon parts two paths, but on Windows the one after a single letter is a drive's.
+      const pieces = windows ? word.replace(/^(@|-[A-Za-z](?=[A-Za-z]:[\\/]))/, "").split(/(?<=[^:]{2}):(?![\\/]{2})/) : word.split(/:(?![\\/]{2})/);
+      for (const piece of pieces) {
+        const path = piece.replace(/^@/, "").replace(/^-[A-Za-z](?=[~/])/, "");
+        const leads = /^(\/|~|\$HOME\b|\$\{HOME\})/.test(path) || /^[a-zA-Z]:[\\/]/.test(path) || (windows && /^\\|^[a-zA-Z]:/.test(path)) || path.split(/[\\/]/).includes("..");
+        if (leads && !isOption(path) && !QUIET_DEVICE.test(path)) found.add(path);
+      }
     }
   }
   return [...found];
@@ -158,7 +200,7 @@ export function pathsOf(call: ToolCall): string[] {
 
 export async function operationOf(call: ToolCall, boundary: Boundary): Promise<Operation> {
   const command = commandOf(call);
-  const named = command === undefined ? [] : commandPaths(command, boundary.roots);
+  const named = command === undefined ? [] : commandPaths(command, boundary.roots, isWindowsPath(boundary.cwd));
   const targets = await resolveTargets([...pathsOf(call), ...named], boundary);
   const unsaid = command === undefined && !targets.length && !call.content.length && Object.keys(object(call.rawInput) ?? {}).length > 0;
   return {

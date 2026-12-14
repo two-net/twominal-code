@@ -11,6 +11,7 @@ import { TEST } from "../../extension-host/protocol/tests";
 import { errorMessage } from "../../platform/ipc";
 import { mainLog } from "../output/output";
 import { showContextMenu, type ContextMenuItem } from "../ui/contextMenu";
+import { plainText } from "../ui/hover";
 import { Codicon } from "../ui/labels";
 import { MenuActions } from "../ui/MenuActions";
 import { Tree, type TreeRow } from "../ui/Tree";
@@ -22,9 +23,12 @@ import { anyProfile, canRun, compareTests, controllers, testsVersion, TestContro
 export const STATE_ICONS: Record<TestState | "none", string> = { passed: "pass", failed: "error", errored: "issues", queued: "history", running: "loading~spin", skipped: "debug-step-over", none: "circle-outline" };
 const STATE_TEXT: Record<TestState | "none", string> = { passed: "passed", failed: "failed", errored: "could not be run", queued: "waits", running: "is running", skipped: "was left out", none: "has not been run" };
 
+/** What the icon of a test says. */
+export const stateText = (state: TestState | undefined, outdated?: boolean) => `${STATE_TEXT[state ?? "none"]}${outdated ? ", outdated" : ""}`;
+
 export function StateIcon({ state, faded }: { state: TestState | undefined; faded?: boolean }) {
   const shown = state ?? "none";
-  return <Codicon name={STATE_ICONS[shown]} class={`testing-icon testing-${shown}${faded ? " testing-outdated" : ""}`} />;
+  return <Codicon name={STATE_ICONS[shown]} class={`testing-icon testing-${shown}${faded ? " testing-outdated" : ""}`} aria-label={stateText(state, faded)} />;
 }
 
 export function durationText(ms: number): string {
@@ -230,7 +234,7 @@ function rowOf({ value: item }: TreeNode<Item>): TreeRow {
       </>
     ),
     hover: () => error,
-    aria: `${named}, ${STATE_TEXT[state ?? "none"]}${isOutdated(item.key) ? ", outdated" : ""}`,
+    state: [busy ? "is being looked at" : stateText(state, isOutdated(item.key)), error && plainText(error), continuousFor(item.key) && "runs again when something changes"].filter(Boolean).join(", "),
   };
 }
 
@@ -284,7 +288,7 @@ function Summary() {
   const running = results.value.find(({ ended }) => !ended);
   if (!running && !passed && !failed && !skipped) return <div class="testing-summary">{all === 1 ? "1 test" : `${all} tests`}</div>;
   return (
-    <div class="testing-summary" role="status">
+    <div class="testing-summary">
       <StateIcon state={running ? "running" : failed ? "failed" : "passed"} />
       <span>
         {passed}/{passed + failed} tests passed{skipped ? `, ${skipped} left out` : ""}

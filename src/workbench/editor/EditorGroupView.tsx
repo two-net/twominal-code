@@ -4,6 +4,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "preact/hooks";
 import { canPlace, pathsOfDrop } from "../ui/systemDrop";
+import { tabContentProps } from "../ui/tabStrip";
 import { useDragEnd } from "../ui/useDragEnd";
 import { untracked, useSignalEffect } from "@preact/signals";
 import { FONT_FEATURES_SETTING } from "../../editor-core/fonts";
@@ -15,7 +16,7 @@ import { Welcome } from "../welcome/Welcome";
 import { Tabs, EDITOR_DRAG_TYPE, RESOURCES_DRAG_TYPE, type EditorDragData } from "./Tabs";
 import { autoSaveOn } from "./documents";
 import { executeCommand } from "../commands";
-import { diffView, editors, inputFile, type CustomInput, type EditorEntry, type EditorGroup } from "./editors";
+import { diffView, editors, inputFile, inputName, type CustomInput, type EditorEntry, type EditorGroup } from "./editors";
 import { vimActive } from "../vim/vimMode";
 import { openDropped } from "./openDropped";
 import { wordWrapOverrides } from "./wordWrap";
@@ -154,6 +155,19 @@ export function EditorGroupView({ group }: { group: EditorGroup }) {
     untracked(() => show(entry));
   });
 
+  // What the text is of, for those who cannot see the tab above it.
+  useSignalEffect(() => {
+    const input = group.active.value?.input;
+    if (!input || (input.kind !== "text" && input.kind !== "diff")) return;
+    const { value: all } = editors.groups;
+    const name = inputName(input) + (all.length > 1 ? `, group ${all.indexOf(group) + 1}` : "");
+    untracked(() => {
+      if (input.kind === "text") return editorRef.current?.updateOptions({ ariaLabel: name });
+      const names: monaco.editor.IDiffEditorConstructionOptions = { originalAriaLabel: `${name}, before`, modifiedAriaLabel: `${name}, after` };
+      diffRef.current?.updateOptions(names);
+    });
+  });
+
   // The motion level, or the caret coming to rest, changes only these.
   useSignalEffect(() => {
     const options = editorMotionOptions(scopeFor(shown.current));
@@ -284,13 +298,14 @@ export function EditorGroupView({ group }: { group: EditorGroup }) {
       data-group={group.id}
       onMouseDown={() => editors.setActiveGroup(group)}
       onFocusIn={() => editors.setActiveGroup(group)}
-      aria-label="Editor group"
+      aria-label={onlyGroup ? "Editor group" : `Editor group ${editors.groups.value.indexOf(group) + 1}`}
     >
       {entry && <Tabs group={group} />}
       <div
         class="editor-group-body"
         ref={body}
         tabIndex={-1}
+        {...(entry ? tabContentProps(`editors-${group.id}`, entry.input.id) : {})}
         onDragOver={onDragOver}
         onDragLeave={(e) => {
           if (!body.current?.contains(e.relatedTarget as Node)) setZone(undefined);

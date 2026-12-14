@@ -4,6 +4,11 @@
 
 import type { RefObject } from "preact";
 import { useEffect } from "preact/hooks";
+import { rowId } from "./rowKeys";
+
+/** Says which tab shows what: for a tab, and for what is beneath the tabs while it is the open one. */
+export const tabProps = (strip: string, id: string, open: boolean) => ({ role: "tab", id: rowId(`${strip}-tab`, id), tabIndex: open ? 0 : -1, "aria-selected": open, "aria-controls": open ? `${strip}-content` : undefined }) as const;
+export const tabContentProps = (strip: string, id: string) => ({ role: "tabpanel", id: `${strip}-content`, "aria-labelledby": rowId(`${strip}-tab`, id) }) as const;
 
 /** Keeps the chosen tab in view, also when there is less room. `now` says what is chosen, and among how many. */
 export function useActiveInView(strip: RefObject<HTMLElement | null>, now: string): void {

@@ -8,6 +8,7 @@ import { basename, dirname } from "../../base/paths";
 import { matchGlob } from "../../base/glob";
 import { executeCommand } from "../commands";
 import { editors, inputPath } from "../editor/editors";
+import { useAnnounced } from "../accessibility/useAnnounced";
 import { showContextMenu } from "../ui/contextMenu";
 import { FileIcon } from "../ui/FileIcon";
 import { Codicon } from "../ui/labels";
@@ -121,6 +122,8 @@ export function ProblemsView() {
   void markersVersion.value;
   const groups = groupMarkers(visibleMarkers());
   const filtered = problemsFilter.text.value.trim() !== "" || problemsFilter.activeFileOnly.value || !problemsFilter.showErrors.value || !problemsFilter.showWarnings.value || !problemsFilter.showInfos.value;
+  const count = groups.reduce((sum, group) => sum + group.markers.length, 0);
+  useAnnounced(filtered ? (count === 1 ? "1 problem" : count ? `${count} problems` : "No problems match the filter") : undefined, "problems");
   if (groups.length === 0) {
     return (
       <div class="problems-view problems-empty" data-pane={PROBLEMS_VIEW_ID}>
@@ -170,7 +173,9 @@ function FileGroup({ group, first }: { group: MarkerGroup; first: boolean }) {
         class="problems-row problems-file"
         data-autofocus={first || undefined}
         role="treeitem"
+        aria-level={1}
         aria-expanded={!isCollapsed}
+        aria-label={[basename(group.path), dir, group.markers.length === 1 ? "1 problem" : `${group.markers.length} problems`].filter(Boolean).join(", ")}
         tabIndex={0}
         title={group.path}
         onClick={toggle}
@@ -209,6 +214,8 @@ function MarkerRow({ marker }: { marker: Marker }) {
       ref={problemRows.row([marker])}
       class="problems-row problems-marker"
       role="treeitem"
+      aria-level={2}
+      aria-label={[`${icon.label}: ${marker.message}`, source, `line ${marker.startLineNumber}, column ${marker.startColumn}`].filter(Boolean).join(", ")}
       tabIndex={0}
       title={`${marker.message}${source ? ` ${source}` : ""} [Ln ${marker.startLineNumber}, Col ${marker.startColumn}]`}
       onClick={() => open(true)}
@@ -297,7 +304,8 @@ export function ProblemsActions() {
       <button
         class={`action-button${narrowed ? " checked" : ""}`}
         title="More Filters..."
-        aria-label="More Filters"
+        aria-label={narrowed ? "More Filters, some are on" : "More Filters"}
+        aria-haspopup="menu"
         onClick={() =>
           void showContextMenu([
             { label: "Show Errors", checked: f.showErrors.peek(), command: `workbench.actions.${PROBLEMS_VIEW_ID}.toggleErrors` },

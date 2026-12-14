@@ -72,6 +72,8 @@ export function Sash(props: SashProps) {
       class={`sash sash-${orientation}`}
       role="separator"
       aria-orientation={orientation}
+      // For the mouse. Commands make a part larger or smaller.
+      aria-hidden="true"
       onPointerDown={onPointerDown}
       onDblClick={onReset}
     />

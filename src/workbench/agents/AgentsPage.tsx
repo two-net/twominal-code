@@ -116,7 +116,7 @@ function AgentCard({ entry, title }: { entry: AgentEntry; title: string }) {
           </div>
         )}
         {state && (
-          <div class="agents-progress" role="status">
+          <div class="agents-progress">
             <span>{state.text}</span>
             <progress max={1} value={state.progress} aria-label={`Installing ${title}`} />
           </div>

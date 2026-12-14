@@ -53,6 +53,8 @@
 	"workbench.action.terminal.toggleTerminal",
 	"workbench.action.terminal.focusHover",
 	"editor.action.accessibilityHelp",
+	"editor.action.accessibleView",
+	"editor.action.toggleScreenReaderAccessibilityMode",
 	"workbench.action.terminal.stopVoice",
 	"workbench.action.terminal.sendSignal",
 	"workbench.action.tasks.rerunForActiveTerminal",

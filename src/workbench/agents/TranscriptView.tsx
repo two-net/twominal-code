@@ -166,7 +166,7 @@ export function TranscriptView({ thread }: { thread: AgentSession }) {
   const stepEntry = (by: 1 | -1) => {
     const el = list.current!;
     const view = el.getBoundingClientRect();
-    const items = [...el.querySelectorAll<HTMLElement>(".agent-item")];
+    const items = [...el.querySelectorAll<HTMLElement>(".agent-item:not(:empty)")];
     const now = document.activeElement?.closest<HTMLElement>(".agent-item");
     const isInView = (item: HTMLElement) => {
       const box = item.getBoundingClientRect();
@@ -190,7 +190,8 @@ export function TranscriptView({ thread }: { thread: AgentSession }) {
     <div
       class="agent-transcript"
       ref={list}
-      role="log"
+      // Not a log, which would be read out while it streams in. What matters of it is announced: see notify.ts.
+      role="region"
       aria-label="Transcript"
       tabIndex={0}
       data-vim-keys
@@ -226,13 +227,41 @@ export function TranscriptView({ thread }: { thread: AgentSession }) {
           </button>
         )}
         {transcript.items.slice(from, to).map((item, index) => (
-          <div key={item.id} class="agent-item" tabIndex={-1}>
-            <EntryView item={item} index={from + index} thread={thread} />
-          </div>
+          <ItemView key={item.id} item={item} index={from + index} thread={thread} />
         ))}
       </div>
     </div>
   );
+}
+
+/** An entry with its name: whose it is, and how it went. */
+function ItemView({ item, index, thread }: { item: Item; index: number; thread: AgentSession }) {
+  return (
+    <div class="agent-item" role="article" tabIndex={-1} aria-label={nameOf(item.entry.value, thread)}>
+      <EntryView item={item} index={index} thread={thread} />
+    </div>
+  );
+}
+
+function nameOf(entry: Entry, thread: AgentSession): string {
+  switch (entry.type) {
+    case "user":
+      return entry.from ? senderText(entry.from) : entry.steered ? "You, said while it worked" : "You";
+    case "agent":
+      return thread.agentName;
+    case "thought":
+      return "Thought";
+    case "tool":
+      return `${(entry.call.title || entry.call.kind).replaceAll("`", "")}, ${TOOL_STATUS[entry.call.status].label}`;
+    case "permission":
+      return DECISIONS[entry.decision].label;
+    case "access":
+      return "Access to the workspace";
+    case "notice":
+      return { info: "Note", warning: "Warning", error: "Error" }[entry.level];
+    case "turn":
+      return "End of the turn";
+  }
 }
 
 function EntryView({ item, index, thread }: { item: Item; index: number; thread: AgentSession }) {
@@ -240,7 +269,7 @@ function EntryView({ item, index, thread }: { item: Item; index: number; thread:
   switch (entry.type) {
     case "user":
       return (
-        <div class={`agent-entry agent-user${entry.from ? " agent-from-lane" : ""}`} aria-label={entry.from ? undefined : "You"}>
+        <div class={`agent-entry agent-user${entry.from ? " agent-from-lane" : ""}`}>
           {entry.steered && <div class="agent-label">Said while it worked</div>}
           {entry.from && <FromLane from={entry.from} />}
           <Parts parts={entry.parts} thread={thread} plain={!entry.from} />
@@ -376,7 +405,7 @@ function Resource({ part, thread }: { part: ContentPart & { type: "resource" }; 
       <summary>
         <Codicon name={part.uri.startsWith("terminal:") ? "terminal" : "file"} /> <ExactText text={name} />
       </summary>
-      <pre class="agent-output" tabIndex={0}>
+      <pre class="agent-output" role="region" aria-label={name} tabIndex={0}>
         <ExactText text={part.text.slice(0, RAW_LIMIT)} />
       </pre>
     </details>
@@ -506,7 +535,7 @@ function Raw({ label, value }: { label: string; value: unknown }) {
   return (
     <>
       <div class="agent-label">{label}</div>
-      <pre class="agent-output" tabIndex={0}>
+      <pre class="agent-output" role="region" aria-label={label} tabIndex={0}>
         <ExactText text={text.slice(0, RAW_LIMIT)} />
         {text.length > RAW_LIMIT && "…"}
       </pre>
@@ -522,7 +551,7 @@ function TerminalOutput({ id, thread }: { id: string; thread: AgentSession }) {
   const { output, exit } = record;
   return (
     <>
-      <pre class="agent-output" tabIndex={0}>
+      <pre class="agent-output" role="region" aria-label="Output" tabIndex={0}>
         {output.slice(-RAW_LIMIT) || (exit ? "No output" : "")}
       </pre>
       {exit && (exit.signal || exit.code !== null) && <div class="agent-label">{exit.signal ? `Ended by ${exit.signal}` : `Exit code ${exit.code}`}</div>}

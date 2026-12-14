@@ -19,6 +19,7 @@ import { caretBlinks, motionLevel } from "../../base/motion";
 import { isMac } from "../../base/os";
 import { fontAdvance, joinedCells } from "../../editor-core/fontProbe";
 import { featureSettingsFor } from "../../editor-core/fonts";
+import { screenReaderActive } from "../accessibility/screenReader";
 import {
   errorMessage,
   stat,
@@ -670,6 +671,19 @@ export class TerminalInstance {
     this.xterm.scrollPages(amount);
   }
 
+  /** All that it has written and still keeps, as text. Lines that were too long for a row are whole again. */
+  outputText(): string {
+    const buffer = this.xterm.buffer.active;
+    const lines: string[] = [];
+    for (let row = 0; row < buffer.length; row++) {
+      const line = buffer.getLine(row)!;
+      const text = line.translateToString(!buffer.getLine(row + 1)?.isWrapped);
+      if (line.isWrapped && lines.length) lines[lines.length - 1] += text;
+      else lines.push(text);
+    }
+    return `${lines.join("\n").trimEnd()}\n`;
+  }
+
   /** The settings changed: font, cursor, colours and the like. */
   applySettings(): void {
     const options = terminalOptions();
@@ -901,6 +915,7 @@ function terminalOptions() {
     ...motionOptions(),
     customGlyphs: settingValue("terminal.integrated.customGlyphs", true),
     rescaleOverlappingGlyphs: settingValue("terminal.integrated.rescaleOverlappingGlyphs", true),
+    screenReaderMode: screenReaderActive.peek(),
     theme: terminalTheme(activeTheme.peek()),
   };
 }

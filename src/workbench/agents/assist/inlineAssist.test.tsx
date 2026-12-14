@@ -253,10 +253,10 @@ describe("the box", () => {
     expect(session().ask).not.toHaveBeenCalled();
     press("Enter");
     act(() => void (session().activity.value = "Reading b.txt"));
-    expect(root.querySelector("[role=status]")!.textContent).toBe("Reading b.txt…");
+    expect(root.querySelector(".inline-assist-state")!.textContent).toBe("Reading b.txt…");
     expect(button("Stop")).toBeDefined();
     await act(() => session().answer({ text: "one\nzwei\nthree\nfour\n", said: "There." }));
-    expect(root.querySelector("[role=status]")!.textContent).toBe("1 change");
+    expect(root.querySelector(".inline-assist-state")!.textContent).toBe("1 change");
     expect(root.textContent).toContain("There.");
     press("ArrowUp");
     expect(input.value).toBe("in German");

@@ -242,7 +242,7 @@ describe("the Harness", () => {
       say(one, "Thanks");
     });
     expect($(".agent-user .agent-label").map((label) => label.textContent)).toEqual(["From GPT-1 · at most “Ask”", "Answer from GPT-1", "GPT-1 could not answer"]);
-    expect($(".agent-user").map((entry) => entry.getAttribute("aria-label"))).toEqual([null, null, null, "You"]);
+    expect($(".agent-user").map((entry) => entry.closest("[role=article]")!.getAttribute("aria-label"))).toEqual(["From GPT-1", "Answer from GPT-1", "GPT-1 could not answer", "You"]);
   });
 
   it("lets another lane review what one changed, and what it finds comes back (HAR-9)", async () => {

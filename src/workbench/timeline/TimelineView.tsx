@@ -44,6 +44,7 @@ function rowOf({ value }: TreeNode<TimelineItem>): TreeRow {
       label,
       text: label,
       aria: spoken,
+      state: decoration?.tooltip,
       icon: <AnyIcon icon={icon} />,
       description: [description, ago(time)].filter(Boolean).join(", "),
       hover: () => tooltip ?? `${label}\n\n${new Date(time).toLocaleString()}`,

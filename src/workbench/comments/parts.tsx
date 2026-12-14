@@ -237,7 +237,7 @@ export function ThreadBox({ thread, begun, onWrite, onLeave, onClose }: ThreadBo
         </button>
       </div>
       {!empty && (
-        <div class="comment-list" style={{ maxHeight: height }} tabIndex={0} aria-label="Comments">
+        <div class="comment-list" style={{ maxHeight: height }} role="group" tabIndex={0} aria-label="Comments">
           {comments.map((comment) => (
             <CommentBody key={comment.id} thread={thread} comment={comment} />
           ))}

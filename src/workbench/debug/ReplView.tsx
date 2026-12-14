@@ -20,7 +20,7 @@ function Item({ item }: { item: ReplItem }) {
   const className = `repl-item repl-kind-${item.kind}${item.category ? ` repl-${item.category}` : ""}`;
   if (item.variablesReference && item.session && !item.session.ended.value) {
     return (
-      <div class={className} style={indent}>
+      <div class={className} style={indent} role="tree" aria-label={item.kind === "result" ? "Result" : "Output"}>
         {item.kind === "result" && <Codicon name="chevron-left" class="repl-marker" />}
         <VariableTree session={item.session} item={{ key: `repl/${item.id}`, name: "", value: item.text, reference: item.variablesReference }} depth={0} />
       </div>
@@ -69,7 +69,8 @@ export function ReplView() {
       <div
         class="repl-items"
         ref={list}
-        role="log"
+        // Not a log: programs print more than one can listen to. Answers to what is typed below are announced.
+        role="region"
         aria-label="Debug Console"
         tabIndex={0}
         onKeyDown={(e) => moveBetweenRows(e, ".debug-row")}

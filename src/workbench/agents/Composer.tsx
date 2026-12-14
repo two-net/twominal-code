@@ -178,6 +178,8 @@ export function Composer({ thread, place = "view", name = thread.agentName }: { 
           rows={2}
           data-autofocus
           aria-label={`Message to ${name}`}
+          aria-autocomplete="list"
+          aria-haspopup="listbox"
           aria-controls={suggestions.length ? `${id}-list` : undefined}
           aria-describedby={hint ? `${id}-hint` : undefined}
           aria-activedescendant={suggestions.length ? `${id}-list-${active}` : undefined}

@@ -15,7 +15,8 @@ import { FileIcon } from "../../ui/FileIcon";
 import { Codicon } from "../../ui/labels";
 import { moveBetweenRows } from "../../ui/rowKeys";
 import { onDidFilesChange } from "../../workspace";
-import { ExactText } from "../parts";
+import { DiffSign, ExactText } from "../parts";
+import { spokenChange, spokenCounts } from "./spokenChange";
 import { accept, acceptAll, countFile, openChange, pageFocus, reject, rejectAll, revealed, reviewedThread, threadsWithChanges, total, openReview } from "./reviewService";
 
 /** With more files than this, they are closed at first. */
@@ -72,20 +73,12 @@ export function ReviewPage() {
   );
 }
 
-const linesText = (count: number) => (count === 1 ? "1 line" : `${count} lines`);
-const spoken = ({ added, removed }: { added: number; removed: number }) => `${linesText(added)} added, ${linesText(removed)} removed`;
-
 const nameOf = (thread: AgentSession) => `${thread.title.value || "New Thread"} · ${thread.agentName}`;
 
 export function Counts({ added, removed }: { added: number; removed: number }) {
   return (
-    <span class="agent-review-counts">
-      <span class="agent-diff-added" aria-label={`${linesText(added)} added`}>
-        +{added}
-      </span>{" "}
-      <span class="agent-diff-removed" aria-label={`${linesText(removed)} removed`}>
-        −{removed}
-      </span>
+    <span class="agent-review-counts" role="img" aria-label={spokenCounts({ added, removed })}>
+      <span class="agent-diff-added">+{added}</span> <span class="agent-diff-removed">−{removed}</span>
     </span>
   );
 }
@@ -187,7 +180,7 @@ function FileRow({ thread, file, first, open, changed }: { thread: AgentSession;
         role="treeitem"
         aria-level={1}
         aria-expanded={open}
-        aria-label={`${shown}${kind && `, ${kind}`}, ${opaque ? "content not shown" : spoken(counts)}`}
+        aria-label={`${shown}${kind && `, ${kind}`}, ${opaque ? "content not shown" : spokenCounts(counts)}`}
         tabIndex={0}
         data-autofocus={first || undefined}
         data-path={path}
@@ -276,7 +269,7 @@ function HunkRow({ thread, path, hunk, lines, number, count }: { thread: AgentSe
       class="agent-review-row agent-review-hunk"
       role="treeitem"
       aria-level={2}
-      aria-label={`Change ${number} of ${count}, line ${hunk.modifiedStart + 1}: ${spoken({ added: added.length, removed: removed.length })}`}
+      aria-label={spokenChange({ added, removed }, number - 1, count, hunk.modifiedStart + 1)}
       tabIndex={0}
       onFocus={() => (pageFocus.value = { thread, path, hunk })}
       onDblClick={() => void openChange(thread, path, hunk)}
@@ -299,7 +292,7 @@ function HunkRow({ thread, path, hunk, lines, number, count }: { thread: AgentSe
       <div class="agent-review-code">
         {shown.map(({ type, text }, index) => (
           <div key={index} class={`agent-diff-line agent-diff-${type}`}>
-            <span class="agent-diff-sign">{type === "added" ? "+" : type === "removed" ? "−" : " "}</span>
+            <DiffSign type={type} />
             <span class="agent-diff-text">
               <ExactText text={text} />
             </span>

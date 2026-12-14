@@ -140,8 +140,8 @@ export function editorMotionOptions(scope: SettingsScope = {}): monaco.editor.IE
 export function editorOptions(scope: SettingsScope = {}): monaco.editor.IEditorOptions {
   // VS Code's default, which Monaco's standalone build lowers to 2 and VS Code does not offer as a setting.
   const options: Record<string, unknown> = { overviewRulerLanes: 3, ...(settings().get<Record<string, unknown>>("editor", scope) ?? {}) };
-  // Model options are applied to the model, not the editor.
-  for (const key of ["tabSize", "insertSpaces", "detectIndentation", "trimAutoWhitespace", "defaultFormatter", "formatOnSave"]) {
+  // Model options are applied to the model, not the editor. Whether there is a screen reader is the same for all editors.
+  for (const key of ["accessibilitySupport", "tabSize", "insertSpaces", "detectIndentation", "trimAutoWhitespace", "defaultFormatter", "formatOnSave"]) {
     delete options[key];
   }
   // Monaco takes the ligature setting as a list of font features, too.

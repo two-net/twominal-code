@@ -91,21 +91,16 @@ function Section({ change, folded, toggle }: { change: ChangeOfFile; folded: boo
       <div
         ref={changedFiles.row(change)}
         class="changes-file-header"
-        role="button"
-        tabIndex={0}
-        aria-expanded={!folded}
         title={label.scheme === "file" ? label.fsPath : label.toString(true)}
         onClick={toggle}
-        onKeyDown={(e) => {
-          if (e.target !== e.currentTarget || (e.key !== "Enter" && e.key !== " ")) return;
-          e.preventDefault();
-          toggle();
-        }}
       >
-        <Codicon name={folded ? "chevron-right" : "chevron-down"} />
-        <FileIcon path={label.path} class="scm-file-icon" />
-        <span class={modified ? undefined : "deleted"}>{basename(label.path)}</span>
-        <span class="changes-file-folder">{[folder, !modified ? "Deleted" : !original ? "Added" : ""].filter(Boolean).join(" • ")}</span>
+        {/* A click on it is one on the row. */}
+        <button type="button" class="header-toggle" aria-expanded={!folded}>
+          <Codicon name={folded ? "chevron-right" : "chevron-down"} />
+          <FileIcon path={label.path} class="scm-file-icon" />
+          <span class={modified ? undefined : "deleted"}>{basename(label.path)}</span>
+          <span class="changes-file-folder">{[folder, !modified ? "Deleted" : !original ? "Added" : ""].filter(Boolean).join(" • ")}</span>
+        </button>
         {modified && original && (
           <button class="action-button" title="Open Changes" aria-label="Open Changes" onClick={(e) => (e.stopPropagation(), void executeCommand("twominal.changes.openChanges", change))}>
             <Codicon name="git-compare" />
@@ -117,7 +112,7 @@ function Section({ change, folded, toggle }: { change: ChangeOfFile; folded: boo
           </button>
         )}
       </div>
-      {!folded && <Difference load={loadFiles(original, modified)} of={`${original} ${modified}`} />}
+      {!folded && <Difference load={loadFiles(original, modified)} of={`${original} ${modified}`} name={basename(label.path)} />}
     </section>
   );
 }
@@ -150,8 +145,8 @@ const loadFiles = (original: monaco.Uri | undefined, modified: monaco.Uri | unde
   return { original: before.model, modified: after.model, path: modified?.scheme === "file" ? modified.fsPath : undefined };
 };
 
-/** The difference of two texts in a page of them, which scrolls. `of`: says when they are other ones. */
-export function Difference({ load, of }: { load: Load; of: string }) {
+/** The difference of two texts in a page of them, which scrolls. `of`: says when they are other ones. `name`: what they are of. */
+export function Difference({ load, of, name }: { load: Load; of: string; name: string }) {
   const host = useRef<HTMLDivElement>(null);
   const [near, setNear] = useState(false);
   const [height, setHeight] = useState(FIRST_HEIGHT);
@@ -178,7 +173,7 @@ export function Difference({ load, of }: { load: Load; of: string }) {
         // The page scrolls.
         scrollbar: { vertical: "hidden", alwaysConsumeMouseWheel: false },
       });
-      const editor = monaco.editor.createDiffEditor(host.current!, { automaticLayout: true, fixedOverflowWidgets: true, hideUnchangedRegions: { enabled: true }, renderOverviewRuler: false, ...options() });
+      const editor = monaco.editor.createDiffEditor(host.current!, { automaticLayout: true, fixedOverflowWidgets: true, hideUnchangedRegions: { enabled: true }, renderOverviewRuler: false, originalAriaLabel: `${name}, before`, modifiedAriaLabel: `${name}, after`, ...options() });
       cleanups.unshift(() => editor.dispose());
       const both = [editor.getOriginalEditor(), editor.getModifiedEditor()];
       const measure = () => !gone && setHeight(Math.min(MAX_HEIGHT, Math.max(...both.map((one) => one.getContentHeight()))));

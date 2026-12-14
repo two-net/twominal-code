@@ -10,6 +10,9 @@ export function Codicon({ name, class: extra, title, style, "aria-label": ariaLa
   return <span class={`codicon codicon-${icon}${modifier ? ` codicon-modifier-${modifier}` : ""}${extra ? ` ${extra}` : ""}`} title={title} style={style} role={ariaLabel ? "img" : undefined} aria-label={ariaLabel} aria-hidden={labelled ? undefined : true} />;
 }
 
+/** Such a label without its icons: what is said of it. */
+export const plainLabel = (text: string): string => text.replace(/\$\([a-z0-9-]+(?:~spin)?\)/g, " ").replace(/\s+/g, " ").trim();
+
 /** Renders VS Code's "$(icon) text" label syntax. */
 export function IconLabel({ text }: { text: string }) {
   const parts: ComponentChildren[] = [];

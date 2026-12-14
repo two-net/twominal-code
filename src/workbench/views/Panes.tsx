@@ -83,7 +83,7 @@ function PaneBody({ pane }: { pane: Pane }) {
   return (
     <>
       <PaneProgress id={pane.id} />
-      {message && <div class="pane-message">{message}</div>}
+      {message && <div class="pane-message" role="status">{message}</div>}
       {empty && !message && (
         <div class="view-empty">
           <Welcomes view={pane.id} />
@@ -180,26 +180,22 @@ export function Panes({ container, own = [] }: { container: string; own?: readon
             {pane.expanded && before && <Sash orientation="horizontal" {...drag(before.id, pane.id)} />}
             <div
               class="pane-header"
-              role="button"
-              tabIndex={0}
-              aria-expanded={pane.expanded}
               onClick={pane.toggle}
               onContextMenu={(e) => {
                 if (!pane.menu) return;
                 e.preventDefault();
                 pane.menu();
               }}
-              onKeyDown={(e) => {
-                if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) {
-                  e.preventDefault();
-                  pane.toggle();
-                }
-              }}
             >
-              <Codicon name={pane.expanded ? "chevron-down" : "chevron-right"} />
+              {/* A click on it is one on the header. */}
               <h3>
-                {pane.title}
-                {pane.description && <span class="pane-description"> {pane.description}</span>}
+                <button type="button" class="header-toggle" aria-expanded={pane.expanded}>
+                  <Codicon name={pane.expanded ? "chevron-down" : "chevron-right"} />
+                  <span class="pane-title">
+                    {pane.title}
+                    {pane.description && <span class="pane-description"> {pane.description}</span>}
+                  </span>
+                </button>
               </h3>
               <div class="pane-actions" onClick={(e) => e.stopPropagation()}>
                 {pane.expanded && pane.actions}

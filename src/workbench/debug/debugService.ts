@@ -9,11 +9,12 @@ import { message } from "@tauri-apps/plugin-dialog";
 import { parse, printParseErrorCode, type ParseError } from "jsonc-parser";
 import { Emitter } from "../../base/event";
 import { os } from "../../base/os";
-import { join } from "../../base/paths";
+import { basename, join } from "../../base/paths";
 import { until } from "../../base/until";
 import { textFiles } from "../../editor-core/textFiles";
 import { writeFileThroughEditor } from "../../editor-core/workspaceEdit";
 import { dapSend, dapStart, dapStop, errorMessage, readTextFile, type AdapterLaunch } from "../../platform/ipc";
+import { announce } from "../accessibility/announce";
 import { configuration } from "../config/configuration";
 import { settingValue } from "../config/settingValue";
 import { saveFile } from "../editor/editorActions";
@@ -630,6 +631,8 @@ const host: SessionHost = {
     if (!(await start({ kind: "config", entry, inputs: [] }, { parent, managedByParent: true, noDebug: noDebug === true }))) throw new Error("The child session could not start.");
   },
   stopped(session, thread, details: StoppedEventBody) {
+    const [frame] = thread?.frames.peek() ?? [];
+    announce([stoppedLabel(details.reason, details.description), details.text, frame && `in ${frame.name}`, frame && placeOfFrame(frame)].filter(Boolean).join(", "), { urgent: true });
     const current = focusedSession.peek();
     // Focus moves to a stop unless the person looks at another stopped thread.
     const keep = current && current !== session && !current.ended.peek() && focusedThread.peek()?.stopped.peek();
@@ -810,6 +813,10 @@ export async function runToCursor(path: string, line: number): Promise<void> {
 
 // ---- Evaluation ----
 
+export const stoppedLabel = (reason: string | undefined, description?: string) => description ?? (reason ? `Paused on ${reason}` : "Paused");
+/** "app.ts, line 12", as far as it is known. */
+export const placeOfFrame = ({ source, line }: StackFrame) => [source && (source.name ?? basename(source.path ?? "")), line > 0 && `line ${line}`].filter(Boolean).join(", ");
+
 export async function evaluateInRepl(expression: string): Promise<void> {
   repl.input(expression);
   const session = focusedSession.peek();
@@ -820,8 +827,10 @@ export async function evaluateInRepl(expression: string): Promise<void> {
   try {
     const result = await session.evaluate(expression, focusedFrame.peek()?.id, "repl");
     repl.result(session, result.result, result.variablesReference);
+    announce(result.result || "No result", { about: "repl" });
   } catch (error) {
     repl.error(errorMessage(error));
+    announce(`Error: ${errorMessage(error)}`, { about: "repl" });
   }
   inspectionVersion.value++;
 }

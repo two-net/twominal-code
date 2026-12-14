@@ -5,13 +5,13 @@ import { useLayoutEffect, useRef } from "preact/hooks";
 import { Codicon } from "../ui/labels";
 import type { Webview } from "./webview";
 
-export function WebviewView({ webview }: { webview: Webview }) {
+export function WebviewView({ webview, name }: { webview: Webview; name: string }) {
   const place = useRef<HTMLDivElement>(null);
   // Before the next thing is drawn: one tab goes and another one comes at once.
   useLayoutEffect(() => {
-    const shown = webview.show(place.current!);
+    const shown = webview.show(place.current!, name);
     return () => shown.dispose();
-  }, [webview]);
+  }, [webview, name]);
   return (
     <div class="webview-view">
       {webview.searching.value && <FindBar key={webview.token} webview={webview} />}

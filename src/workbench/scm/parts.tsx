@@ -47,27 +47,28 @@ export function SectionHeader({ id, title, name, detail, active, count, actions,
   return (
     <div
       class={`scm-row scm-repository-header${active ? " active" : ""}`}
-      role="treeitem"
-      aria-expanded={!isCollapsed(id)}
-      tabIndex={0}
       title={title}
       onClick={() => toggle(id)}
       onContextMenu={onMenu(menu)}
-      onKeyDown={(e) => {
-        if (e.target !== e.currentTarget || (e.key !== "Enter" && e.key !== " ")) return;
-        e.preventDefault();
-        toggle(id);
-      }}
     >
-      <Codicon name={isCollapsed(id) ? "chevron-right" : "chevron-down"} class="scm-twistie" />
-      <Codicon name="repo" class="scm-file-icon" />
-      <span class="scm-group-title">{name}</span>
-      {detail && <span class="scm-folder">{detail}</span>}
+      {/* A click on it is one on the header. */}
+      <button type="button" class="header-toggle" aria-expanded={!isCollapsed(id)} aria-current={active ? "true" : undefined}>
+        <Codicon name={isCollapsed(id) ? "chevron-right" : "chevron-down"} class="scm-twistie" />
+        <Codicon name="repo" class="scm-file-icon" />
+        <span class="scm-group-title">{name}</span>
+        {detail && <span class="scm-folder">{detail}</span>}
+      </button>
       <span class="scm-row-actions">{actions}</span>
-      {count > 0 && <span class="scm-count">{count}</span>}
+      {count > 0 && (
+        <span class="scm-count" role="img" aria-label={changesText(count)}>
+          {count}
+        </span>
+      )}
     </div>
   );
 }
+
+const changesText = (count: number) => (count === 1 ? "1 change" : `${count} changes`);
 
 export function GroupHeader({ id, label, count, actions, onMenu: menu }: HeaderProps & { label: string; count: number }) {
   const folded = isCollapsed(id);
@@ -75,7 +76,9 @@ export function GroupHeader({ id, label, count, actions, onMenu: menu }: HeaderP
     <div
       class="scm-row scm-group-header"
       role="treeitem"
+      aria-level={1}
       aria-expanded={!folded}
+      aria-label={`${label}, ${changesText(count)}`}
       tabIndex={0}
       onClick={() => toggle(id)}
       onContextMenu={onMenu(menu)}
@@ -111,6 +114,7 @@ export function MessageBox({ value, placeholder, disabled, onInput, onFocus }: {
       rows={1}
       data-autofocus
       aria-label="Source Control Input"
+      aria-description={placeholder}
       placeholder={placeholder}
       disabled={disabled}
       value={value}

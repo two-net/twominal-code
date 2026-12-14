@@ -44,7 +44,7 @@ const TEMPLATE = `
   <h1 class="splash-name"></h1>
   <p class="splash-version"></p>
   <p class="splash-stage" role="status"></p>
-  <div class="splash-trouble" role="alertdialog" aria-labelledby="splash-title" aria-describedby="splash-text" hidden>
+  <div class="splash-trouble" role="alertdialog" aria-modal="true" aria-labelledby="splash-title" aria-describedby="splash-text" hidden>
     <h2 id="splash-title"></h2>
     <p id="splash-text"></p>
     <pre class="splash-error" hidden></pre>

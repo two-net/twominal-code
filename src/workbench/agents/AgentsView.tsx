@@ -13,7 +13,7 @@ import { AnswerBar } from "./AnswerBar";
 import { Composer, focusComposer, useDrafts } from "./Composer";
 import { following, toggleFollow } from "./follow";
 import { openHarness } from "./harness/harnessService";
-import { ModeBadge, OfflineNote, StatusIcon, works } from "./parts";
+import { ModeBadge, OfflineNote, spokenMode, StatusIcon, works } from "./parts";
 import { PermissionCard } from "./PermissionCard";
 import { QueueView } from "./QueueView";
 import { ChangesBar } from "./review/ThreadChanges";
@@ -112,7 +112,7 @@ function ThreadRow({ thread, first }: { thread: AgentSession; first: boolean }) 
         role="button"
         tabIndex={0}
         data-autofocus={first || undefined}
-        aria-label={`${title}, ${thread.agentName}, ${STATUS[status].label}`}
+        aria-label={[title, thread.agentName, STATUS[status].label, spokenMode(thread.rights.value), ago(thread.updated.value)].filter(Boolean).join(", ")}
         onClick={() => showThread(thread)}
         onContextMenu={(e) => (e.preventDefault(), menu())}
         onKeyDown={(e) => {
@@ -161,7 +161,7 @@ function ThreadView({ thread }: { thread: AgentSession }) {
             </button>
             <ModeBadge mode={thread.rights.value} />
           </div>
-          <div class="agent-thread-detail" role="status">
+          <div class="agent-thread-detail">
             {thread.agentName} · {STATUS[status].label}
             <WorktreeBadge thread={thread} />
           </div>

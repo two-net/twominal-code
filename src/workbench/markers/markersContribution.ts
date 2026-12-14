@@ -62,6 +62,7 @@ export function startProblems(): void {
       id: "status.problems",
       text: `$(error) ${errors}  $(warning) ${warnings}${infos ? `  $(info) ${infos}` : ""}`,
       tooltip,
+      label: tooltip,
       command: "workbench.actions.view.toggleProblems",
       alignment: "left",
       priority: 50,

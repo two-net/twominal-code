@@ -2,7 +2,7 @@
 // folders stay fast.
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
-import { drawnRows } from "../ui/rowKeys";
+import { drawnRows, placeOf, rowId } from "../ui/rowKeys";
 import { canPlace, pathsOfDrop } from "../ui/systemDrop";
 import { useDragEnd } from "../ui/useDragEnd";
 import { isMac } from "../../base/os";
@@ -82,7 +82,7 @@ function itemMenu(item: ExplorerItem | undefined): ContextMenuItem[] {
   return contextMenu("explorer/context", own, { context, args: path ? [monaco.Uri.file(path), uris.length ? uris : [monaco.Uri.file(path)]] : [] });
 }
 
-const rowId = (item: ExplorerItem) => `explorer:${item.path}`;
+const idOf = (item: ExplorerItem) => rowId("explorer", item.path);
 
 function InlineInput({ initial, siblings, current, isDirectory, depth, onCommit }: {
   initial: string;
@@ -119,6 +119,8 @@ function InlineInput({ initial, siblings, current, isDirectory, depth, onCommit 
           value={value}
           spellcheck={false}
           aria-label={current ? "Rename" : isDirectory ? "New folder name" : "New file name"}
+          aria-invalid={!!error && !!value}
+          aria-describedby={error && value ? "explorer-input-error" : undefined}
           onInput={(e) => setValue((e.target as HTMLInputElement).value)}
           onKeyDown={(e) => {
             e.stopPropagation();
@@ -132,7 +134,7 @@ function InlineInput({ initial, siblings, current, isDirectory, depth, onCommit 
           }}
           onBlur={() => finish(!error)}
         />
-        {error && value && <div class="explorer-input-error">{error.replace(/\*\*/g, "")}</div>}
+        {error && value && <div class="explorer-input-error" id="explorer-input-error" role="alert">{error.replace(/\*\*/g, "")}</div>}
       </div>
     </div>
   );
@@ -391,7 +393,7 @@ export function ExplorerView() {
       data-vim-keys={finding === undefined ? "" : "text"}
       data-autofocus
       aria-multiselectable="true"
-      aria-activedescendant={focused && !edit ? rowId(focused) : undefined}
+      aria-activedescendant={focused && !edit ? idOf(focused) : undefined}
       tabIndex={0}
       onScroll={(e) => setScrollTop((e.currentTarget as HTMLElement).scrollTop)}
       onKeyDown={onKeyDown}
@@ -452,6 +454,7 @@ export function ExplorerView() {
             );
           }
           const selected = selection.includes(item);
+          const siblings = item.parent?.children ?? [item];
           const decoration = fileDecoration(item.path, item.isDirectory);
           const colors = decoration?.color && settingValue("explorer.decorations.colors", true);
           const badges = settingValue("explorer.decorations.badges", true);
@@ -459,11 +462,13 @@ export function ExplorerView() {
           return (
             <div
               key={item.path}
-              id={rowId(item)}
+              id={idOf(item)}
               class={`explorer-row${selected ? " selected" : ""}${item === focused ? " focused" : ""}${cut?.has(item.path) ? " cut" : ""}${inDropTarget ? " drop-target" : ""}`}
               style={{ top: `${top}px`, paddingLeft: `${item.depth * INDENT + 8}px` }}
               role="treeitem"
               aria-level={item.depth + 1}
+              {...placeOf(siblings.indexOf(item), siblings)}
+              aria-label={[item.name, item.symlink && "Symbolic link", decoration?.tooltip, cut?.has(item.path) && "Cut"].filter(Boolean).join(", ")}
               aria-expanded={item.isDirectory ? item.expanded : undefined}
               aria-selected={selected}
               title={decoration?.tooltip ? `${item.path} • ${decoration.tooltip}` : item.path}

@@ -49,7 +49,7 @@ export function Welcome() {
       {startActions.length > 0 && (
         <section class="welcome-section">
           <h2>Start</h2>
-          <ul>
+          <ul role="list">
             {startActions.map((action) => (
               <li key={action.command}>
                 <button class="link-button" onClick={() => void executeCommand(action.command)}>
@@ -63,7 +63,7 @@ export function Welcome() {
       {recent.length > 0 && (
         <section class="welcome-section">
           <h2>Recent</h2>
-          <ul>
+          <ul role="list">
             {recent.map((r) => (
               <li key={r.path} class="welcome-recent">
                 <button class="link-button" onClick={() => void executeCommand("_workbench.openRecent", { path: r.path })}>

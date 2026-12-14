@@ -15,6 +15,7 @@ import { exists } from "../../agent-host/worktrees";
 import { os } from "../../base/os";
 import { basename, join, resolvePath } from "../../base/paths";
 import { errorMessage, isPlatformError, loginEnv, readTextFile, terminalDefaultShell, terminalKill, terminalSpawn, terminalWhich } from "../../platform/ipc";
+import { announce } from "../accessibility/announce";
 import { configuration } from "../config/configuration";
 import { settingValue } from "../config/settingValue";
 import { editors, type EditorGroup } from "../editor/editors";
@@ -382,6 +383,7 @@ export async function installAgent(id: string): Promise<void> {
   const name = catalog.entry(id)?.name ?? id;
   const log = (line: string) => output(name).appendLine(line);
   setInstallError(id, undefined);
+  announce(`Installing ${name}`, { about: "agents" });
   try {
     try {
       await catalog.install(id, false, log);
@@ -390,6 +392,7 @@ export async function installAgent(id: string): Promise<void> {
       if (!(await confirm(`${sentence(errorMessage(error))} So ${product.name} cannot verify that what ${name} consists of is what its publishers released.\n\nInstall it anyway?`, "Install Anyway"))) return;
       await catalog.install(id, true, log);
     }
+    announce(`Installed ${name}`, { about: "agents" });
   } catch (error) {
     setInstallError(id, installProblem(error));
   }
@@ -405,6 +408,7 @@ export async function removeAgent(id: string): Promise<void> {
   setInstallError(id, undefined);
   try {
     await host.catalog.remove(id);
+    announce(`Removed ${name}`, { about: "agents" });
   } catch (error) {
     setInstallError(id, installProblem(error));
   }

@@ -140,6 +140,7 @@
       const address = URL.createObjectURL(new Blob([/** @type {BlobPart} */ (item.data)], { type: item.mime }));
       image.onload = image.onerror = () => URL.revokeObjectURL(address);
       image.src = address;
+      image.alt = "Picture without a description";
       element.replaceChildren(image);
       return;
     }

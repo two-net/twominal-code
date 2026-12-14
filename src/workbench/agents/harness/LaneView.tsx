@@ -8,7 +8,7 @@ import { Codicon } from "../../ui/labels";
 import { agentHost } from "../agentsService";
 import { duration, STATUS } from "../agentText";
 import { focusComposer } from "../Composer";
-import { contextText, ModeBadge, StatusIcon, usageText, useSeconds } from "../parts";
+import { contextText, ModeBadge, spokenMode, StatusIcon, usageText, useSeconds } from "../parts";
 import { PermissionCard } from "../PermissionCard";
 import { QueueView } from "../QueueView";
 import { ChangesBar } from "../review/ThreadChanges";
@@ -41,7 +41,7 @@ export function LaneView({ lane: { name, thread }, active }: { lane: Lane; activ
       data-lane={thread.id}
       // WebKit does not focus a button that is clicked. The lane takes the focus then, so that the keys of the Harness go on working.
       tabIndex={-1}
-      aria-label={`${name}, ${STATUS[status].label}`}
+      aria-label={[name, title, STATUS[status].label, spokenMode(thread.rights.value)].filter(Boolean).join(", ")}
       aria-current={active}
       onFocusIn={activate}
       onPointerDown={activate}
@@ -58,7 +58,7 @@ export function LaneView({ lane: { name, thread }, active }: { lane: Lane; activ
             <ModeBadge mode={thread.rights.value} />
           </div>
           <div class="agent-thread-detail">
-            <span role="status">{STATUS[status].label}</span>
+            <span>{STATUS[status].label}</span>
             <WorktreeBadge thread={thread} />
           </div>
         </div>

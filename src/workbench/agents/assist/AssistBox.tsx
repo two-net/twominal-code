@@ -7,6 +7,8 @@ import { useEffect, useRef } from "preact/hooks";
 import type { Problem } from "../../../agent-host/problems";
 import { basename } from "../../../base/paths";
 import { monaco } from "../../../editor-core/monaco";
+import { registerReadable } from "../../accessibility/readable";
+import { useAnnounced } from "../../accessibility/useAnnounced";
 import { createContextKey } from "../../context";
 import { activeEditorTick, trackActiveEditor } from "../../editor/activeEditor";
 import { EditorZone } from "../../editor/editorZone";
@@ -16,6 +18,7 @@ import { Codicon } from "../../ui/labels";
 import { agentHost, openAgentsPage, signInToAgent } from "../agentsService";
 import { ExactText, OfflineNote, OfflineReason } from "../parts";
 import { InlineDiff } from "../review/inlineDiff";
+import { changesAsText } from "../review/spokenChange";
 import { activeAssist, assists, type InlineAssist } from "./inlineAssist";
 
 const withKey = (title: string, command: string) => {
@@ -49,6 +52,9 @@ export function AssistBox({ assist, editor }: { assist: InlineAssist; editor: mo
   const place = start === end ? `line ${start}` : `lines ${start} to ${end}`;
   const agents = agentHost().catalog.ready.value;
   const state = stateOf(assist);
+  // The proposal itself is only drawn, between the lines.
+  useAnnounced(proposed ? `${state}. ${withKey("Open Accessible View to read it", "editor.action.accessibleView")}` : state, "inline assist");
+  useAnnounced(busy ? undefined : assist.said.value, "inline assist answer");
   const changed = session.changed.value;
   const rows = Math.min(8, text.split("\n").length);
   const back = () => input.current?.focus();
@@ -132,7 +138,7 @@ export function AssistBox({ assist, editor }: { assist: InlineAssist; editor: mo
             {!agents.some((entry) => entry.id === session.agentId) && <option value={session.agentId}>{session.agentName}</option>}
           </select>
         </label>
-        <span class="inline-assist-state" role="status">
+        <span class="inline-assist-state">
           {busy && <Codicon name="loading" class="codicon-modifier-spin" />}
           <span>
             <ExactText text={state} />
@@ -245,6 +251,11 @@ const views = new Map<EditorGroup, AssistView>();
 /** Keeps the boxes in every editor that shows their files. */
 export function startAssistViews(): void {
   trackActiveEditor();
+  registerReadable(() => {
+    const active = activeAssist();
+    const hunks = active && !active.assist.busy.peek() ? active.assist.hunks.peek() : [];
+    return hunks.length ? { name: "Proposal", text: changesAsText(hunks, (hunk) => hunk.originalStart + 1) } : undefined;
+  });
   const sync = () => {
     const groups = editors.groups.peek();
     for (const [group, view] of views) {

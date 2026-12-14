@@ -146,7 +146,7 @@ function Cells({ changes, path }: { changes: readonly CellChange[]; path: string
     if (open) for (let k = start; k <= i; k++) parts.push(<Cell key={k} change={seen[k]!} path={path} />);
   }
   return (
-    <div class="changes-page notebook-diff" tabIndex={0} data-autofocus aria-label="Difference of the notebooks">
+    <div class="changes-page notebook-diff" role="region" tabIndex={0} data-autofocus aria-label="Difference of the notebooks">
       <div class="changes-page-title">
         <span>{changed ? `${changed} of ${seen.length === 1 ? "1 cell is" : `${seen.length} cells are`} different` : "The cells are the same"}</span>
       </div>
@@ -173,14 +173,14 @@ function Cell({ change, path }: { change: CellChange; path: string | undefined }
       </button>
       {!folded && (
         <>
-          <Texts before={before?.cell.text} after={after?.cell.text} languages={[before?.cell.language, after?.cell.language]} path={path} />
-          {change.outputs && <Outputs before={outputs[0]} after={outputs[1]} path={path} />}
+          <Texts name={numberOf(change)} before={before?.cell.text} after={after?.cell.text} languages={[before?.cell.language, after?.cell.language]} path={path} />
+          {change.outputs && <Outputs name={`${numberOf(change)}, outputs`} before={outputs[0]} after={outputs[1]} path={path} />}
           {change.metadata && (
             <>
               <button type="button" class="notebook-diff-part" aria-expanded={metadata} onClick={() => setMetadata(!metadata)}>
                 <Codicon name={metadata ? "chevron-down" : "chevron-right"} /> Metadata
               </button>
-              {metadata && <Texts before={metadataText(before?.cell)} after={metadataText(after?.cell)} languages={["json", "json"]} path={path} />}
+              {metadata && <Texts name={`${numberOf(change)}, metadata`} before={metadataText(before?.cell)} after={metadataText(after?.cell)} languages={["json", "json"]} path={path} />}
             </>
           )}
         </>
@@ -190,9 +190,10 @@ function Cell({ change, path }: { change: CellChange; path: string | undefined }
 }
 const metadataText = (cell: CellContent | undefined) => cell && textOfMetadata(cell);
 
-function Texts({ before = "", after = "", languages: [from, to], path }: { before?: string; after?: string; languages: readonly [string | undefined, string | undefined]; path: string | undefined }) {
+function Texts({ name, before = "", after = "", languages: [from, to], path }: { name: string; before?: string; after?: string; languages: readonly [string | undefined, string | undefined]; path: string | undefined }) {
   return (
     <Difference
+      name={name}
       of={JSON.stringify([before, after, from, to])}
       load={async (hold) => {
         const [original, modified] = [monaco.editor.createModel(before, from ?? to), monaco.editor.createModel(after, to ?? from)];
@@ -204,17 +205,17 @@ function Texts({ before = "", after = "", languages: [from, to], path }: { befor
 }
 
 /** Pictures side by side, and the rest as texts. */
-function Outputs({ before, after, path }: { before: readonly Output[]; after: readonly Output[]; path: string | undefined }) {
+function Outputs({ name, before, after, path }: { name: string; before: readonly Output[]; after: readonly Output[]; path: string | undefined }) {
   const textOf = (outputs: readonly Output[]) => outputs.map((output) => outputText(output) ?? `<${output.items.map(({ mime }) => mime).join(", ")}>`).join("\n");
   const pictures = [before, after].map((outputs) => outputs.flatMap((output) => imageOf(output) ?? []));
   return (
     <>
       <div class="notebook-diff-part">Outputs</div>
-      <Texts before={textOf(before)} after={textOf(after)} languages={["plaintext", "plaintext"]} path={path} />
+      <Texts name={name} before={textOf(before)} after={textOf(after)} languages={["plaintext", "plaintext"]} path={path} />
       {pictures.some(({ length }) => length) && (
         <div class="notebook-diff-pictures">
           {pictures.map((items, side) => (
-            <div key={side} aria-label={side ? "After" : "Before"}>
+            <div key={side} role="group" aria-label={side ? "After" : "Before"}>
               {items.map(({ mime, data }, i) => <Picture key={i} mime={mime} data={data} />)}
             </div>
           ))}

@@ -192,7 +192,7 @@ export class OutputPage {
   /** Puts the page on the screen, where it starts anew. */
   show(element: HTMLElement): Disposable {
     this.reset();
-    return this.webview.show(element);
+    return this.webview.show(element, "Cell outputs");
   }
   private reset(): void {
     this.there = false;

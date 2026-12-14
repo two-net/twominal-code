@@ -218,7 +218,8 @@ export interface FontFamily {
 export const fontsList = () => invoke<FontFamily[]>("fonts_list");
 
 /** Whether a screen reader reads what is on the screen. */
-export const screenReaderOn = () => invoke<boolean>("screen_reader_on");
+/** Null where the system does not say. */
+export const screenReaderOn = () => invoke<boolean | null>("screen_reader_on");
 
 /** The files on the system's clipboard, in the order in which they were chosen. */
 export const clipboardFiles = () => invoke<string[]>("clipboard_files");

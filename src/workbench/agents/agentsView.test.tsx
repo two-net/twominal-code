@@ -11,6 +11,8 @@ const menu = vi.hoisted(() => ({ showContextMenu: vi.fn() }));
 const markdown = vi.hoisted(() => ({ renderMarkdown: vi.fn((_text: unknown, _options: unknown, target: HTMLElement) => ({ element: target, dispose: vi.fn() })) }));
 // DOMPurify, which Monaco's renderer uses, does not work in happy-dom. What it
 // removes was checked in the app, with the scripted agent.
+const spoken = vi.hoisted(() => ({ announce: vi.fn() }));
+vi.mock("../accessibility/announce", () => spoken);
 vi.mock("monaco-editor/base/browser/markdownRenderer", () => markdown);
 vi.mock("./agentsService", () => service);
 vi.mock("./worktree", () => worktree);
@@ -79,13 +81,13 @@ function fakeThread(change: Partial<Record<keyof AgentSession, unknown>> = {}): 
 
 describe("the list of threads", () => {
   it("is worked with the keyboard", () => {
-    const threads = ["One", "Two", "Three"].map((title, i) => fakeThread({ title: signal(title), updated: signal(0), status: signal(["idle", "permission", "stopped"][i]) }));
+    const threads = ["One", "Two", "Three"].map((title, i) => fakeThread({ title: signal(title), updated: signal(Date.now()), status: signal(["idle", "permission", "stopped"][i]) }));
     service.agentHost.mockReturnValue({ threads: signal(threads), catalog: { ready: signal([]) }, harness });
     draw(<AgentsView />);
     const rows = [...root.querySelectorAll<HTMLElement>(".agent-thread-row")];
     const press = (key: string, more: KeyboardEventInit = {}) => act(() => void document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...more })));
     // What a row's colour and icon say is in its name too.
-    expect(rows.map((row) => row.getAttribute("aria-label"))).toEqual(["One, Scripted, Waiting for you", "Two, Scripted, Needs your permission", "Three, Scripted, Not running"]);
+    expect(rows.map((row) => row.getAttribute("aria-label"))).toEqual(["One, Scripted, Waiting for you, now", "Two, Scripted, Needs your permission, now", "Three, Scripted, Not running, now"]);
     rows[0].focus();
     press("ArrowDown");
     expect(document.activeElement).toBe(rows[1]);
@@ -204,7 +206,9 @@ describe("a permission card", () => {
     expect(root.querySelector("h3")?.textContent).toBe("Scripted wants to change a fileand 1 more");
     expect(root.querySelector(".agent-diff-title")?.textContent).toBe("a.ts+1−1");
     // Signs, not only colours.
-    expect([...root.querySelectorAll(".agent-diff-line")].map((l) => l.textContent)).toEqual(["-one", "+two"]);
+    expect([...root.querySelectorAll(".agent-diff-line")].map((l) => l.textContent)).toEqual(["−one", "+two"]);
+    expect([...root.querySelectorAll(".agent-diff-sign")].map((sign) => sign.getAttribute("aria-label"))).toEqual(["Removed", "Added"]);
+    expect(spoken.announce).toHaveBeenLastCalledWith("Scripted wants to change a file: Edit a.ts, a.ts", { urgent: true });
     expect(root.textContent).not.toContain("outside");
     button("Allow Once")!.click();
     button("Allow Edits for This Turn")!.click();
@@ -224,6 +228,7 @@ describe("a permission card", () => {
     const command = request({ kind: "execute", title: "ls", command: "cat link/‮secret", targets: [target("/etc/secret", { path: "link/secret", outside: true })] });
     draw(<PermissionCard request={command} thread={fakeThread()} waiting={1} />);
     expect(root.querySelector(".agent-command")?.textContent).toBe("cat link/U+202Esecret");
+    expect(spoken.announce).toHaveBeenLastCalledWith("Scripted wants to run a command: cat link/U+202Esecret. This reaches outside the workspace", { urgent: true });
     expect(root.textContent).toContain("This reaches outside the workspace.");
     expect(root.querySelector(".agent-targets")?.textContent).toBe("/etc/secret");
   });

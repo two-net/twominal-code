@@ -115,6 +115,8 @@ function Change({ source, group, change, context: outer }: { source: ScmSource; 
     <div
       class={`scm-row scm-resource${faded ? " faded" : ""}`}
       role="treeitem"
+      aria-level={2}
+      aria-label={[basename(path), folder !== "." && folder, tooltip ?? decoration?.tooltip].filter(Boolean).join(", ")}
       tabIndex={0}
       title={tooltip ? `${path} • ${tooltip}` : path}
       onClick={() => void open()}

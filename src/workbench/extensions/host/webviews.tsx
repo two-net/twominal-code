@@ -180,7 +180,7 @@ export abstract class PageInput implements CustomInput {
 
   render() {
     const { webview } = this;
-    if (this.problem.value === undefined) return webview && <WebviewView webview={webview} />;
+    if (this.problem.value === undefined) return webview && <WebviewView webview={webview} name={this.title} />;
     return (
       <div class="editor-placeholder">
         <p>{this.failure}</p>
@@ -300,7 +300,7 @@ class HostView {
     const field = <K extends keyof ViewState>(name: K): ReadonlySignal<ViewState[K]> => computed(() => this.state.value[name]);
     this.store.add(
       setPaneContent(view, {
-        render: () => this.webview.value && <WebviewView key={this.webview.value.token} webview={this.webview.value} />,
+        render: () => this.webview.value && <WebviewView key={this.webview.value.token} webview={this.webview.value} name={this.state.value.title ?? paneOf(view)?.name ?? view} />,
         title: field("title"),
         description: field("description"),
         badge: field("badge"),

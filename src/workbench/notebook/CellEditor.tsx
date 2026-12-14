@@ -10,7 +10,7 @@ import { settingValue } from "../config/settingValue";
 import { autoSaveOn } from "../editor/documents";
 import { wordWrapOverrides } from "../editor/wordWrap";
 import type { CellLayout } from "./cellLayout";
-import type { Cell } from "./notebookModel";
+import { nameOfCell, type Cell } from "./notebookModel";
 import type { NotebookView } from "./notebookView";
 
 const PADDING = 8;
@@ -60,7 +60,9 @@ export function CellEditor({ view, cell, layout }: { view: NotebookView; cell: C
   const host = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const element = host.current!;
-    const editor = monaco.editor.create(element, { ...untracked(() => optionsOf(view, cell)), model: cell.model, ariaLabel: cell.isCode ? "Code cell" : "Markdown cell" });
+    const editor = monaco.editor.create(element, { ...untracked(() => optionsOf(view, cell)), model: cell.model });
+    // Its number changes with the cells before it.
+    const naming = effect(() => editor.updateOptions({ ariaLabel: nameOfCell(view.notebook, cell) }));
     const state = view.viewStates.get(cell);
     if (state) editor.restoreViewState(state);
     const fit = () => {
@@ -101,6 +103,7 @@ export function CellEditor({ view, cell, layout }: { view: NotebookView; cell: C
       view.setEditor(cell, undefined);
       observer?.disconnect();
       motion();
+      naming();
       for (const one of disposables) one.dispose();
       editor.dispose();
     };

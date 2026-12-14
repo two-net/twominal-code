@@ -24,6 +24,8 @@ export function StatusIcon({ status }: { status: SessionStatus }) {
 
 export const MODE_ICONS: Record<PermissionMode, string> = { ask: "shield", acceptEdits: "edit", bypass: "warning" };
 
+export const spokenMode = (mode: PermissionMode) => (mode === "ask" ? "" : PERMISSION_MODES.find((m) => m.id === mode)!.label);
+
 /** Marks a thread whose mode is not Ask (ACP-13). */
 export function ModeBadge({ mode }: { mode: PermissionMode }) {
   if (mode === "ask") return null;
@@ -104,8 +106,18 @@ export function ToolTitle({ text, thread }: { text: string; thread: AgentSession
 }
 
 const DIFF_LINES = 200;
-const SIGNS = { same: " ", added: "+", removed: "-", gap: "" } as const;
-const SPOKEN = { same: "", added: "Added: ", removed: "Removed: ", gap: "" } as const;
+const SIGNS = { same: " ", added: "+", removed: "−", gap: "" } as const;
+const SPOKEN = { same: "", added: "Added", removed: "Removed", gap: "" } as const;
+
+/** Before a line: what becomes of it, as a sign that is read out in words. */
+export function DiffSign({ type }: { type: "same" | "added" | "removed" | "gap" }) {
+  const spoken = SPOKEN[type];
+  return (
+    <span class="agent-diff-sign" {...(spoken ? { role: "img", "aria-label": spoken } : { "aria-hidden": true })}>
+      {SIGNS[type]}
+    </span>
+  );
+}
 
 export function DiffPreview({ label, oldText, newText }: { label: string; oldText: string | null; newText: string }) {
   const lines = useMemo(() => diffLines(oldText, newText), [oldText, newText]);
@@ -119,19 +131,21 @@ export function DiffPreview({ label, oldText, newText }: { label: string; oldTex
           <ExactText text={label} />
         </span>
         {oldText === null && <span class="agent-diff-new">New file</span>}
-        <span class="agent-diff-added">+{added}</span>
-        <span class="agent-diff-removed">−{removed}</span>
+        <span class="agent-diff-added" aria-hidden="true">
+          +{added}
+        </span>
+        <span class="agent-diff-removed" aria-hidden="true">
+          −{removed}
+        </span>
       </div>
-      <div class="agent-diff-lines" tabIndex={0}>
+      <div class="agent-diff-lines" role="group" aria-label={`Lines of ${label}`} tabIndex={0}>
         {shown.map(({ type, text }, index) => (
           <div key={index} class={`agent-diff-line agent-diff-${type}`}>
             {type === "gap" ? (
               text || "⋯"
             ) : (
               <>
-                <span class="agent-diff-sign" aria-label={SPOKEN[type] || undefined}>
-                  {SIGNS[type]}
-                </span>
+                <DiffSign type={type} />
                 <span class="agent-diff-text">
                   <ExactText text={text} />
                 </span>

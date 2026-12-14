@@ -8,6 +8,9 @@ import { openChanges, type ChangedFile } from "../../../agent-host/changes";
 import type { AgentSession } from "../../../agent-host/session";
 import type { Hunk } from "../../../base/lines";
 import { monaco } from "../../../editor-core/monaco";
+import { basename } from "../../../base/paths";
+import { announce } from "../../accessibility/announce";
+import { registerReadable } from "../../accessibility/readable";
 import { createContextKey } from "../../context";
 import { activeEditorTick, trackActiveEditor } from "../../editor/activeEditor";
 import { editors, type EditorGroup } from "../../editor/editors";
@@ -15,6 +18,7 @@ import { keybindingLabel } from "../../keybindings/defaults";
 import { Codicon } from "../../ui/labels";
 import { accept, lineOf, neighbour, openChange, openReview, pageFocus, reject, reviewFor } from "./reviewService";
 import { InlineDiff } from "./inlineDiff";
+import { changesAsText, spokenChange } from "./spokenChange";
 
 /** How soon the diff follows what the user types. */
 const DELAY = 100;
@@ -37,6 +41,8 @@ export class FileReview {
   private readonly hunkList = signal<readonly Hunk[]>([]);
   /** The change the cursor is in, or the next one; for "2 of 5". */
   private readonly at = signal(0);
+  /** The change that was announced last, while the cursor is in it. */
+  private told: Hunk | undefined;
 
   constructor(
     readonly editor: monaco.editor.ICodeEditor,
@@ -89,6 +95,11 @@ export class FileReview {
     const line = this.editor.getPosition()?.lineNumber ?? 1;
     const index = this.hunks.findIndex((hunk) => touches(hunk, line) || lineOf(hunk) > line);
     this.at.value = index < 0 ? Math.max(0, this.hunks.length - 1) : index;
+    // The cursor came to a change, whose other text is only drawn.
+    const here = this.hunks[index];
+    const inside = here && touches(here, line) ? here : undefined;
+    if (inside && inside !== this.told && this.editor.hasTextFocus()) announce(spokenChange(inside, index, this.hunks.length, lineOf(inside)), { about: "change" });
+    this.told = inside;
   }
 
   private buttons(hunk: Hunk): HTMLElement {
@@ -153,7 +164,7 @@ function ReviewBar({ review, hunks, at }: { review: FileReview; hunks: ReadonlyS
   if (!count) return null;
   return (
     <div class="agent-review-bar-content" role="toolbar" aria-label={`Changes by ${review.thread.agentName}`}>
-      <span class="agent-review-count" role="status">
+      <span class="agent-review-count">
         {at.value + 1} of {count}
       </span>
       {icon("arrow-up", "Previous Change", "twominal.agents.previousChange", () => review.go(-1))}
@@ -186,6 +197,10 @@ export function activeReview(): FileReview | undefined {
 /** Keeps every group's editor showing the review of its file. */
 export function startEditorReview(): void {
   trackActiveEditor();
+  registerReadable(() => {
+    const review = activeReview();
+    return review?.hunks.length ? { name: `Changes in ${basename(review.path)}`, text: changesAsText(review.hunks, lineOf) } : undefined;
+  });
   const sync = () => {
     const groups = editors.groups.peek();
     for (const [group, review] of reviews) {

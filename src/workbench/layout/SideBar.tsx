@@ -1,5 +1,5 @@
 import { useRef } from "preact/hooks";
-import { moveBetweenTabs, scrollSideways, useActiveInView } from "../ui/tabStrip";
+import { moveBetweenTabs, scrollSideways, tabContentProps, tabProps, useActiveInView } from "../ui/tabStrip";
 import { containersIn, type ViewContainer } from "../views/views";
 import { layout } from "./layout";
 
@@ -43,7 +43,7 @@ export function AuxiliaryBar() {
         ) : (
           <div class="panel-tabs" role="tablist" aria-label="Secondary Side Bar Views" ref={tabs} onWheel={scrollSideways} onKeyDown={moveBetweenTabs}>
             {containers.map(({ id, title }) => (
-              <button key={id} role="tab" tabIndex={id === container.id ? 0 : -1} aria-selected={id === container.id} class={`panel-tab${id === container.id ? " active" : ""}`} onClick={() => (layout.activeAuxiliary.value = id)}>
+              <button key={id} {...tabProps("auxiliarybar", id, id === container.id)} class={`panel-tab${id === container.id ? " active" : ""}`} onClick={() => (layout.activeAuxiliary.value = id)}>
                 {title}
               </button>
             ))}
@@ -51,7 +51,7 @@ export function AuxiliaryBar() {
         )}
         <div class="part-actions">{container.actions?.()}</div>
       </header>
-      <div class="sidebar-content">{container.render()}</div>
+      <div class="sidebar-content" {...(containers.length > 1 ? tabContentProps("auxiliarybar", container.id) : {})}>{container.render()}</div>
     </aside>
   );
 }

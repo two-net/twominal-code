@@ -5,13 +5,14 @@
 import { signal } from "@preact/signals";
 import type { KernelData, RunState } from "../../extension-host/protocol/notebooks";
 import { errorMessage } from "../../platform/ipc";
+import { announce } from "../accessibility/announce";
 import { executeCommand } from "../commands";
 import { notifications } from "../notifications/notifications";
 import { quickInput, type QuickPickItem } from "../quickinput/quickinput";
 import { workspaceMemento } from "../session/session";
 import { requestTrust } from "../trust/trust";
 import type { Notebook } from "./notebookFile";
-import type { Cell } from "./notebookModel";
+import { nameOfCell, type Cell } from "./notebookModel";
 
 /** How long extensions may take to start before the user is told that there is no kernel. */
 const LOOK_LIMIT = 15_000;
@@ -202,6 +203,8 @@ export function setRun(notebook: Notebook, cell: Cell, state: RunState): void {
       const startTime = run?.state === "running" ? run.since : undefined;
       cell.run.value = undefined;
       notebook.setSummary(cell, { executionOrder, success: state.success, timing: startTime === undefined || state.time === undefined ? undefined : { startTime, endTime: state.time } });
+      // When many ran, only the last and those that failed.
+      if (state.success !== undefined) announce(`${nameOfCell(notebook, cell)}: ${state.success ? "succeeded" : "failed"}`, { about: state.success ? "cells" : `cell ${cell.handle}` });
     }
   }
 }

@@ -188,6 +188,8 @@ export class HostEditors {
     store.add({ dispose: () => cancelAnimationFrame(frame) });
     let options = JSON.stringify(optionsData(editor, model));
     const changed = () => {
+      // The editor may hear of something else before it lets go of a text that is closed.
+      if (model.isDisposed()) return;
       const now = optionsData(editor, model);
       if (JSON.stringify(now) === options) return;
       options = JSON.stringify(now);

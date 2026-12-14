@@ -266,6 +266,7 @@ function rowOf(tree: HostTree, node: Node): TreeRow {
   return {
     label: <Highlighted text={text} ranges={item.highlights} />,
     text,
+    state: decoration?.tooltip,
     icon: <ItemIcon item={item} expanded={node.expanded} />,
     description: item.description === true ? folderOf(pathOf(item) ?? "", workspaceFolders.value) : item.description,
     end: (

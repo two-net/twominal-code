@@ -5,6 +5,7 @@ import { batch, signal } from "@preact/signals";
 import { Emitter } from "../../base/event";
 import type { monaco } from "../../editor-core/monaco";
 import type { CountData, ProfileKind, TestKey, TestState } from "../../extension-host/protocol/tests";
+import { announce } from "../accessibility/announce";
 import { findTest, type TestController, type TestNode } from "./tests";
 
 export interface Place {
@@ -136,6 +137,8 @@ export class TestResult {
       this.tests.delete(key);
       if (outcomes.get(key)?.result === this) restore(key);
     }
+    const { passed, failed, skipped } = this.counts();
+    announce(`Tests are done: ${[`${passed} passed`, `${failed} failed`, skipped && `${skipped} left out`].filter(Boolean).join(", ")}`, { about: "tests" });
     changed();
   }
 

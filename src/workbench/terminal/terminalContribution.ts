@@ -3,6 +3,8 @@
 
 import { h } from "preact";
 import { isMac, isWindows, os } from "../../base/os";
+import { registerReadable } from "../accessibility/readable";
+import { openAsText } from "../accessibility/readAsText";
 import { registerCommand } from "../commands";
 import { configuration } from "../config/configuration";
 import { registerSettings } from "../config/schema";
@@ -416,6 +418,12 @@ function registerTerminalCommands(): void {
     focusWhenShown(instance);
   });
   command("workbench.action.terminal.clear", "Clear", () => target()?.clear());
+  const outputOf = (instance: TerminalInstance | undefined) => instance && { name: `Output of ${instance.title.peek()}`, text: instance.outputText(), fromEnd: true };
+  registerReadable(() => outputOf(focusedTerminal.peek()));
+  command("twominal.terminal.openOutput", "Open Output as Text in an Editor", () => {
+    const output = outputOf(target());
+    return output && openAsText(output);
+  });
   command("workbench.action.terminal.copySelection", "Copy Selection", () => target()?.copySelection());
   command("workbench.action.terminal.copyAndClearSelection", "Copy and Clear Selection", async () => {
     const instance = target();

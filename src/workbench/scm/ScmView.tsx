@@ -273,6 +273,8 @@ function ResourceRow({ repository, resource }: { repository: Repository; resourc
       ref={changeRows.row(resource)}
       class="scm-row scm-resource"
       role="treeitem"
+      aria-level={2}
+      aria-label={[name, folder, statusText(resource.type)].filter(Boolean).join(", ")}
       tabIndex={0}
       title={`${resource.rel} • ${statusText(resource.type)}`}
       onClick={() => open(true)}

@@ -1,13 +1,24 @@
 import { useEffect, useRef } from "preact/hooks";
 import { useSignalEffect } from "@preact/signals";
 import { AnyIcon } from "../ui/FileIcon";
-import { Highlighted, IconLabel } from "../ui/labels";
+import { Highlighted, IconLabel, plainLabel } from "../ui/labels";
 import { usePresence } from "../ui/motion";
-import { acceptQuickInput, checkItems, currentQuickInput, hideQuickInput, originalItem, toggleItem, type QuickInputButton, type QuickInputSession } from "./quickinput";
+import { acceptQuickInput, checkItems, currentQuickInput, hideQuickInput, originalItem, toggleItem, type QuickInputButton, type QuickInputSession, type QuickPickItem } from "./quickinput";
+import { useAnnounced } from "../accessibility/useAnnounced";
 import { createContextKey } from "../context";
 import { isMac } from "../../base/os";
 
 const PAGE = 10;
+
+/** An id for each item, whatever place it has: else nobody is told that another one is the active one now. */
+const ids = new WeakMap<object, number>();
+let lastId = 0;
+function idOf(item: QuickPickItem): string {
+  const original = originalItem(item);
+  let id = ids.get(original);
+  if (!id) ids.set(original, (id = ++lastId));
+  return `quick-input-item-${id}`;
+}
 let inQuickOpenKey: ReturnType<typeof createContextKey<boolean>> | undefined;
 
 export function QuickInput() {
@@ -26,6 +37,10 @@ export function QuickInput() {
     </>
   );
 }
+
+/** What a row says: not the names of the icons and the buttons in it. */
+const spokenItem = ({ label, description, detail, keybinding }: QuickPickItem) =>
+  [plainLabel(label) || label, description, detail, keybinding].filter(Boolean).join(", ");
 
 function Buttons({ buttons, class: name }: { buttons: readonly QuickInputButton[]; class: string }) {
   if (!buttons.length) return null;
@@ -141,18 +156,22 @@ function QuickInputBox({ session }: { session: QuickInputSession }) {
   };
 
   const validation = session.validation.value;
+  useAnnounced(validation, "quick input");
+  useAnnounced(session.kind !== "pick" || session.busy.value ? undefined : items.length === 0 ? "No matching results" : items.length === 1 ? "1 result" : `${items.length} results`, "quick input results");
   const textProps = {
     value: session.value.value,
     placeholder: look.placeholder,
     disabled: !look.enabled,
     spellcheck: false,
     autocomplete: "off",
-    "aria-label": look.prompt,
+    "aria-label": look.placeholder ?? look.title ?? look.prompt,
+    "aria-describedby": validation || look.prompt ? "quick-input-message" : undefined,
+    "aria-invalid": !!validation && look.severity === "error",
     onInput: (e: Event) => session.onValueChange((e.target as HTMLInputElement).value),
     onKeyDown,
   };
   return (
-    <div class="quick-input" ref={root} onFocusOut={onFocusOut} role="dialog" aria-label={look.title ?? "Quick input"}>
+    <div class="quick-input" ref={root} onFocusOut={onFocusOut} role="dialog" aria-modal="true" aria-label={look.title ?? "Quick input"}>
       {(look.title || at("title").length > 0) && (
         <div class="quick-input-title">
           <span>{look.title}</span>
@@ -176,7 +195,9 @@ function QuickInputBox({ session }: { session: QuickInputSession }) {
             aria-expanded={true}
             data-vim-keys="text"
             aria-controls="quick-input-list"
-            aria-activedescendant={items[active] ? `quick-input-item-${active}` : undefined}
+            aria-activedescendant={items[active] ? idOf(items[active]) : undefined}
+            aria-autocomplete="list"
+            aria-label={look.placeholder ?? look.title ?? "Search"}
             onInput={(e) => {
               inList.current = false;
               session.onValueChange((e.target as HTMLInputElement).value);
@@ -198,20 +219,24 @@ function QuickInputBox({ session }: { session: QuickInputSession }) {
       </div>
       {(session.kind === "input" || look.prompt || at("inline").length > 0) && (
         <div class={`quick-input-message${validation ? ` ${look.severity}` : ""}`}>
-          <span>{validation ?? look.prompt}</span>
+          <span id="quick-input-message">{validation ?? look.prompt}</span>
           <Buttons buttons={at("inline")} class="quick-input-actions" />
         </div>
       )}
       {session.kind === "pick" && (
-        <div class={`quick-input-list${checked ? " many" : ""}`} id="quick-input-list" role="listbox" ref={list} tabIndex={-1}>
+        <div class={`quick-input-list${checked ? " many" : ""}`} id="quick-input-list" role="listbox" aria-label={look.placeholder ?? look.title ?? "Results"} aria-multiselectable={!!checked} ref={list} tabIndex={-1}>
           {items.length === 0 && !session.busy.value && <div class="quick-input-empty">No matching results</div>}
           {items.map((item, index) => (
             <div
               key={index}
-              id={`quick-input-item-${index}`}
+              id={idOf(item)}
               data-index={index}
               role="option"
               aria-selected={index === active}
+              aria-checked={checked?.value.has(originalItem(item))}
+              aria-label={spokenItem(item)}
+              aria-setsize={items.length}
+              aria-posinset={index + 1}
               class={`quick-input-item${index === active ? " active" : ""}${item.separator !== undefined && index > 0 ? " separated" : ""}`}
               onMouseDown={(e) => e.preventDefault()}
               onClick={(e) => {

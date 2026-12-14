@@ -8,6 +8,7 @@ import { errorMessage, type ImportSource } from "../../platform/ipc";
 import { executeCommand } from "../commands";
 import { configuration } from "../config/configuration";
 import { notifications } from "../notifications/notifications";
+import { Codicon } from "../ui/labels";
 import { tildify } from "../ui/paths";
 import { product } from "../product";
 import { VIM_ENABLED, vimWanted } from "../vim/vimMode";
@@ -91,7 +92,11 @@ export function ImportEditor({ onClose }: { onClose: () => void }) {
           )}
         </p>
 
-        {sources === undefined && <p class="import-muted">Looking for VS Code…</p>}
+        {sources === undefined && (
+          <p class="import-muted" role="status">
+            Looking for VS Code…
+          </p>
+        )}
 
         {sources !== undefined && sources.length === 0 && (
           <div class="import-none">
@@ -170,12 +175,12 @@ export function ImportEditor({ onClose }: { onClose: () => void }) {
         )}
 
         {reports && (
-          <div class="import-done">
+          <div class="import-done" role="status">
             <h2>{reports.some((r) => r.failed) ? "Imported, with problems" : "Imported"}</h2>
-            <ul class="import-reports">
+            <ul class="import-reports" role="list">
               {reports.map((r) => (
                 <li key={r.item} class={r.failed ? "failed" : ""}>
-                  <span class={`codicon codicon-${r.failed ? "error" : "check"}`} aria-hidden="true" />
+                  <Codicon name={r.failed ? "error" : "check"} aria-label={r.failed ? "Failed" : "Done"} />
                   <span class="import-choice-label">{r.label}</span>
                   <span>{r.text}</span>
                 </li>

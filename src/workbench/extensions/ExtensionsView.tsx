@@ -8,6 +8,7 @@ import { offText } from "../../extension-host/client/catalog";
 import { knownProblem } from "../../extension-host/manifest/fits";
 import { extensionKey } from "../../extension-host/manifest/manifest";
 import { errorMessage, extensionsSearch, type RegistryExtension } from "../../platform/ipc";
+import { useAnnounced } from "../accessibility/useAnnounced";
 import { useNetwork } from "../network";
 import { product } from "../product";
 import { showContextMenu, type ContextMenuItem } from "../ui/contextMenu";
@@ -136,7 +137,7 @@ export function ExtensionActions({ id, name, large }: { id: string; name: string
   const entry = extensionCatalog.entries.value.find((e) => e.key === key);
   if (state) {
     return (
-      <div class="extensions-progress" role="status">
+      <div class="extensions-progress">
         <span>{state.text}</span>
         <progress max={1} value={state.progress} aria-label={`Installing ${name}`} />
       </div>
@@ -250,7 +251,7 @@ function Section({ title, rows, empty }: { title: string; rows: readonly Row[]; 
         {!!rows.length && <span class="extensions-count">{rows.length}</span>}
       </h3>
       {rows.length ? (
-        <ul class="extensions-list" aria-label={title} data-vim-keys onKeyDown={(e) => moveBetweenRows(e, ROW)}>
+        <ul class="extensions-list" role="list" aria-label={title} data-vim-keys onKeyDown={(e) => moveBetweenRows(e, ROW)}>
           {rows.map((row) => (
             <ExtensionRow key={row.id} row={row} />
           ))}
@@ -308,6 +309,7 @@ export function ExtensionsView() {
     updates: { title: "Updates", rows: own.filter((entry) => entry.update) },
   };
   const searches = !query.filter && !!(query.text || query.ids.length || query.category || query.sort);
+  useAnnounced(!searches || searching.value || searchError.value ? undefined : !total.value ? "No extension found" : total.value === 1 ? "1 extension found" : `${total.value} extensions found`, "extensions search");
   return (
     <div class="extensions-view">
       <div class="extensions-search">
@@ -337,14 +339,14 @@ export function ExtensionsView() {
             !searching.value && !found.value.length && <p class="extensions-empty">No extension found.</p>
           )}
           {!!found.value.length && (
-            <ul class="extensions-list" aria-label="Found extensions" data-vim-keys onKeyDown={(e) => moveBetweenRows(e, ROW)}>
+            <ul class="extensions-list" role="list" aria-label="Found extensions" data-vim-keys onKeyDown={(e) => moveBetweenRows(e, ROW)}>
               {found.value.map((one) => (
                 <ExtensionRow key={one.id} row={ofFound(one)} />
               ))}
             </ul>
           )}
           {searching.value && (
-            <p class="extensions-empty" role="status">
+            <p class="extensions-empty">
               Searching…
             </p>
           )}

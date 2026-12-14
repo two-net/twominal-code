@@ -13,7 +13,9 @@ import { notifications } from "../notifications/notifications";
 import { keybindingService } from "../services";
 import { showContextMenu } from "../ui/contextMenu";
 import { Codicon } from "../ui/labels";
-import { drawnRows } from "../ui/rowKeys";
+import { announce } from "../accessibility/announce";
+import { useAnnounced } from "../accessibility/useAnnounced";
+import { drawnRows, rowId } from "../ui/rowKeys";
 import { vimActive } from "../vim/vimMode";
 import { keybindingLabel } from "./defaults";
 import { OWN_KEYS_ATTRIBUTE } from "./dispatcher";
@@ -172,6 +174,9 @@ function Recorder({ target }: { target: { kind: "define" | "add"; row: Keybindin
   const key = chords.map((c) => c.key).join(" ");
   const conflicts = key ? rows.value.filter((r) => r.key && normalizeKey(r.key) === normalizeKey(key) && r.command !== target.row.command) : [];
   const close = () => (editing.value = undefined);
+  // It takes every key, so nothing else says which ones it has.
+  const conflict = conflicts.length === 1 ? "1 existing command has this keybinding" : conflicts.length ? `${conflicts.length} existing commands have this keybinding` : "";
+  useLayoutEffect(() => announce([chords.map((c) => c.label).join(" "), conflict].filter(Boolean).join(". "), { about: "keybinding" }), [chords]);
   const accept = () => {
     if (!key) return;
     const row = target.row;
@@ -180,11 +185,13 @@ function Recorder({ target }: { target: { kind: "define" | "add"; row: Keybindin
   };
   return (
     <div class="keybinding-recorder-backdrop" onMouseDown={(e) => e.target === e.currentTarget && close()}>
-      <div class="keybinding-recorder" role="dialog" aria-label={`Keybinding for ${target.row.title}`}>
-        <div class="keybinding-recorder-message">Press desired key combination and then press ENTER.</div>
+      <div class="keybinding-recorder" role="dialog" aria-modal="true" aria-label={`Keybinding for ${target.row.title}`}>
+        <div class="keybinding-recorder-message" id="keybinding-recorder-message">Press desired key combination and then press ENTER.</div>
         <input
           ref={input}
           class="keybinding-recorder-input"
+          aria-label={`Keybinding for ${target.row.title}`}
+          aria-describedby="keybinding-recorder-message"
           readOnly
           value={chords.map((c) => c.label).join(" ")}
           {...{ [OWN_KEYS_ATTRIBUTE]: "" }}
@@ -200,11 +207,7 @@ function Recorder({ target }: { target: { kind: "define" | "add"; row: Keybindin
           }}
           onBlur={close}
         />
-        {conflicts.length > 0 && (
-          <div class="keybinding-recorder-conflicts">
-            {conflicts.length === 1 ? "1 existing command has this keybinding" : `${conflicts.length} existing commands have this keybinding`}
-          </div>
-        )}
+        {conflict && <div class="keybinding-recorder-conflicts">{conflict}</div>}
       </div>
     </div>
   );
@@ -256,23 +259,25 @@ function Row({ row, focused }: { row: KeybindingRow; focused: boolean }) {
         rowMenu(row);
       }}
     >
-      <span class="keybinding-cell command" title={row.command}>
+      <span class="keybinding-cell command" role="gridcell" title={row.command}>
         <span class="keybinding-edit" title={row.key ? "Change Keybinding" : "Add Keybinding"} onClick={() => define(row)}>
           <Codicon name={row.key ? "edit" : "add"} />
         </span>
         <span class="keybinding-title">{row.title}</span>
         {row.title !== row.command && <span class="keybinding-id">{row.command}</span>}
       </span>
-      <span class="keybinding-cell key">{row.chords.length > 0 && <Keys chords={row.chords} />}</span>
-      <span class="keybinding-cell when" title={row.when}>
+      <span class="keybinding-cell key" role="gridcell">{row.chords.length > 0 && <Keys chords={row.chords} />}</span>
+      <span class="keybinding-cell when" role="gridcell" title={row.when}>
         {edit?.kind === "when" && edit.row.id === row.id ? <WhenEditor row={row} /> : (row.when ?? (row.key ? "—" : ""))}
       </span>
-      <span class="keybinding-cell source">{row.source}</span>
+      <span class="keybinding-cell source" role="gridcell">{row.source}</span>
     </div>
   );
 }
 
-const rowId = (row: KeybindingRow) => `keybinding:${row.id}`;
+const idOf = (row: KeybindingRow) => rowId("keybinding", row.id);
+
+const nameOf = (row: KeybindingRow) => [row.title, row.chords.join(" ") || "No key", row.when && `When ${row.when}`, row.source].filter(Boolean).join(", ");
 
 function List() {
   const list = useRef<HTMLDivElement>(null);
@@ -334,8 +339,9 @@ function List() {
       tabIndex={0}
       role="grid"
       aria-label="Keybindings"
+      aria-rowcount={items.length}
       data-vim-keys
-      aria-activedescendant={index < 0 ? undefined : rowId(items[index]!)}
+      aria-activedescendant={index < 0 ? undefined : idOf(items[index]!)}
       onScroll={(e) => setScrollTop((e.currentTarget as HTMLElement).scrollTop)}
       onKeyDown={onKeyDown}
       onFocus={() => {
@@ -346,7 +352,7 @@ function List() {
     >
       <div class="keybindings-spacer" style={{ height: `${items.length * ROW_HEIGHT}px` }}>
         {drawnRows(items, first, last, index).map(([at, row]) => (
-          <div key={row.id} id={rowId(row)} class="keybinding-row-slot" style={{ top: `${at * ROW_HEIGHT}px` }} role="row">
+          <div key={row.id} id={idOf(row)} class="keybinding-row-slot" style={{ top: `${at * ROW_HEIGHT}px` }} role="row" aria-rowindex={at + 1} aria-selected={row.id === focus} aria-label={nameOf(row)}>
             <Row row={row} focused={row.id === focus} />
           </div>
         ))}
@@ -362,6 +368,9 @@ function SearchBox() {
   const recording = recordingSearch.value;
   void version.value;
   const recordLabel = keybindingLabel(RECORD_KEYS);
+  const found = shown.value.length === rows.value.length ? "" : shown.value.length === 1 ? "1 result" : `${shown.value.length} results`;
+  useAnnounced(found, "keybindings");
+  useAnnounced(recording ? "Recording keys. Press Escape to exit" : "", "recording");
   useLayoutEffect(() => {
     if (searchFocusRequest.value === 0) return;
     input.current?.focus();
@@ -408,7 +417,7 @@ function SearchBox() {
           }
         }}
       />
-      {shown.value.length !== rows.value.length && <span class="keybindings-count">{shown.value.length === 1 ? "1 result" : `${shown.value.length} results`}</span>}
+      {found && <span class="keybindings-count">{found}</span>}
       <button
         type="button"
         class={`search-toggle${recording ? " checked" : ""}`}
@@ -440,7 +449,8 @@ export function KeybindingsEditor() {
           <Codicon name="warning" /> {problems.length === 1 ? problems[0] : `${problems.length} problems in keybindings.json: ${problems.join(" ")}`}
         </div>
       )}
-      <div class="keybinding-row header" role="row">
+      {/* Each row says itself what is in it. */}
+      <div class="keybinding-row header" aria-hidden="true">
         <span class="keybinding-cell command">Command</span>
         <span class="keybinding-cell key">Keybinding</span>
         <span class="keybinding-cell when">When</span>

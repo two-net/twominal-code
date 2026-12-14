@@ -5,6 +5,7 @@
 import { effect, untracked } from "@preact/signals";
 import type { AgentSession, SessionStatus } from "../../agent-host/session";
 import type { TurnEntry } from "../../agent-host/transcript";
+import { announce } from "../accessibility/announce";
 import { settingValue } from "../config/settingValue";
 import { notifications } from "../notifications/notifications";
 import { notifyOutside } from "../notifications/systemNotifications";
@@ -40,6 +41,22 @@ function lastTurn(thread: AgentSession): TurnEntry | undefined {
   return last?.type === "turn" ? last : undefined;
 }
 
+/** So much of an answer is announced. The rest is in the transcript. */
+const SAID = 500;
+
+/** What the agent wrote last in the turn that just ended, without the signs of Markdown. */
+function answerOf({ transcript }: AgentSession): string {
+  for (let i = transcript.items.length - 1; i >= 0; i--) {
+    const entry = transcript.items[i].entry.peek();
+    if (entry.type === "user") break;
+    if (entry.type !== "agent") continue;
+    const text = entry.parts.flatMap((part) => (part.type === "text" ? part.text : [])).join("\n");
+    const plain = text.replace(/^```.*$/gm, "").replace(/[`*_#]+/g, "").trim();
+    return plain.length > SAID ? `${plain.slice(0, SAID)}…` : plain;
+  }
+  return "";
+}
+
 /** The user hears of it in another way: the lane that it was for goes on and is done later, and a handoff is saved. */
 function toldElsewhere(thread: AgentSession, turn: TurnEntry | undefined): boolean {
   const from = turn?.began === undefined ? undefined : thread.transcript.senderOf(turn.began);
@@ -57,9 +74,11 @@ export function startNotifying(): void {
   };
 
   const tell = async (thread: AgentSession, news: News) => {
+    const headline = HEADLINE[news](agentHost().harness.laneOf(thread)?.name ?? thread.agentName);
+    // Who sees the thread sees it there. What it asks, its card says.
+    if (news !== "permission" && untracked(() => inView(thread))) announce([headline, news === "finished" && answerOf(thread)].filter(Boolean).join(". "));
     const wanted = settingValue<string>(NOTIFICATIONS_SETTING, "all");
     if (wanted === "off") return;
-    const headline = HEADLINE[news](agentHost().harness.laneOf(thread)?.name ?? thread.agentName);
     const title = thread.title.peek() || "New Thread";
     if (!untracked(() => inView(thread))) {
       close(thread.id);

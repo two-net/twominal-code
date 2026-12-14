@@ -417,3 +417,9 @@ export class NotebookModel {
 }
 
 export const textCell = (kind: CellKind, text = "", language = kind === MARKUP ? "markdown" : "plaintext"): CellContent => ({ kind, text, language, outputs: [] });
+
+/** "Cell 3 of 12, code", as it is said. */
+export function nameOfCell(notebook: NotebookModel, cell: Cell): string {
+  const cells = notebook.cells.value;
+  return `Cell ${cells.indexOf(cell) + 1} of ${cells.length}, ${cell.isCode ? "code" : "Markdown"}`;
+}

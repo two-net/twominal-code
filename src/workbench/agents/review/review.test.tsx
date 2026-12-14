@@ -22,7 +22,7 @@ vi.mock("../../../editor-core/workspaceEdit", () => ({
   presentText: async (path: string) => disk.get(path) ?? null,
   setFileText: async (path: string, text: string | null) => void disk.set(path, text),
 }));
-vi.mock("../parts", () => ({ ExactText: ({ text }: { text: string }) => text }));
+vi.mock("../parts", () => ({ ExactText: ({ text }: { text: string }) => text, DiffSign: ({ type }: { type: string }) => ({ added: "+", removed: "−" })[type] ?? " " }));
 
 import { Review } from "../../../agent-host/review";
 import type { AgentSession } from "../../../agent-host/session";

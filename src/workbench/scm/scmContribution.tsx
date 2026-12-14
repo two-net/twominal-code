@@ -5,6 +5,7 @@ import { effect } from "@preact/signals";
 import { message } from "@tauri-apps/plugin-dialog";
 import { basename } from "../../base/paths";
 import { deletePath, type GitRef } from "../../platform/ipc";
+import { announce } from "../accessibility/announce";
 import { registerCommand } from "../commands";
 import { configuration } from "../config/configuration";
 import { registerSettings } from "../config/schema";
@@ -265,7 +266,9 @@ async function commit(repository: Repository, options: { amend?: boolean; all?: 
     if (untracked.length) await repository.stage(untracked.map((r) => r.rel));
   }
   const ok = await repository.commit(text, { amend: options.amend, all: !!all });
-  if (ok) repository.input.value = "";
+  if (!ok) return;
+  repository.input.value = "";
+  announce(`Committed: ${text.split("\n", 1)[0] || "the last commit once more"}`);
 }
 
 async function pickRef(repository: Repository, placeholder: string, options: { actions?: boolean } = {}): Promise<(QuickPickItem & { ref?: GitRef; action?: string }) | undefined> {

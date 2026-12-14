@@ -48,6 +48,7 @@ import { setEditorSettings } from "./editor-core/settings";
 import { startMonaco } from "./editor-core/monaco";
 import { loadCodeFont } from "./editor-core/fonts";
 import { startThemes } from "./workbench/themes/themesContribution";
+import { startScreenReader } from "./workbench/accessibility/screenReader";
 import { startMotion } from "./workbench/motion/motionContribution";
 import { startFonts } from "./workbench/fonts/fontsContribution";
 import { startWorkspace } from "./workbench/workspace";
@@ -122,6 +123,7 @@ export async function start(): Promise<void> {
   startMonacoBridge();
   startClipboard();
   startJsonSchemas();
+  startScreenReader();
   startMotion();
   startThemes();
   splash.stage("Restoring the session");

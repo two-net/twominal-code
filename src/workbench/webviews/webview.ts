@@ -275,8 +275,8 @@ export class Webview implements Disposable {
     return !!this.place;
   }
 
-  /** Shows it over an element, until that is let go. */
-  show(element: HTMLElement): Disposable {
+  /** Shows it over an element, until that is let go. `name`: what the page is, for those who hear it. */
+  show(element: HTMLElement, name: string): Disposable {
     this.place?.over.dispose();
     const { inPlace } = this.kind;
     if (this.frame && inPlace && this.frame.parentElement !== element) this.unload();
@@ -290,6 +290,7 @@ export class Webview implements Disposable {
       (inPlace ? element : frameLayer()).append(this.frame);
       this.load();
     }
+    this.frame.title = name;
     const { frame } = this;
     this.wasShown = true;
     const place = { element, over: inPlace ? { dispose: () => undefined } : keepOver(frame, element) };

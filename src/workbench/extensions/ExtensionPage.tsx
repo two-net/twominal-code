@@ -14,7 +14,7 @@ import { errorMessage, extensionsAsset, extensionsDetails, extensionsVersions, l
 import { notifications } from "../notifications/notifications";
 import { product } from "../product";
 import { Codicon } from "../ui/labels";
-import { moveBetweenTabs } from "../ui/tabStrip";
+import { moveBetweenTabs, tabContentProps, tabProps } from "../ui/tabStrip";
 import { ExtensionActions } from "./ExtensionsView";
 import { openExtensionPage } from "./extensionPages";
 import { extensionCatalog, installErrors } from "./extensionsService";
@@ -60,7 +60,7 @@ function Others({ title, ids }: { title: string; ids: readonly string[] }) {
   return (
     <>
       <h3>{title}</h3>
-      <ul>
+      <ul role="list">
         {ids.map((id) => (
           <li key={id}>
             <button type="button" class="link-button" onClick={() => openExtensionPage(id, false)}>
@@ -183,12 +183,12 @@ export function ExtensionPage({ id }: { id: string }) {
         <main>
           <div class="extension-page-tabs" role="tablist" aria-label="About the extension" onKeyDown={moveBetweenTabs}>
             {(["readme", "changelog"] as const).map((one) => (
-              <button type="button" key={one} role="tab" tabIndex={tab === one ? 0 : -1} aria-selected={tab === one} class="extension-page-tab" onClick={() => setTab(one)}>
+              <button type="button" key={one} {...tabProps("extension-page", one, tab === one)} class="extension-page-tab" onClick={() => setTab(one)}>
                 {one === "readme" ? "Details" : "Changelog"}
               </button>
             ))}
           </div>
-          <div role="tabpanel">
+          <div {...tabContentProps("extension-page", tab)}>
             {shown?.text ? <Text text={shown.text} /> : <p class="extensions-publisher">{shown?.error ?? (shown ? (tab === "readme" ? "It has no README." : "It has no changelog.") : problem ? "" : "Reading…")}</p>}
           </div>
         </main>

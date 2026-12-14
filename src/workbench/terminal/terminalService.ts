@@ -9,6 +9,7 @@ import { caretBlinks, motionLevel } from "../../base/motion";
 import { os } from "../../base/os";
 import { FONT_FEATURES_SETTING } from "../../editor-core/fonts";
 import { errorMessage, terminalDefaultShell, terminalKillWindow, terminalWhich } from "../../platform/ipc";
+import { screenReaderActive } from "../accessibility/screenReader";
 import { executeCommand } from "../commands";
 import { configuration } from "../config/configuration";
 import { settingValue } from "../config/settingValue";
@@ -544,6 +545,10 @@ export function startTerminalSettings(): void {
   effect(() => {
     void [motionLevel.value, caretBlinks.value];
     for (const instance of everyTerminal.peek()) instance.applyMotion();
+  });
+  effect(() => {
+    const read = screenReaderActive.value;
+    for (const instance of everyTerminal.peek()) instance.xterm.options.screenReaderMode = read;
   });
   effect(() => {
     void activeTheme.value;

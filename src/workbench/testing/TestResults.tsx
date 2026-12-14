@@ -18,7 +18,7 @@ import { MenuActions } from "../ui/MenuActions";
 import { Tree, type TreeRow } from "../ui/Tree";
 import { TreeModel, type TreeNode } from "../ui/treeModel";
 import { isOutdated, results, resultsVersion, type Outcome, type TestMessage, type TestResult } from "./results";
-import { durationText, menuOf, StateIcon } from "./TestingView";
+import { durationText, menuOf, StateIcon, stateText } from "./TestingView";
 import { findTest } from "./tests";
 
 type Item = { id: string; result: TestResult; outcome?: Outcome; message?: TestMessage; index?: number };
@@ -79,12 +79,13 @@ function rowOf({ value: { result, outcome, message } }: TreeNode<Item>): TreeRow
   }
   if (outcome) {
     const { label, state, duration } = outcome;
-    return { label, text: label, icon: <StateIcon state={state} faded={isOutdated(outcome.key)} />, description: duration === undefined ? undefined : durationText(duration) };
+    return { label, text: label, state: stateText(state, isOutdated(outcome.key)), icon: <StateIcon state={state} faded={isOutdated(outcome.key)} />, description: duration === undefined ? undefined : durationText(duration) };
   }
   const { passed, failed: bad } = result.counts();
   return {
     label: result.name,
     text: result.name,
+    state: !result.ended ? "is running" : bad ? `${bad} failed` : "passed",
     icon: <StateIcon state={!result.ended ? "running" : bad ? "failed" : passed ? "passed" : undefined} />,
     description: `${passed}/${passed + bad}, ${result.startedAt.toLocaleTimeString()}`,
   };

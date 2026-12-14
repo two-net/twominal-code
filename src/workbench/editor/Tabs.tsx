@@ -10,7 +10,7 @@ import { settingValue } from "../config/settingValue";
 import { fileDecoration } from "../decorations/decorations";
 import { Codicon } from "../ui/labels";
 import { useActiveLine, useGlide } from "../ui/motion";
-import { moveBetweenTabs, scrollSideways, useActiveInView } from "../ui/tabStrip";
+import { moveBetweenTabs, scrollSideways, tabProps, useActiveInView } from "../ui/tabStrip";
 import { monaco } from "../../editor-core/monaco";
 import { contextMenu, contextOfEditor, type MenuContext } from "../menus";
 import { resourceContext } from "../resourceContext";
@@ -165,7 +165,7 @@ export function Tabs({ group }: { group: EditorGroup }) {
         class="tabs"
         ref={strip}
         role="tablist"
-        aria-label="Editors"
+        aria-label={editors.groups.value.length > 1 ? `Editors of group ${editors.groups.value.indexOf(group) + 1}` : "Editors"}
         onDblClick={(e) => {
           if (e.target === e.currentTarget) {
             editors.setActiveGroup(group);
@@ -196,9 +196,8 @@ export function Tabs({ group }: { group: EditorGroup }) {
             <div
               key={entry.input.id}
               class={`tab${entry === active ? " active" : ""}${entry.preview ? " preview" : ""}${dirty ? " dirty" : ""}${file?.orphaned.value ? " deleted" : ""}${dropIndex === index ? " drop-before" : ""}`}
-              role="tab"
-              tabIndex={entry === active ? 0 : -1}
-              aria-selected={entry === active}
+              {...tabProps(`editors-${group.id}`, entry.input.id, entry === active)}
+              aria-label={[name, description, dirty && "Unsaved", file?.orphaned.value ? "Deleted" : file?.readonly.value && "Read-only", decoration?.tooltip, entry.preview && "Preview"].filter(Boolean).join(", ")}
               title={tabTooltip(entry, decoration?.tooltip)}
               draggable
               onMouseDown={(e) => {
@@ -256,7 +255,8 @@ export function Tabs({ group }: { group: EditorGroup }) {
               <button
                 class="tab-close"
                 title={dirty ? "Unsaved changes" : "Close"}
-                aria-label={`Close ${name}`}
+                // For the mouse. With the keyboard it is Delete, and a command.
+                aria-hidden="true"
                 tabIndex={-1}
                 onClick={(e) => {
                   e.stopPropagation();

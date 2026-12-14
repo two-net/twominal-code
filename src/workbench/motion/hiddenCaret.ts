@@ -10,7 +10,7 @@
 
 import { effect } from "@preact/signals";
 import { isResting } from "../../base/motion";
-import { screenReaderOn } from "../../platform/ipc";
+import { screenReaderMayRead } from "../accessibility/screenReader";
 
 /** The boxes that Monaco and xterm take keys in. */
 const BOXES = "textarea.inputarea, textarea.xterm-helper-textarea";
@@ -37,7 +37,7 @@ export function startHiddenCaret(): () => void {
 
   const rest = async () => {
     // A screen reader would read it, and hear of the selection.
-    if (await screenReaderOn().catch(() => true)) return;
+    if (await screenReaderMayRead()) return;
     const box = document.activeElement;
     if (!isResting.peek() || rests() || composing || !(box instanceof HTMLTextAreaElement) || !box.matches(BOXES)) return;
     const { value, selectionStart: start, selectionEnd: end, selectionDirection: direction } = box;

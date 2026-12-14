@@ -122,6 +122,12 @@ export function drawnRows<T>(rows: readonly T[], first: number, last: number, fo
   return drawn;
 }
 
+/** The id of a row, for `aria-activedescendant`. That takes several ids with spaces between them, so there are none in it. */
+export const rowId = (list: string, row: string | number): string => `${list}:${row}`.replace(/[\s%]/g, encodeURIComponent);
+
+/** For a row of a list that draws only some of them: which one of how many it is. */
+export const placeOf = (at: number, rows: readonly unknown[]) => ({ "aria-posinset": at + 1, "aria-setsize": rows.length });
+
 /** What the focus is on: a row, also in a list that keeps the focus for itself, or another element. */
 export function focusedRow(element: Element | null = document.activeElement): HTMLElement | undefined {
   const id = element?.getAttribute("aria-activedescendant");

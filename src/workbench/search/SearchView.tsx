@@ -9,7 +9,8 @@ import { executeCommand } from "../commands";
 import { keybindingLabel } from "../keybindings/defaults";
 import { FileIcon } from "../ui/FileIcon";
 import { Codicon } from "../ui/labels";
-import { drawnRows } from "../ui/rowKeys";
+import { useAnnounced } from "../accessibility/useAnnounced";
+import { drawnRows, placeOf, rowId } from "../ui/rowKeys";
 import { vimActive } from "../vim/vimMode";
 import { folderOf, relativeLabel, workspaceFolders } from "../workspace";
 import { settingValue } from "../config/settingValue";
@@ -231,15 +232,22 @@ function Inputs() {
 }
 
 function Message() {
+  const text = messageText();
+  // While files are read the numbers grow: they are said when they stay.
+  useAnnounced(searchModel.searching.value ? undefined : text, "search");
+  return text ? <div class="search-message">{text}</div> : null;
+}
+
+function messageText(): string | undefined {
   const model = searchModel;
   const query = model.query.value;
   const count = model.matchCount.value;
   const files = model.results.value.length;
-  if (model.replacedMessage.value) return <div class="search-message">{model.replacedMessage.value}</div>;
-  if (!query) return null;
-  if (model.searching.value && files === 0) return <div class="search-message">Searching…</div>;
+  if (model.replacedMessage.value) return model.replacedMessage.value;
+  if (!query) return undefined;
+  if (model.searching.value && files === 0) return "Searching…";
   if (files === 0) {
-    if (model.error.value) return null;
+    if (model.error.value) return undefined;
     let text = "No results found.";
     if (query.onlyOpenEditors) text = "No results found in open editors.";
     else if (model.includes.peek() || model.excludes.peek()) {
@@ -248,14 +256,9 @@ function Message() {
     }
     if (query.useExcludeSettings && !query.onlyOpenEditors) text += " Review your settings for configured exclusions and check your gitignore files.";
     if (workspaceFolders.peek().length === 0 && !query.onlyOpenEditors) text = "No results found in open editors. Open a folder to search in its files.";
-    return <div class="search-message">{text}</div>;
+    return text;
   }
-  return (
-    <div class="search-message">
-      {resultsMessage(count, files)}
-      {model.limitHit.value && <span> — The result set only contains a subset of all matches. Be more specific in your search to narrow down the results.</span>}
-    </div>
-  );
+  return resultsMessage(count, files) + (model.limitHit.value ? " — The result set only contains a subset of all matches. Be more specific in your search to narrow down the results." : "");
 }
 
 function replacementText(matched: string): string {
@@ -338,7 +341,20 @@ function Row({ row, focused }: { row: ResultRow; focused: boolean }) {
   );
 }
 
-const rowId = (row: ResultRow) => `search:${row.key}`;
+const idOf = (row: ResultRow) => rowId("search", row.key);
+
+/** What a row says: a file with its folder and how much was found in it, or the line and where it is. */
+function nameOf(row: ResultRow): string {
+  if (row.kind === "match") return `${previewParts(row.match).before}${previewParts(row.match).match}${previewParts(row.match).after}`.trim() + `, line ${row.match.line + 1}`;
+  const { path, matches } = row.result;
+  return [basename(path), relativeLabel(dirname(path)), matches.length === 1 ? "1 result" : `${matches.length} results`].filter(Boolean).join(", ");
+}
+
+/** Which one of how many a row is: of the files, or of what was found in its file. */
+function placeAmong(row: ResultRow) {
+  const files = searchModel.results.value;
+  return row.kind === "file" ? placeOf(files.indexOf(row.result), files) : placeOf(row.result.matches.indexOf(row.match), row.result.matches);
+}
 
 function Results() {
   const list = useRef<HTMLDivElement>(null);
@@ -433,7 +449,7 @@ function Results() {
       role="tree"
       aria-label="Search results"
       data-vim-keys
-      aria-activedescendant={index < 0 ? undefined : rowId(rows[index]!)}
+      aria-activedescendant={index < 0 ? undefined : idOf(rows[index]!)}
       onScroll={(e) => setScrollTop((e.currentTarget as HTMLElement).scrollTop)}
       onKeyDown={onKeyDown}
       onFocus={() => {
@@ -444,7 +460,18 @@ function Results() {
     >
       <div class="search-spacer" style={{ height: `${rows.length * ROW_HEIGHT}px` }}>
         {drawnRows(rows, first, last, index).map(([at, row]) => (
-          <div key={row.key} id={rowId(row)} class="search-row-slot" style={{ top: `${at * ROW_HEIGHT}px` }} role="treeitem" aria-level={row.kind === "file" ? 1 : 2}>
+          <div
+            key={row.key}
+            id={idOf(row)}
+            class="search-row-slot"
+            style={{ top: `${at * ROW_HEIGHT}px` }}
+            role="treeitem"
+            aria-level={row.kind === "file" ? 1 : 2}
+            aria-expanded={row.kind === "file" ? row.expanded : undefined}
+            aria-selected={row.key === focusedKey}
+            aria-label={nameOf(row)}
+            {...placeAmong(row)}
+          >
             <Row row={row} focused={row.key === focusedKey} />
           </div>
         ))}

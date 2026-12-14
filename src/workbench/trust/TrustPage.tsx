@@ -19,7 +19,7 @@ function Means({ title, icon, items }: { title: string; icon: string; items: rea
   return (
     <section class="trust-means">
       <h2>{title}</h2>
-      <ul>
+      <ul role="list">
         {items.map((item) => (
           <li key={item}>
             <Codicon name={icon} />
@@ -98,7 +98,7 @@ export function TrustPage() {
       <h2>Trusted folders</h2>
       <p>You trust these, and every folder inside them.</p>
       {entries.length ? (
-        <ul class="trust-list" aria-label="Trusted folders">
+        <ul class="trust-list" role="list" aria-label="Trusted folders">
           {entries.map((path) => (
             <li key={path}>
               <span class="trust-path" title={path}>

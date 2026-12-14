@@ -8,6 +8,7 @@ import { ExtensionCatalog, chooseVersion, type ExtensionEntry, type Plan } from 
 import { compareVersions, engineProblem } from "../../extension-host/manifest/engine";
 import { extensionKey, manifestId } from "../../extension-host/manifest/manifest";
 import { errorMessage, extensionsVersions, type ExtensionVersion } from "../../platform/ipc";
+import { announce } from "../accessibility/announce";
 import { configuration } from "../config/configuration";
 import { setGrammarReporter } from "../../editor-core/textmate";
 import { settingValue } from "../config/settingValue";
@@ -103,7 +104,10 @@ async function carryOut(plan: Plan, alone = false): Promise<boolean> {
     const text = `The registry has no checksum for ${names(unchecked)}, so ${product.name} cannot verify that the download is what its publisher released.\n\nInstall anyway?`;
     if (!(await ask(text, "Install Anyway"))) return false;
   }
+  const all = names(plan.steps.map((step) => step.name));
+  if (!alone) announce(`Installing ${all}`, { about: SOURCE });
   const left = await extensionCatalog.install(plan, unchecked.length > 0);
+  if (!alone) announce(`Installed ${all}`, { about: SOURCE });
   if (left.length) {
     mainLog.warn(left.map(({ id, reason }) => `Extension ${id} was left out: ${reason}`).join("\n"));
     notifications.warn(`Not all extensions of the pack could be installed. ${left.map(({ id, reason }) => `${id}: ${reason}`).join(" ")}`, { source: SOURCE });
@@ -197,6 +201,7 @@ export async function removeExtension(entry: ExtensionEntry): Promise<void> {
   if (others.length && !(await ask(`${names(others)} ${others.length === 1 ? "needs" : "need"} ${entry.name} and will not work without it. Uninstall it anyway?`, "Uninstall"))) return;
   try {
     await extensionCatalog.remove(entry.id);
+    announce(`Uninstalled ${entry.name}`, { about: SOURCE });
     setInstallError(entry.id, undefined);
   } catch (error) {
     notifications.error(`Cannot uninstall ${entry.name}: ${errorMessage(error)}`, { source: SOURCE });
@@ -218,6 +223,7 @@ export async function setEnabled(entry: ExtensionEntry, enabled: boolean, where:
       }
     };
     await turn(entry);
+    announce(`${enabled ? "Enabled" : "Disabled"} ${entry.name}`, { about: SOURCE });
   } catch (error) {
     notifications.error(`Cannot ${enabled ? "enable" : "disable"} ${entry.name}: ${errorMessage(error)}`, { source: SOURCE });
   }

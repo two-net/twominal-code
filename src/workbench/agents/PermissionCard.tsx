@@ -1,12 +1,13 @@
 // A request of an agent that waits for the user (SRS ACP-12): what it wants
 // to do, to what, and for edits a diff.
 
-import { useLayoutEffect, useRef } from "preact/hooks";
+import { useId, useLayoutEffect, useRef } from "preact/hooks";
 import type { AgentSession, PendingRequest } from "../../agent-host/session";
 import type { ToolKind } from "../../agent-host/protocol/types";
+import { announce } from "../accessibility/announce";
 import { Codicon } from "../ui/labels";
 import { agentHost } from "./agentsService";
-import { ago } from "./agentText";
+import { ago, revealHidden } from "./agentText";
 import { ExactText, ToolTitle } from "./parts";
 import { KIND_ICONS, ToolContentView, ToolInput } from "./TranscriptView";
 
@@ -52,6 +53,9 @@ export function focusCard(thread: AgentSession): void {
   if (request) cardOf(thread, request)?.querySelector<HTMLElement>(".agent-permission-actions button")?.focus();
 }
 
+/** Nothing is hidden from those who hear it either. */
+const revealedText = (text: string) => revealHidden(text).map((part) => (typeof part === "string" ? part : part.code)).join("");
+
 /** `back` takes the focus when the card goes and had it. */
 export function PermissionCard({ request, thread, waiting, back }: { request: PendingRequest; thread: AgentSession; waiting: number; back?: () => void }) {
   const { operation, content, more } = request;
@@ -78,18 +82,23 @@ export function PermissionCard({ request, thread, waiting, back }: { request: Pe
   const named = targets.filter((target) => target.outside || target.guarded || !(diffs.includes(target.path) || target.file === thread.folder));
   const outside = targets.some((target) => target.outside);
   const guarded = !outside && targets.some((target) => target.guarded);
+  const wants = `${thread.agentName} ${WANTS[kind]}`;
+  const body = useId();
+  useLayoutEffect(() => {
+    // All that the answer depends on. What a diff shows is in the card, to be read there.
+    const what = command ?? [title?.replaceAll("`", ""), ...named.map((target) => (target.outside ? target.real : thread.shortPath(target.file))), ...diffs.map((path) => thread.shortPath(path))].filter(Boolean).join(", ");
+    announce([`${wants}: ${revealedText(what)}`, outside && "This reaches outside the workspace", guarded && "This file can make programs run on your computer, or change what agents may do"].filter(Boolean).join(". "), { urgent: true });
+  }, []);
   return (
-    <section ref={card} class={`agent-permission${outside ? " agent-permission-outside" : ""}`} aria-label={`${thread.agentName} ${WANTS[kind]}`} data-permission={keyOf(thread, request)} data-since={since.current}>
-      <div role="alert">
+    <section ref={card} class={`agent-permission${outside ? " agent-permission-outside" : ""}`} aria-label={wants} aria-describedby={body} data-permission={keyOf(thread, request)} data-since={since.current}>
+      <div>
         <h3>
           <Codicon name={KIND_ICONS[kind]} />
-          <span>
-            {thread.agentName} {WANTS[kind]}
-          </span>
+          <span>{wants}</span>
           {waiting > 1 && <span class="agent-permission-more">and {waiting - 1} more</span>}
         </h3>
       </div>
-      <div class="agent-permission-body" tabIndex={0}>
+      <div class="agent-permission-body" id={body} role="group" aria-label="What it is about" tabIndex={0}>
         {command === undefined ? (
           title && (
             <div class="agent-permission-title">
@@ -122,7 +131,7 @@ export function PermissionCard({ request, thread, waiting, back }: { request: Pe
           </div>
         )}
         {named.length > 0 && (
-          <ul class="agent-targets">
+          <ul class="agent-targets" role="list">
             {named.map((target) => (
               <li key={target.real} class="agent-path">
                 <ExactText text={target.outside ? target.real : thread.shortPath(target.file)} />
@@ -137,7 +146,7 @@ export function PermissionCard({ request, thread, waiting, back }: { request: Pe
       <div class="agent-permission-actions">
         {request.turnLabel !== undefined && (
           <>
-            <button class="button" data-answer="once" onClick={onClick({ type: "once" })}>
+            <button class="button" data-answer="once" aria-describedby={body} onClick={onClick({ type: "once" })}>
               Allow Once
             </button>
             <button class="button secondary" data-answer="turn" onClick={onClick({ type: "turn" })}>

@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import { isMac } from "../../base/os";
 import { hideHover, hover, type HoverText } from "./hover";
 import { Codicon } from "./labels";
-import { drawnRows } from "./rowKeys";
+import { drawnRows, placeOf, rowId } from "./rowKeys";
 import type { RowKind } from "./rowKind";
 import type { TreeModel, TreeNode } from "./treeModel";
 
@@ -22,6 +22,8 @@ export interface TreeRow {
   /** The label as text: for finding it by typing, and for those who hear the tree. */
   text: string;
   icon?: ComponentChildren;
+  /** What the icon or the colour says, in words. */
+  state?: string;
   description?: ComponentChildren;
   /** At the end of the row: buttons, letters. */
   end?: ComponentChildren;
@@ -157,7 +159,7 @@ export function Tree<T>({ model, kind, label, row, onOpen, foldsOnClick = () => 
   const last = Math.min(rows.length, Math.ceil((scrollTop + height) / ROW_HEIGHT) + OVERSCAN);
   // Without anything to open in the tree, the labels start further to the left.
   const flat = rows.every((node) => node.state === "leaf" && node.depth === 0);
-  const idOf = (node: TreeNode<T> | undefined) => (node ? `${label}:${node.id}` : undefined);
+  const idOf = (node: TreeNode<T> | undefined) => node && rowId(label, node.id);
   return (
     <div
       ref={list}
@@ -187,6 +189,7 @@ export function Tree<T>({ model, kind, label, row, onOpen, foldsOnClick = () => 
           const look = row(node);
           const selected = selection.includes(node);
           const { checkbox } = look;
+          const siblings = model.siblings(node);
           return (
             <div
               key={node.id}
@@ -196,10 +199,12 @@ export function Tree<T>({ model, kind, label, row, onOpen, foldsOnClick = () => 
               style={{ top: `${at * ROW_HEIGHT}px`, paddingLeft: `${node.depth * INDENT + 8}px` }}
               role={(look.role ?? "treeitem") as "treeitem"}
               aria-level={node.depth + 1}
+              {...placeOf(siblings.indexOf(node), siblings)}
               aria-expanded={node.state === "leaf" ? undefined : node.expanded}
               aria-selected={selected}
               aria-checked={checkbox?.checked}
-              aria-label={look.aria}
+              // Not with the names of the buttons in it.
+              aria-label={look.aria ?? [look.text, look.state, typeof look.description === "string" && look.description].filter(Boolean).join(", ")}
               draggable={!!onDragStart}
               onClick={(e) => {
                 list.current?.focus();

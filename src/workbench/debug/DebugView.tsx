@@ -46,9 +46,11 @@ import {
   inspectionVersion,
   launchChoices,
   openFrame,
+  placeOfFrame,
   selectChoice,
   selectedChoice,
   sessions,
+  stoppedLabel,
   watchExpressions,
   type WatchExpression,
 } from "./debugService";
@@ -114,9 +116,9 @@ const sectionState = {
   breakpoints: signal(true),
 };
 
-function ActionButton({ icon, title, command, checked }: { icon: string; title: string; command: string; checked?: boolean }) {
+function ActionButton({ icon, title, command, checked, label = title }: { icon: string; title: string; command: string; checked?: boolean; label?: string }) {
   return (
-    <button class={`action-button${checked ? " checked" : ""}`} title={title} aria-label={title} aria-pressed={checked} onClick={() => void executeCommand(command)}>
+    <button class={`action-button${checked ? " checked" : ""}`} title={title} aria-label={label} aria-pressed={checked} onClick={() => void executeCommand(command)}>
       <Codicon name={icon} />
     </button>
   );
@@ -252,7 +254,9 @@ export function VariableTree({ session, item, depth, onContext }: { session: Deb
         class="debug-row"
         role="treeitem"
         tabIndex={0}
+        aria-level={depth + 1}
         aria-expanded={expandable ? expanded : undefined}
+        aria-label={[item.name, item.error ? `Error: ${item.value}` : item.value].filter(Boolean).join(": ")}
         style={{ paddingLeft: `${depth * 12 + 4}px` }}
         title={item.type ? `${item.name}: ${item.type}` : item.value}
         onClick={() => expandable && toggleExpanded(item.key)}
@@ -358,7 +362,7 @@ function WatchInput({ watch }: { watch?: WatchExpression }) {
     else addWatch(value);
   };
   return (
-    <div class="debug-row editing" style={{ paddingLeft: "20px" }}>
+    <div class="debug-row editing" role="treeitem" aria-level={1} style={{ paddingLeft: "20px" }}>
       <input
         ref={input}
         class="debug-inline-input"
@@ -430,7 +434,7 @@ function WatchView() {
             {session && !session.ended.value ? (
               <VariableTree session={session} item={item} depth={0} onContext={(at) => (at.variable ? void showContextMenu(variableMenu(session, at)) : showMenu())} />
             ) : (
-              <div ref={watchRows.row(item.watch!)} class="debug-row" role="treeitem" tabIndex={0} style={{ paddingLeft: "4px" }} onContextMenu={(e) => (e.preventDefault(), showMenu())}>
+              <div ref={watchRows.row(item.watch!)} class="debug-row" role="treeitem" aria-level={1} tabIndex={0} style={{ paddingLeft: "4px" }} onContextMenu={(e) => (e.preventDefault(), showMenu())}>
                 <span class="debug-twistie" />
                 <span class="debug-name">{w.expression}</span>
                 <span class="debug-separator">: </span>
@@ -485,8 +489,6 @@ function sessionMenu(session: DebugSession): ContextMenuItem[] {
   return contextMenu(CALL_STACK_MENU, own, callStackItem("session", session));
 }
 
-const stoppedLabel = (reason: string | undefined, description?: string) => description ?? (reason ? `Paused on ${reason}` : "Paused");
-
 function FrameRow({ session, thread, frame, depth }: { session: DebugSession; thread: ThreadModel; frame: StackFrame; depth: number }) {
   // By id within the session: a frame fetched again is a new object.
   const focused = focusedFrame.value?.id === frame.id && focusedSession.value === session;
@@ -494,7 +496,7 @@ function FrameRow({ session, thread, frame, depth }: { session: DebugSession; th
   const subtle = frame.presentationHint === "subtle" || source?.presentationHint === "deemphasize";
   if (frame.presentationHint === "label") {
     return (
-      <div class="debug-row debug-frame-label" style={{ paddingLeft: `${depth * 12 + 20}px` }}>
+      <div class="debug-row debug-frame-label" role="none" style={{ paddingLeft: `${depth * 12 + 20}px` }}>
         {frame.name}
       </div>
     );
@@ -510,7 +512,9 @@ function FrameRow({ session, thread, frame, depth }: { session: DebugSession; th
       class={`debug-row debug-frame${focused ? " focused" : ""}${subtle || !hasSource ? " subtle" : ""}`}
       role="treeitem"
       tabIndex={0}
+      aria-level={depth + 1}
       aria-selected={focused}
+      aria-label={[frame.name, placeOfFrame(frame), thread.frames.value[0] === frame && "where it is paused", !hasSource && "without source"].filter(Boolean).join(", ")}
       style={{ paddingLeft: `${depth * 12 + 4}px` }}
       title={source?.path ? `${frame.name} — ${source.path}:${frame.line}` : frame.name}
       onClick={() => open(true)}
@@ -566,7 +570,9 @@ function ThreadNode({ thread, depth, showRow }: { thread: ThreadModel; depth: nu
           class={`debug-row debug-thread${focusedThread.value === thread ? " focused" : ""}`}
           role="treeitem"
           tabIndex={0}
-          aria-expanded={!!stopped && expanded}
+          aria-level={depth + 1}
+          aria-selected={focusedThread.value === thread}
+          aria-expanded={stopped ? expanded : undefined}
           style={{ paddingLeft: `${depth * 12 + 4}px` }}
           onClick={toggle}
           onKeyDown={(e) => {
@@ -581,7 +587,7 @@ function ThreadNode({ thread, depth, showRow }: { thread: ThreadModel; depth: nu
       )}
       {expanded && stopped && frames.map((frame) => <FrameRow key={frame.id} session={session} thread={thread} frame={frame} depth={frameDepth} />)}
       {expanded && stopped && thread.canLoadMore && (
-        <div class="debug-row debug-load-more" role="button" tabIndex={0} style={{ paddingLeft: `${frameDepth * 12 + 20}px` }} onClick={() => void session.fetchFrames(thread, frames.length, 20)} onKeyDown={(e) => isPress(e) && (e.preventDefault(), void session.fetchFrames(thread, frames.length, 20))}>
+        <div class="debug-row debug-load-more" role="treeitem" aria-level={frameDepth + 1} tabIndex={0} style={{ paddingLeft: `${frameDepth * 12 + 20}px` }} onClick={() => void session.fetchFrames(thread, frames.length, 20)} onKeyDown={(e) => isPress(e) && (e.preventDefault(), void session.fetchFrames(thread, frames.length, 20))}>
           Load More Stack Frames
         </div>
       )}
@@ -604,6 +610,8 @@ function SessionNode({ session, depth, showRow }: { session: DebugSession; depth
           class={`debug-row debug-session${focusedSession.value === session ? " focused" : ""}`}
           role="treeitem"
           tabIndex={0}
+          aria-level={depth + 1}
+          aria-selected={focusedSession.value === session}
           style={{ paddingLeft: `${depth * 12 + 4}px` }}
           onClick={() => focus(session)}
           onKeyDown={(e) => isPress(e) && (e.preventDefault(), focus(session))}
@@ -678,6 +686,20 @@ function Check({ checked, label, onChange }: { checked: boolean; label: string; 
   return <input type="checkbox" class="debug-check" checked={checked} aria-label={label} onClick={(e) => e.stopPropagation()} onChange={(e) => onChange((e.currentTarget as HTMLInputElement).checked)} />;
 }
 
+/** What its icon says, and what else it has. */
+function spokenBreakpoint(b: SourceBreakpoint | FunctionBreakpoint, place: string, status: { verified: boolean; message?: string } | undefined, activated: boolean): string {
+  const source = "path" in b ? b : undefined;
+  return [
+    `${source?.logMessage ? "Logpoint" : "path" in b ? "Breakpoint" : "Function breakpoint"} ${place}`,
+    !activated ? "deactivated" : !b.enabled ? "disabled" : status && !status.verified && (status.message ?? "unverified"),
+    b.condition && `Condition: ${b.condition}`,
+    b.hitCondition && `Hit Count: ${b.hitCondition}`,
+    source?.logMessage && `Log Message: ${source.logMessage}`,
+  ]
+    .filter(Boolean)
+    .join(", ");
+}
+
 const breakpointsPane = (): OwnPane => ({
   id: "workbench.debug.breakPointsView",
   title: "Breakpoints",
@@ -688,6 +710,7 @@ const breakpointsPane = (): OwnPane => ({
       <ActionButton
         icon="activate-breakpoints"
         title="Toggle Activate Breakpoints"
+        label="Deactivate All Breakpoints"
         command="workbench.debug.viewlet.action.toggleBreakpointsActivatedAction"
         checked={!breakpoints.activated.value}
       />
@@ -707,13 +730,13 @@ function BreakpointsView() {
   return (
       <div class="debug-tree" role="tree" aria-label="Breakpoints" data-vim-keys onKeyDown={(e) => moveBetweenRows(e, ".debug-row")}>
         {exceptions.map((e) => (
-          <div key={e.filter} class="debug-row" role="treeitem" tabIndex={0} title={e.description ?? e.label} onClick={() => breakpoints.setException(e.filter, { enabled: !e.enabled })} onKeyDown={(event) => isPress(event) && (event.preventDefault(), breakpoints.setException(e.filter, { enabled: !e.enabled }))}>
+          <div key={e.filter} class="debug-row" role="treeitem" aria-checked={e.enabled} aria-label={e.label} tabIndex={0} title={e.description ?? e.label} onClick={() => breakpoints.setException(e.filter, { enabled: !e.enabled })} onKeyDown={(event) => isPress(event) && (event.preventDefault(), breakpoints.setException(e.filter, { enabled: !e.enabled }))}>
             <Check checked={e.enabled} label={e.label} onChange={(checked) => breakpoints.setException(e.filter, { enabled: checked })} />
             <span class="debug-bp-name">{e.label}</span>
           </div>
         ))}
         {functions.map((b) => (
-          <div key={b.id} ref={breakpointRows.row(b)} class={`debug-row${activated ? "" : " deactivated"}`} role="treeitem" tabIndex={0} title={b.condition ? `Condition: ${b.condition}` : b.name} onDblClick={() => void renameFunction(b)} onContextMenu={(e) => (e.preventDefault(), void showContextMenu(breakpointMenu(b)))}>
+          <div key={b.id} ref={breakpointRows.row(b)} class={`debug-row${activated ? "" : " deactivated"}`} role="treeitem" aria-checked={b.enabled} aria-label={spokenBreakpoint(b, b.name, status.get(b.id), activated)} tabIndex={0} title={b.condition ? `Condition: ${b.condition}` : b.name} onDblClick={() => void renameFunction(b)} onContextMenu={(e) => (e.preventDefault(), void showContextMenu(breakpointMenu(b)))}>
             <Check checked={b.enabled} label={b.name} onChange={(checked) => breakpoints.setEnabled([b], checked)} />
             <Codicon name={breakpointIcon(b, status.get(b.id), activated, true)} class={`debug-bp-icon ${iconTone(breakpointIcon(b, status.get(b.id), activated, true))}`} />
             <span class="debug-bp-name">{b.name}</span>
@@ -730,6 +753,8 @@ function BreakpointsView() {
               ref={breakpointRows.row(b)}
               class={`debug-row${activated ? "" : " deactivated"}`}
               role="treeitem"
+              aria-checked={b.enabled}
+              aria-label={spokenBreakpoint(b, [name, dir, `line ${s?.line ?? b.line}`].filter(Boolean).join(", "), s, activated)}
               tabIndex={0}
               title={[isCell(b.path) ? name : b.path, b.condition && `Condition: ${b.condition}`, b.hitCondition && `Hit Count: ${b.hitCondition}`, b.logMessage && `Log Message: ${b.logMessage}`, s && !s.verified && (s.message ?? "Unverified Breakpoint")].filter(Boolean).join("\n")}
               onClick={() => openBreakpoint(b, true)}

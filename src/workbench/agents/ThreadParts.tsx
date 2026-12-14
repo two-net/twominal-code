@@ -160,7 +160,7 @@ export function PlanView({ thread }: { thread: AgentSession }) {
         </span>
       </button>
       {open && (
-        <ul>
+        <ul role="list">
           {plan.map((entry, index) => (
             <li key={index} class={`agent-plan-${entry.status}`}>
               <Codicon name={PLAN_STATUS[entry.status].icon} aria-label={PLAN_STATUS[entry.status].label} title={PLAN_STATUS[entry.status].label} />

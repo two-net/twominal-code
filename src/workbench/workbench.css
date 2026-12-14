@@ -1859,33 +1859,65 @@ kbd {
   height: 22px;
   padding: 0 8px 0 2px;
   cursor: pointer;
+}
+
+/* Read by a screen reader when something is written into it, and not seen. */
+.announcements {
+  position: absolute;
+  inset-inline-start: -999em;
+}
+
+/* The button in a header: the header draws it and its focus. */
+.header-toggle {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  text-transform: inherit;
+  cursor: pointer;
   outline: none;
 }
 
-.pane-header:focus-visible {
+.pane-header:has(.header-toggle:focus-visible),
+.scm-repository-header:has(.header-toggle:focus-visible),
+.changes-file-header:has(.header-toggle:focus-visible) {
   outline: 1px solid var(--wb-focus);
   outline-offset: -1px;
 }
 
 .pane-header h3 {
   flex: 1 1 auto;
+  display: flex;
+  min-width: 0;
+  height: 100%;
   margin: 0;
   font-size: 11px;
   font-weight: 700;
   text-transform: uppercase;
+}
+
+.pane-title {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
+/* Not seen, but there for a screen reader and the Tab key. */
 .pane-actions {
   display: flex;
-  visibility: hidden;
+  opacity: 0;
 }
 
 .pane:hover .pane-actions,
 .pane-header:focus-within .pane-actions {
-  visibility: visible;
+  opacity: 1;
 }
 
 .pane-actions .action-button {
@@ -5534,9 +5566,15 @@ body.repl-nowrap .repl-text {
   padding: 8px 12px;
 }
 
-/* Says which entry it is, and has no box of its own. */
-.agent-item {
-  display: contents;
+/* Says which entry it is. Without a box it could not have the focus. */
+.agent-item:focus-visible {
+  outline: 1px solid var(--wb-focus);
+  outline-offset: 2px;
+}
+
+/* An entry that another one covers. */
+.agent-item:empty {
+  display: none;
 }
 
 /* What is out of view is not laid out. */

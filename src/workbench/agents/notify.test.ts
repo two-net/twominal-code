@@ -8,6 +8,8 @@ vi.mock("./agentsService", async () => {
   world.shown = signal(undefined);
   return { AGENTS_VIEW_ID: "agents", agentHost: () => ({ threads: world.threads, harness: { laneOf: () => world.lane, active: signal(undefined) } }), shownThread: world.shown };
 });
+const spoken = vi.hoisted(() => ({ announce: vi.fn() }));
+vi.mock("../accessibility/announce", () => spoken);
 vi.mock("./harness/harnessService", () => ({ harnessVisible: { value: true }, laneInView: () => world.laneInView, reveal: vi.fn() }));
 vi.mock("../config/settingValue", () => ({ settingValue: () => world.setting }));
 vi.mock("../views/views", () => ({ viewContainerVisible: () => world.visible }));
@@ -113,6 +115,20 @@ describe("news of a thread (AP-11)", () => {
     threads.value = [];
     await click({ id: (vi.mocked(sendNotification).mock.lastCall![0] as { id: number }).id });
     expect(steps).toEqual(["focus", "reveal", "focus"]);
+  });
+
+  it("announces the end of a turn in view, with what the agent wrote, also if nothing else is to be told", async () => {
+    world.setting = "off";
+    const one = thread();
+    const entries = [{ type: "user" }, { type: "agent", parts: [{ type: "text", text: "I fixed `a.ts`:\n```ts\nconst a = 1;\n```" }] }, { type: "turn", stopReason: "end_turn" }].map((entry) => ({ entry: { peek: () => entry } }));
+    Object.assign(one, { transcript: { items: entries, senderOf: () => undefined } });
+    threads.value = [one];
+    shown.value = one;
+    spoken.announce.mockClear();
+    one.status.value = "idle";
+    await settled();
+    expect(spoken.announce.mock.calls).toEqual([["Scripted has finished. I fixed a.ts:\n\nconst a = 1;"]]);
+    expect([toasts(), vi.mocked(sendNotification).mock.calls]).toEqual([[], []]);
   });
 
   it("does not tell that a turn is done when the next one follows by itself", async () => {

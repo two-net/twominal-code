@@ -15,7 +15,7 @@ import { MenuActions } from "../ui/MenuActions";
 import { CellEditor, estimatedHeight } from "./CellEditor";
 import type { CellLayout } from "./cellLayout";
 import { interrupt, runCells } from "./kernels";
-import { textCell, type Cell } from "./notebookModel";
+import { nameOfCell, textCell, type Cell } from "./notebookModel";
 import type { NotebookView } from "./notebookView";
 import { zoneOf, type OutputPage } from "./outputPage";
 import { useStatusItems, type CellStatusItem } from "./statusItems";
@@ -29,6 +29,22 @@ export function executionState(cell: Cell): ExecutionState {
   if (run) return run.state === "waiting" ? "pending" : "executing";
   const success = cell.summary.value?.success;
   return success === undefined ? "idle" : success ? "succeeded" : "failed";
+}
+
+const SPOKEN_STATES: Record<ExecutionState, string> = { idle: "", pending: "waits", executing: "is running", succeeded: "succeeded", failed: "failed" };
+
+/** What one sees of a cell at a glance, for those who do not see it. */
+export function spokenCell(view: NotebookView, cell: Cell): string {
+  const { length } = cell.outputs.value;
+  return [
+    nameOfCell(view.notebook, cell),
+    cell.model.findNextMatch("\\S.{0,200}", { lineNumber: 1, column: 1 }, true, false, null, true)?.matches?.[0] ?? "empty",
+    cell.isCode && SPOKEN_STATES[executionState(cell)],
+    length && (length === 1 ? "1 output" : `${length} outputs`),
+    view.selected.value.size > 1 && view.selected.value.has(cell) && "selected",
+  ]
+    .filter(Boolean)
+    .join(", ");
 }
 
 /** The context keys of a cell, for its menus. */
@@ -65,7 +81,7 @@ export function newCell(view: NotebookView, kind: typeof CODE | typeof MARKUP, a
 /** Between two cells: buttons for a new one, and where a dragged one would go. Tab goes past them, for there are commands that do the same. */
 export function Between({ view, at }: { view: NotebookView; at: number }) {
   return (
-    <div class={`notebook-between${view.dropAt.value === at ? " drop" : ""}`}>
+    <div class={`notebook-between${view.dropAt.value === at ? " drop" : ""}`} aria-hidden="true">
       <div class="notebook-between-buttons">
         <button type="button" class="action-button labelled" tabIndex={-1} onClick={() => newCell(view, CODE, at)} title="Add a code cell here">
           <Codicon name="add" /> Code
@@ -103,7 +119,7 @@ function RunButton({ view, cell }: { view: NotebookView; cell: Cell }) {
           <Codicon name="chevron-down" />
         </button>
       )}
-      <span class="cell-order" aria-label={order === undefined ? undefined : `Execution order ${order}`}>
+      <span class="cell-order" role="img" aria-label={running?.state === "running" ? "Is running" : order === undefined ? "Has not been run" : `Execution order ${order}`}>
         [{running?.state === "running" ? "*" : (order ?? " ")}]
       </span>
     </div>
@@ -180,8 +196,8 @@ function RunStatus({ cell }: { cell: Cell }) {
   if (since !== undefined) return <span class="cell-status"><Codicon name="sync~spin" /> {duration(Math.max(0, now.value - since))}</span>;
   if (success === undefined) return null;
   return (
-    <span class={`cell-status ${success ? "succeeded" : "failed"}`} role="status" aria-label={success ? "Succeeded" : "Failed"}>
-      <Codicon name={success ? "check" : "error"} />
+    <span class={`cell-status ${success ? "succeeded" : "failed"}`}>
+      <Codicon name={success ? "check" : "error"} aria-label={success ? "Succeeded" : "Failed"} />
       {timing && <span>{duration(Math.max(0, timing.endTime - timing.startTime))}</span>}
     </span>
   );
@@ -214,7 +230,6 @@ function CellStatusBar({ view, cell }: { view: NotebookView; cell: Cell }) {
 export interface CellViewProps {
   view: NotebookView;
   cell: Cell;
-  index: number;
   page: OutputPage;
   layout: CellLayout;
   /** It is on the screen, or could be soon. */
@@ -222,7 +237,7 @@ export interface CellViewProps {
   watch(element: HTMLElement | null, cell: Cell): void;
 }
 
-export function CellView({ view, cell, index, page, layout, near, watch }: CellViewProps) {
+export function CellView({ view, cell, page, layout, near, watch }: CellViewProps) {
   const zone = zoneOf(cell);
   const focused = view.focused.value === cell;
   const editing = focused && view.mode.value === "edit";
@@ -260,7 +275,8 @@ export function CellView({ view, cell, index, page, layout, near, watch }: CellV
       ref={element}
       class={`notebook-cell ${cell.isCode ? "code" : "markup"}${focused ? " focused" : ""}${selected ? " selected" : ""}${editing ? " editing" : ""}${page.hovered.value === cell ? " hovered" : ""}`}
       role="listitem"
-      aria-label={`Cell ${index + 1}, ${cell.isCode ? "code" : "Markdown"}${focused ? ", focused" : ""}`}
+      aria-current={focused ? "true" : undefined}
+      aria-label={spokenCell(view, cell)}
       data-handle={cell.handle}
       onContextMenu={onMenu}
     >

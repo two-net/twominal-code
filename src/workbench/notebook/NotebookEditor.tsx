@@ -5,11 +5,12 @@
 import { effect, untracked } from "@preact/signals";
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import { CODE, MARKUP } from "../../extension-host/protocol/notebooks";
+import { announce } from "../accessibility/announce";
 import { executeCommand } from "../commands";
 import { MenuActions } from "../ui/MenuActions";
 import { Codicon } from "../ui/labels";
 import { CellLayout } from "./cellLayout";
-import { Between, CellView, newCell } from "./CellView";
+import { Between, CellView, newCell, spokenCell } from "./CellView";
 import { kernelsFor, likelyKernel, lookingForKernels, pickKernel } from "./kernels";
 import type { NotebookInput } from "./notebookInput";
 import type { Cell } from "./notebookModel";
@@ -158,7 +159,7 @@ function NotebookBody({ view }: { view: NotebookView }) {
     <div class="notebook-editor" ref={root}>
       <Toolbar view={view} />
       {view.find.open.value && <NotebookFindBar find={view.find} />}
-      <div class="notebook-scroll" ref={scroller} tabIndex={0} aria-label="Cells" onDragOver={onDragOver} onDrop={(e) => {
+      <div class="notebook-scroll" ref={scroller} role="region" tabIndex={0} aria-label="Cells" onDragOver={onDragOver} onDrop={(e) => {
         if (!view.isDragging) return;
         e.preventDefault();
         e.stopPropagation();
@@ -169,7 +170,7 @@ function NotebookBody({ view }: { view: NotebookView }) {
           <div class="notebook-cells" role="list">
             <Between view={view} at={0} />
             {cells.map((cell, i) => [
-              <CellView key={cell.handle} view={view} cell={cell} index={i} page={page} layout={layout} near={near.has(cell)} watch={watch} />,
+              <CellView key={cell.handle} view={view} cell={cell} page={page} layout={layout} near={near.has(cell)} watch={watch} />,
               <Between key={`after${cell.handle}`} view={view} at={i + 1} />,
             ])}
           </div>
@@ -206,12 +207,14 @@ function followFocus(view: NotebookView, root: HTMLElement, scroller: HTMLElemen
     }),
     effect(() => {
       const mode = view.mode.value;
-      void view.focused.value;
+      const focused = view.focused.value;
       const active = document.activeElement;
       if (!active || !root.contains(active)) return;
       // Whoever clicked on an output goes on there, as with a field in it. The one for what to find keeps it, too.
       if ((mode === "command" && active instanceof HTMLIFrameElement) || active.closest(".notebook-find")) return;
       untracked(focus);
+      // The focus stays on all cells together, so nothing tells which of them it is.
+      if (mode === "command" && focused) announce(untracked(() => spokenCell(view, focused)), { about: "cell" });
     }),
   ];
   return { focus, dispose: () => stops.forEach((stop) => stop()) };

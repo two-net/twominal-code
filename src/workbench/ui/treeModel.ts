@@ -76,6 +76,10 @@ export class TreeModel<T> {
     add(this.top);
     return rows;
   }
+  /** Those in the same item, with it. */
+  siblings(node: TreeNode<T>): readonly TreeNode<T>[] {
+    return (node.parent ? node.parent.children : this.top) ?? [];
+  }
   node(id: string): TreeNode<T> | undefined {
     return this.nodes.get(id);
   }

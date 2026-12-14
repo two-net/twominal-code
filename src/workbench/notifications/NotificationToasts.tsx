@@ -1,5 +1,6 @@
-import { useRef } from "preact/hooks";
+import { useEffect, useRef } from "preact/hooks";
 import { computed, signal } from "@preact/signals";
+import { announce } from "../accessibility/announce";
 import { executeCommand } from "../commands";
 import { Codicon } from "../ui/labels";
 import { useGlide, usePresence } from "../ui/motion";
@@ -14,6 +15,22 @@ const ICON = { info: "info", warning: "warning", error: "error" } as const;
 
 const HIDDEN = { translate: "0 12px", opacity: 0 };
 
+const SEVERITY = { info: "Info", warning: "Warning", error: "Error" } as const;
+const spoken = (n: Notification) => `${SEVERITY[n.severity]}: ${n.message}${n.source ? `, Source: ${n.source}` : ""}`;
+
+/** Says each new one once, also while the list of them is open. */
+function useSpoken(list: readonly Notification[]): void {
+  const last = useRef(list.at(-1)?.id ?? 0);
+  useEffect(() => {
+    for (const n of list) {
+      if (n.id <= last.current) continue;
+      const answers = n.actions.map(({ label }) => label).join(", ");
+      announce(answers ? `${spoken(n)}. ${answers}` : spoken(n), { urgent: n.severity === "error" });
+    }
+    last.current = Math.max(last.current, list.at(-1)?.id ?? 0);
+  }, [list]);
+}
+
 function Entry({ n, inCenter, element }: { n: Notification; inCenter: boolean; element?: (element: HTMLElement | null) => void }) {
   return (
     <div
@@ -21,14 +38,15 @@ function Entry({ n, inCenter, element }: { n: Notification; inCenter: boolean; e
       class={`notification ${n.severity}`}
       data-notification={n.id}
       tabIndex={0}
-      role={n.severity === "error" ? "alert" : "status"}
+      role="listitem"
+      aria-label={spoken(n)}
     >
       <Codicon name={ICON[n.severity]} class="notification-icon" />
       <div class="notification-body">
         <div class="notification-message">{n.message}</div>
         {n.source && <div class="notification-source">Source: {n.source}</div>}
         {n.progress !== undefined && (
-          <div class={`notification-progress${n.progress === "running" ? " running" : ""}`} role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={n.progress === "running" ? undefined : n.progress}>
+          <div class={`notification-progress${n.progress === "running" ? " running" : ""}`} role="progressbar" aria-label={n.message} aria-valuemin={0} aria-valuemax={100} aria-valuenow={n.progress === "running" ? undefined : n.progress}>
             <span style={n.progress === "running" ? undefined : { width: `${n.progress}%` }} />
           </div>
         )}
@@ -48,6 +66,7 @@ function Entry({ n, inCenter, element }: { n: Notification; inCenter: boolean; e
       <button
         class="action-button"
         title={inCenter ? "Clear Notification" : "Hide"}
+        aria-label={inCenter ? "Clear Notification" : "Hide"}
         onClick={() => (inCenter && n.progress === undefined ? notifications.close(n.id) : notifications.hideToast(n.id))}
       >
         <Codicon name="close" />
@@ -59,6 +78,7 @@ function Entry({ n, inCenter, element }: { n: Notification; inCenter: boolean; e
 export function Notifications() {
   const list = notificationList.value;
   const inCenter = notificationCenterVisible.value;
+  useSpoken(list);
   const container = useRef<HTMLDivElement>(null);
   const shown = shownToasts.value;
   const toasts = usePresence(shown, (n) => n.id, HIDDEN);
@@ -72,7 +92,7 @@ export function Notifications() {
         ))}
       </div>
       {centers.map(({ key, ref }) => (
-        <div key={key} ref={ref} class="notifications-center" aria-label="Notifications">
+        <div key={key} ref={ref} class="notifications-center" role="dialog" aria-label="Notifications">
           <header class="notifications-header">
             <span>{list.length ? "Notifications" : "No New Notifications"}</span>
             <div class="part-actions">
@@ -84,7 +104,7 @@ export function Notifications() {
               </button>
             </div>
           </header>
-          <div class="notifications-list" role="list" data-vim-keys onKeyDown={(e) => moveBetweenRows(e, ".notification")}>
+          <div class="notifications-list" role="list" aria-label="Notifications" data-vim-keys onKeyDown={(e) => moveBetweenRows(e, ".notification")}>
             {[...list].reverse().map((n) => (
               <Entry key={n.id} n={n} inCenter />
             ))}

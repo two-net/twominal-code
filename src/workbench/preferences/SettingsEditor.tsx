@@ -14,7 +14,9 @@ import { notifications } from "../notifications/notifications";
 import { showContextMenu } from "../ui/contextMenu";
 import { Codicon } from "../ui/labels";
 import { rowKind } from "../ui/rowKind";
-import { moveBetweenTabs } from "../ui/tabStrip";
+import { moveBetweenTabs, tabContentProps, tabProps } from "../ui/tabStrip";
+import { rowId } from "../ui/rowKeys";
+import { useAnnounced } from "../accessibility/useAnnounced";
 import { workbenchState, workspaceFolders } from "../workspace";
 import { filterSettings, parseSettingsQuery, settingLabel, tableOfContents, validateNumber } from "./settingsEditorModel";
 
@@ -101,6 +103,12 @@ export function appliesIn(setting: SettingSchema, target: ConfigTarget): boolean
   return target === "user" || !isUserOnly(setting);
 }
 
+/** What a control is called, and what says more about it: its setting's name and description, not its key. */
+const named = (setting: SettingSchema) => {
+  const { category, title } = settingLabel(setting.key);
+  return { "aria-label": `${category}: ${title}`, "aria-describedby": rowId("setting-description", setting.key) };
+};
+
 function TextControl({ setting, value, onCommit, numeric }: { setting: SettingSchema; value: unknown; onCommit: (v: unknown) => void; numeric: boolean }) {
   const [text, setText] = useState(value === undefined || value === null ? "" : String(value));
   const [error, setError] = useState<string>();
@@ -127,7 +135,9 @@ function TextControl({ setting, value, onCommit, numeric }: { setting: SettingSc
         class={`input setting-input${error ? " invalid" : ""}`}
         rows={setting.multiline ? 4 : undefined}
         value={text}
-        aria-label={setting.key}
+        {...named(setting)}
+        aria-invalid={!!error}
+        aria-errormessage={error ? rowId("setting-error", setting.key) : undefined}
         spellcheck={false}
         onFocus={() => (editing.current = true)}
         onBlur={(e) => {
@@ -145,7 +155,11 @@ function TextControl({ setting, value, onCommit, numeric }: { setting: SettingSc
           if (e.key === "Enter" && !setting.multiline) commit((e.currentTarget as HTMLInputElement).value);
         }}
       />
-      {error && <div class="setting-error">{error}</div>}
+      {error && (
+        <div class="setting-error" id={rowId("setting-error", setting.key)} role="alert">
+          {error}
+        </div>
+      )}
     </div>
   );
 }
@@ -157,8 +171,8 @@ function Control({ setting, value, onCommit }: { setting: SettingSchema; value: 
   if (one === "boolean" && typeof value !== "string") {
     return (
       <label class="setting-checkbox">
-        <input type="checkbox" checked={value === true} onChange={(e) => onCommit((e.currentTarget as HTMLInputElement).checked)} />
-        <span>
+        <input type="checkbox" {...named(setting)} checked={value === true} onChange={(e) => onCommit((e.currentTarget as HTMLInputElement).checked)} />
+        <span id={rowId("setting-description", setting.key)}>
           <Description text={setting.description} />
         </span>
       </label>
@@ -171,7 +185,7 @@ function Control({ setting, value, onCommit }: { setting: SettingSchema; value: 
       <div class="setting-enum">
         <select
           class="select setting-select"
-          aria-label={setting.key}
+          {...named(setting)}
           value={String(value)}
           onChange={(e) => {
             const chosen = setting.enum![(e.currentTarget as HTMLSelectElement).selectedIndex];
@@ -195,7 +209,7 @@ function Control({ setting, value, onCommit }: { setting: SettingSchema; value: 
   const numeric = types.length > 0 && types.every((type) => type === "number" || type === "integer");
   if (one === "string" || numeric) return <TextControl setting={setting} value={value} onCommit={onCommit} numeric={numeric} />;
   return (
-    <button type="button" class="link-button" onClick={() => void executeCommand("workbench.action.openSettingsJson", { key: setting.key, target: settingsTarget.peek(), folder: settingsFolder.peek() })}>
+    <button type="button" class="link-button" aria-label={`Edit ${named(setting)["aria-label"]} in settings.json`} onClick={() => void executeCommand("workbench.action.openSettingsJson", { key: setting.key, target: settingsTarget.peek(), folder: settingsFolder.peek() })}>
       Edit in settings.json
     </button>
   );
@@ -235,7 +249,7 @@ function SettingItem({ setting, target, language }: { setting: SettingSchema; ta
       { label: "Edit in settings.json", command: "twominal.settings.editInJson", args },
     ]);
   return (
-    <div ref={settingRows.row(args[0])} class={`setting-item${isSet ? " modified" : ""}`} data-key={setting.key} data-category={setting.category} onContextMenu={(e) => e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || (e.preventDefault(), menu())}>
+    <div ref={settingRows.row(args[0])} class={`setting-item${isSet ? " modified" : ""}`} role="group" aria-label={`${category}: ${title}`} data-key={setting.key} data-category={setting.category} onContextMenu={(e) => e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || (e.preventDefault(), menu())}>
       <div class="setting-header">
         <span class="setting-title">
           <span class="setting-category">{category}: </span>
@@ -245,12 +259,12 @@ function SettingItem({ setting, target, language }: { setting: SettingSchema; ta
         {setting.requiresRestart && <span class="setting-note">Requires restart</span>}
         {setting.deprecated && <span class="setting-note">Deprecated</span>}
         {elsewhere.length > 0 && <span class="setting-note">{isSet ? "Also modified in" : "Modified in"}: {elsewhere.join(", ")}</span>}
-        <button type="button" class="action-button setting-gear" title="More Actions..." aria-label="More Actions..." onClick={menu}>
+        <button type="button" class="action-button setting-gear" title="More Actions..." aria-label={`More Actions for ${title}`} aria-haspopup="menu" onClick={menu}>
           <Codicon name="gear" />
         </button>
       </div>
       {(typesOf(setting).join() !== "boolean" || typeof value === "string") && (
-        <div class="setting-description">
+        <div class="setting-description" id={rowId("setting-description", setting.key)}>
           <Description text={setting.description} />
         </div>
       )}
@@ -292,6 +306,8 @@ export function SettingsEditor() {
     );
   const searching = settingsQuery.value.trim() !== "";
   const toc = tableOfContents(found);
+  const count = found.length === 0 ? "No Settings Found" : found.length === 1 ? "1 Setting Found" : `${found.length} Settings Found`;
+  useAnnounced(searching ? count : undefined, "settings");
 
   useLayoutEffect(() => {
     if (searchFocusRequest.value === 0) return;
@@ -328,25 +344,23 @@ export function SettingsEditor() {
               }
             }}
           />
-          {searching && <span class="settings-count">{found.length === 1 ? "1 Setting Found" : `${found.length} Settings Found`}</span>}
+          {searching && <span class="settings-count">{count}</span>}
         </div>
         <div class="settings-tabs">
           <div class="settings-targets" role="tablist" aria-label="Where the settings apply" onKeyDown={moveBetweenTabs}>
-            <button type="button" role="tab" tabIndex={target === "user" ? 0 : -1} class={`settings-tab${target === "user" ? " active" : ""}`} aria-selected={target === "user"} onClick={() => (settingsTarget.value = "user")}>
+            <button type="button" {...tabProps("settings", "user", target === "user")} class={`settings-tab${target === "user" ? " active" : ""}`} onClick={() => (settingsTarget.value = "user")}>
               User
             </button>
             {hasWorkspace && (
-              <button type="button" role="tab" tabIndex={target === "workspace" ? 0 : -1} class={`settings-tab${target === "workspace" ? " active" : ""}`} aria-selected={target === "workspace"} onClick={() => (settingsTarget.value = "workspace")}>
+              <button type="button" {...tabProps("settings", "workspace", target === "workspace")} class={`settings-tab${target === "workspace" ? " active" : ""}`} onClick={() => (settingsTarget.value = "workspace")}>
                 Workspace
               </button>
             )}
             {folders.length > 0 && (
               <button
                 type="button"
-                role="tab"
-                tabIndex={target === "folder" ? 0 : -1}
+                {...tabProps("settings", "folder", target === "folder")}
                 class={`settings-tab${target === "folder" ? " active" : ""}`}
-                aria-selected={target === "folder"}
                 aria-haspopup="menu"
                 title="Settings of one workspace folder"
                 onClick={() => {
@@ -371,16 +385,16 @@ export function SettingsEditor() {
           </button>
         </div>
       </div>
-      <div class="settings-body">
+      <div class="settings-body" {...tabContentProps("settings", target)}>
         <nav class="settings-toc" aria-label="Settings categories">
           {toc.map((node) => (
             <div key={node.id}>
-              <button type="button" class={`settings-toc-item${tocSelection.value === node.id ? " active" : ""}`} onClick={() => reveal(node.id)}>
+              <button type="button" class={`settings-toc-item${tocSelection.value === node.id ? " active" : ""}`} aria-current={tocSelection.value === node.id ? "true" : undefined} onClick={() => reveal(node.id)}>
                 {node.label}
                 {searching && <span class="settings-toc-count"> ({node.count})</span>}
               </button>
               {node.children.map((child) => (
-                <button key={child.id} type="button" class={`settings-toc-item child${tocSelection.value === child.id ? " active" : ""}`} onClick={() => reveal(child.id)}>
+                <button key={child.id} type="button" class={`settings-toc-item child${tocSelection.value === child.id ? " active" : ""}`} aria-current={tocSelection.value === child.id ? "true" : undefined} onClick={() => reveal(child.id)}>
                   {child.label}
                   {searching && <span class="settings-toc-count"> ({child.count})</span>}
                 </button>

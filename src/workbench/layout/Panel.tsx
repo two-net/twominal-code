@@ -2,7 +2,7 @@ import { useRef } from "preact/hooks";
 import { executeCommand } from "../commands";
 import { Codicon } from "../ui/labels";
 import { useActiveLine } from "../ui/motion";
-import { moveBetweenTabs, scrollSideways, useActiveInView } from "../ui/tabStrip";
+import { moveBetweenTabs, scrollSideways, tabContentProps, tabProps, useActiveInView } from "../ui/tabStrip";
 import { panelViews } from "../views/views";
 import { layout } from "./layout";
 
@@ -21,16 +21,14 @@ export function Panel() {
           {views.map((view) => (
             <button
               key={view.id}
-              role="tab"
-              tabIndex={view.id === active.id ? 0 : -1}
-              aria-selected={view.id === active.id}
+              {...tabProps("panel", view.id, view.id === active.id)}
               class={`panel-tab${view.id === active.id ? " active" : ""}`}
               onClick={() => (layout.activePanel.value = view.id)}
             >
               {view.title}
               {(() => {
                 const count = view.badge?.() ?? 0;
-                return count > 0 ? <span class="panel-tab-badge">{count}</span> : null;
+                return count > 0 ? <span class="panel-tab-badge"> {count}</span> : null;
               })()}
             </button>
           ))}
@@ -49,7 +47,7 @@ export function Panel() {
           </button>
         </div>
       </header>
-      <div class="panel-content">{active.render()}</div>
+      <div class="panel-content" {...tabContentProps("panel", active.id)}>{active.render()}</div>
     </section>
   );
 }

@@ -68,7 +68,7 @@ export function TurnChangesView({ turn, thread }: { turn: string; thread: AgentS
         )}
       </div>
       {open && (
-        <ul class="agent-turn-files">
+        <ul class="agent-turn-files" role="list">
           {changes.files.slice(0, SHOWN_FILES).map((file) => (
             <li key={file.path}>
               <button class="link-button agent-path" title={file.path} onClick={() => void openPath(file.path)}>

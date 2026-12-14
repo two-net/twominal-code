@@ -10,6 +10,7 @@ import { Sash } from "../layout/Sash";
 import { AnyIcon, type ItemIcon } from "../ui/FileIcon";
 import { Codicon } from "../ui/labels";
 import { useSplitMotion } from "../ui/motion";
+import { useAnnounced } from "../accessibility/useAnnounced";
 import { moveBetweenRows } from "../ui/rowKeys";
 import { rowKind } from "../ui/rowKind";
 import type { TerminalInstance } from "./terminalInstance";
@@ -145,6 +146,7 @@ function TerminalTabs() {
             role="listitem"
             tabIndex={0}
             aria-current={instance === active}
+            aria-label={instances.length > 1 ? `${instance.title.value}, split ${i + 1} of ${instances.length}` : instance.title.value}
             class={`terminal-tab${instance === active ? " active" : ""}`}
             title={instance.title.value}
             onClick={() => {
@@ -213,6 +215,7 @@ function FindWidget({ instance }: { instance: TerminalInstance }) {
   const results = instance.findResults.value;
   const query = instance.findQuery.value;
   const label = !query ? "No results" : !results || results.count === 0 ? "No results" : results.index < 0 ? `${results.count}+ results` : `${results.index + 1} of ${results.count}`;
+  useAnnounced(query ? label : undefined, "terminal find");
   return (
     <div
       class="terminal-find"
@@ -254,10 +257,10 @@ function FindWidget({ instance }: { instance: TerminalInstance }) {
         </button>
       </div>
       <span class={`terminal-find-results${query && (!results || results.count === 0) ? " none" : ""}`}>{label}</span>
-      <button class="action-button" title="Previous Match" onClick={() => instance.find(true)}>
+      <button class="action-button" title="Previous Match" aria-label="Previous Match" onClick={() => instance.find(true)}>
         <Codicon name="arrow-up" />
       </button>
-      <button class="action-button" title="Next Match" onClick={() => instance.find(false)}>
+      <button class="action-button" title="Next Match" aria-label="Next Match" onClick={() => instance.find(false)}>
         <Codicon name="arrow-down" />
       </button>
       <button class="action-button" title="Close" onClick={() => instance.hideFind()}>

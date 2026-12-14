@@ -49,6 +49,11 @@ export function reduceMonacoMotion(reduce: boolean): void {
   void StandaloneServices.get(IConfigurationService).updateValue("workbench.reduceMotion", reduce ? "on" : "off");
 }
 
+/** Whether Monaco's editors keep their text ready for a screen reader. Monaco reads this from its own configuration, too. */
+export function optimizeMonacoForScreenReader(wanted: boolean): void {
+  void StandaloneServices.get(IConfigurationService).updateValue("editor.accessibilitySupport", wanted ? "on" : "off");
+}
+
 /** Whether tokens from a language's program are coloured. Monaco reads this from its own configuration as well. */
 export function setSemanticHighlighting(wanted: unknown): void {
   void StandaloneServices.get(IConfigurationService).updateValue("editor.semanticHighlighting.enabled", wanted);

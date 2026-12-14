@@ -39,6 +39,7 @@ export function newHost(env: Record<string, string> = {}, askMode: string | null
       return play.signInCode;
     },
     log: () => undefined,
+    warn: (text) => play.warned.push(text),
   });
   host.catalog.setSettings({ scripted: { name: "Scripted", command: process.execPath, args: [agent], env: { KEEP: join(base, "keep"), ...env }, ...(askMode ? { askMode } : {}) } });
   return host;

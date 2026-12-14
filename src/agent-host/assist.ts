@@ -1,8 +1,8 @@
 // Inline assist (SRS AP-8): a short conversation with an agent about one part
 // of a file. The agent may read in the workspace. Everything else is refused,
 // and an edit it tries is taken as its proposal: only the user changes the
-// file, by accepting. This is not a thread: it is in no list, and nothing of
-// it is kept.
+// file, by accepting. This is not a thread: it is in no list, and nothing that
+// was said is kept. What the agent does is recorded (`sideRecord.ts`).
 
 import { signal } from "@preact/signals";
 import { basename } from "../base/paths";
@@ -15,8 +15,9 @@ import { choicesOf } from "./permissions";
 import { endedProblem, ProblemError, problemOf, type Problem } from "./problems";
 import { askingMode } from "./profiles";
 import type { AgentRequests, ConfigOption, SessionEvent, StopReason } from "./protocol/types";
-import { onlyReads, readInside } from "./readOnly";
+import { onlyReads } from "./readOnly";
 import type { AgentServices } from "./session";
+import { SideActions } from "./sideRecord";
 import { Transcript } from "./transcript";
 
 /** What an agent answered. */
@@ -47,6 +48,8 @@ export class AssistSession {
   private options: readonly ConfigOption[] = [];
   private modeResets = 0;
   private transcript = new Transcript();
+  /** For the record: what this process of the agent does. */
+  private actions: SideActions | undefined;
 
   private turn = 0;
   private finish: ((reason: StopReason | "failed") => void) | undefined;
@@ -87,6 +90,7 @@ export class AssistSession {
     this.known = undefined;
     this.modeResets = 0;
     this.transcript = new Transcript();
+    this.actions = new SideActions(this.services.sideRecord, this.agentName, "inline assist", () => this.boundary(), this.isPart);
     try {
       this.plan = await this.services.launchPlan(this.agentId, this.folder);
       if (this.run !== run) return;
@@ -119,6 +123,7 @@ export class AssistSession {
     this.run = undefined;
     clearTimeout(this.cancelTimer);
     closeRun(run);
+    this.recordOpen();
     this.finish?.("failed");
   }
 
@@ -171,6 +176,7 @@ export class AssistSession {
     run.connection.prompt(run.sessionId, embeddedContext ? content : content.map((piece) => (piece.type === "resource" ? inText(piece) : piece)));
     const reason = await ended;
     this.finish = undefined;
+    this.recordOpen();
     clearTimeout(this.cancelTimer);
     this.activity.value = "";
     if (this.run === run) this.status.value = "idle";
@@ -238,6 +244,7 @@ export class AssistSession {
         this.transcript.tool(event.patch);
         const call = this.transcript.toolCall(event.patch.id)!;
         if (call.title) this.activity.value = call.title;
+        if (event.patch.status === "completed" || event.patch.status === "failed") this.actions?.ended(call);
         if (event.patch.status === "completed" && changesFiles(call)) void this.noteChange(operationOf(call, this.boundary()));
         return;
       }
@@ -252,6 +259,11 @@ export class AssistSession {
           this.finish?.("failed");
         }
     }
+  }
+
+  /** What an agent began and did not end is on the record too. */
+  private recordOpen(): void {
+    for (const call of this.transcript.openCalls()) this.actions?.ended(call);
   }
 
   /** It was asked not to, and could not be kept from it. */
@@ -294,13 +306,16 @@ export class AssistSession {
         this.transcript.tool(tool);
         const call = this.transcript.toolCall(tool.id)!;
         const { allow } = choicesOf(options, call.kind);
-        if (allow && (await onlyReads(await operationOf(call, this.boundary()), this.isPart))) return allow.id;
+        const operation = await operationOf(call, this.boundary());
+        const allowed = allow !== undefined && (await onlyReads(operation, this.isPart));
+        this.actions?.answered(tool.id, operation, allowed);
+        if (allowed) return allow.id;
         for (const item of call.content) if (item.type === "diff") await this.propose(item);
         return (options.find((option) => option.kind === "reject_once") ?? options.find((option) => option.kind === "reject_always"))?.id;
       },
       readTextFile: async (request) => {
         guard();
-        const { file, text } = await readInside(request, this.boundary(), this.isPart);
+        const { file, text } = await this.actions!.read(request);
         this.activity.value = `Reading ${basename(file)}`;
         return text;
       },
@@ -308,10 +323,15 @@ export class AssistSession {
         guard();
         const [target] = await resolveTargets([path], this.boundary());
         if (target) this.unwritten.add(target.real);
+        await this.actions?.refuse({ path });
         await this.propose({ path, oldText: null, newText: text });
         return refuse();
       },
-      createTerminal: async () => refuse(),
+      createTerminal: async ({ command, args }) => {
+        guard();
+        await this.actions?.refuse({ command: [command, ...args].join(" ") });
+        return refuse();
+      },
       terminalOutput: refuse,
       waitForTerminal: async () => refuse(),
       killTerminal: refuse,

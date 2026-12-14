@@ -60,7 +60,7 @@ export class LaneTools {
       title: "Lanes of Twominal Code",
       version: this.version,
       list: () => (this.harness.laneOf(thread) ? TOOLS : []),
-      call: async (name, input, signal) => [{ type: "text", text: name === "list_lanes" ? this.list(thread) : await this.send(thread, name, input, signal) }],
+      call: async (name, input, signal) => [{ type: "text", text: name === "list_lanes" ? await thread.runTool(name, input, () => this.list(thread)) : await this.send(thread, name, input, signal) }],
     });
     let was: boolean | undefined;
     const stop = effect(() => {

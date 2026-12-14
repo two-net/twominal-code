@@ -105,7 +105,7 @@ export function aiServices({ host, store }: HostRun): WindowAi {
       if (!found) throw failure("This agent is not there any more.", "NotFound");
       const folder = workspaceFolders.peek()[0]?.path ?? product.paths.dataDir;
       try {
-        await agentHost().models.ask(found, folder, questionOf(request), (piece) => partOfPiece(piece).forEach((part) => host.ai.onPart(id, part)), signalOf(cancel));
+        await agentHost().models.ask(found, folder, request.extension, questionOf(request), (piece) => partOfPiece(piece).forEach((part) => host.ai.onPart(id, part)), signalOf(cancel));
       } catch (error) {
         if (error instanceof RequestStopped) throw cancelled();
         throw error instanceof RequestRefused ? failure(error.message, "Blocked") : error;

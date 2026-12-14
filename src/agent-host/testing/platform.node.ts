@@ -29,7 +29,7 @@ export let work: string;
 export let outside: string;
 /** What a test may change. */
 const usual = { useGit: true, signInCode: 0, signInProgram: undefined as { command: string; args: string[] } | undefined, trusted: true, startUntrusted: true };
-export const play = { ...usual, /** The agents that the user was asked about before they started. */ asked: [] as string[] };
+export const play = { ...usual, /** The agents that the user was asked about before they started. */ asked: [] as string[], /** What the user was told beside the threads. */ warned: [] as string[], /** Nothing can be added to transcripts. */ full: false };
 
 export function eachTestAnew(): void {
   beforeEach(() => {
@@ -41,7 +41,7 @@ export function eachTestAnew(): void {
     stored.clear();
     handoffs.clear();
     committed.clear();
-    Object.assign(play, usual, { asked: [] });
+    Object.assign(play, usual, { asked: [], warned: [], full: false });
   });
   afterEach(() => {
     for (const child of processes.values()) child.kill();
@@ -127,7 +127,10 @@ export const ipc = {
     }),
   transcriptList: async () => [...stored].flatMap(([id, { meta }]) => (meta ? [{ id, meta }] : [])),
   transcriptRead: async (id: string) => stored.get(id)?.log ?? "",
-  transcriptAppend: async (id: string, lines: string) => void stored.set(id, { ...stored.get(id), log: `${stored.get(id)?.log ?? ""}${lines}\n` }),
+  transcriptAppend: async (id: string, lines: string) => {
+    if (play.full) throw { code: "ENOSPC", message: "the disk is full" };
+    stored.set(id, { ...stored.get(id), log: `${stored.get(id)?.log ?? ""}${lines}\n` });
+  },
   transcriptWriteMeta: async (id: string, meta: unknown) => void stored.set(id, { log: "", ...stored.get(id), meta }),
   transcriptDelete: async (id: string) => void stored.delete(id),
   handoffList: async () => [...handoffs].map(([id, text]) => ({ id, path: `/handoffs/${id}.md`, text })),

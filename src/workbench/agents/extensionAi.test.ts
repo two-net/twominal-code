@@ -28,6 +28,7 @@ it("starts a tool server in its folder, and says where it cannot", () => {
 it("turns what an extension says to a model into what an agent takes", () => {
   const bytes = (text: string) => new TextEncoder().encode(text);
   const question = questionOf({
+    extension: "some.extension",
     messages: [
       { role: USER, name: "Ann", content: [{ type: "text", value: "Look" }, { type: "data", mime: "image/png", data: new Uint8Array([1, 2, 3]) }, { type: "data", mime: "application/json", data: bytes("{}") }, { type: "data", mime: "application/pdf", data: bytes("1234") }] },
       { role: USER + 1, content: [{ type: "call", id: "1", name: "look", input: {} }] },

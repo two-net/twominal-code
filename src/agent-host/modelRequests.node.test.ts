@@ -19,7 +19,7 @@ const COUNT: ModelTool = { name: "count", description: "Counts", schema: { type:
 
 async function ask(host: ReturnType<typeof newHost>, messages: ModelMessage[], tools: ModelTool[] = [], signal = new AbortController().signal): Promise<ModelPiece[]> {
   const pieces: ModelPiece[] = [];
-  await host.models.ask(scripted, work, { messages, tools }, (piece) => pieces.push(piece), signal);
+  await host.models.ask(scripted, work, "some.extension", { messages, tools }, (piece) => pieces.push(piece), signal);
   return pieces;
 }
 const textOf = (pieces: readonly ModelPiece[]) => pieces.map((piece) => (piece.type === "text" ? piece.text : `[${piece.type}]`)).join("");
@@ -83,7 +83,7 @@ describe("an agent as a language model", () => {
 
     const late = new AbortController();
     const pieces: ModelPiece[] = [];
-    const running = host.models.ask(scripted, work, { messages: [user("say begun\nwait 5000\nsay never")], tools: [] }, (piece) => (pieces.push(piece), late.abort()), late.signal);
+    const running = host.models.ask(scripted, work, "some.extension", { messages: [user("say begun\nwait 5000\nsay never")], tools: [] }, (piece) => (pieces.push(piece), late.abort()), late.signal);
     await expect(running).rejects.toBeInstanceOf(RequestStopped);
     expect(textOf(pieces)).toBe("begun");
     expect(textOf(await ask(host, [user("say still here")]))).toBe("still here");

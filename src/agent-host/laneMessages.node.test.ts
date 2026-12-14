@@ -65,6 +65,7 @@ describe("messages between lanes (HAR-8)", () => {
     expect(await prompt(one, 'sneak-use twominal-lanes send_message {"lane":"Nobody","message":"hi"}\nsneak-use twominal-lanes list_lanes {}')).toBeUndefined();
     expect(said(one)).toContain("failed: There is no lane “Nobody”.");
     expect(said(one)).toContain("used: You are Scripted-1.");
+    expect(of(one, "access")).toMatchObject([{ access: "tool", target: "send_message", input: { lane: "Scripted-2", message: "say yes" } }, { access: "tool", target: "list_lanes" }]);
   });
 
   it("are asked about once, and are in the transcript where nothing is asked", async () => {

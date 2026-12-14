@@ -30,6 +30,8 @@ export interface ModelTool {
   schema?: object;
 }
 export interface ModelRequest {
+  /** The id of the extension that asks, for the record of what agents do. */
+  extension: string;
   messages: ModelMessage[];
   tools?: ModelTool[];
   /** It has to use a tool. */

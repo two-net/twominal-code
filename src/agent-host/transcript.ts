@@ -70,11 +70,16 @@ export interface PermissionEntry extends EntryBase {
   option?: string;
 }
 
-/** Something the agent had this app do: read or write a file, run a command. */
+/** Something the agent had this app do: read or write a file, run a command, use a tool of the app's own. */
 export interface AccessEntry extends EntryBase {
   type: "access";
-  access: "read" | "write" | "terminal";
+  access: "read" | "write" | "terminal" | "tool";
+  /** The path, the command, or the name of the tool. */
   target: string;
+  /** What a tool got. */
+  input?: object;
+  /** The file it wanted to read is not there. */
+  absent?: true;
   error?: string;
 }
 
@@ -353,9 +358,13 @@ export class Transcript {
   }
 }
 
+/** What an agent does, not what it says. */
+const isAction = (record: Record_) => ("entry" in record ? ["tool", "permission", "access"].includes(record.entry.type) : "strayed" in record || "unasked" in record);
+
 /**
  * Collects records into log lines, joining the text of a message that streams
- * in, and hands them over at most once per `delay`.
+ * in, and hands them over at most once per `delay`. What the agent does is
+ * handed over at once, so that a crash cannot hide it (SEC-6).
  */
 export class TranscriptWriter {
   private pending: Record_[] = [];
@@ -373,7 +382,8 @@ export class TranscriptWriter {
     } else {
       this.pending.push(record);
     }
-    this.timer ??= setTimeout(() => this.flush(), this.delay);
+    if (isAction(record)) this.flush();
+    else this.timer ??= setTimeout(() => this.flush(), this.delay);
   }
 
   clear(): void {

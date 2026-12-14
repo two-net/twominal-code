@@ -205,7 +205,7 @@ export class LanguageModels {
     }
     const mustUseTool = options.toolMode === LanguageModelChatToolMode.Required;
     const work = async () => {
-      const request: ModelRequest = { messages: messages.map(fromMessage), mustUseTool, tools: options.tools?.map(({ name: tool, description, inputSchema }) => ({ name: tool, description, schema: inputSchema })) };
+      const request: ModelRequest = { extension: extension.id, messages: messages.map(fromMessage), mustUseTool, tools: options.tools?.map(({ name: tool, description, inputSchema }) => ({ name: tool, description, schema: inputSchema })) };
       const number = ++this.lastRequest;
       this.requests.set(number, (part) => answer.add(toPart(part)));
       try {

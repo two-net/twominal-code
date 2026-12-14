@@ -7,6 +7,7 @@ vi.mock("../editor-core/workspaceEdit", async () => (await import("./testing/pla
 
 import { openChanges } from "./changes";
 import type { AgentSession } from "./session";
+import { Transcript } from "./transcript";
 import { agent, entries, newHost, next, of, prompt, said, until } from "./testing/host.node";
 import { base, dropped, eachTestAnew, outside, play, processes, stored, work } from "./testing/platform.node";
 
@@ -130,7 +131,7 @@ describe("a workspace that is not trusted (SEC-2)", () => {
     await session.start();
     expect(session.problem.value?.message).toContain("was not started");
     const nobody = new AbortController().signal;
-    await expect(host.models.ask({ id: "scripted", name: "Scripted" }, work, { messages: [{ from: "user", parts: [{ type: "text", text: "say hi" }] }], tools: [] }, () => undefined, nobody)).rejects.toThrow("was not started");
+    await expect(host.models.ask({ id: "scripted", name: "Scripted" }, work, "some.extension", { messages: [{ from: "user", parts: [{ type: "text", text: "say hi" }] }], tools: [] }, () => undefined, nobody)).rejects.toThrow("was not started");
     await expect(host.listSessions("scripted", work)).rejects.toThrow("was not started");
     await expect(host.signIn("scripted", work, async () => undefined)).rejects.toThrow("was not started");
     expect(play.asked).toEqual(Array(5).fill("scripted"));
@@ -245,6 +246,7 @@ describe("permissions", () => {
     expect(said(thread)).toContain("refused: The user rejected this.");
     expect(said(thread)).toContain("read: hi");
     expect(said(thread)).toContain("refused (-32002)");
+    expect(of(thread, "access").map(({ access, target, absent }) => [access, basename(target), absent ?? false])).toEqual([["write", "a.txt", false], ["read", "a.txt", false], ["read", "missing.txt", true]]);
   });
 
   it("marks a change that the agent made without asking, where the mode says to ask", async () => {
@@ -407,6 +409,40 @@ describe("keeping threads", () => {
     expect(host.threads.value).toEqual([]);
   });
 
+  it("has every action on disk as soon as it is done, whatever the mode (SEC-6)", async () => {
+    const thread = newHost().create("scripted", work);
+    thread.setMode("bypass");
+    await prompt(thread, ["write a.txt one", "sneak-write b.txt two", "read a.txt", "read none.txt", "run echo hi", "sneak-run echo ho", "edit a.txt three", "delete b.txt", "told make", 'use twominal-lanes list_lanes {}'].join("\n"));
+    // Nobody flushed it, and the app may end now.
+    await vi.waitFor(() => expect(stored.get(thread.id)?.log).toContain("list_lanes"));
+    const log = stored.get(thread.id)!.log;
+    const read = new Transcript();
+    read.read(log);
+    const kept = read.items.map((item) => item.entry.value).filter((entry) => ["tool", "permission", "access"].includes(entry.type));
+    expect(kept.map((entry) => entry.id)).toEqual(entries(thread).flatMap((entry) => (["tool", "permission", "access"].includes(entry.type) ? [entry.id] : [])));
+    const all = kept.map((entry) => (entry.type === "access" ? `${entry.access} ${basename(entry.target)}` : entry.type === "permission" ? `${entry.decision} ${entry.command ?? entry.paths.map((path) => basename(path)).join()}` : entry.type === "tool" ? `call ${entry.call.kind}` : ""));
+    for (const one of ["allowed a.txt", "write a.txt", "allowed b.txt", "write b.txt", "read a.txt", "read none.txt", "allowed echo hi", "terminal echo hi", "allowed echo ho", "terminal echo ho", "call edit", "call delete", "call execute"]) expect(all).toContain(one);
+    await thread.flush();
+  });
+
+  it("loses nothing while nothing can be written, and says so once (SEC-6)", async () => {
+    const thread = newHost().create("scripted", work);
+    await prompt(thread, "say before");
+    await thread.flush();
+    play.full = true;
+    thread.setMode("bypass");
+    await prompt(thread, "write a.txt one\nsay during");
+    await prompt(thread, "write b.txt two");
+    await thread.flush();
+    expect(of(thread, "notice").filter(({ level }) => level === "error").map(({ text }) => text)).toEqual([expect.stringContaining("could not be saved: the disk is full")]);
+    expect(stored.get(thread.id)!.log).not.toContain("a.txt");
+    play.full = false;
+    await thread.flush();
+    const read = new Transcript();
+    read.read(stored.get(thread.id)!.log);
+    expect(read.items.map((item) => item.entry.value)).toEqual(entries(thread));
+  });
+
   it("does not keep a thread in which nothing was said", async () => {
     const host = newHost();
     const thread = host.create("scripted", work);
@@ -523,7 +559,7 @@ describe("a thread with a worktree (AP-7)", () => {
     expect([thread.status.value, thread.home, thread.folder]).toEqual(["idle", work, worktree.path]);
     // It has to be found again, though nothing was said yet.
     await thread.flush();
-    expect([...stored.values()]).toMatchObject([{ meta: { worktree } }]);
+    expect(stored.get(thread.id)).toMatchObject({ meta: { worktree } });
     thread.setMode("bypass");
     expect(await prompt(thread, "edit a.txt two\nrun pwd")).toBeUndefined();
     expect(readFileSync(join(worktree.path, "a.txt"), "utf8")).toBe("two");

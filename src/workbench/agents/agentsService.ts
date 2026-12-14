@@ -9,7 +9,9 @@ import type { AgentEntry } from "../../agent-host/catalog";
 import { installProblem, sentence } from "../../agent-host/problems";
 import type { AuthMethod, ToolServer } from "../../agent-host/protocol/types";
 import type { AgentSession } from "../../agent-host/session";
+import { SIDE_RECORD } from "../../agent-host/sideRecord";
 import type { RunInTerminal } from "../../agent-host/terminals";
+import { exists } from "../../agent-host/worktrees";
 import { os } from "../../base/os";
 import { basename, join, resolvePath } from "../../base/paths";
 import { errorMessage, isPlatformError, loginEnv, readTextFile, terminalDefaultShell, terminalKill, terminalSpawn, terminalWhich } from "../../platform/ipc";
@@ -169,6 +171,7 @@ function createHost(): AgentHost {
     runInTerminal,
     signInTerminal,
     log: (agent, line) => output(agent).appendLine(line),
+    warn: (text) => notifications.error(text),
   });
   host.catalog.resolve = async (value) => {
     if (!value.includes("${")) return value;
@@ -177,6 +180,15 @@ function createHost(): AgentHost {
     return resolveString(value, { folders, folder: folders[0], env, ...(env.HOME ? { userHome: env.HOME } : {}), config: (key) => configuration.get(key) });
   };
   return host;
+}
+
+/** Opens what agents did where there is no thread, for inline assist and for extensions (SEC-6). */
+export async function openSideRecord(): Promise<void> {
+  await agentHost().services.sideRecord.flush();
+  const { workspaceId, paths } = product;
+  const path = workspaceId && join(paths.dataDir, "workspaceStorage", workspaceId, "agents", `${SIDE_RECORD}.jsonl`);
+  if (!path || !(await exists(path))) return void notifications.info("Nothing is recorded in this workspace: no agent did anything for inline assist or for an extension.");
+  await editors.openFile(path, { preview: false });
 }
 
 // ---- Threads ----

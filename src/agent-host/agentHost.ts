@@ -3,7 +3,7 @@
 // (`AgentServices`) and shows what it has.
 
 import { computed, signal } from "@preact/signals";
-import { agentKillWindow, transcriptDelete, transcriptList } from "../platform/ipc";
+import { agentKillWindow, errorMessage, transcriptDelete, transcriptList } from "../platform/ipc";
 import { withAgent } from "./agentProcess";
 import { AssistSession } from "./assist";
 import { Catalog, type LaunchPlan } from "./catalog";
@@ -17,6 +17,7 @@ import { ProblemError, problemOf } from "./problems";
 import { KnownTexts } from "./recorder";
 import type { AgentConnection, AgentStoredSession, AuthMethod } from "./protocol/types";
 import { AgentSession, type AgentServices, type ThreadMeta } from "./session";
+import { SideRecord } from "./sideRecord";
 
 function isMeta(meta: Partial<ThreadMeta> | null): meta is ThreadMeta {
   return meta?.version === 1 && typeof meta.agent === "string" && typeof meta.folder === "string" && typeof meta.created === "number";
@@ -39,10 +40,11 @@ export class AgentHost {
   private readonly known = new KnownTexts();
   private readonly assists = new Set<AssistSession>();
 
-  constructor(services: Omit<AgentServices, "launchPlan" | "updateOf" | "laneServer">) {
+  constructor({ warn, ...services }: Omit<AgentServices, "launchPlan" | "updateOf" | "laneServer" | "sideRecord"> & { /** Tells the user about a problem that no thread can show. */ warn(text: string): void }) {
     const tools = new LaneTools(this.harness, this.messages, services.version);
     this.services = {
       ...services,
+      sideRecord: new SideRecord((error) => warn(`What agents do for inline assist and for extensions could not be recorded: ${errorMessage(error)}. Twominal Code keeps it and tries again as long as this window is open.`)),
       laneServer: (thread) => tools.serve(thread),
       launchPlan: (id, cwd) => this.launchPlan(id, cwd),
       updateOf: (id) => this.catalog.entry(id)?.update,
@@ -85,7 +87,7 @@ export class AgentHost {
     return thread;
   }
 
-  /** A short conversation about a part of a file (SRS AP-8). It is not a thread: it is in no list, and nothing of it is kept. */
+  /** A short conversation about a part of a file (SRS AP-8). It is not a thread: it is in no list, and only what the agent does is recorded. */
   assist(agentId: string, folder: string): AssistSession {
     const session = new AssistSession(this.name(agentId), agentId, folder, this.services, () => this.assists.delete(session));
     this.assists.add(session);
@@ -198,7 +200,7 @@ export class AgentHost {
 
   /** Writes what is not written yet of every thread. */
   async flush(): Promise<void> {
-    await Promise.all(this.all.peek().map((thread) => thread.flush()));
+    await Promise.all([...this.all.peek().map((thread) => thread.flush()), this.services.sideRecord.flush()]);
   }
 
   /** Ends every agent: the window closes. The threads stay. */

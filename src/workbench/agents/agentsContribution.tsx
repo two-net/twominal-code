@@ -31,7 +31,7 @@ import { AgentsPage, loadRegistry } from "./AgentsPage";
 import { chooseAnswerAction } from "./AnswerBar";
 import { acceptAssist, discardAssist, startAssistViews } from "./assist/AssistBox";
 import { ASSIST_AGENT_SETTING, startInlineAssist } from "./assist/inlineAssist";
-import { addCustomAgent, agentHost, AGENTS_VIEW_ID, agentsLocation, chooseToInstall, chooseToRemove, confirm, currentThread, forgetApprovals, LOCATION_SETTING, newThread, openAgentsPage, renameThread, resumeFromAgent, SERVERS_SETTING, setAgentsPage, showThread, signInToAgent, stepThread, surface, switchThread, waitingCount } from "./agentsService";
+import { addCustomAgent, agentHost, AGENTS_VIEW_ID, agentsLocation, chooseToInstall, chooseToRemove, confirm, currentThread, forgetApprovals, LOCATION_SETTING, newThread, openAgentsPage, openSideRecord, renameThread, resumeFromAgent, SERVERS_SETTING, setAgentsPage, showThread, signInToAgent, stepThread, surface, switchThread, waitingCount } from "./agentsService";
 import { registerChatCommands } from "./chatCommands";
 import { focusComposer } from "./Composer";
 import { activeFileAttachment, attach, pathAttachments, selectionAttachment, terminalAttachment, type Attachment } from "./context";
@@ -169,6 +169,7 @@ function registerCommands(): void {
   command("addCustom", "Add Custom Agent...", addCustomAgent);
   command("chooseTools", "Choose the Tools of Extensions...", chooseTools);
   command("resetToolServers", "Ask Again About This Workspace's Tool Servers", forgetApprovals);
+  command("openSideRecord", "Open the Record of Inline Assist and Extensions' Requests", openSideRecord);
   command("toggleFollow", "Follow the Agent in the Editor", toggleFollow, "twominal.agents.threadShown");
   command("stop", "Stop the Turn or the Wait", () => currentThread.peek() && agentHost().halt(currentThread.peek()!), "twominal.agents.threadShown");
   command("deleteThread", "Delete Thread...", onThread(deleteThread), thread);

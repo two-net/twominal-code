@@ -7,8 +7,9 @@ import { Emitter } from "../base/event";
 import { hunksOf } from "../base/lines";
 import { basename, isEqualOrParent, join, relative } from "../base/paths";
 import { currentText, presentText, replaceFileText } from "../editor-core/workspaceEdit";
-import { realPaths, transcriptAppend, transcriptRead, transcriptWriteMeta, errorMessage, isPlatformError } from "../platform/ipc";
+import { realPaths, transcriptRead, transcriptWriteMeta, errorMessage, isPlatformError } from "../platform/ipc";
 import { closeRun, inText, newRun, openConnection, placeOf, type Run } from "./agentProcess";
+import { AppendLog } from "./appendLog";
 import { changesFiles, operationOf, resolveTargets, type Boundary, type Operation, type Target } from "./operations";
 import { framed } from "./laneText";
 import { asksFor, serveExtensionTools, type ExtensionTool, type ExtensionTools } from "./extensionTools";
@@ -38,6 +39,7 @@ import {
 } from "./protocol/types";
 import { ChangeRecorder, type KnownTexts, type ToldDiff, type Version } from "./recorder";
 import { Review } from "./review";
+import type { SideRecord } from "./sideRecord";
 import { AgentTerminals, type RunInTerminal } from "./terminals";
 import { Transcript, TranscriptWriter, type AccessEntry, type PermissionEntry, type PermissionMode, type Sender, type TurnEntry } from "./transcript";
 import { exists, type Worktree } from "./worktrees";
@@ -64,6 +66,8 @@ export interface AgentServices {
   /** Runs an agent's own sign-in where the user can answer it. Resolves with its exit code. */
   signInTerminal(title: string, program: { command: string; args: string[]; env: Record<string, string>; cwd: string }): Promise<number | null>;
   log(agent: string, line: string): void;
+  /** Keeps what agents do where there is no thread (SEC-6). */
+  sideRecord: SideRecord;
   /** The tools for other lanes, for the agent that a thread starts now (SRS HAR-8). */
   laneServer(thread: AgentSession): Promise<OwnServer>;
   /** The tools that extensions have for agents (SRS EXT-15). */
@@ -208,6 +212,7 @@ export class AgentSession {
   private readonly writer: TranscriptWriter;
   private metaTimer: ReturnType<typeof setTimeout> | undefined;
   private writes: Promise<void> = Promise.resolve();
+  private readonly log: AppendLog;
   private readonly terminals: AgentTerminals;
   private readonly recorder: ChangeRecorder;
   private plan: LaunchPlan | undefined;
@@ -258,7 +263,10 @@ export class AgentSession {
     this.worktree.value = meta.worktree;
     this.kept = !isNew;
     this.loaded.value = isNew;
-    this.writer = new TranscriptWriter((lines) => this.write(() => transcriptAppend(id, lines)));
+    this.log = new AppendLog(id, (error) =>
+      this.transcript.notice("error", `What happens in this thread could not be saved: ${errorMessage(error)}. Twominal Code keeps it and tries again as long as this window is open.`),
+    );
+    this.writer = new TranscriptWriter((lines) => this.write(() => this.log.append(lines)));
     this.transcript.onRecord = (record) => this.writer.add(record);
     this.terminals = new AgentTerminals(services.runInTerminal, (record) => this.transcript.keepTerminal(record));
     this.recorder = new ChangeRecorder(id, this.transcript.changes, known, {
@@ -1294,11 +1302,16 @@ export class AgentSession {
         const { title, targets, text } = await request(running.signal);
         await this.demand({ kind: "other", title, targets, input }, text ? [{ type: "content", part: { type: "text", text } }] : [], running.signal);
       }
-      return await use(running.signal);
+      return await this.runTool(name, input, () => use(running.signal));
     } finally {
       this.toolRuns.delete(running);
       signal.removeEventListener("abort", stop);
     }
+  }
+
+  /** Runs a tool that this app has for agents, and records it (SEC-6). Whether the agent may use it is settled before. */
+  runTool<T>(name: string, input: object, work: () => Promise<T> | T): Promise<T> {
+    return this.access("tool", name, work, input);
   }
 
   /** Asks on the agent's behalf, when it did something without asking first. */
@@ -1309,14 +1322,16 @@ export class AgentSession {
     if (decision !== "allowed") throw new Error(decision === "rejected" ? "The user rejected this." : "The turn was cancelled.");
   }
 
-  private async access<T>(access: AccessEntry["access"], target: string, work: () => Promise<T>): Promise<T> {
+  private async access<T>(access: AccessEntry["access"], target: string, work: () => Promise<T> | T, input?: object): Promise<T> {
+    const entry = { type: "access", access, target, ...(input && Object.keys(input).length ? { input } : {}) } as const;
     try {
       const result = await work();
-      this.transcript.add({ type: "access", access, target });
+      this.transcript.add(entry);
       return result;
     } catch (error) {
       // Agents look whether a file is there by reading it. That it is not is an answer, not a problem.
-      if (access !== "read" || !isPlatformError(error, "ENOENT")) this.transcript.add({ type: "access", access, target, error: errorMessage(error) });
+      const absent = access === "read" && isPlatformError(error, "ENOENT");
+      this.transcript.add({ ...entry, ...(absent ? { absent } : { error: errorMessage(error) }) });
       throw error;
     }
   }
@@ -1343,6 +1358,8 @@ export class AgentSession {
     // What the last tool calls changed may still be found out.
     await this.recorder.settled();
     write();
+    // Also what could not be written before.
+    this.write(() => this.log.append());
     await this.writes;
   }
 
@@ -1351,6 +1368,7 @@ export class AgentSession {
     this.stop();
     await this.recorder.settled();
     this.writer.clear();
+    this.log.clear();
     clearTimeout(this.metaTimer);
     await this.writes;
   }

@@ -7,7 +7,7 @@
 //!
 //! The agent host writes and reads both; this module does not look inside.
 
-use std::fs::OpenOptions;
+use std::fs::{File, OpenOptions};
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 
@@ -54,15 +54,27 @@ fn list(dir: &Path) -> Vec<Thread> {
 
 /// Adds lines. One that a crash cut short is ended first, so that only it is lost.
 fn append(dir: &Path, thread: &str, lines: &str) -> Result<()> {
+    append_with(dir, thread, lines, |file, out| file.write_all(out))
+}
+
+/// If writing fails half way, nothing is added: whoever asked tries again, and
+/// then no line is there twice.
+fn append_with(
+    dir: &Path,
+    thread: &str,
+    lines: &str,
+    write: impl FnOnce(&mut File, &[u8]) -> std::io::Result<()>,
+) -> Result<()> {
     let path = file(dir, thread, "jsonl")?;
     std::fs::create_dir_all(dir)?;
     let mut file = OpenOptions::new()
         .create(true)
         .read(true)
         .append(true)
-        .open(path)?;
+        .open(&path)?;
+    let before = file.metadata()?.len();
     let mut out = String::with_capacity(lines.len() + 2);
-    if file.metadata()?.len() > 0 {
+    if before > 0 {
         file.seek(SeekFrom::End(-1))?;
         let mut last = [0u8];
         file.read_exact(&mut last)?;
@@ -75,7 +87,17 @@ fn append(dir: &Path, thread: &str, lines: &str) -> Result<()> {
         out.push('\n');
     }
     // In one write, so that lines of two writers cannot mix.
-    file.write_all(out.as_bytes())?;
+    if let Err(error) = write(&mut file, out.as_bytes()) {
+        // A file that is open for adding cannot be cut on Windows.
+        let cut = OpenOptions::new()
+            .write(true)
+            .open(&path)
+            .and_then(|file| file.set_len(before));
+        if let Err(e) = cut {
+            log::warn!("cannot cut {} back: {e}", path.display());
+        }
+        return Err(error.into());
+    }
     Ok(())
 }
 
@@ -206,6 +228,23 @@ mod tests {
         assert_eq!(
             read(dir.path(), "t").unwrap(),
             "{\"a\":1}\n{\"a\":\n{\"a\":3}\n"
+        );
+    }
+
+    #[test]
+    fn lines_that_fail_half_way_are_not_there_twice_after_a_second_try() {
+        let dir = tempfile::tempdir().unwrap();
+        append(dir.path(), "t", "{\"a\":1}").unwrap();
+        append_with(dir.path(), "t", "{\"a\":2}\n{\"a\":3}", |file, out| {
+            file.write_all(&out[..10])?;
+            Err(std::io::ErrorKind::StorageFull.into())
+        })
+        .unwrap_err();
+        assert_eq!(read(dir.path(), "t").unwrap(), "{\"a\":1}\n");
+        append(dir.path(), "t", "{\"a\":2}\n{\"a\":3}").unwrap();
+        assert_eq!(
+            read(dir.path(), "t").unwrap(),
+            "{\"a\":1}\n{\"a\":2}\n{\"a\":3}\n"
         );
     }
 

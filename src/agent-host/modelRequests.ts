@@ -1,7 +1,8 @@
 // The user's agents as language models for extensions (SRS EXT-15, A2: this
 // app has no access to models itself). An extension's request is a short
 // conversation with an agent that may read in the workspace and do nothing
-// else. It is not a thread: it is in no list, and nothing of it is kept.
+// else. It is not a thread: it is in no list, and nothing that was said is
+// kept. What the agent does is recorded (`sideRecord.ts`).
 //
 // An extension can give tools along that it runs itself. The agent gets them
 // in a tool server of this app's own (`ownServer.ts`). Its call ends the
@@ -18,8 +19,9 @@ import { endedProblem, ProblemError, problemOf } from "./problems";
 import { askingMode } from "./profiles";
 import type { LaunchPlan } from "./catalog";
 import type { AgentRequests, ConfigOption, SessionEvent, ToolCall } from "./protocol/types";
-import { onlyReads, readInside } from "./readOnly";
+import { onlyReads } from "./readOnly";
 import type { AgentServices } from "./session";
+import { SideActions } from "./sideRecord";
 import { Transcript } from "./transcript";
 
 /** An agent that nobody asks anything is ended after this. */
@@ -60,6 +62,8 @@ class Conversation {
 
   constructor(
     private readonly boundary: () => Boundary,
+    /** For the record. */
+    readonly actions: SideActions,
     private readonly onClose: () => void,
   ) {}
 
@@ -73,6 +77,7 @@ class Conversation {
 
   /** The agent calls a tool of the extension's. */
   call(name: string, input: object, signal: AbortSignal): Promise<ToolAnswer> {
+    this.actions.used(name);
     const id = `${this.sessionId}:${++this.calls}`;
     return new Promise((resolve, reject) => {
       this.held.set(id, { told: false, resolve, reject });
@@ -129,12 +134,19 @@ class Conversation {
 
   onEvent(event: SessionEvent): void {
     if (event.type === "message" && event.role === "agent" && event.part.type === "text") this.tell({ type: "text", text: event.part.text });
-    else if (event.type === "tool") this.transcript.tool(event.patch);
-    else if (event.type === "turn" && event.state === "idle") this.finish(event.stopReason === "refusal" ? new RequestRefused("The agent refused to answer.") : undefined);
+    else if (event.type === "tool") {
+      this.transcript.tool(event.patch);
+      if (event.patch.status === "completed" || event.patch.status === "failed") this.record(this.transcript.toolCall(event.patch.id)!);
+    } else if (event.type === "turn" && event.state === "idle") this.finish(event.stopReason === "refusal" ? new RequestRefused("The agent refused to answer.") : undefined);
     else if (event.type === "turn" && event.state === "failed") this.finish(event.error);
+  }
+  private record(call: ToolCall): void {
+    // A tool of the extension's is on the record when it is used.
+    if (!this.isOwnTool(call)) this.actions.ended(call);
   }
   finish(error?: Error): void {
     this.over ??= error ? { error } : {};
+    for (const call of this.transcript.openCalls()) this.record(call);
     this.end?.(error);
   }
 
@@ -143,7 +155,11 @@ class Conversation {
     this.transcript.tool(tool);
     const call: ToolCall = this.transcript.toolCall(tool.id)!;
     const { allow } = choicesOf(options, call.kind);
-    if (allow && (this.isOwnTool(call) || (await onlyReads(await operationOf(call, this.boundary()))))) return allow.id;
+    if (allow && this.isOwnTool(call)) return allow.id;
+    const operation = await operationOf(call, this.boundary());
+    const allowed = allow !== undefined && (await onlyReads(operation));
+    this.actions.answered(tool.id, operation, allowed);
+    if (allowed) return allow.id;
     return (options.find((option) => option.kind === "reject_once") ?? options.find((option) => option.kind === "reject_always"))?.id;
   }
   private isOwnTool({ title, kind, content, rawInput }: ToolCall): boolean {
@@ -154,6 +170,7 @@ class Conversation {
   close(): void {
     clearTimeout(this.holding);
     this.server?.close();
+    for (const call of this.transcript.openCalls()) this.record(call);
     for (const { reject } of this.held.values()) reject(new Error("The request is over."));
     this.held.clear();
     this.onClose();
@@ -213,11 +230,22 @@ class ModelAgent {
     const refuse = () => {
       throw new Error("Nothing is changed or run from here. Only give the answer.");
     };
+    const actionsOf = (sessionId: string) => {
+      const conversation = this.of(sessionId);
+      if (!conversation) throw new Error("The request is over.");
+      return conversation.actions;
+    };
     return {
       permission: async (request) => this.of(request.sessionId)?.permission(request),
-      readTextFile: async (request) => (await readInside(request, this.boundary())).text,
-      writeTextFile: async () => refuse(),
-      createTerminal: async () => refuse(),
+      readTextFile: async (request) => (await actionsOf(request.sessionId).read(request)).text,
+      writeTextFile: async ({ sessionId, path }) => {
+        await actionsOf(sessionId).refuse({ path });
+        return refuse();
+      },
+      createTerminal: async ({ sessionId, command, args }) => {
+        await actionsOf(sessionId).refuse({ command: [command, ...args].join(" ") });
+        return refuse();
+      },
       terminalOutput: refuse,
       waitForTerminal: async () => refuse(),
       killTerminal: refuse,
@@ -232,9 +260,10 @@ class ModelAgent {
     if (change) await this.run.connection!.setOption(conversation.sessionId, change.option, change.target);
   }
 
-  private async open(question: ModelQuestion): Promise<Conversation> {
+  private async open(question: ModelQuestion, asker: string): Promise<Conversation> {
     clearTimeout(this.idle);
-    const conversation = new Conversation(this.boundary, () => {
+    const actions = new SideActions(this.services.sideRecord, this.agent.name, asker, this.boundary);
+    const conversation = new Conversation(this.boundary, actions, () => {
       this.conversations.delete(conversation);
       const { connection } = this.run;
       if (conversation.sessionId && connection && !this.run.stopping) {
@@ -266,8 +295,8 @@ class ModelAgent {
   }
 
   /** Starting an agent takes a while. Whoever stops the request does not wait for that. */
-  private opened(question: ModelQuestion, signal: AbortSignal): Promise<Conversation> {
-    const opening = this.open(question);
+  private opened(question: ModelQuestion, asker: string, signal: AbortSignal): Promise<Conversation> {
+    const opening = this.open(question, asker);
     return new Promise((resolve, reject) => {
       const stop = () => {
         reject(new RequestStopped());
@@ -279,12 +308,12 @@ class ModelAgent {
     });
   }
 
-  async ask(question: ModelQuestion, listener: Listener, signal: AbortSignal): Promise<void> {
+  async ask(question: ModelQuestion, asker: string, listener: Listener, signal: AbortSignal): Promise<void> {
     const { results, more } = resultsIn(question);
     let conversation = [...this.conversations].find((one) => one.waitsFor(results.keys()));
     try {
       if (conversation) conversation.answer(results, more);
-      else conversation = await this.opened(question, signal);
+      else conversation = await this.opened(question, asker, signal);
       await conversation.listen(listener, signal);
     } catch (error) {
       if (error instanceof RequestStopped || error instanceof RequestRefused) throw error;
@@ -313,15 +342,15 @@ export class ModelRequests {
 
   constructor(private readonly services: AgentServices) {}
 
-  /** Asks an agent. What it says comes piece by piece; done when the answer is whole. */
-  async ask(agent: { id: string; name: string }, folder: string, question: ModelQuestion, listener: Listener, signal: AbortSignal): Promise<void> {
+  /** Asks an agent for an extension, `asker`. What it says comes piece by piece; done when the answer is whole. */
+  async ask(agent: { id: string; name: string }, folder: string, asker: string, question: ModelQuestion, listener: Listener, signal: AbortSignal): Promise<void> {
     const key = JSON.stringify([agent.id, folder]);
     let running = this.agents.get(key);
     if (!running) {
       const started: ModelAgent = (running = new ModelAgent(agent, folder, this.services, () => this.agents.get(key) === started && this.agents.delete(key)));
       this.agents.set(key, started);
     }
-    await running.ask(question, listener, signal);
+    await running.ask(question, asker, listener, signal);
   }
 
   stop(): void {

@@ -85,6 +85,26 @@ describe("writing a transcript", () => {
     vi.advanceTimersByTime(5000);
     expect(written.length).toBe(1);
   });
+
+  it("does not wait with what the agent does, nor change the order (SEC-6)", () => {
+    const written: string[] = [];
+    const transcript = new Transcript();
+    const writer = new TranscriptWriter((lines) => written.push(...lines.split("\n").map((line) => Object.entries(JSON.parse(line) as { entry?: { type: string } }).map(([key, value]) => (key === "entry" ? value!.type : key)).join())));
+    transcript.onRecord = (record) => writer.add(record);
+    transcript.message({ type: "message", role: "agent", part: { type: "text", text: "I" } });
+    expect(written).toEqual([]);
+    transcript.tool({ id: "t", title: "Write", kind: "edit" });
+    expect(written).toEqual(["agent", "tool"]);
+    transcript.add({ type: "permission", title: "Write", kind: "edit", paths: [], outside: [], decision: "allowed", by: "mode", mode: "bypass" });
+    transcript.add({ type: "access", access: "write", target: "/a" });
+    transcript.unasked("t");
+    expect(written.slice(2)).toEqual(["permission", "access", "id,unasked"]);
+    // What comes in piece by piece waits.
+    transcript.tool({ id: "t", content: [] });
+    expect(written).toHaveLength(5);
+    vi.advanceTimersByTime(1000);
+    expect(written).toHaveLength(6);
+  });
 });
 
 describe("the output of a command", () => {

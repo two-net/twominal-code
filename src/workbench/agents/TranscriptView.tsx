@@ -10,6 +10,7 @@ import type { ContentPart, ToolCall, ToolContent, ToolKind, ToolStatus } from ".
 import type { AgentSession } from "../../agent-host/session";
 import type { AccessEntry, Entry, Item, PermissionEntry, Sender, ToolEntry, TurnEntry } from "../../agent-host/transcript";
 import { PERMISSION_MODES } from "../../agent-host/permissions";
+import { asksFor } from "../../agent-host/extensionTools";
 import { Codicon } from "../ui/labels";
 import { fileOfLink, senderText } from "./agentText";
 import { openLink, openPath } from "./agentsService";
@@ -516,7 +517,13 @@ function PermissionLine({ entry, thread }: { entry: PermissionEntry; thread: Age
   );
 }
 
-const ACCESS = { read: "Read", write: "Wrote", terminal: "Ran" } as const;
+const ACCESS: Record<AccessEntry["access"], { icon: string; did: string; could: string }> = {
+  read: { icon: "eye", did: "Read", could: "read" },
+  write: { icon: "edit", did: "Wrote", could: "write" },
+  terminal: { icon: "terminal", did: "Ran", could: "run" },
+  tool: { icon: "tools", did: "Used", could: "use" },
+};
+const INPUT_LIMIT = 300;
 
 /** A tool call just before already says it: the entry is for the record. */
 function coveredByCall(entry: AccessEntry, index: number, thread: AgentSession): boolean {
@@ -526,19 +533,25 @@ function coveredByCall(entry: AccessEntry, index: number, thread: AgentSession):
     if (other.type === "user") return false;
     if (other.type !== "tool") continue;
     const { call } = other;
-    if (entry.access === "terminal" ? call.kind === "execute" : call.locations.some((l) => l.path === entry.target) || call.content.some((c) => c.type === "diff" && c.path === entry.target)) return true;
+    if (entry.access === "tool") {
+      if (asksFor({ title: call.title, input: call.rawInput }, entry.target, entry.input ?? {})) return true;
+    } else if (entry.access === "terminal" ? call.kind === "execute" : call.locations.some((l) => l.path === entry.target) || call.content.some((c) => c.type === "diff" && c.path === entry.target)) return true;
   }
   return false;
 }
 
 function AccessLine({ entry, thread }: { entry: AccessEntry; thread: AgentSession }) {
+  const { access, target, absent, error } = entry;
+  const { icon, did, could } = ACCESS[access];
+  const input = entry.input ? JSON.stringify(entry.input) : "";
   return (
     <div class="agent-entry agent-record">
-      <Codicon name={entry.error ? "error" : entry.access === "terminal" ? "terminal" : entry.access === "write" ? "edit" : "eye"} />
+      <Codicon name={error ? "error" : icon} />
       <span>
-        {entry.error ? `Could not ${{ read: "read", write: "write", terminal: "run" }[entry.access]} ` : `${ACCESS[entry.access]} `}
-        <ExactText text={entry.access === "terminal" ? entry.target : thread.shortPath(entry.target)} />
-        {entry.error && `: ${entry.error}`}
+        {error ? `Could not ${could} ` : absent ? "Looked for " : `${did} `}
+        <ExactText text={access === "read" || access === "write" ? thread.shortPath(target) : input ? `${target} ${input.slice(0, INPUT_LIMIT)}${input.length > INPUT_LIMIT ? "…" : ""}` : target} />
+        {absent && ", which is not there"}
+        {error && `: ${error}`}
       </span>
     </div>
   );

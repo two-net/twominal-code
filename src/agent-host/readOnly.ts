@@ -5,8 +5,11 @@ import { currentText } from "../editor-core/workspaceEdit";
 import { resolveTargets, type Boundary, type Operation } from "./operations";
 
 /** A file outside the workspace that may be read all the same. */
-type Also = (path: string) => Promise<boolean>;
+export type Also = (path: string) => Promise<boolean>;
 const none: Also = async () => false;
+
+/** It may not be read from here. */
+export class NotInsideError extends Error {}
 
 /** Whether reading in the workspace is all that it is. */
 export async function onlyReads({ kind, command, targets }: Operation, also = none): Promise<boolean> {
@@ -19,7 +22,7 @@ export async function onlyReads({ kind, command, targets }: Operation, also = no
 export async function readInside({ path, line, limit }: { path: string; line?: number; limit?: number }, boundary: Boundary, also = none): Promise<{ file: string; text: string }> {
   const [target] = await resolveTargets([path], boundary);
   if (!target) throw new Error("The path is empty.");
-  if (target.outside && !(await also(path))) throw new Error("Only files of the workspace can be read from here.");
+  if (target.outside && !(await also(path))) throw new NotInsideError("Only files of the workspace can be read from here.");
   const text = await currentText(target.file);
   if (line === undefined && limit === undefined) return { file: target.file, text };
   const start = Math.max(1, line ?? 1) - 1;

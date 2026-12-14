@@ -496,6 +496,18 @@ describe("a long transcript", () => {
     draw(<TranscriptView thread={thread} />);
     expect([...root.querySelectorAll(".agent-record")].map((e) => e.textContent)).toEqual(["Could not write a.ts: disk full", "Read b.ts"]);
   });
+
+  it("shows the app's own tools that the agent did not tell of, and files that were not there (SEC-6)", () => {
+    const thread = fakeThread();
+    thread.transcript.tool({ id: "1", title: "mcp__twominal-lanes__send_message", kind: "other", status: "completed", rawInput: { lane: "A", message: "hi" } });
+    thread.transcript.add({ type: "access", access: "tool", target: "send_message", input: { lane: "A", message: "hi" } });
+    thread.transcript.add({ type: "access", access: "tool", target: "send_message", input: { lane: "B", message: "hi" } });
+    thread.transcript.add({ type: "access", access: "tool", target: "list_lanes" });
+    thread.transcript.add({ type: "access", access: "tool", target: "count", error: "no" });
+    thread.transcript.add({ type: "access", access: "read", target: "/work/none.ts", absent: true });
+    draw(<TranscriptView thread={thread} />);
+    expect([...root.querySelectorAll(".agent-record")].map((e) => e.textContent)).toEqual(['Used send_message {"lane":"B","message":"hi"}', "Used list_lanes", "Could not use count: no", "Looked for none.ts, which is not there"]);
+  });
 });
 
 describe("the composer", () => {

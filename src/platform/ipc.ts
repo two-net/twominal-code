@@ -76,6 +76,14 @@ export const recentAdd = (path: string, kind: Recent["kind"]) => invoke<void>("r
 export const recentRemove = (path: string) => invoke<void>("recent_remove", { path });
 export const recentClear = () => invoke<void>("recent_clear");
 
+// ---- What the workbench keeps for every window ----
+
+export const appStateRead = () => invoke<Record<string, unknown>>("app_state_read");
+/** Null takes it away. */
+export const appStateWrite = (key: string, value: unknown) => invoke<void>("app_state_write", { key, value: value ?? null });
+/** `window` is the label of the one that changed it. */
+export const onAppStateChanged = (listener: (changed: { window: string; key: string; value: unknown }) => void) => listen<{ window: string; key: string; value: unknown }>("app-state-changed", ({ payload }) => listener(payload));
+
 // ---- Files ----
 
 export interface Stat {

@@ -67,6 +67,7 @@ import { startFileIndex } from "./workbench/quickinput/fileIndex";
 import { startSearch } from "./workbench/search/searchContribution";
 import { startPreferences, startUserPreferences } from "./workbench/preferences/preferencesContribution";
 import { loadWorkspaceState, restoreEditors, restoreLayout, restoreMemento, restoreSearchInputs, startSession } from "./workbench/session/session";
+import { startAppState } from "./workbench/session/appState";
 import { announceRecovery, openStartupFiles } from "./workbench/window/windowContribution";
 import { startTerminal } from "./workbench/terminal/terminalContribution";
 import { startAccounts } from "./workbench/accounts/accountsContribution";
@@ -129,7 +130,7 @@ export async function start(): Promise<void> {
   startMotion();
   startThemes();
   splash.stage(t("Restoring the session"));
-  const saved = await loadWorkspaceState();
+  const [saved] = await Promise.all([loadWorkspaceState(), startAppState(context.label).catch((err) => mainLog.error(`Cannot read what is kept for every window: ${err?.message ?? err}`))]);
   restoreMemento(saved);
 
   startTrustViews();

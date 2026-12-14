@@ -18,6 +18,7 @@ import { notifications } from "../notifications/notifications";
 import { mainLog } from "../output/output";
 import { product } from "../product";
 import { quickInput } from "../quickinput/quickinput";
+import { appState } from "../session/appState";
 import { workspaceMemento } from "../session/session";
 import { loadChosenFileIcons } from "../themes/fileIcons";
 import { loadChosenThemes } from "../themes/themeService";
@@ -232,16 +233,11 @@ export async function setEnabled(entry: ExtensionEntry, enabled: boolean, where:
 
 const DAY = 24 * 60 * 60 * 1000;
 /** When the registry was last asked, and what it said: for all windows. */
-const CHECKED_KEY = "twominal.extensions.updates";
 export const checkingUpdates = signal(false);
 
 function lastCheck(): { at: number; updates: unknown } {
-  try {
-    const saved = JSON.parse(localStorage.getItem(CHECKED_KEY) ?? "{}") as { at?: unknown; updates?: unknown };
-    return { at: typeof saved.at === "number" ? saved.at : 0, updates: saved.updates };
-  } catch {
-    return { at: 0, updates: undefined };
-  }
+  const { at, updates } = (appState.get("extensionUpdates") ?? {}) as { at?: unknown; updates?: unknown };
+  return { at: typeof at === "number" ? at : 0, updates };
 }
 
 const fromRegistry = () => extensionCatalog.entries.peek().filter((entry) => entry.installed.source.kind === "registry");
@@ -256,7 +252,7 @@ export async function checkForUpdates(): Promise<number> {
     for (const { id, reason } of failed) mainLog.warn(`Cannot look for updates of ${id}: ${reason}`);
     // Nothing answered: there may be no network now. The next window tries again.
     if (asked && failed.length >= asked) throw new Error(failed[0].reason);
-    localStorage.setItem(CHECKED_KEY, JSON.stringify({ at: Date.now(), updates: extensionCatalog.knownUpdates() }));
+    appState.set("extensionUpdates", { at: Date.now(), updates: extensionCatalog.knownUpdates() });
     return extensionCatalog.entries.peek().filter((entry) => entry.update).length;
   } finally {
     checkingUpdates.value = false;

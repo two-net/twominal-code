@@ -18,10 +18,13 @@ import { addFolders, newWorkspaceText, removeFolders, rewriteForNewLocation, WOR
 
 const FILTERS = [{ name: t("Code Workspace"), extensions: [WORKSPACE_EXTENSION] }];
 
+/** The folder in the app's data folder by which the Rust side knows an untitled workspace. It is a name on the disk, the same in every language. */
+const UNTITLED_WORKSPACES = "Workspaces";
+
 /** A new file for an untitled workspace, in the app's data folder. */
 function untitledWorkspacePath(): string {
   const id = `${Date.now()}${Math.floor(Math.random() * 1000)}`;
-  return join(product.paths.dataDir, t("Workspaces"), id, `workspace.${WORKSPACE_EXTENSION}`);
+  return join(product.paths.dataDir, UNTITLED_WORKSPACES, id, `workspace.${WORKSPACE_EXTENSION}`);
 }
 
 /** Switches this window to `file`, keeping its editors, layout and unsaved changes. */

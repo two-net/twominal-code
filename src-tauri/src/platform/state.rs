@@ -1,6 +1,7 @@
 //! The app's own state on disk, `<data>/state.json`: the recently opened
-//! folders and files, the windows to reopen at the next launch, and whether
-//! the first-run setup (importing from VS Code) was done.
+//! folders and files, the windows to reopen at the next launch, whether the
+//! first-run setup (importing from VS Code) was done, and what the workbench
+//! keeps for every window (`workbench`, by `src/workbench/session/appState.ts`).
 //!
 //! Keys this build does not know are kept as they are, so an older build does
 //! not drop what a newer one wrote. Writes are atomic.
@@ -11,7 +12,7 @@ use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
-use tauri::State;
+use tauri::{AppHandle, Emitter, State, WebviewWindow};
 
 use super::fs::atomic_write;
 
@@ -74,6 +75,9 @@ struct AppState {
     /// The first-run setup was finished or set aside.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     first_run_completed: bool,
+    /// What the workbench keeps for every window, as it gave it.
+    #[serde(default, skip_serializing_if = "Map::is_empty")]
+    workbench: Map<String, Value>,
     #[serde(flatten)]
     other: Map<String, Value>,
 }
@@ -186,6 +190,28 @@ impl StateStore {
         }
     }
 
+    /// What the workbench keeps for every window.
+    pub fn workbench(&self) -> Map<String, Value> {
+        self.lock().workbench.clone()
+    }
+
+    /// Keeps `value` for the workbench; null takes it away. Returns whether
+    /// that changed anything.
+    pub fn set_workbench(&self, key: &str, value: Value) -> bool {
+        let mut state = self.lock();
+        let before = state.workbench.get(key).unwrap_or(&Value::Null);
+        if *before == value {
+            return false;
+        }
+        if value.is_null() {
+            state.workbench.remove(key);
+        } else {
+            state.workbench.insert(key.into(), value);
+        }
+        self.save(&state);
+        true
+    }
+
     pub fn clear_recent(&self) {
         let mut state = self.lock();
         state.recently_opened.clear();
@@ -207,6 +233,35 @@ pub fn first_run_complete(store: State<'_, StateStore>) {
 #[tauri::command]
 pub fn recent_list(store: State<'_, StateStore>) -> Vec<Recent> {
     store.recent()
+}
+
+const CHANGED_EVENT: &str = "app-state-changed";
+
+/// Tells every window of a change. The one that made it knows its own.
+#[derive(Clone, Serialize)]
+struct Changed {
+    window: String,
+    key: String,
+    value: Value,
+}
+
+#[tauri::command]
+pub fn app_state_read(store: State<'_, StateStore>) -> Map<String, Value> {
+    store.workbench()
+}
+
+#[tauri::command]
+pub fn app_state_write(
+    app: AppHandle,
+    window: WebviewWindow,
+    store: State<'_, StateStore>,
+    key: String,
+    value: Value,
+) {
+    if store.set_workbench(&key, value.clone()) {
+        let window = window.label().to_owned();
+        let _ = app.emit(CHANGED_EVENT, Changed { window, key, value });
+    }
 }
 
 #[cfg(test)]
@@ -242,6 +297,24 @@ mod tests {
         let saved: Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
         assert_eq!(saved["windows"][0]["x"], 1);
         assert_eq!(saved["recentlyOpened"][0]["path"], "/a");
+    }
+
+    #[test]
+    fn what_the_workbench_keeps_is_readable_and_can_be_taken_away() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("state.json");
+        let store = StateStore::load(file.clone());
+        let commands = serde_json::json!(["a", "b"]);
+        assert!(store.set_workbench("recentCommands", commands.clone()));
+        assert!(!store.set_workbench("recentCommands", commands.clone()));
+        let saved = std::fs::read_to_string(&file).unwrap();
+        assert!(saved.contains("\"workbench\": {\n    \"recentCommands\": [\n"));
+
+        let reloaded = StateStore::load(file.clone());
+        assert_eq!(reloaded.workbench()["recentCommands"], commands);
+        assert!(reloaded.set_workbench("recentCommands", Value::Null));
+        assert!(!reloaded.set_workbench("recentCommands", Value::Null));
+        assert!(StateStore::load(file).workbench().is_empty());
     }
 
     #[test]

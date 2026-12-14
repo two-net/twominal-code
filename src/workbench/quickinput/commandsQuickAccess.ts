@@ -6,6 +6,7 @@ import { focusContext } from "../context";
 import { keybindingLabel } from "../keybindings/defaults";
 import { fuzzyMatch } from "../../base/filters";
 import { monacoPaletteCommands, paletteCommands } from "../menus";
+import { appState } from "../session/appState";
 import {
   acceptQuickInput,
   contextBeforeQuickInput,
@@ -31,39 +32,14 @@ export function registerCommandSource(source: CommandSource): void {
   sources.push(source);
 }
 
-/** Most recent first; shared by every window and kept across launches. */
-export const recentCommands: string[] = [];
 const RECENT_LIMIT = 50;
-const RECENT_KEY = "commandPalette.history";
-
-function loadRecentCommands(): void {
-  try {
-    const saved: unknown = JSON.parse(localStorage.getItem(RECENT_KEY) ?? "[]");
-    if (Array.isArray(saved)) recentCommands.splice(0, recentCommands.length, ...saved.filter((id) => typeof id === "string").slice(0, RECENT_LIMIT));
-  } catch {
-    // A damaged history is dropped.
-  }
+/** Most recent first; shared by every window and kept across launches. */
+export function recentCommands(): string[] {
+  const kept = appState.get("recentCommands");
+  return Array.isArray(kept) ? kept.filter((id) => typeof id === "string").slice(0, RECENT_LIMIT) : [];
 }
 
-function rememberCommand(id: string): void {
-  // Another window may have run commands since.
-  loadRecentCommands();
-  const index = recentCommands.indexOf(id);
-  if (index >= 0) recentCommands.splice(index, 1);
-  recentCommands.unshift(id);
-  recentCommands.length = Math.min(recentCommands.length, RECENT_LIMIT);
-  try {
-    localStorage.setItem(RECENT_KEY, JSON.stringify(recentCommands));
-  } catch {
-    // Storage full or off: the history stays for this window only.
-  }
-}
-
-/** Clears the palette's history ("Clear Command History"). */
-function clearRecentCommands(): void {
-  recentCommands.length = 0;
-  localStorage.removeItem(RECENT_KEY);
-}
+const rememberCommand = (id: string): void => appState.set("recentCommands", [id, ...recentCommands().filter((other) => other !== id)].slice(0, RECENT_LIMIT));
 
 function allCommands(): { id: string; label: string }[] {
   const seen = new Set<string>();
@@ -85,7 +61,7 @@ function allCommands(): { id: string; label: string }[] {
 
 export function provideCommandItems(filter: string): CommandItem[] {
   const commands = allCommands();
-  const recentRank = new Map(recentCommands.map((id, i) => [id, i]));
+  const recentRank = new Map(recentCommands().map((id, i) => [id, i]));
   const scored: { item: CommandItem; score: number; recent: number }[] = [];
   for (const command of commands) {
     const match = fuzzyMatch(filter, command.label);
@@ -121,7 +97,6 @@ export function provideCommandItems(filter: string): CommandItem[] {
 
 export function startCommandsQuickAccess(): void {
   setFocusContext(focusContext);
-  loadRecentCommands();
   registerQuickAccessProvider({
     prefix: ">",
     placeholder: t("Type the name of a command to run."),
@@ -150,7 +125,7 @@ export function startCommandsQuickAccess(): void {
     title: t("Show All Commands"),
     run: () => quickInput.show(">"),
   });
-  registerCommand({ id: "workbench.action.clearCommandHistory", title: t("Clear Command History"), run: clearRecentCommands });
+  registerCommand({ id: "workbench.action.clearCommandHistory", title: t("Clear Command History"), run: () => appState.set("recentCommands", undefined) });
   registerCommand({ id: "workbench.action.closeQuickOpen", title: t("Close Quick Open"), f1: false, run: () => hideQuickInput() });
   // For key bindings, and for extensions that steer their own lists. In the palette they would run what only the user may.
   registerCommand({ id: "workbench.action.acceptSelectedQuickOpenItem", title: t("Accept Selected Quick Open Item"), f1: false, userOnly: () => !currentQuickInput.peek()?.ofExtension, run: () => acceptQuickInput() });

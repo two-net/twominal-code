@@ -109,6 +109,8 @@ const ENGLISH: Record<string, Record<string, readonly RegExp[]>> = {
     "workbench/themes/pageTheme.ts": [/sans-serif$/],
     "workbench/themes/syntax.ts": [],
     "workbench/webviews/page.ts": [],
+    // A folder on the disk, where the Rust side looks for it.
+    "workbench/window/workspaceCommands.ts": [/^Workspaces$/],
   },
 };
 

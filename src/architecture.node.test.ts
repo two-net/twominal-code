@@ -219,3 +219,42 @@ describe("one session model with two views (ARC-5)", () => {
     }
   });
 });
+
+describe("settings and state are in documented files that people can read (ARC-6)", () => {
+  it("nothing is kept in the web view, where nobody would find it", () => {
+    expect(using(program.map(({ name, text }) => ({ name, text: withoutComments(text) })), /\b(localStorage|sessionStorage|indexedDB)\b|document\.cookie/)).toEqual([]);
+  });
+
+  const section = (heading: string) => textOf("README.md").split(`\n## ${heading}\n`)[1]!.split("\n## ")[0]!;
+  const documented = section("Where Twominal Code keeps its files");
+
+  it("every file and folder in the data folder is in README.md", () => {
+    const names = new Set<string>();
+    for (const { text } of native) {
+      const constants = new Map([...text.matchAll(/const (\w+): &str = "([^"]+)";/g)].map(([, name, value]) => [name!, value!]));
+      for (const [, literal, constant] of text.matchAll(/\bdata_dir\s*\.join\((?:"([^"]+)"|(\w+))\)/g)) names.add(literal ?? constants.get(constant!) ?? `${constant}?`);
+    }
+    for (const { name: file, text } of program) {
+      // The extension host's `folder` is the data folder, or the workspace's in it. Elsewhere it is the user's.
+      const within = file === "extension-host/node/context.ts" ? "data|folder" : "dataDir|paths\\.data";
+      const constants = new Map([...text.matchAll(/const (\w+) = "([^"]+)";/g)].map(([, name, value]) => [name!, value!]));
+      for (const [, literal, constant] of text.matchAll(new RegExp(`(?<!\\.)\\bjoin\\((?:[\\w.]+\\.)?(?:${within}), (?:"([^"]+)"|([A-Z_]+))`, "g"))) names.add(literal ?? constants.get(constant!) ?? `${constant}?`);
+    }
+    // It finds them, on both sides and in the extension host.
+    for (const known of ["state.json", "trust.json", "shell", "machine-id", "extension-state", "Workspaces"]) expect([...names]).toContain(known);
+    expect([...names].filter((name) => !new RegExp(`\`(workspaceStorage/<id>/)?${name.replace(/\./g, "\\.")}[/\`]`).test(documented))).toEqual([]);
+  });
+
+  it("and so is all that state.json has", () => {
+    const keys = [...textOf("src/workbench/session/appState.ts").matchAll(/^ {2}\| "(\w+)"/gm)].map(([, key]) => key!);
+    expect(keys.length).toBeGreaterThan(0);
+    expect(keys.filter((key) => !documented.includes(`\`${key}\``))).toEqual([]);
+  });
+
+  it("names on the disk are the same in every language, and on both sides", () => {
+    expect(using(program, /(?<!\.)\bjoin\((?:[^()\n]|\([^()\n]*\))*(?:,\s*|\$\{)t\(/)).toEqual([]);
+    const name = (text: string) => /UNTITLED_WORKSPACES(?:: &str)? = "([^"]+)"/.exec(text)?.[1];
+    expect(name(textOf("src/workbench/window/workspaceCommands.ts"))).toBe("Workspaces");
+    expect(name(textOf("src-tauri/src/workspace_windows.rs"))).toBe("Workspaces");
+  });
+});

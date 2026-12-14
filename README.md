@@ -571,7 +571,7 @@ It holds `settings.json`, `keybindings.json`, `mcp.json` (tool servers for agent
 
 The app's own state, in the data folder (on macOS the same folder as above, on Linux `~/.local/share/com.twominal.code`, on Windows `%APPDATA%\com.twominal.code`):
 
-- `state.json`: recently opened folders and files, the windows to reopen, and whether the first-run setup was done
+- `state.json`: recently opened folders and files, the windows to reopen, and whether the first-run setup was done. Under `workbench` it has the commands that you last ran from the palette (`recentCommands`) and when Twominal Code last looked for updates of extensions, with what it found (`extensionUpdates`)
 - `workspaceStorage/<id>/state.json`: each workspace's layout, open editors and other state
 - `workspaceStorage/<id>/agents/`: the workspace's agent threads, for each a `.json` file with its title and a `.jsonl` file with its transcript. `actions-without-thread.jsonl` has what agents did for inline assist and for extensions, one action per line. Handoffs are in `handoffs/`, each a `.md` file
 - `agents/`: the agents you installed, and the last copy of the registry
@@ -581,6 +581,7 @@ The app's own state, in the data folder (on macOS the same folder as above, on L
 - `machine-id`: a random number that extensions can ask for. It says nothing about you or your computer
 - `accounts.json`: which extensions may use which of your accounts
 - `trust.json`: the folders you trust
+- `shell/`: the scripts with which the terminal knows where a command begins and ends. They are written again when they differ from those of the app
 - `webview-ports.json`: the port on this computer (127.0.0.1) at which the pages of each extension are, so that their addresses stay the same
 - `backups/<id>/`: unsaved changes (hot exit), kept until you save or revert
 - `Workspaces/<id>/workspace.code-workspace`: workspaces made by adding a folder to a window, before you save them anywhere

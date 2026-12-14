@@ -187,6 +187,8 @@ pub fn run() {
             terminal::terminal_which,
             terminal::terminal_default_shell,
             platform::env::env_login,
+            platform::state::app_state_read,
+            platform::state::app_state_write,
             platform::state::first_run_claim,
             platform::state::first_run_complete,
             platform::vscode_import::vscode_import_sources,

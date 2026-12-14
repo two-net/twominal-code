@@ -2,6 +2,7 @@
 // folders stay fast.
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
+import { t } from "../../base/l10n";
 import { drawnRows, placeOf, rowId } from "../ui/rowKeys";
 import { canPlace, pathsOfDrop } from "../ui/systemDrop";
 import { useDragEnd } from "../ui/useDragEnd";
@@ -46,34 +47,34 @@ function itemMenu(item: ExplorerItem | undefined): ContextMenuItem[] {
   const isRoot = !item || !!model?.isRoot(item);
   const isWorkspaceFolder = !!item && !!model?.multiRoot && model.isRoot(item);
   const isFile = !!item && !item.isDirectory;
-  const reveal = isMac() ? "Reveal in Finder" : "Reveal in File Explorer";
+  const reveal = isMac() ? t("Reveal in Finder") : t("Reveal in File Explorer");
   const path = item?.path ?? root?.path;
   const own: ContextMenuItem[] = [
-    { label: "New File...", command: "explorer.newFile" },
-    { label: "New Folder...", command: "explorer.newFolder" },
+    { label: t("New File..."), command: "explorer.newFile" },
+    { label: t("New Folder..."), command: "explorer.newFolder" },
     { label: reveal, command: "revealFileInOS", args: [path] },
     "-",
     ...(isFile
       ? [
-          { label: "Open to the Side", command: "explorer.openToSide" },
-          { label: "Open With...", command: "explorer.openWith", args: [path] },
+          { label: t("Open to the Side"), command: "explorer.openToSide" },
+          { label: t("Open With..."), command: "explorer.openWith", args: [path] },
         ]
-      : [{ label: "Find in Folder...", command: "filesExplorer.findInFolder", args: [path] }]),
-    ...(item && (isFile || hasTimeline(monaco.Uri.file(item.path), true)) ? ([{ group: "4_timeline" }, { label: "Open Timeline", command: "files.openTimeline", args: [path], enabled: !isFile || hasTimeline(monaco.Uri.file(item.path)) }] as ContextMenuItem[]) : []),
+      : [{ label: t("Find in Folder..."), command: "filesExplorer.findInFolder", args: [path] }]),
+    ...(item && (isFile || hasTimeline(monaco.Uri.file(item.path), true)) ? ([{ group: "4_timeline" }, { label: t("Open Timeline"), command: "files.openTimeline", args: [path], enabled: !isFile || hasTimeline(monaco.Uri.file(item.path)) }] as ContextMenuItem[]) : []),
     { group: "4_agents" },
-    { label: "Add to Agent Thread", command: "twominal.agents.addFile", args: [path] },
+    { label: t("Add to Agent Thread"), command: "twominal.agents.addFile", args: [path] },
     { group: "5_cutcopypaste" },
-    { label: "Cut", command: "filesExplorer.cut", enabled: !isRoot },
-    { label: "Copy", command: "filesExplorer.copy", enabled: !isRoot },
-    { label: "Paste", command: "filesExplorer.paste" },
+    { label: t("Cut"), command: "filesExplorer.cut", enabled: !isRoot },
+    { label: t("Copy"), command: "filesExplorer.copy", enabled: !isRoot },
+    { label: t("Paste"), command: "filesExplorer.paste" },
     { group: "6_copypath" },
-    { label: "Copy Path", command: "copyFilePath", args: [path] },
-    { label: "Copy Relative Path", command: "copyRelativeFilePath", args: [path] },
+    { label: t("Copy Path"), command: "copyFilePath", args: [path] },
+    { label: t("Copy Relative Path"), command: "copyRelativeFilePath", args: [path] },
     { group: "7_modification" },
-    { label: "Rename...", command: "renameFile", enabled: !isRoot },
-    { label: "Delete", command: "moveFileToTrash", enabled: !isRoot },
+    { label: t("Rename..."), command: "renameFile", enabled: !isRoot },
+    { label: t("Delete"), command: "moveFileToTrash", enabled: !isRoot },
     ...(isWorkspaceFolder
-      ? ([{ group: "8_workspace" }, { label: "Add Folder to Workspace...", command: "workbench.action.addRootFolder" }, { label: "Remove Folder from Workspace", command: "workbench.action.removeRootFolder", args: [item!.path] }] as ContextMenuItem[])
+      ? ([{ group: "8_workspace" }, { label: t("Add Folder to Workspace..."), command: "workbench.action.addRootFolder" }, { label: t("Remove Folder from Workspace"), command: "workbench.action.removeRootFolder", args: [item!.path] }] as ContextMenuItem[])
       : []),
   ];
   const selected = explorer.selection.value;
@@ -118,7 +119,7 @@ function InlineInput({ initial, siblings, current, isDirectory, depth, onCommit 
           class={`explorer-input${error && value ? " invalid" : ""}`}
           value={value}
           spellcheck={false}
-          aria-label={current ? "Rename" : isDirectory ? "New folder name" : "New file name"}
+          aria-label={current ? t("Rename") : isDirectory ? t("New folder name") : t("New file name")}
           aria-invalid={!!error && !!value}
           aria-describedby={error && value ? "explorer-input-error" : undefined}
           onInput={(e) => setValue((e.target as HTMLInputElement).value)}
@@ -389,7 +390,7 @@ export function ExplorerView() {
       class={`explorer-list${!model.multiRoot && dropTarget === model.root.path ? " drop-target" : ""}`}
       ref={list}
       role="tree"
-      aria-label="Files Explorer"
+      aria-label={t("Files Explorer")}
       data-vim-keys={finding === undefined ? "" : "text"}
       data-autofocus
       aria-multiselectable="true"
@@ -468,7 +469,7 @@ export function ExplorerView() {
               role="treeitem"
               aria-level={item.depth + 1}
               {...placeOf(siblings.indexOf(item), siblings)}
-              aria-label={[item.name, item.symlink && "Symbolic link", decoration?.tooltip, cut?.has(item.path) && "Cut"].filter(Boolean).join(", ")}
+              aria-label={[item.name, item.symlink && t("Symbolic link"), decoration?.tooltip, cut?.has(item.path) && t("Cut")].filter(Boolean).join(", ")}
               aria-expanded={item.isDirectory ? item.expanded : undefined}
               aria-selected={selected}
               title={decoration?.tooltip ? `${item.path} • ${decoration.tooltip}` : item.path}
@@ -506,7 +507,7 @@ export function ExplorerView() {
               <span class={`explorer-label${decoration?.strikethrough ? " deco-strike" : ""}`} style={colors ? { color: decoration!.color } : undefined}>
                 {item.name}
               </span>
-              {item.symlink && <Codicon name="arrow-small-right" class="explorer-symlink" title="Symbolic link" />}
+              {item.symlink && <Codicon name="arrow-small-right" class="explorer-symlink" title={t("Symbolic link")} />}
               {badges && decoration?.letter && (
                 <span class="deco-letter" style={colors ? { color: decoration.color } : undefined}>
                   {decoration.letter}
@@ -525,16 +526,16 @@ export function ExplorerView() {
 export function ExplorerActions() {
   return (
     <>
-      <button class="action-button" title="New File..." aria-label="New File" onClick={() => void executeCommand("explorer.newFile")}>
+      <button class="action-button" title={t("New File...")} aria-label={t("New File")} onClick={() => void executeCommand("explorer.newFile")}>
         <Codicon name="new-file" />
       </button>
-      <button class="action-button" title="New Folder..." aria-label="New Folder" onClick={() => void executeCommand("explorer.newFolder")}>
+      <button class="action-button" title={t("New Folder...")} aria-label={t("New Folder")} onClick={() => void executeCommand("explorer.newFolder")}>
         <Codicon name="new-folder" />
       </button>
-      <button class="action-button" title="Refresh Explorer" aria-label="Refresh Explorer" onClick={() => void executeCommand("workbench.files.action.refreshFilesExplorer")}>
+      <button class="action-button" title={t("Refresh Explorer")} aria-label={t("Refresh Explorer")} onClick={() => void executeCommand("workbench.files.action.refreshFilesExplorer")}>
         <Codicon name="refresh" />
       </button>
-      <button class="action-button" title="Collapse Folders in Explorer" aria-label="Collapse Folders" onClick={() => void executeCommand("workbench.files.action.collapseExplorerFolders")}>
+      <button class="action-button" title={t("Collapse Folders in Explorer")} aria-label={t("Collapse Folders")} onClick={() => void executeCommand("workbench.files.action.collapseExplorerFolders")}>
         <Codicon name="collapse-all" />
       </button>
     </>

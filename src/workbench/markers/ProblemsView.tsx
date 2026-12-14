@@ -4,6 +4,7 @@
 
 import { signal } from "@preact/signals";
 import { useEffect, useRef } from "preact/hooks";
+import { plural, t } from "../../base/l10n";
 import { basename, dirname } from "../../base/paths";
 import { matchGlob } from "../../base/glob";
 import { executeCommand } from "../commands";
@@ -41,9 +42,9 @@ export function collapseAllProblems(): void {
 }
 
 export function severityIcon(severity: number): { name: string; color: string; label: string } {
-  if (severity === MarkerSeverity.Error) return { name: "error", color: "var(--wb-error)", label: "Error" };
-  if (severity === MarkerSeverity.Warning) return { name: "warning", color: "var(--wb-warning)", label: "Warning" };
-  return { name: "info", color: "var(--wb-info)", label: "Info" };
+  if (severity === MarkerSeverity.Error) return { name: "error", color: "var(--wb-error)", label: t("Error") };
+  if (severity === MarkerSeverity.Warning) return { name: "warning", color: "var(--wb-warning)", label: t("Warning") };
+  return { name: "info", color: "var(--wb-info)", label: t("Info") };
 }
 
 export interface MarkerGroup {
@@ -123,17 +124,17 @@ export function ProblemsView() {
   const groups = groupMarkers(visibleMarkers());
   const filtered = problemsFilter.text.value.trim() !== "" || problemsFilter.activeFileOnly.value || !problemsFilter.showErrors.value || !problemsFilter.showWarnings.value || !problemsFilter.showInfos.value;
   const count = groups.reduce((sum, group) => sum + group.markers.length, 0);
-  useAnnounced(filtered ? (count === 1 ? "1 problem" : count ? `${count} problems` : "No problems match the filter") : undefined, "problems");
+  useAnnounced(filtered ? (count === 1 ? "1 problem" : count ? t("{0} problems", count) : t("No problems match the filter")) : undefined, "problems");
   if (groups.length === 0) {
     return (
       <div class="problems-view problems-empty" data-pane={PROBLEMS_VIEW_ID}>
         {all.length === 0 || !filtered ? (
-          "No problems have been detected in the workspace."
+          t("No problems have been detected in the workspace.")
         ) : (
           <>
-            No results found with provided filter criteria.{" "}
+            {t("No results found with provided filter criteria.")}{" "}
             <button type="button" class="link-button" onClick={() => void executeCommand("twominal.problems.clearFilters")}>
-              Clear Filters
+              {t("Clear Filters")}
             </button>
           </>
         )}
@@ -141,7 +142,7 @@ export function ProblemsView() {
     );
   }
   return (
-    <div class="problems-view" data-pane={PROBLEMS_VIEW_ID} role="tree" aria-label="Problems" data-vim-keys onKeyDown={onListKey}>
+    <div class="problems-view" data-pane={PROBLEMS_VIEW_ID} role="tree" aria-label={t("Problems")} data-vim-keys onKeyDown={onListKey}>
       {groups.map((group, i) => (
         <FileGroup key={group.path} group={group} first={i === 0} />
       ))}
@@ -175,15 +176,15 @@ function FileGroup({ group, first }: { group: MarkerGroup; first: boolean }) {
         role="treeitem"
         aria-level={1}
         aria-expanded={!isCollapsed}
-        aria-label={[basename(group.path), dir, group.markers.length === 1 ? "1 problem" : `${group.markers.length} problems`].filter(Boolean).join(", ")}
+        aria-label={[basename(group.path), dir, plural(group.markers.length, "1 problem", "{0} problems")].filter(Boolean).join(", ")}
         tabIndex={0}
         title={group.path}
         onClick={toggle}
         onContextMenu={(e) => {
           e.preventDefault();
           void showContextMenu([
-            { label: "Copy", command: "problems.action.copy", args: [group.markers] },
-            { label: "Copy Message", command: "problems.action.copyMessage", args: [group.markers] },
+            { label: t("Copy"), command: "problems.action.copy", args: [group.markers] },
+            { label: t("Copy Message"), command: "problems.action.copyMessage", args: [group.markers] },
           ]);
         }}
         onKeyDown={(e) => {
@@ -215,9 +216,9 @@ function MarkerRow({ marker }: { marker: Marker }) {
       class="problems-row problems-marker"
       role="treeitem"
       aria-level={2}
-      aria-label={[`${icon.label}: ${marker.message}`, source, `line ${marker.startLineNumber}, column ${marker.startColumn}`].filter(Boolean).join(", ")}
+      aria-label={[`${icon.label}: ${marker.message}`, source, t("line {0}, column {1}", marker.startLineNumber, marker.startColumn)].filter(Boolean).join(", ")}
       tabIndex={0}
-      title={`${marker.message}${source ? ` ${source}` : ""} [Ln ${marker.startLineNumber}, Col ${marker.startColumn}]`}
+      title={`${marker.message}${source ? ` ${source}` : ""} [${t("Ln {0}, Col {1}", marker.startLineNumber, marker.startColumn)}]`}
       onClick={() => open(true)}
       onDblClick={() => open(false)}
       onKeyDown={(e) => {
@@ -231,8 +232,8 @@ function MarkerRow({ marker }: { marker: Marker }) {
       onContextMenu={(e) => {
         e.preventDefault();
         void showContextMenu([
-          { label: "Copy", command: "problems.action.copy", args: [[marker]] },
-          { label: "Copy Message", command: "problems.action.copyMessage", args: [[marker]] },
+          { label: t("Copy"), command: "problems.action.copy", args: [[marker]] },
+          { label: t("Copy Message"), command: "problems.action.copyMessage", args: [[marker]] },
         ]);
       }}
     >
@@ -240,7 +241,7 @@ function MarkerRow({ marker }: { marker: Marker }) {
       <span class="problems-message">{marker.message.split("\n")[0]}</span>
       {source && <span class="problems-source">{source}</span>}
       <span class="problems-position">
-        [Ln {marker.startLineNumber}, Col {marker.startColumn}]
+        {t("[Ln {0}, Col {1}]", marker.startLineNumber, marker.startColumn)}
       </span>
     </div>
   );
@@ -289,8 +290,8 @@ export function ProblemsActions() {
         ref={input}
         class="input problems-filter"
         data-pane={PROBLEMS_VIEW_ID}
-        placeholder="Filter (e.g. text, **/*.ts, !**/node_modules/**)"
-        aria-label="Filter problems"
+        placeholder={t("Filter (e.g. text, **/*.ts, !**/node_modules/**)")}
+        aria-label={t("Filter problems")}
         value={f.text.value}
         onInput={(e) => (f.text.value = (e.currentTarget as HTMLInputElement).value)}
         onKeyDown={(e) => {
@@ -303,22 +304,22 @@ export function ProblemsActions() {
       />
       <button
         class={`action-button${narrowed ? " checked" : ""}`}
-        title="More Filters..."
-        aria-label={narrowed ? "More Filters, some are on" : "More Filters"}
+        title={t("More Filters...")}
+        aria-label={narrowed ? t("More Filters, some are on") : t("More Filters")}
         aria-haspopup="menu"
         onClick={() =>
           void showContextMenu([
-            { label: "Show Errors", checked: f.showErrors.peek(), command: `workbench.actions.${PROBLEMS_VIEW_ID}.toggleErrors` },
-            { label: "Show Warnings", checked: f.showWarnings.peek(), command: `workbench.actions.${PROBLEMS_VIEW_ID}.toggleWarnings` },
-            { label: "Show Infos", checked: f.showInfos.peek(), command: `workbench.actions.${PROBLEMS_VIEW_ID}.toggleInfos` },
+            { label: t("Show Errors"), checked: f.showErrors.peek(), command: `workbench.actions.${PROBLEMS_VIEW_ID}.toggleErrors` },
+            { label: t("Show Warnings"), checked: f.showWarnings.peek(), command: `workbench.actions.${PROBLEMS_VIEW_ID}.toggleWarnings` },
+            { label: t("Show Infos"), checked: f.showInfos.peek(), command: `workbench.actions.${PROBLEMS_VIEW_ID}.toggleInfos` },
             "-",
-            { label: "Show Active File Only", checked: f.activeFileOnly.peek(), command: `workbench.actions.${PROBLEMS_VIEW_ID}.toggleActiveFile` },
+            { label: t("Show Active File Only"), checked: f.activeFileOnly.peek(), command: `workbench.actions.${PROBLEMS_VIEW_ID}.toggleActiveFile` },
           ])
         }
       >
         <Codicon name="filter" />
       </button>
-      <button class="action-button" title="Collapse All" aria-label="Collapse All" onClick={() => void executeCommand("workbench.actions.treeView.problems.collapseAll")}>
+      <button class="action-button" title={t("Collapse All")} aria-label={t("Collapse All")} onClick={() => void executeCommand("workbench.actions.treeView.problems.collapseAll")}>
         <Codicon name="collapse-all" />
       </button>
     </>

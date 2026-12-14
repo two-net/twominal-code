@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "preact/hooks";
 import { useSignalEffect } from "@preact/signals";
+import { plural, t } from "../../base/l10n";
 import { AnyIcon } from "../ui/FileIcon";
 import { Highlighted, IconLabel, plainLabel } from "../ui/labels";
 import { usePresence } from "../ui/motion";
@@ -157,7 +158,7 @@ function QuickInputBox({ session }: { session: QuickInputSession }) {
 
   const validation = session.validation.value;
   useAnnounced(validation, "quick input");
-  useAnnounced(session.kind !== "pick" || session.busy.value ? undefined : items.length === 0 ? "No matching results" : items.length === 1 ? "1 result" : `${items.length} results`, "quick input results");
+  useAnnounced(session.kind !== "pick" || session.busy.value ? undefined : items.length === 0 ? t("No matching results") : plural(items.length, "1 result", "{0} results"), "quick input results");
   const textProps = {
     value: session.value.value,
     placeholder: look.placeholder,
@@ -171,7 +172,7 @@ function QuickInputBox({ session }: { session: QuickInputSession }) {
     onKeyDown,
   };
   return (
-    <div class="quick-input" ref={root} onFocusOut={onFocusOut} role="dialog" aria-modal="true" aria-label={look.title ?? "Quick input"}>
+    <div class="quick-input" ref={root} onFocusOut={onFocusOut} role="dialog" aria-modal="true" aria-label={look.title ?? t("Quick input")}>
       {(look.title || at("title").length > 0) && (
         <div class="quick-input-title">
           <span>{look.title}</span>
@@ -180,7 +181,7 @@ function QuickInputBox({ session }: { session: QuickInputSession }) {
       )}
       <div class={`quick-input-box${validation ? ` invalid ${look.severity}` : ""}${checked ? " many" : ""}`}>
         {checked && (
-          <input type="checkbox" class="quick-input-check-all" aria-label="Toggle all" checked={allChecked} disabled={!look.enabled} onMouseDown={(e) => e.preventDefault()} onClick={() => checkItems(session, items, !allChecked)} />
+          <input type="checkbox" class="quick-input-check-all" aria-label={t("Toggle all")} checked={allChecked} disabled={!look.enabled} onMouseDown={(e) => e.preventDefault()} onClick={() => checkItems(session, items, !allChecked)} />
         )}
         {session.kind === "pick" ? (
           <input
@@ -197,7 +198,7 @@ function QuickInputBox({ session }: { session: QuickInputSession }) {
             aria-controls="quick-input-list"
             aria-activedescendant={items[active] ? idOf(items[active]) : undefined}
             aria-autocomplete="list"
-            aria-label={look.placeholder ?? look.title ?? "Search"}
+            aria-label={look.placeholder ?? look.title ?? t("Search")}
             onInput={(e) => {
               inList.current = false;
               session.onValueChange((e.target as HTMLInputElement).value);
@@ -212,7 +213,7 @@ function QuickInputBox({ session }: { session: QuickInputSession }) {
         <Buttons buttons={at("input")} class="quick-input-box-actions" />
         {checked && (
           <button class="button primary" disabled={!look.enabled} onMouseDown={(e) => e.preventDefault()} onClick={() => acceptQuickInput()}>
-            OK
+            {t("OK")}
           </button>
         )}
         {session.busy.value && <div class="quick-input-progress" />}
@@ -224,8 +225,8 @@ function QuickInputBox({ session }: { session: QuickInputSession }) {
         </div>
       )}
       {session.kind === "pick" && (
-        <div class={`quick-input-list${checked ? " many" : ""}`} id="quick-input-list" role="listbox" aria-label={look.placeholder ?? look.title ?? "Results"} aria-multiselectable={!!checked} ref={list} tabIndex={-1}>
-          {items.length === 0 && !session.busy.value && <div class="quick-input-empty">No matching results</div>}
+        <div class={`quick-input-list${checked ? " many" : ""}`} id="quick-input-list" role="listbox" aria-label={look.placeholder ?? look.title ?? t("Results")} aria-multiselectable={!!checked} ref={list} tabIndex={-1}>
+          {items.length === 0 && !session.busy.value && <div class="quick-input-empty">{t("No matching results")}</div>}
           {items.map((item, index) => (
             <div
               key={index}

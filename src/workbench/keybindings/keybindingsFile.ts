@@ -4,6 +4,7 @@
 // file keeps its comments and formatting.
 
 import { applyEdits, modify, parse, type ParseError } from "jsonc-parser";
+import { t } from "../../base/l10n";
 
 export interface KeybindingEntry {
   key?: string;
@@ -52,15 +53,15 @@ export function parseKeybindingsFile(text: string): { entries: KeybindingEntry[]
   const errors: string[] = [];
   const parseErrors: ParseError[] = [];
   const raw: unknown = text.trim() ? parse(text, parseErrors, { allowTrailingComma: true, disallowComments: false }) : [];
-  if (parseErrors.length) errors.push("keybindings.json has syntax errors; the bindings that could be read apply.");
+  if (parseErrors.length) errors.push(t("keybindings.json has syntax errors; the bindings that could be read apply."));
   if (!Array.isArray(raw)) {
-    if (text.trim()) errors.push("keybindings.json must be a list of bindings.");
+    if (text.trim()) errors.push(t("keybindings.json must be a list of bindings."));
     return { entries: [], errors };
   }
   const entries: KeybindingEntry[] = [];
   raw.forEach((item, index) => {
     if (typeof item !== "object" || item === null || typeof (item as { command?: unknown }).command !== "string") {
-      errors.push(`Entry ${index + 1} of keybindings.json has no command.`);
+      errors.push(t("Entry {0} of keybindings.json has no command.", index + 1));
       return;
     }
     const { key, command, when, args } = item as Record<string, unknown>;
@@ -78,7 +79,7 @@ export function parseKeybindingsFile(text: string): { entries: KeybindingEntry[]
 function listText(text: string): string {
   if (!text.trim()) return EMPTY_KEYBINDINGS_FILE;
   const raw: unknown = parse(text, [], { allowTrailingComma: true, disallowComments: false });
-  if (!Array.isArray(raw)) throw new Error("keybindings.json must be a list of bindings: fix it before changing a binding here.");
+  if (!Array.isArray(raw)) throw new Error(t("keybindings.json must be a list of bindings: fix it before changing a binding here."));
   return text;
 }
 

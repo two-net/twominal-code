@@ -9,7 +9,7 @@ import { computed, signal } from "@preact/signals";
 import { message } from "@tauri-apps/plugin-dialog";
 import { USUAL_WORD_SEPARATORS } from "monaco-editor/editor/common/core/wordHelper";
 import { matchGlob } from "../../base/glob";
-import { t } from "../../base/l10n";
+import { plural, t } from "../../base/l10n";
 import { basename, extname, relative } from "../../base/paths";
 import type { monaco } from "../../editor-core/monaco";
 import type { TextFile } from "../../editor-core/textFile";
@@ -384,7 +384,7 @@ class SearchModel {
   }
 
   private report(failures: readonly string[]): void {
-    if (failures.length) notifications.error(`Could not replace in ${failures.length === 1 ? "a file" : `${failures.length} files`}: ${failures.join("; ")}`);
+    if (failures.length) notifications.error(plural(failures.length, "Could not replace in a file: {1}", "Could not replace in {0} files: {1}", failures.join("; ")));
   }
 
   /** Replaces every match shown, after asking. */
@@ -393,9 +393,9 @@ class SearchModel {
     const count = this.matchCount.peek();
     if (!this.query.peek() || count === 0) return;
     const text = this.replaceText.peek();
-    const occurrences = `${count} ${count === 1 ? "occurrence" : "occurrences"} across ${results.length} ${results.length === 1 ? "file" : "files"}`;
-    const question = text ? `Replace ${occurrences} with '${text}'?` : `Replace ${occurrences}?`;
-    const answer = await message(question, { title: product.name, kind: "warning", buttons: { ok: "Replace", cancel: "Cancel" } });
+    const occurrences = [plural(count, "1 occurrence", "{0} occurrences"), plural(results.length, "1 file", "{0} files")] as const;
+    const question = text ? t("Replace {0} across {1} with '{2}'?", ...occurrences, text) : t("Replace {0} across {1}?", ...occurrences);
+    const answer = await message(question, { title: product.name, kind: "warning", buttons: { ok: t("Replace"), cancel: t("Cancel") } });
     if (answer !== t("Replace") && answer !== "Ok") return;
     const { edits, failures } = await this.fileEdits(results);
     const done = await applyWorkspaceEdit(edits);
@@ -403,17 +403,17 @@ class SearchModel {
     this.generation++;
     this.results.value = [];
     this.query.value = undefined;
-    const replaced = `${done.edits} ${done.edits === 1 ? "occurrence" : "occurrences"} across ${done.files} ${done.files === 1 ? "file" : "files"}`;
-    this.replacedMessage.value = text ? `Replaced ${replaced} with '${text}'.` : `Replaced ${replaced}.`;
+    const replaced = [plural(done.edits, "1 occurrence", "{0} occurrences"), plural(done.files, "1 file", "{0} files")] as const;
+    this.replacedMessage.value = text ? t("Replaced {0} across {1} with '{2}'.", ...replaced, text) : t("Replaced {0} across {1}.", ...replaced);
     this.report([...failures, ...done.failures.map((f) => `${basename(f.path)}: ${errorMessage(f.error)}`)]);
     notifications.info(this.replacedMessage.value, {
       actions: [
         {
-          label: "Undo",
+          label: t("Undo"),
           run: async () => {
             const undone = await done.undo();
             this.replacedMessage.value = undefined;
-            if (undone < done.files) notifications.warn(`${done.files - undone} of the files changed since, so the replace was not undone there.`);
+            if (undone < done.files) notifications.warn(plural(done.files - undone, "1 of the files changed since, so the replace was not undone there.", "{0} of the files changed since, so the replace was not undone there."));
             void this.search();
           },
         },

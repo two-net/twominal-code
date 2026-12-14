@@ -5,6 +5,7 @@
 import { StandaloneServices } from "monaco-editor/editor/standalone/browser/standaloneServices";
 import { ILanguageFeaturesService } from "monaco-editor/editor/common/services/languageFeatures";
 import { fuzzyMatch } from "../../base/filters";
+import { t } from "../../base/l10n";
 import { parseLine } from "./queries";
 import { monaco } from "../../editor-core/monaco";
 import { textFiles } from "../../editor-core/textFiles";
@@ -70,18 +71,18 @@ interface LineItem extends QuickPickItem {
 
 function provideLine(filter: string): LineItem[] {
   const editor = activeEditor();
-  if (!editor) return [{ label: "Open a text editor first to go to a line." }];
+  if (!editor) return [{ label: t("Open a text editor first to go to a line.") }];
   const model = editor.getModel()!;
   const lines = model.getLineCount();
   const target = parseLine(filter, lines);
   if (!target) {
     const position = editor.getPosition();
-    return [{ label: `Current Line: ${position?.lineNumber ?? 1}, Character: ${position?.column ?? 1}. Type a line number between 1 and ${lines} to navigate to.` }];
+    return [{ label: t("Current Line: {0}, Character: {1}. Type a line number between 1 and {2} to navigate to.", position?.lineNumber ?? 1, position?.column ?? 1, lines) }];
   }
   const column = Math.min(target.column ?? 1, model.getLineMaxColumn(target.line));
   return [
     {
-      label: target.column ? `Go to line ${target.line} and character ${column}.` : `Go to line ${target.line}.`,
+      label: target.column ? t("Go to line {0} and character {1}.", target.line, column) : t("Go to line {0}.", target.line),
       range: { startLineNumber: target.line, startColumn: column, endLineNumber: target.line, endColumn: column },
     },
   ];
@@ -96,11 +97,11 @@ const SYMBOL_KINDS = [
 ] as const;
 
 const KIND_GROUPS: Record<string, string> = {
-  file: "files", module: "modules", namespace: "namespaces", package: "packages", class: "classes", method: "methods",
-  property: "properties", field: "fields", constructor: "constructors", enum: "enumerations", interface: "interfaces",
-  function: "functions", variable: "variables", constant: "constants", string: "strings", number: "numbers",
-  boolean: "booleans", array: "arrays", object: "objects", key: "keys", null: "null", enumMember: "enumeration members",
-  struct: "structs", event: "events", operator: "operators", typeParameter: "type parameters",
+  file: t("files"), module: t("modules"), namespace: t("namespaces"), package: t("packages"), class: t("classes"), method: t("methods"),
+  property: t("properties"), field: t("fields"), constructor: t("constructors"), enum: t("enumerations"), interface: t("interfaces"),
+  function: t("functions"), variable: t("variables"), constant: t("constants"), string: t("strings"), number: t("numbers"),
+  boolean: t("booleans"), array: t("arrays"), object: t("objects"), key: t("keys"), null: t("null"), enumMember: t("enumeration members"),
+  struct: t("structs"), event: t("events"), operator: t("operators"), typeParameter: t("type parameters"),
 };
 
 const kindName = (kind: number) => SYMBOL_KINDS[kind] ?? "variable";
@@ -148,10 +149,10 @@ export async function documentSymbols(model: monaco.editor.ITextModel, token?: m
 
 async function provideSymbols(filter: string, token: CancellationToken): Promise<SymbolItem[]> {
   const editor = activeEditor();
-  if (!editor) return [{ label: "To go to a symbol, first open a text editor with symbol information." }];
+  if (!editor) return [{ label: t("To go to a symbol, first open a text editor with symbol information.") }];
   const symbols = await documentSymbols(editor.getModel()!);
   if (token.cancelled) return [];
-  if (!symbols) return [{ label: "The active text editor does not provide symbol information." }];
+  if (!symbols) return [{ label: t("The active text editor does not provide symbol information.") }];
   // "@:" groups by kind.
   const byKind = filter.startsWith(":");
   const query = (byKind ? filter.slice(1) : filter).trim();
@@ -179,9 +180,9 @@ async function provideSymbols(filter: string, token: CancellationToken): Promise
       }
     }
   } else if (items.length) {
-    items[0].item = { ...items[0].item, separator: `symbols (${items.length})` };
+    items[0].item = { ...items[0].item, separator: t("symbols ({0})", items.length) };
   }
-  if (items.length === 0) return [{ label: "No matching editor symbols" }];
+  if (items.length === 0) return [{ label: t("No matching editor symbols") }];
   return items.map((i) => i.item);
 }
 
@@ -267,14 +268,14 @@ async function provideWorkspaceSymbols(filter: string, token: CancellationToken)
     });
   }
   scored.sort((a, b) => b.score - a.score || a.item.label.localeCompare(b.item.label));
-  if (scored.length === 0) return [{ label: query ? "No matching workspace symbols" : "Type to search for workspace symbols" }];
+  if (scored.length === 0) return [{ label: query ? t("No matching workspace symbols") : t("Type to search for workspace symbols") }];
   return scored.slice(0, 200).map((s) => s.item);
 }
 
 /** Markdown headings as symbols, so "@" works in Markdown files. */
 function registerMarkdownSymbols(): void {
   monaco.languages.registerDocumentSymbolProvider("markdown", {
-    displayName: "Markdown headings",
+    displayName: t("Markdown headings"),
     provideDocumentSymbols(model) {
       const roots: monaco.languages.DocumentSymbol[] = [];
       const stack: { level: number; symbol: monaco.languages.DocumentSymbol }[] = [];
@@ -323,7 +324,7 @@ export function startEditorQuickAccess(): void {
   registerQuickAccessProvider({
     prefix: ":",
     placeholder: "",
-    help: "Go to Line/Column",
+    help: t("Go to Line/Column"),
     provide: (filter) => provideLine(filter),
     onActive: (item) => {
       const editor = activeEditor();
@@ -341,7 +342,7 @@ export function startEditorQuickAccess(): void {
   registerQuickAccessProvider({
     prefix: "@",
     placeholder: "",
-    help: "Go to Symbol in Editor",
+    help: t("Go to Symbol in Editor"),
     provide: (filter, token) => provideSymbols(filter, token),
     onActive: (item) => {
       const editor = activeEditor();
@@ -369,7 +370,7 @@ export function startEditorQuickAccess(): void {
   registerQuickAccessProvider({
     prefix: "#",
     placeholder: "",
-    help: "Go to Symbol in Workspace",
+    help: t("Go to Symbol in Workspace"),
     provide: (filter, token) => provideWorkspaceSymbols(filter, token),
     accept: (item, { sideways }) => {
       const { found } = item as SymbolItem;
@@ -389,11 +390,11 @@ export function startEditorQuickAccess(): void {
   );
   // Monaco's own palette, outline and go-to-line give way to these.
   monaco.editor.addKeybindingRules([...replaced].map((id) => ({ keybinding: 0, command: `-${id}` })));
-  registerCommand({ id: "editor.action.quickCommand", title: "Command Palette", f1: false, run: () => quickInput.show(">") });
-  registerCommand({ id: "editor.action.quickOutline", title: "Quick Outline", f1: false, run: () => quickInput.show("@") });
-  registerCommand({ id: "editor.action.gotoLine", title: "Go to Line/Column...", f1: false, run: () => quickInput.show(":") });
+  registerCommand({ id: "editor.action.quickCommand", title: t("Command Palette"), f1: false, run: () => quickInput.show(">") });
+  registerCommand({ id: "editor.action.quickOutline", title: t("Quick Outline"), f1: false, run: () => quickInput.show("@") });
+  registerCommand({ id: "editor.action.gotoLine", title: t("Go to Line/Column..."), f1: false, run: () => quickInput.show(":") });
 
-  registerCommand({ id: "workbench.action.gotoLine", title: "Go to Line/Column...", category: "Go", run: () => quickInput.show(":") });
-  registerCommand({ id: "workbench.action.gotoSymbol", title: "Go to Symbol in Editor...", category: "Go", run: () => quickInput.show("@") });
-  registerCommand({ id: "workbench.action.showAllSymbols", title: "Go to Symbol in Workspace...", category: "Go", run: () => quickInput.show("#") });
+  registerCommand({ id: "workbench.action.gotoLine", title: t("Go to Line/Column..."), category: "Go", run: () => quickInput.show(":") });
+  registerCommand({ id: "workbench.action.gotoSymbol", title: t("Go to Symbol in Editor..."), category: "Go", run: () => quickInput.show("@") });
+  registerCommand({ id: "workbench.action.showAllSymbols", title: t("Go to Symbol in Workspace..."), category: "Go", run: () => quickInput.show("#") });
 }

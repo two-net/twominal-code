@@ -6,6 +6,7 @@ import { signal } from "@preact/signals";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useLayoutEffect, useRef, useState } from "preact/hooks";
+import { plural, t } from "../../base/l10n";
 import { errorMessage } from "../../platform/ipc";
 import { executeCommand, registerCommand } from "../commands";
 import { configuration, type ConfigTarget } from "../config/configuration";
@@ -42,7 +43,7 @@ async function write(setting: SettingSchema, value: unknown, target: ConfigTarge
   try {
     await configuration.update(setting.key, stored, target, language, folder);
   } catch (err) {
-    notifications.error(`Cannot change ${setting.key}: ${errorMessage(err)}`);
+    notifications.error(t("Cannot change {0}: {1}", setting.key, errorMessage(err)));
   }
 }
 
@@ -92,8 +93,8 @@ function valuesFor(setting: SettingSchema, target: ConfigTarget, language: strin
   if (target === "user") value = [info.userLanguage, info.defaultLanguage, info.user].find((v) => v !== undefined) ?? info.default;
   else value = info.value;
   const elsewhere: string[] = [];
-  if (target !== "user" && isIn("user")) elsewhere.push("User");
-  if (target !== "workspace" && isIn("workspace")) elsewhere.push("Workspace");
+  if (target !== "user" && isIn("user")) elsewhere.push(t("User"));
+  if (target !== "workspace" && isIn("workspace")) elsewhere.push(t("Workspace"));
   return { value, isSet: own !== undefined, elsewhere };
 }
 
@@ -209,8 +210,8 @@ function Control({ setting, value, onCommit }: { setting: SettingSchema; value: 
   const numeric = types.length > 0 && types.every((type) => type === "number" || type === "integer");
   if (one === "string" || numeric) return <TextControl setting={setting} value={value} onCommit={onCommit} numeric={numeric} />;
   return (
-    <button type="button" class="link-button" aria-label={`Edit ${named(setting)["aria-label"]} in settings.json`} onClick={() => void executeCommand("workbench.action.openSettingsJson", { key: setting.key, target: settingsTarget.peek(), folder: settingsFolder.peek() })}>
-      Edit in settings.json
+    <button type="button" class="link-button" aria-label={t("Edit {0} in settings.json", named(setting)["aria-label"])} onClick={() => void executeCommand("workbench.action.openSettingsJson", { key: setting.key, target: settingsTarget.peek(), folder: settingsFolder.peek() })}>
+      {t("Edit in settings.json")}
     </button>
   );
 }
@@ -225,11 +226,11 @@ interface ShownSetting {
 const settingRows = rowKind<ShownSetting>("settingRowFocus");
 
 export function registerSettingCommands(): void {
-  const add = (id: string, title: string, run: (shown: ShownSetting) => unknown) => registerCommand({ id, title, category: "Preferences", precondition: "settingRowFocus", run: settingRows.on(run) });
-  add("settings.resetSetting", "Reset Setting", ({ setting, target, language, folder }) => configuration.update(setting.key, undefined, target, language, folder));
-  add("settings.copySettingId", "Copy Setting ID", ({ setting }) => writeText(setting.key));
-  add("settings.copySettingAsJSON", "Copy Setting as JSON", ({ setting, target, language, folder }) => writeText(`"${setting.key}": ${JSON.stringify(valuesFor(setting, target, language, folder).value, null, 2)}`));
-  add("twominal.settings.editInJson", "Edit Setting in settings.json", ({ setting, target, folder }) => executeCommand("workbench.action.openSettingsJson", { key: setting.key, target, folder }));
+  const add = (id: string, title: string, run: (shown: ShownSetting) => unknown) => registerCommand({ id, title, category: t("Preferences"), precondition: "settingRowFocus", run: settingRows.on(run) });
+  add("settings.resetSetting", t("Reset Setting"), ({ setting, target, language, folder }) => configuration.update(setting.key, undefined, target, language, folder));
+  add("settings.copySettingId", t("Copy Setting ID"), ({ setting }) => writeText(setting.key));
+  add("settings.copySettingAsJSON", t("Copy Setting as JSON"), ({ setting, target, language, folder }) => writeText(`"${setting.key}": ${JSON.stringify(valuesFor(setting, target, language, folder).value, null, 2)}`));
+  add("twominal.settings.editInJson", t("Edit Setting in settings.json"), ({ setting, target, folder }) => executeCommand("workbench.action.openSettingsJson", { key: setting.key, target, folder }));
 }
 
 function SettingItem({ setting, target, language }: { setting: SettingSchema; target: ConfigTarget; language?: string }) {
@@ -241,12 +242,12 @@ function SettingItem({ setting, target, language }: { setting: SettingSchema; ta
   const args: [ShownSetting] = [{ setting, target, language, folder }];
   const menu = () =>
     void showContextMenu([
-      { label: "Reset Setting", enabled: isSet, command: "settings.resetSetting", args },
+      { label: t("Reset Setting"), enabled: isSet, command: "settings.resetSetting", args },
       "-",
-      { label: "Copy Setting ID", command: "settings.copySettingId", args },
-      { label: "Copy Setting as JSON", command: "settings.copySettingAsJSON", args },
+      { label: t("Copy Setting ID"), command: "settings.copySettingId", args },
+      { label: t("Copy Setting as JSON"), command: "settings.copySettingAsJSON", args },
       "-",
-      { label: "Edit in settings.json", command: "twominal.settings.editInJson", args },
+      { label: t("Edit in settings.json"), command: "twominal.settings.editInJson", args },
     ]);
   return (
     <div ref={settingRows.row(args[0])} class={`setting-item${isSet ? " modified" : ""}`} role="group" aria-label={`${category}: ${title}`} data-key={setting.key} data-category={setting.category} onContextMenu={(e) => e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || (e.preventDefault(), menu())}>
@@ -255,11 +256,11 @@ function SettingItem({ setting, target, language }: { setting: SettingSchema; ta
           <span class="setting-category">{category}: </span>
           <span class="setting-name">{title}</span>
         </span>
-        {isSet && <span class="setting-note setting-modified">Modified</span>}
-        {setting.requiresRestart && <span class="setting-note">Requires restart</span>}
-        {setting.deprecated && <span class="setting-note">Deprecated</span>}
-        {elsewhere.length > 0 && <span class="setting-note">{isSet ? "Also modified in" : "Modified in"}: {elsewhere.join(", ")}</span>}
-        <button type="button" class="action-button setting-gear" title="More Actions..." aria-label={`More Actions for ${title}`} aria-haspopup="menu" onClick={menu}>
+        {isSet && <span class="setting-note setting-modified">{t("Modified")}</span>}
+        {setting.requiresRestart && <span class="setting-note">{t("Requires restart")}</span>}
+        {setting.deprecated && <span class="setting-note">{t("Deprecated")}</span>}
+        {elsewhere.length > 0 && <span class="setting-note">{isSet ? t("Also modified in: {0}", elsewhere.join(", ")) : t("Modified in: {0}", elsewhere.join(", "))}</span>}
+        <button type="button" class="action-button setting-gear" title={t("More Actions...")} aria-label={t("More Actions for {0}", title)} aria-haspopup="menu" onClick={menu}>
           <Codicon name="gear" />
         </button>
       </div>
@@ -306,7 +307,7 @@ export function SettingsEditor() {
     );
   const searching = settingsQuery.value.trim() !== "";
   const toc = tableOfContents(found);
-  const count = found.length === 0 ? "No Settings Found" : found.length === 1 ? "1 Setting Found" : `${found.length} Settings Found`;
+  const count = found.length === 0 ? t("No Settings Found") : plural(found.length, "1 Setting Found", "{0} Settings Found");
   useAnnounced(searching ? count : undefined, "settings");
 
   useLayoutEffect(() => {
@@ -331,8 +332,8 @@ export function SettingsEditor() {
           <input
             ref={search}
             class="input settings-search-input"
-            placeholder="Search settings"
-            aria-label="Search settings"
+            placeholder={t("Search settings")}
+            aria-label={t("Search settings")}
             data-autofocus
             value={settingsQuery.value}
             onInput={(e) => (settingsQuery.value = (e.currentTarget as HTMLInputElement).value)}
@@ -347,13 +348,13 @@ export function SettingsEditor() {
           {searching && <span class="settings-count">{count}</span>}
         </div>
         <div class="settings-tabs">
-          <div class="settings-targets" role="tablist" aria-label="Where the settings apply" onKeyDown={moveBetweenTabs}>
+          <div class="settings-targets" role="tablist" aria-label={t("Where the settings apply")} onKeyDown={moveBetweenTabs}>
             <button type="button" {...tabProps("settings", "user", target === "user")} class={`settings-tab${target === "user" ? " active" : ""}`} onClick={() => (settingsTarget.value = "user")}>
-              User
+              {t("User")}
             </button>
             {hasWorkspace && (
               <button type="button" {...tabProps("settings", "workspace", target === "workspace")} class={`settings-tab${target === "workspace" ? " active" : ""}`} onClick={() => (settingsTarget.value = "workspace")}>
-                Workspace
+                {t("Workspace")}
               </button>
             )}
             {folders.length > 0 && (
@@ -362,23 +363,23 @@ export function SettingsEditor() {
                 {...tabProps("settings", "folder", target === "folder")}
                 class={`settings-tab${target === "folder" ? " active" : ""}`}
                 aria-haspopup="menu"
-                title="Settings of one workspace folder"
+                title={t("Settings of one workspace folder")}
                 onClick={() => {
                   if (folder && target !== "folder") settingsTarget.value = "folder";
                   else chooseFolder();
                 }}
               >
-                {folder?.name ?? "Folder"} <Codicon name="chevron-down" />
+                {folder?.name ?? t("Folder")} <Codicon name="chevron-down" />
               </button>
             )}
           </div>
-          {query.language && <span class="settings-language">Language: {query.language}</span>}
+          {query.language && <span class="settings-language">{t("Language: {0}", query.language)}</span>}
           <span class="settings-tabs-spacer" />
           <button
             type="button"
             class="action-button"
-            title="Open Settings (JSON)"
-            aria-label="Open Settings (JSON)"
+            title={t("Open Settings (JSON)")}
+            aria-label={t("Open Settings (JSON)")}
             onClick={() => void executeCommand("workbench.action.openSettingsJson", { target, folder: folder?.path })}
           >
             <Codicon name="go-to-file" />
@@ -386,7 +387,7 @@ export function SettingsEditor() {
         </div>
       </div>
       <div class="settings-body" {...tabContentProps("settings", target)}>
-        <nav class="settings-toc" aria-label="Settings categories">
+        <nav class="settings-toc" aria-label={t("Settings categories")}>
           {toc.map((node) => (
             <div key={node.id}>
               <button type="button" class={`settings-toc-item${tocSelection.value === node.id ? " active" : ""}`} aria-current={tocSelection.value === node.id ? "true" : undefined} onClick={() => reveal(node.id)}>
@@ -403,7 +404,7 @@ export function SettingsEditor() {
           ))}
         </nav>
         <div class="settings-list" ref={list}>
-          {found.length === 0 && <div class="settings-empty">No Settings Found</div>}
+          {found.length === 0 && <div class="settings-empty">{t("No Settings Found")}</div>}
           {toc.flatMap((node) => {
             const inNode = found.filter((s) => s.category === node.id || s.category.startsWith(`${node.id} › `));
             const groups = [node.id, ...node.children.map((c) => c.id)];

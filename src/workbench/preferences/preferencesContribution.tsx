@@ -5,6 +5,7 @@
 import { effect } from "@preact/signals";
 import { h } from "preact";
 import { findNodeAtLocation, parseTree } from "jsonc-parser";
+import { t } from "../../base/l10n";
 import { isEqualOrParent, join } from "../../base/paths";
 import { monaco } from "../../editor-core/monaco";
 import { writeFileThroughEditor } from "../../editor-core/workspaceEdit";
@@ -39,18 +40,18 @@ registerSettings([
     key: "workbench.settings.editor",
     type: "string",
     enum: ["ui", "json"],
-    enumDescriptions: ["Use the settings UI editor.", "Use the JSON file editor."],
+    enumDescriptions: [t("Use the settings UI editor."), t("Use the JSON file editor.")],
     default: "ui",
-    description: "Which settings editor opens by default: `ui` or `json`. Open Settings (UI) and Open Settings (JSON) always open the one they name.",
-    category: "Workbench › Settings Editor",
+    description: t("Which settings editor opens by default: `ui` or `json`. Open Settings (UI) and Open Settings (JSON) always open the one they name."),
+    category: t("Workbench › Settings Editor"),
   },
 ]);
 
-const settingsInput = (): CustomInput => ({ kind: "custom", id: SETTINGS_EDITOR_ID, title: "Settings", icon: "settings", render: () => h(SettingsEditor, {}) });
+const settingsInput = (): CustomInput => ({ kind: "custom", id: SETTINGS_EDITOR_ID, title: t("Settings"), icon: "settings", render: () => h(SettingsEditor, {}) });
 const keybindingsInput = (): CustomInput => ({
   kind: "custom",
   id: KEYBINDINGS_EDITOR_ID,
-  title: "Keyboard Shortcuts",
+  title: t("Keyboard Shortcuts"),
   icon: "keyboard",
   render: () => h(KeybindingsEditor, {}),
 });
@@ -78,7 +79,7 @@ function openKeybindingsEditor(query?: string): void {
 async function openSettingsFile(target: ConfigTarget, key?: string, folder?: string): Promise<void> {
   const path = target === "user" ? userSettingsPath() : configuration.settingsPath(target, folder);
   if (!path) {
-    notifications.info("Open a folder or workspace to have workspace settings.");
+    notifications.info(t("Open a folder or workspace to have workspace settings."));
     return;
   }
   // Settings inside a .code-workspace file are under "settings".
@@ -98,7 +99,7 @@ async function openSettingsFile(target: ConfigTarget, key?: string, folder?: str
     }
     await editors.openFile(path, { preview: false, allowMissing: true, selection });
   } catch (err) {
-    notifications.error(`Cannot open ${path}: ${errorMessage(err)}`);
+    notifications.error(t("Cannot open {0}: {1}", path, errorMessage(err)));
   }
 }
 
@@ -108,7 +109,7 @@ async function openKeybindingsFile(): Promise<void> {
     if ((await readTextFile(path).catch(() => undefined)) === undefined) await writeTextFile(path, EMPTY_KEYBINDINGS_FILE, { mkdirp: true });
     await editors.openFile(path, { preview: false });
   } catch (err) {
-    notifications.error(`Cannot open ${path}: ${errorMessage(err)}`);
+    notifications.error(t("Cannot open {0}: {1}", path, errorMessage(err)));
   }
 }
 
@@ -118,52 +119,52 @@ const queryOf = (args: SettingsArgs) => (typeof args === "string" ? args : args?
 function registerCommands(): void {
   registerCommand({
     id: "workbench.action.openSettings",
-    title: "Open Settings",
-    category: "Preferences",
+    title: t("Open Settings"),
+    category: t("Preferences"),
     run: (args?: SettingsArgs) =>
       settingValue<string>("workbench.settings.editor", "ui") === "json" && !queryOf(args) ? openSettingsFile("user") : openSettingsEditor({ query: queryOf(args) }),
   });
-  registerCommand({ id: "workbench.action.openSettings2", title: "Open Settings (UI)", category: "Preferences", run: (args?: SettingsArgs) => openSettingsEditor({ query: queryOf(args) }) });
+  registerCommand({ id: "workbench.action.openSettings2", title: t("Open Settings (UI)"), category: t("Preferences"), run: (args?: SettingsArgs) => openSettingsEditor({ query: queryOf(args) }) });
   registerCommand({
     id: "workbench.action.openSettingsJson",
-    title: "Open User Settings (JSON)",
-    category: "Preferences",
+    title: t("Open User Settings (JSON)"),
+    category: t("Preferences"),
     run: (args?: SettingsArgs) => {
       const options = typeof args === "object" ? args : {};
       return openSettingsFile(options.target ?? "user", options.key ?? options.revealSetting?.key, options.folder);
     },
   });
-  registerCommand({ id: "workbench.action.openGlobalSettings", title: "Open User Settings", category: "Preferences", run: () => openSettingsEditor({ target: "user" }) });
+  registerCommand({ id: "workbench.action.openGlobalSettings", title: t("Open User Settings"), category: t("Preferences"), run: () => openSettingsEditor({ target: "user" }) });
   registerCommand({
     id: "workbench.action.openWorkspaceSettings",
-    title: "Open Workspace Settings",
-    category: "Preferences",
-    run: () => (configuration.settingsPath("workspace") ? openSettingsEditor({ target: "workspace" }) : notifications.info("Open a folder or workspace to have workspace settings.")),
+    title: t("Open Workspace Settings"),
+    category: t("Preferences"),
+    run: () => (configuration.settingsPath("workspace") ? openSettingsEditor({ target: "workspace" }) : notifications.info(t("Open a folder or workspace to have workspace settings."))),
   });
-  registerCommand({ id: "workbench.action.openWorkspaceSettingsFile", title: "Open Workspace Settings (JSON)", category: "Preferences", run: () => openSettingsFile("workspace") });
+  registerCommand({ id: "workbench.action.openWorkspaceSettingsFile", title: t("Open Workspace Settings (JSON)"), category: t("Preferences"), run: () => openSettingsFile("workspace") });
   // A workspace folder's own settings, in a multi-root workspace.
   registerCommand({
     id: "workbench.action.openFolderSettings",
-    title: "Open Folder Settings",
-    category: "Preferences",
+    title: t("Open Folder Settings"),
+    category: t("Preferences"),
     precondition: "workbenchState == 'workspace'",
     run: async () => {
-      const folder = await pickWorkspaceFolder("Select workspace folder");
+      const folder = await pickWorkspaceFolder(t("Select workspace folder"));
       if (folder) openSettingsEditor({ target: "folder", folder: folder.path });
     },
   });
   registerCommand({
     id: "workbench.action.openFolderSettingsFile",
-    title: "Open Folder Settings (JSON)",
-    category: "Preferences",
+    title: t("Open Folder Settings (JSON)"),
+    category: t("Preferences"),
     precondition: "workbenchState == 'workspace'",
     run: async () => {
-      const folder = await pickWorkspaceFolder("Select workspace folder");
+      const folder = await pickWorkspaceFolder(t("Select workspace folder"));
       if (folder) await openSettingsFile("folder", undefined, folder.path);
     },
   });
-  registerCommand({ id: "workbench.action.openGlobalKeybindings", title: "Open Keyboard Shortcuts", category: "Preferences", run: (query?: string) => openKeybindingsEditor(typeof query === "string" ? query : undefined) });
-  registerCommand({ id: "workbench.action.openGlobalKeybindingsFile", title: "Open Keyboard Shortcuts (JSON)", category: "Preferences", run: () => openKeybindingsFile() });
+  registerCommand({ id: "workbench.action.openGlobalKeybindings", title: t("Open Keyboard Shortcuts"), category: t("Preferences"), run: (query?: string) => openKeybindingsEditor(typeof query === "string" ? query : undefined) });
+  registerCommand({ id: "workbench.action.openGlobalKeybindingsFile", title: t("Open Keyboard Shortcuts (JSON)"), category: t("Preferences"), run: () => openKeybindingsFile() });
   registerKeybindingsEditorCommands();
   registerSettingCommands();
   const inKeybindings = createContextKey("inKeybindings", false);
@@ -192,7 +193,7 @@ function settingsJsonSchema(): object {
   return {
     type: "object",
     properties,
-    patternProperties: { "^\\[.+\\]$": { type: "object", description: "Settings for one language.", properties: languageProperties } },
+    patternProperties: { "^\\[.+\\]$": { type: "object", description: t("Settings for one language."), properties: languageProperties } },
   };
 }
 
@@ -205,13 +206,13 @@ function keybindingsJsonSchema(): object {
       required: ["command"],
       defaultSnippets: [{ body: { key: "$1", command: "$2", when: "$3" } }],
       properties: {
-        key: { type: "string", description: "Key or key sequence (chords separated by a space), e.g. `cmd+k cmd+s`." },
+        key: { type: "string", description: t("Key or key sequence (chords separated by a space), e.g. `cmd+k cmd+s`.") },
         command: {
-          description: "The command to run. A leading `-` removes a default keybinding of the command.",
+          description: t("The command to run. A leading `-` removes a default keybinding of the command."),
           anyOf: [{ type: "string", enum: commands.map(([id]) => id), markdownEnumDescriptions: commands.map(([, title]) => title) }, { type: "string" }],
         },
-        when: { type: "string", description: "When the key is active, e.g. `editorTextFocus && !editorReadonly`." },
-        args: { description: "Arguments for the command." },
+        when: { type: "string", description: t("When the key is active, e.g. `editorTextFocus && !editorReadonly`.") },
+        args: { description: t("Arguments for the command.") },
       },
     },
   };
@@ -301,8 +302,8 @@ export function startPreferences(): void {
   configuration.onDidChange((e) => {
     const restart = e.keys.filter((key) => settingSchema(key)?.requiresRestart);
     if (restart.length === 0) return;
-    notifications.info(`A setting has changed that requires a restart to take effect: ${restart.join(", ")}.`, {
-      actions: [{ label: "Reload Window", run: () => executeCommand("workbench.action.reloadWindow") }],
+    notifications.info(t("A setting has changed that requires a restart to take effect: {0}.", restart.join(", ")), {
+      actions: [{ label: t("Reload Window"), run: () => executeCommand("workbench.action.reloadWindow") }],
     });
   });
 }

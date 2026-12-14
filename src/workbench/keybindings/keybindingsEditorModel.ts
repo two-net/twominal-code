@@ -4,6 +4,7 @@
 
 import { EditorExtensionsRegistry } from "monaco-editor/editor/browser/editorExtensions";
 import type { ResolvedKeybinding } from "monaco-editor/base/common/keybindings";
+import { t } from "../../base/l10n";
 import { commandLabel, getCommand, titledCommands } from "../commands";
 import { monacoCommands } from "../menus";
 import { keybindingService } from "../services";
@@ -16,7 +17,9 @@ export interface KeybindingRow extends BindingRef {
   title: string;
   /** As shown, e.g. "⇧⌘P", split into its chords. */
   chords: string[];
-  /** "Default", "User" or the name of an extension. */
+  /** Where its key is from: "" without one. */
+  origin: "default" | "user" | "extension" | "";
+  /** The same in words: "Default", "User" or the name of an extension. */
   source: string;
 }
 
@@ -53,6 +56,7 @@ export function keybindingRows(): KeybindingRow[] {
     const key = item.resolvedKeybinding.getUserSettingsLabel() ?? undefined;
     const when = item.when?.serialize() || undefined;
     seen.add(item.command);
+    const owner = item.isDefault ? keybindingOwner(item.command, when) : undefined;
     bound.push({
       id: `${n++}`,
       command: item.command,
@@ -62,14 +66,15 @@ export function keybindingRows(): KeybindingRow[] {
       when,
       args: item.commandArgs,
       isDefault: item.isDefault,
-      source: item.isDefault ? (keybindingOwner(item.command, when) ?? "Default") : "User",
+      origin: !item.isDefault ? "user" : owner ? "extension" : "default",
+      source: !item.isDefault ? t("User") : (owner ?? t("Default")),
     });
   }
   const unbound: KeybindingRow[] = [];
   const add = (command: string, title: string) => {
     if (seen.has(command)) return;
     seen.add(command);
-    unbound.push({ id: `${n++}`, command, title, chords: [], isDefault: true, source: "" });
+    unbound.push({ id: `${n++}`, command, title, chords: [], isDefault: true, origin: "", source: "" });
   };
   for (const [id, title] of commandTitles(actions)) add(id, title);
   const byTitle = (a: KeybindingRow, b: KeybindingRow) => a.title.localeCompare(b.title) || a.command.localeCompare(b.command);
@@ -95,7 +100,7 @@ export function filterRows(rows: readonly KeybindingRow[], query: string): Keybi
   });
   const words = text.toLowerCase().split(/\s+/).filter(Boolean);
   return rows.filter((row) => {
-    if (source && (["Default", "User", ""].includes(row.source) ? row.source.toLowerCase() : "extension") !== source) return false;
+    if (source && row.origin !== source) return false;
     if (exactKey !== undefined && exactKey !== "" && !(normalizeKey(row.key) === exactKey || normalizeKey(row.key).startsWith(`${exactKey} `))) return false;
     if (words.length === 0) return true;
     const haystack = `${row.title} ${row.command} ${row.key ?? ""} ${row.chords.join(" ")} ${row.when ?? ""} ${row.source}`.toLowerCase();

@@ -4,6 +4,7 @@
 import { useSignalEffect } from "@preact/signals";
 import type { Ref } from "preact";
 import { useLayoutEffect, useRef, useState } from "preact/hooks";
+import { plural, t } from "../../base/l10n";
 import { basename, dirname } from "../../base/paths";
 import { executeCommand } from "../commands";
 import { keybindingLabel } from "../keybindings/defaults";
@@ -146,14 +147,15 @@ function Inputs() {
     void model.search();
   };
   const replaceActive = model.replaceActive.value;
+  const replaceKey = keybindingLabel("search.action.replaceAll");
   return (
     <div class="search-inputs">
       <div class="search-find-replace">
         <button
           type="button"
           class="search-replace-toggle"
-          title="Toggle Replace"
-          aria-label="Toggle Replace"
+          title={t("Toggle Replace")}
+          aria-label={t("Toggle Replace")}
           aria-expanded={replaceActive}
           onClick={() => void executeCommand("twominal.search.toggleReplace")}
         >
@@ -162,8 +164,8 @@ function Inputs() {
         <div class="search-find-replace-boxes">
           <TextBox
             value={model.pattern.value}
-            placeholder="Search"
-            ariaLabel="Search"
+            placeholder={t("Search")}
+            ariaLabel={t("Search")}
             first
             inputRef={searchRef}
             history={history}
@@ -172,28 +174,28 @@ function Inputs() {
             onEnter={run}
             class="search-query"
           >
-            <Toggle icon="case-sensitive" title="Match Case" command="toggleSearchCaseSensitive" checked={model.isCaseSensitive.value} onToggle={() => (model.isCaseSensitive.value = !model.isCaseSensitive.peek())} />
-            <Toggle icon="whole-word" title="Match Whole Word" command="toggleSearchWholeWord" checked={model.isWordMatch.value} onToggle={() => (model.isWordMatch.value = !model.isWordMatch.peek())} />
-            <Toggle icon="regex" title="Use Regular Expression" command="toggleSearchRegex" checked={model.isRegExp.value} onToggle={() => (model.isRegExp.value = !model.isRegExp.peek())} />
+            <Toggle icon="case-sensitive" title={t("Match Case")} command="toggleSearchCaseSensitive" checked={model.isCaseSensitive.value} onToggle={() => (model.isCaseSensitive.value = !model.isCaseSensitive.peek())} />
+            <Toggle icon="whole-word" title={t("Match Whole Word")} command="toggleSearchWholeWord" checked={model.isWordMatch.value} onToggle={() => (model.isWordMatch.value = !model.isWordMatch.peek())} />
+            <Toggle icon="regex" title={t("Use Regular Expression")} command="toggleSearchRegex" checked={model.isRegExp.value} onToggle={() => (model.isRegExp.value = !model.isRegExp.peek())} />
           </TextBox>
           {replaceActive && (
             <div class="search-replace-row">
               <TextBox
                 value={model.replaceText.value}
-                placeholder="Replace"
-                ariaLabel="Replace"
+                placeholder={t("Replace")}
+                ariaLabel={t("Replace")}
                 inputRef={replaceRef}
                 onInput={(v) => (model.replaceText.value = v)}
                 onEnter={() => void executeCommand("search.action.replaceAll")}
                 class="search-replace"
               >
-                <Toggle icon="preserve-case" title="Preserve Case" command="toggleSearchPreserveCase" checked={model.preserveCase.value} onToggle={() => (model.preserveCase.value = !model.preserveCase.peek())} />
+                <Toggle icon="preserve-case" title={t("Preserve Case")} command="toggleSearchPreserveCase" checked={model.preserveCase.value} onToggle={() => (model.preserveCase.value = !model.preserveCase.peek())} />
               </TextBox>
               <button
                 type="button"
                 class="action-button"
-                title={`Replace All${keybindingLabel("search.action.replaceAll") ? ` (${keybindingLabel("search.action.replaceAll")})` : ""}`}
-                aria-label="Replace All"
+                title={[t("Replace All"), replaceKey && `(${replaceKey})`].filter(Boolean).join(" ")}
+                aria-label={t("Replace All")}
                 disabled={model.matchCount.value === 0}
                 onClick={() => void executeCommand("search.action.replaceAll")}
               >
@@ -207,8 +209,8 @@ function Inputs() {
         <button
           type="button"
           class={`action-button${model.showDetails.value ? " checked" : ""}`}
-          title="Toggle Search Details"
-          aria-label="Toggle Search Details"
+          title={t("Toggle Search Details")}
+          aria-label={t("Toggle Search Details")}
           aria-expanded={model.showDetails.value}
           onClick={() => (model.showDetails.value = !model.showDetails.peek())}
         >
@@ -217,13 +219,13 @@ function Inputs() {
       </div>
       {model.showDetails.value && (
         <div class="search-details">
-          <label class="search-details-label">files to include</label>
-          <TextBox value={model.includes.value} placeholder="e.g. *.ts, src/**/include" ariaLabel="files to include" onInput={(v) => (model.includes.value = v)} onEnter={run}>
-            <Toggle icon="book" title="Search Only in Open Editors" command="twominal.search.toggleOnlyOpenEditors" checked={model.onlyOpenEditors.value} onToggle={() => (model.onlyOpenEditors.value = !model.onlyOpenEditors.peek())} />
+          <label class="search-details-label">{t("files to include")}</label>
+          <TextBox value={model.includes.value} placeholder={t("e.g. *.ts, src/**/include")} ariaLabel={t("files to include")} onInput={(v) => (model.includes.value = v)} onEnter={run}>
+            <Toggle icon="book" title={t("Search Only in Open Editors")} command="twominal.search.toggleOnlyOpenEditors" checked={model.onlyOpenEditors.value} onToggle={() => (model.onlyOpenEditors.value = !model.onlyOpenEditors.peek())} />
           </TextBox>
-          <label class="search-details-label">files to exclude</label>
-          <TextBox value={model.excludes.value} placeholder="e.g. *.ts, src/**/exclude" ariaLabel="files to exclude" onInput={(v) => (model.excludes.value = v)} onEnter={run}>
-            <Toggle icon="exclude" title="Use Exclude Settings and Ignore Files" command="twominal.search.toggleExcludeSettings" checked={model.useExcludeSettings.value} onToggle={() => (model.useExcludeSettings.value = !model.useExcludeSettings.peek())} />
+          <label class="search-details-label">{t("files to exclude")}</label>
+          <TextBox value={model.excludes.value} placeholder={t("e.g. *.ts, src/**/exclude")} ariaLabel={t("files to exclude")} onInput={(v) => (model.excludes.value = v)} onEnter={run}>
+            <Toggle icon="exclude" title={t("Use Exclude Settings and Ignore Files")} command="twominal.search.toggleExcludeSettings" checked={model.useExcludeSettings.value} onToggle={() => (model.useExcludeSettings.value = !model.useExcludeSettings.peek())} />
           </TextBox>
         </div>
       )}
@@ -245,20 +247,21 @@ function messageText(): string | undefined {
   const files = model.results.value.length;
   if (model.replacedMessage.value) return model.replacedMessage.value;
   if (!query) return undefined;
-  if (model.searching.value && files === 0) return "Searching…";
+  if (model.searching.value && files === 0) return t("Searching…");
   if (files === 0) {
     if (model.error.value) return undefined;
-    let text = "No results found.";
-    if (query.onlyOpenEditors) text = "No results found in open editors.";
+    let text = t("No results found.");
+    if (query.onlyOpenEditors) text = t("No results found in open editors.");
     else if (model.includes.peek() || model.excludes.peek()) {
-      const where = [model.includes.peek() && `in '${model.includes.peek()}'`, model.excludes.peek() && `excluding '${model.excludes.peek()}'`].filter(Boolean).join(" ");
-      text = `No results found ${where}.`;
+      const [includes, excludes] = [model.includes.peek(), model.excludes.peek()];
+      if (includes && excludes) text = t("No results found in '{0}' excluding '{1}'.", includes, excludes);
+      else text = includes ? t("No results found in '{0}'.", includes) : t("No results found excluding '{0}'.", excludes);
     }
-    if (query.useExcludeSettings && !query.onlyOpenEditors) text += " Review your settings for configured exclusions and check your gitignore files.";
-    if (workspaceFolders.peek().length === 0 && !query.onlyOpenEditors) text = "No results found in open editors. Open a folder to search in its files.";
+    if (query.useExcludeSettings && !query.onlyOpenEditors) text += ` ${t("Review your settings for configured exclusions and check your gitignore files.")}`;
+    if (workspaceFolders.peek().length === 0 && !query.onlyOpenEditors) text = t("No results found in open editors. Open a folder to search in its files.");
     return text;
   }
-  return resultsMessage(count, files) + (model.limitHit.value ? " — The result set only contains a subset of all matches. Be more specific in your search to narrow down the results." : "");
+  return resultsMessage(count, files) + (model.limitHit.value ? ` — ${t("The result set only contains a subset of all matches. Be more specific in your search to narrow down the results.")}` : "");
 }
 
 function replacementText(matched: string): string {
@@ -291,11 +294,11 @@ function Row({ row, focused }: { row: ResultRow; focused: boolean }) {
         {dir && dirname(path) !== folder && <span class="search-file-dir">{dir}</span>}
         <span class="search-row-actions" onClick={(e) => e.stopPropagation()}>
           {replacing && (
-            <button type="button" class="action-button" title="Replace All" aria-label="Replace All" onClick={() => void model.replaceFile(path)}>
+            <button type="button" class="action-button" title={t("Replace All")} aria-label={t("Replace All")} onClick={() => void model.replaceFile(path)}>
               <Codicon name="replace-all" />
             </button>
           )}
-          <button type="button" class="action-button" title="Dismiss" aria-label="Dismiss" onClick={() => model.dismissFile(path)}>
+          <button type="button" class="action-button" title={t("Dismiss")} aria-label={t("Dismiss")} onClick={() => model.dismissFile(path)}>
             <Codicon name="close" />
           </button>
         </span>
@@ -329,11 +332,11 @@ function Row({ row, focused }: { row: ResultRow; focused: boolean }) {
       </span>
       <span class="search-row-actions" onClick={(e) => e.stopPropagation()}>
         {replacing && (
-          <button type="button" class="action-button" title="Replace" aria-label="Replace" onClick={() => void model.replaceMatch(row.result.path, row.match.id)}>
+          <button type="button" class="action-button" title={t("Replace")} aria-label={t("Replace")} onClick={() => void model.replaceMatch(row.result.path, row.match.id)}>
             <Codicon name="replace" />
           </button>
         )}
-        <button type="button" class="action-button" title="Dismiss" aria-label="Dismiss" onClick={() => model.dismissMatch(row.result.path, row.match.id)}>
+        <button type="button" class="action-button" title={t("Dismiss")} aria-label={t("Dismiss")} onClick={() => model.dismissMatch(row.result.path, row.match.id)}>
           <Codicon name="close" />
         </button>
       </span>
@@ -345,9 +348,12 @@ const idOf = (row: ResultRow) => rowId("search", row.key);
 
 /** What a row says: a file with its folder and how much was found in it, or the line and where it is. */
 function nameOf(row: ResultRow): string {
-  if (row.kind === "match") return `${previewParts(row.match).before}${previewParts(row.match).match}${previewParts(row.match).after}`.trim() + `, line ${row.match.line + 1}`;
+  if (row.kind === "match") {
+    const { before, match, after } = previewParts(row.match);
+    return t("{0}, line {1}", `${before}${match}${after}`.trim(), row.match.line + 1);
+  }
   const { path, matches } = row.result;
-  return [basename(path), relativeLabel(dirname(path)), matches.length === 1 ? "1 result" : `${matches.length} results`].filter(Boolean).join(", ");
+  return [basename(path), relativeLabel(dirname(path)), plural(matches.length, "1 result", "{0} results")].filter(Boolean).join(", ");
 }
 
 /** Which one of how many a row is: of the files, or of what was found in its file. */
@@ -447,7 +453,7 @@ function Results() {
       class="search-results"
       tabIndex={0}
       role="tree"
-      aria-label="Search results"
+      aria-label={t("Search results")}
       data-vim-keys
       aria-activedescendant={index < 0 ? undefined : idOf(rows[index]!)}
       onScroll={(e) => setScrollTop((e.currentTarget as HTMLElement).scrollTop)}
@@ -502,17 +508,17 @@ export function SearchActions() {
   const expanded = searchView.anyExpanded.value;
   return (
     <>
-      <button type="button" class="action-button" title="Refresh" aria-label="Refresh" disabled={!searchModel.pattern.value} onClick={() => void executeCommand("search.action.refreshSearchResults")}>
+      <button type="button" class="action-button" title={t("Refresh")} aria-label={t("Refresh")} disabled={!searchModel.pattern.value} onClick={() => void executeCommand("search.action.refreshSearchResults")}>
         <Codicon name="refresh" />
       </button>
-      <button type="button" class="action-button" title="Clear Search Results" aria-label="Clear Search Results" disabled={!hasResults && !searchModel.pattern.value} onClick={() => void executeCommand("search.action.clearSearchResults")}>
+      <button type="button" class="action-button" title={t("Clear Search Results")} aria-label={t("Clear Search Results")} disabled={!hasResults && !searchModel.pattern.value} onClick={() => void executeCommand("search.action.clearSearchResults")}>
         <Codicon name="clear-all" />
       </button>
       <button
         type="button"
         class="action-button"
-        title={expanded ? "Collapse All" : "Expand All"}
-        aria-label={expanded ? "Collapse All" : "Expand All"}
+        title={expanded ? t("Collapse All") : t("Expand All")}
+        aria-label={expanded ? t("Collapse All") : t("Expand All")}
         disabled={!hasResults}
         onClick={() => void executeCommand(expanded ? "search.action.collapseSearchResults" : "search.action.expandSearchResults")}
       >

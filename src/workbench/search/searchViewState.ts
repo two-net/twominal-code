@@ -2,6 +2,7 @@
 // and opening a result (in the editor, or as a replace preview).
 
 import { computed, effect, signal, untracked } from "@preact/signals";
+import { t } from "../../base/l10n";
 import { basename } from "../../base/paths";
 import { monaco } from "../../editor-core/monaco";
 import { textFiles } from "../../editor-core/textFiles";
@@ -136,7 +137,7 @@ async function openReplacePreview(result: SearchFileResult, match: SearchMatch, 
     const input: DiffInput = {
       kind: "diff",
       id: `diff:replace:${result.path}`,
-      label: `${name} ↔ ${name} (Replace Preview)`,
+      label: t("{0} ↔ {0} (Replace Preview)", name),
       original: file.model,
       modified: file,
       modifiedModel: model,

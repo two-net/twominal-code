@@ -2,6 +2,7 @@
 // defaults for those that exist (SRS EXT-5).
 
 import { DisposableStore } from "../../base/event";
+import { t } from "../../base/l10n";
 import { contributeDefaults, contributeSettings, type SettingSchema, type SettingScope, type SettingType } from "../config/schema";
 import { contributionPoint, isObject, objects, text, type Contributor, type Json } from "./contributions";
 
@@ -42,7 +43,7 @@ export function settingFrom(key: string, property: Json, category: string, exten
 export function settingsFrom(extension: Pick<Contributor, "id" | "name">, value: unknown): SettingSchema[] {
   const byOrder = <T>(list: T[], order: (one: T) => unknown) => list.sort((a, b) => numberOr(order(a), Infinity) - numberOr(order(b), Infinity) || 0);
   return byOrder(objects(value), (block) => block.order).flatMap((block) => {
-    const category = `Extensions › ${(text(block.title) ?? extension.name).replaceAll(" › ", " ")}`;
+    const category = `${t("Extensions")} › ${(text(block.title) ?? extension.name).replaceAll(" › ", " ")}`;
     const properties = Object.entries(isObject(block.properties) ? block.properties : {}).filter((entry): entry is [string, Json] => isObject(entry[1]));
     return byOrder(properties, ([, property]) => property.order).map(([key, property]) => settingFrom(key, property, category, extension.id));
   });

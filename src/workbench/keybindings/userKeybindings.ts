@@ -4,6 +4,7 @@
 
 import { signal } from "@preact/signals";
 import { ContextKeyExpr } from "monaco-editor/platform/contextkey/common/contextkey";
+import { t } from "../../base/l10n";
 import { join } from "../../base/paths";
 import { os } from "../../base/os";
 import { monaco } from "../../editor-core/monaco";
@@ -29,18 +30,18 @@ export function applyUserKeybindings(text: string): void {
   const rules: monaco.editor.IKeybindingRule[] = [];
   for (const entry of entries) {
     if (entry.when && !ContextKeyExpr.deserialize(entry.when)) {
-      problems.push(`The "when" of ${entry.command} cannot be read: ${entry.when}`);
+      problems.push(t('The "when" of {0} cannot be read: {1}', entry.command, entry.when));
       continue;
     }
     if (!entry.key) {
       // Only a removal may leave out the key: it removes every key of the command.
       if (entry.command.startsWith("-")) rules.push({ keybinding: 0, command: entry.command, when: entry.when });
-      else problems.push(`${entry.command} has no key.`);
+      else problems.push(t("{0} has no key.", entry.command));
       continue;
     }
     const keybinding = parseKeybinding(entry.key, os());
     if (keybinding === undefined) {
-      problems.push(`The key "${entry.key}" of ${entry.command} cannot be read.`);
+      problems.push(t('The key "{0}" of {1} cannot be read.', entry.key, entry.command));
       continue;
     }
     rules.push({ keybinding, command: entry.command, commandArgs: entry.args, when: entry.when });

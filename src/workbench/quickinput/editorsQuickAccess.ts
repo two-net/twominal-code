@@ -3,6 +3,7 @@
 // by most recent use (⌃Tab, which accepts when Ctrl is released).
 
 import { fuzzyMatch } from "../../base/filters";
+import { t } from "../../base/l10n";
 import { dirname } from "../../base/paths";
 import { registerCommand } from "../commands";
 import { editors, inputName, inputPath, isDirty, type EditorEntry, type EditorGroup } from "../editor/editors";
@@ -25,7 +26,7 @@ function toItem(group: EditorGroup, entry: EditorEntry, withGroup: boolean): Edi
   const where = path && entry.input.kind !== "diff" ? relativeLabel(dirname(path)) : undefined;
   return {
     label: `${dirty ? "● " : ""}${inputName(entry.input)}`,
-    description: [withGroup ? `Group ${index}` : undefined, where].filter(Boolean).join(" • ") || undefined,
+    description: [withGroup ? t("Group {0}", index) : undefined, where].filter(Boolean).join(" • ") || undefined,
     icon: entry.input.kind === "diff" ? "diff" : entry.input.kind === "custom" ? entry.input.icon : { path: path ?? inputName(entry.input) },
     group,
     entry,
@@ -87,26 +88,26 @@ export function startEditorsQuickAccess(): void {
   const register = (prefix: string, mode: "all" | "mru" | "active", help: string) =>
     registerQuickAccessProvider({
       prefix,
-      placeholder: "Search open editors by name",
+      placeholder: t("Search open editors by name"),
       help,
       provide: (value) => filter(list(mode), value),
       accept: (item, { sideways }) => accept(item, sideways),
     });
-  register(ALL, "all", "Show All Opened Editors By Appearance");
-  register(MRU, "mru", "Show All Opened Editors By Most Recently Used");
-  register(ACTIVE, "active", "Show Editors in Active Group By Most Recently Used");
+  register(ALL, "all", t("Show All Opened Editors By Appearance"));
+  register(MRU, "mru", t("Show All Opened Editors By Most Recently Used"));
+  register(ACTIVE, "active", t("Show Editors in Active Group By Most Recently Used"));
 
-  registerCommand({ id: "workbench.action.showAllEditors", title: "Show All Editors By Appearance", category: "View", run: () => quickInput.show(ALL) });
+  registerCommand({ id: "workbench.action.showAllEditors", title: t("Show All Editors By Appearance"), category: t("View"), run: () => quickInput.show(ALL) });
   registerCommand({
     id: "workbench.action.showAllEditorsByMostRecentlyUsed",
-    title: "Show All Editors By Most Recently Used",
-    category: "View",
+    title: t("Show All Editors By Most Recently Used"),
+    category: t("View"),
     run: () => quickInput.show(MRU),
   });
   registerCommand({
     id: "workbench.action.showEditorsInActiveGroup",
-    title: "Show Editors in Active Group By Most Recently Used",
-    category: "View",
+    title: t("Show Editors in Active Group By Most Recently Used"),
+    category: t("View"),
     run: () => quickInput.show(ACTIVE),
   });
   const cycle = (step: 1 | -1) => () => {
@@ -115,14 +116,14 @@ export function startEditorsQuickAccess(): void {
   };
   registerCommand({
     id: "workbench.action.quickOpenPreviousRecentlyUsedEditorInGroup",
-    title: "Quick Open Previous Recently Used Editor in Group",
-    category: "View",
+    title: t("Quick Open Previous Recently Used Editor in Group"),
+    category: t("View"),
     run: cycle(1),
   });
   registerCommand({
     id: "workbench.action.quickOpenLeastRecentlyUsedEditorInGroup",
-    title: "Quick Open Least Recently Used Editor in Group",
-    category: "View",
+    title: t("Quick Open Least Recently Used Editor in Group"),
+    category: t("View"),
     run: cycle(-1),
   });
 }

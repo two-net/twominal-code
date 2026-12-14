@@ -1,6 +1,7 @@
 // The Explorer view container, its commands and context keys.
 
 import { effect, untracked } from "@preact/signals";
+import { t } from "../../base/l10n";
 import { executeCommand, registerCommand } from "../commands";
 import { createContextKey } from "../context";
 import { settingValue } from "../config/settingValue";
@@ -21,9 +22,9 @@ function EmptyExplorer() {
   if (workbenchState() === "workspace") {
     return (
       <div class="view-empty">
-        <p>You have not yet added a folder to the workspace.</p>
+        <p>{t("You have not yet added a folder to the workspace.")}</p>
         <button class="button" data-autofocus onClick={() => void executeCommand("workbench.action.addRootFolder")}>
-          Add Folder
+          {t("Add Folder")}
         </button>
         <Welcomes view="explorer" />
       </div>
@@ -31,9 +32,9 @@ function EmptyExplorer() {
   }
   return (
     <div class="view-empty">
-      <p>You have not yet opened a folder.</p>
+      <p>{t("You have not yet opened a folder.")}</p>
       <button class="button" data-autofocus onClick={() => void executeCommand("workbench.action.files.openFolder")}>
-        Open Folder
+        {t("Open Folder")}
       </button>
       <Welcomes view="explorer" />
     </div>
@@ -48,7 +49,7 @@ function ExplorerPanes() {
       own={[
         {
           id: "workbench.explorer.fileView",
-          title: has ? workspaceName() || "Files" : "No Folder Opened",
+          title: has ? workspaceName() || t("Files") : t("No Folder Opened"),
           titled: has,
           expanded: sectionExpanded,
           actions: has && <ExplorerActions />,
@@ -62,19 +63,19 @@ function ExplorerPanes() {
 function registerExplorerCommands(): void {
   addFocusedPaths(() => (explorer.viewFocused.peek() ? explorer.targets().map(({ path }) => path) : []));
   const ifFolder = (run: () => unknown) => () => (explorer.model ? run() : undefined);
-  registerCommand({ id: "explorer.newFile", title: "New File...", category: "Explorer", run: ifFolder(() => revealThen(() => explorer.startNew(false))) });
-  registerCommand({ id: "explorer.newFolder", title: "New Folder...", category: "Explorer", run: ifFolder(() => revealThen(() => explorer.startNew(true))) });
-  registerCommand({ id: "renameFile", title: "Rename...", category: "File", precondition: "filesExplorerFocus", run: ifFolder(() => explorer.startRename()) });
-  registerCommand({ id: "moveFileToTrash", title: "Delete", category: "File", precondition: "filesExplorerFocus", run: ifFolder(() => explorer.delete(true)) });
-  registerCommand({ id: "deleteFile", title: "Delete Permanently", category: "File", precondition: "filesExplorerFocus", run: ifFolder(() => explorer.delete(false)) });
-  registerCommand({ id: "filesExplorer.cut", title: "Cut", category: "File", precondition: "filesExplorerFocus", run: ifFolder(() => explorer.setClipboard(true)) });
-  registerCommand({ id: "filesExplorer.copy", title: "Copy", category: "File", precondition: "filesExplorerFocus", run: ifFolder(() => explorer.setClipboard(false)) });
-  registerCommand({ id: "filesExplorer.paste", title: "Paste", category: "File", precondition: "filesExplorerFocus", run: ifFolder(() => explorer.paste()) });
-  registerCommand({ id: "filesExplorer.cancelCut", title: "Cancel Cut", category: "File", precondition: "explorerResourceCut", run: () => (explorer.clipboard.value = undefined) });
+  registerCommand({ id: "explorer.newFile", title: t("New File..."), category: t("Explorer"), run: ifFolder(() => revealThen(() => explorer.startNew(false))) });
+  registerCommand({ id: "explorer.newFolder", title: t("New Folder..."), category: t("Explorer"), run: ifFolder(() => revealThen(() => explorer.startNew(true))) });
+  registerCommand({ id: "renameFile", title: t("Rename..."), category: t("File"), precondition: "filesExplorerFocus", run: ifFolder(() => explorer.startRename()) });
+  registerCommand({ id: "moveFileToTrash", title: t("Delete"), category: t("File"), precondition: "filesExplorerFocus", run: ifFolder(() => explorer.delete(true)) });
+  registerCommand({ id: "deleteFile", title: t("Delete Permanently"), category: t("File"), precondition: "filesExplorerFocus", run: ifFolder(() => explorer.delete(false)) });
+  registerCommand({ id: "filesExplorer.cut", title: t("Cut"), category: t("File"), precondition: "filesExplorerFocus", run: ifFolder(() => explorer.setClipboard(true)) });
+  registerCommand({ id: "filesExplorer.copy", title: t("Copy"), category: t("File"), precondition: "filesExplorerFocus", run: ifFolder(() => explorer.setClipboard(false)) });
+  registerCommand({ id: "filesExplorer.paste", title: t("Paste"), category: t("File"), precondition: "filesExplorerFocus", run: ifFolder(() => explorer.paste()) });
+  registerCommand({ id: "filesExplorer.cancelCut", title: t("Cancel Cut"), category: t("File"), precondition: "explorerResourceCut", run: () => (explorer.clipboard.value = undefined) });
   registerCommand({
     id: "explorer.openToSide",
-    title: "Open to the Side",
-    category: "File",
+    title: t("Open to the Side"),
+    category: t("File"),
     precondition: "filesExplorerFocus",
     run: async () => {
       for (const item of explorer.targets()) {
@@ -86,20 +87,20 @@ function registerExplorerCommands(): void {
   });
   registerCommand({
     id: "workbench.files.action.collapseExplorerFolders",
-    title: "Collapse Folders in Explorer",
-    category: "File",
+    title: t("Collapse Folders in Explorer"),
+    category: t("File"),
     run: ifFolder(() => explorer.model!.collapseAll()),
   });
   registerCommand({
     id: "workbench.files.action.refreshFilesExplorer",
-    title: "Refresh Explorer",
-    category: "File",
+    title: t("Refresh Explorer"),
+    category: t("File"),
     run: ifFolder(() => explorer.model!.refreshAll()),
   });
   registerCommand({
     id: "workbench.files.action.focusFilesExplorer",
-    title: "Focus on Files Explorer",
-    category: "File",
+    title: t("Focus on Files Explorer"),
+    category: t("File"),
     run: () => {
       openViewContainer(EXPLORER_ID, true);
       sectionExpanded.value = true;
@@ -108,8 +109,8 @@ function registerExplorerCommands(): void {
   });
   registerCommand({
     id: "workbench.files.action.showActiveFileInExplorer",
-    title: "Reveal Active File in Explorer View",
-    category: "File",
+    title: t("Reveal Active File in Explorer View"),
+    category: t("File"),
     run: async (arg?: unknown) => {
       const input = editors.activeInput;
       const path = typeof arg === "string" ? arg : (focusedPaths()[0] ?? (input && inputPath(input)));
@@ -171,7 +172,7 @@ function startAutoReveal(): void {
 export function startExplorer(): void {
   registerViewContainer({
     id: EXPLORER_ID,
-    title: "Explorer",
+    title: t("Explorer"),
     icon: "files",
     order: 0,
     render: () => <ExplorerPanes />,

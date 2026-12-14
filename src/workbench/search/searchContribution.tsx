@@ -1,6 +1,7 @@
 // The Search view container, its commands, context keys and settings.
 
 import { effect } from "@preact/signals";
+import { t } from "../../base/l10n";
 import { relative } from "../../base/paths";
 import { registerCommand } from "../commands";
 import { createContextKey } from "../context";
@@ -135,12 +136,12 @@ function toggle(signal: { value: boolean; peek(): boolean }) {
 }
 
 function registerSearchCommands(): void {
-  registerCommand({ id: "workbench.action.findInFiles", title: "Find in Files", category: "Search", run: (args?: FindInFilesArgs) => showSearch(false, args ?? {}) });
-  registerCommand({ id: "workbench.action.replaceInFiles", title: "Replace in Files", category: "Search", run: (args?: FindInFilesArgs) => showSearch(true, args ?? {}) });
+  registerCommand({ id: "workbench.action.findInFiles", title: t("Find in Files"), category: t("Search"), run: (args?: FindInFilesArgs) => showSearch(false, args ?? {}) });
+  registerCommand({ id: "workbench.action.replaceInFiles", title: t("Replace in Files"), category: t("Search"), run: (args?: FindInFilesArgs) => showSearch(true, args ?? {}) });
   registerCommand({
     id: "filesExplorer.findInFolder",
-    title: "Find in Folder...",
-    category: "Search",
+    title: t("Find in Folder..."),
+    category: t("Search"),
     precondition: "filesExplorerFocus",
     run: (path?: string) => {
       const target = typeof path === "string" ? path : explorer.focused.peek()?.path;
@@ -152,34 +153,34 @@ function registerSearchCommands(): void {
       showSearch(false, { filesToInclude: include, showIncludesExcludes: true });
     },
   });
-  registerCommand({ id: "search.action.focusNextSearchResult", title: "Focus Next Search Result", category: "Search", precondition: "hasSearchResult", run: () => searchView.focusNextMatch(1) });
-  registerCommand({ id: "search.action.focusPreviousSearchResult", title: "Focus Previous Search Result", category: "Search", precondition: "hasSearchResult", run: () => searchView.focusNextMatch(-1) });
-  registerCommand({ id: "toggleSearchCaseSensitive", title: "Toggle Match Case", category: "Search", run: toggle(searchModel.isCaseSensitive) });
-  registerCommand({ id: "toggleSearchWholeWord", title: "Toggle Match Whole Word", category: "Search", run: toggle(searchModel.isWordMatch) });
-  registerCommand({ id: "toggleSearchRegex", title: "Toggle Use Regular Expression", category: "Search", run: toggle(searchModel.isRegExp) });
-  registerCommand({ id: "toggleSearchPreserveCase", title: "Toggle Preserve Case", category: "Search", run: toggle(searchModel.preserveCase) });
-  registerCommand({ id: "workbench.action.search.toggleQueryDetails", title: "Toggle Query Details", category: "Search", run: toggle(searchModel.showDetails) });
-  registerCommand({ id: "twominal.search.toggleReplace", title: "Show or Hide Replace", category: "Search", run: toggle(searchModel.replaceActive) });
-  registerCommand({ id: "twominal.search.toggleOnlyOpenEditors", title: "Toggle Search Only in Open Editors", category: "Search", run: toggle(searchModel.onlyOpenEditors) });
-  registerCommand({ id: "twominal.search.toggleExcludeSettings", title: "Toggle Use Exclude Settings and Ignore Files", category: "Search", run: toggle(searchModel.useExcludeSettings) });
-  registerCommand({ id: "search.action.refreshSearchResults", title: "Refresh", category: "Search", run: () => searchModel.search() });
+  registerCommand({ id: "search.action.focusNextSearchResult", title: t("Focus Next Search Result"), category: t("Search"), precondition: "hasSearchResult", run: () => searchView.focusNextMatch(1) });
+  registerCommand({ id: "search.action.focusPreviousSearchResult", title: t("Focus Previous Search Result"), category: t("Search"), precondition: "hasSearchResult", run: () => searchView.focusNextMatch(-1) });
+  registerCommand({ id: "toggleSearchCaseSensitive", title: t("Toggle Match Case"), category: t("Search"), run: toggle(searchModel.isCaseSensitive) });
+  registerCommand({ id: "toggleSearchWholeWord", title: t("Toggle Match Whole Word"), category: t("Search"), run: toggle(searchModel.isWordMatch) });
+  registerCommand({ id: "toggleSearchRegex", title: t("Toggle Use Regular Expression"), category: t("Search"), run: toggle(searchModel.isRegExp) });
+  registerCommand({ id: "toggleSearchPreserveCase", title: t("Toggle Preserve Case"), category: t("Search"), run: toggle(searchModel.preserveCase) });
+  registerCommand({ id: "workbench.action.search.toggleQueryDetails", title: t("Toggle Query Details"), category: t("Search"), run: toggle(searchModel.showDetails) });
+  registerCommand({ id: "twominal.search.toggleReplace", title: t("Show or Hide Replace"), category: t("Search"), run: toggle(searchModel.replaceActive) });
+  registerCommand({ id: "twominal.search.toggleOnlyOpenEditors", title: t("Toggle Search Only in Open Editors"), category: t("Search"), run: toggle(searchModel.onlyOpenEditors) });
+  registerCommand({ id: "twominal.search.toggleExcludeSettings", title: t("Toggle Use Exclude Settings and Ignore Files"), category: t("Search"), run: toggle(searchModel.useExcludeSettings) });
+  registerCommand({ id: "search.action.refreshSearchResults", title: t("Refresh"), category: t("Search"), run: () => searchModel.search() });
   registerCommand({
     id: "search.action.clearSearchResults",
-    title: "Clear Search Results",
-    category: "Search",
+    title: t("Clear Search Results"),
+    category: t("Search"),
     run: () => {
       searchModel.clear();
       searchView.focusRequest.value = { input: "search", select: false };
     },
   });
-  registerCommand({ id: "search.action.collapseSearchResults", title: "Collapse All", category: "Search", run: () => searchView.setAllExpanded(false) });
-  registerCommand({ id: "search.action.expandSearchResults", title: "Expand All", category: "Search", run: () => searchView.setAllExpanded(true) });
-  registerCommand({ id: "search.action.cancel", title: "Cancel Search", category: "Search", precondition: "searchState != '0'", run: () => searchModel.cancel() });
-  registerCommand({ id: "search.action.replaceAll", title: "Replace All", category: "Search", precondition: "replaceActive && hasSearchResult", run: () => searchModel.replaceAll() });
+  registerCommand({ id: "search.action.collapseSearchResults", title: t("Collapse All"), category: t("Search"), run: () => searchView.setAllExpanded(false) });
+  registerCommand({ id: "search.action.expandSearchResults", title: t("Expand All"), category: t("Search"), run: () => searchView.setAllExpanded(true) });
+  registerCommand({ id: "search.action.cancel", title: t("Cancel Search"), category: t("Search"), precondition: "searchState != '0'", run: () => searchModel.cancel() });
+  registerCommand({ id: "search.action.replaceAll", title: t("Replace All"), category: t("Search"), precondition: "replaceActive && hasSearchResult", run: () => searchModel.replaceAll() });
   registerCommand({
     id: "search.action.replaceAllInFile",
-    title: "Replace All in File",
-    category: "Search",
+    title: t("Replace All in File"),
+    category: t("Search"),
     precondition: "replaceActive && fileMatchFocus",
     run: () => {
       const row = searchView.focusedRow.peek();
@@ -188,8 +189,8 @@ function registerSearchCommands(): void {
   });
   registerCommand({
     id: "search.action.replace",
-    title: "Replace",
-    category: "Search",
+    title: t("Replace"),
+    category: t("Search"),
     precondition: "replaceActive && matchFocus",
     run: () => {
       const row = searchView.focusedRow.peek();
@@ -203,8 +204,8 @@ function registerSearchCommands(): void {
   });
   registerCommand({
     id: "search.action.remove",
-    title: "Dismiss",
-    category: "Search",
+    title: t("Dismiss"),
+    category: t("Search"),
     precondition: "fileMatchOrMatchFocus",
     run: () => {
       const row = searchView.focusedRow.peek();
@@ -224,8 +225,8 @@ function registerSearchCommands(): void {
   });
   registerCommand({
     id: "search.action.openResult",
-    title: "Open Result",
-    category: "Search",
+    title: t("Open Result"),
+    category: t("Search"),
     precondition: "fileMatchOrMatchFocus",
     run: () => {
       const row = searchView.focusedRow.peek();
@@ -238,7 +239,7 @@ export function startSearch(): void {
   registerSearchSettings();
   registerViewContainer({
     id: SEARCH_ID,
-    title: "Search",
+    title: t("Search"),
     icon: "search",
     order: 1,
     render: () => <SearchView />,

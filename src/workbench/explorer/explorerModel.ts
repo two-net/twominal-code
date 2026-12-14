@@ -3,6 +3,7 @@
 // they touch, keeping what is expanded.
 
 import { signal } from "@preact/signals";
+import { t } from "../../base/l10n";
 import { basename, dirname, extname, isEqualOrParent, join, relative } from "../../base/paths";
 import type { DirEntry, FileChange } from "../../platform/ipc";
 
@@ -275,14 +276,14 @@ export function validateName(
   current?: string,
 ): string | undefined {
   const trimmed = name.trim();
-  if (!trimmed) return "A file or folder name must be provided.";
-  if (/^[\\/]|[\\/]$/.test(trimmed)) return "A file or folder name cannot start or end with a slash.";
+  if (!trimmed) return t("A file or folder name must be provided.");
+  if (/^[\\/]|[\\/]$/.test(trimmed)) return t("A file or folder name cannot start or end with a slash.");
   const segments = trimmed.split(/[\\/]/);
-  if (segments.some((s) => s === "." || s === ".." || s === "")) return `The name **${trimmed}** is not valid as a file or folder name.`;
+  if (segments.some((s) => s === "." || s === ".." || s === "")) return t("The name **{0}** is not valid as a file or folder name.", trimmed);
   const first = segments[0];
   const clash = siblings.find((s) => s.name.toLowerCase() === first.toLowerCase() && s.name !== current);
   if (clash && !(clash.isDirectory && segments.length > 1)) {
-    return `A file or folder **${first}** already exists at this location. Please choose a different name.`;
+    return t("A file or folder **{0}** already exists at this location. Please choose a different name.", first);
   }
   return undefined;
 }

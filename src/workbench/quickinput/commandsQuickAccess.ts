@@ -1,5 +1,6 @@
 // The command palette (">") and quick access help ("?").
 
+import { t } from "../../base/l10n";
 import { commandLabel, executeCommand, registerCommand } from "../commands";
 import { focusContext } from "../context";
 import { keybindingLabel } from "../keybindings/defaults";
@@ -112,8 +113,8 @@ export function provideCommandItems(filter: string): CommandItem[] {
   const items = scored.map((s) => s.item);
   const firstOther = scored.findIndex((s) => s.recent === Number.MAX_SAFE_INTEGER);
   if (firstOther > 0) {
-    items[0] = { ...items[0], separator: "recently used" };
-    items[firstOther] = { ...items[firstOther], separator: "other commands" };
+    items[0] = { ...items[0], separator: t("recently used") };
+    items[firstOther] = { ...items[firstOther], separator: t("other commands") };
   }
   return items;
 }
@@ -123,8 +124,8 @@ export function startCommandsQuickAccess(): void {
   loadRecentCommands();
   registerQuickAccessProvider({
     prefix: ">",
-    placeholder: "Type the name of a command to run.",
-    help: "Show and Run Commands",
+    placeholder: t("Type the name of a command to run."),
+    help: t("Show and Run Commands"),
     provide: (filter) => provideCommandItems(filter),
     accept: (item) => {
       const id = (item as CommandItem).commandId;
@@ -135,7 +136,7 @@ export function startCommandsQuickAccess(): void {
 
   registerQuickAccessProvider({
     prefix: "?",
-    placeholder: "Type '?' to get help on the actions you can take from here.",
+    placeholder: t("Type '?' to get help on the actions you can take from here."),
     provide: () =>
       quickAccessProviders()
         .filter((p) => p.help)
@@ -146,14 +147,14 @@ export function startCommandsQuickAccess(): void {
 
   registerCommand({
     id: "workbench.action.showCommands",
-    title: "Show All Commands",
+    title: t("Show All Commands"),
     run: () => quickInput.show(">"),
   });
-  registerCommand({ id: "workbench.action.clearCommandHistory", title: "Clear Command History", run: clearRecentCommands });
-  registerCommand({ id: "workbench.action.closeQuickOpen", title: "Close Quick Open", f1: false, run: () => hideQuickInput() });
+  registerCommand({ id: "workbench.action.clearCommandHistory", title: t("Clear Command History"), run: clearRecentCommands });
+  registerCommand({ id: "workbench.action.closeQuickOpen", title: t("Close Quick Open"), f1: false, run: () => hideQuickInput() });
   // For key bindings, and for extensions that steer their own lists. In the palette they would run what only the user may.
-  registerCommand({ id: "workbench.action.acceptSelectedQuickOpenItem", title: "Accept Selected Quick Open Item", f1: false, userOnly: () => !currentQuickInput.peek()?.ofExtension, run: () => acceptQuickInput() });
-  registerCommand({ id: "workbench.action.quickOpenSelectNext", title: "Select Next in Quick Open", f1: false, run: () => quickInput.navigate(1) });
-  registerCommand({ id: "workbench.action.quickOpenSelectPrevious", title: "Select Previous in Quick Open", f1: false, run: () => quickInput.navigate(-1) });
-  registerCommand({ id: "workbench.action.quickPickManyToggle", title: "Toggle Selection in Quick Pick", f1: false, run: () => toggleItem() });
+  registerCommand({ id: "workbench.action.acceptSelectedQuickOpenItem", title: t("Accept Selected Quick Open Item"), f1: false, userOnly: () => !currentQuickInput.peek()?.ofExtension, run: () => acceptQuickInput() });
+  registerCommand({ id: "workbench.action.quickOpenSelectNext", title: t("Select Next in Quick Open"), f1: false, run: () => quickInput.navigate(1) });
+  registerCommand({ id: "workbench.action.quickOpenSelectPrevious", title: t("Select Previous in Quick Open"), f1: false, run: () => quickInput.navigate(-1) });
+  registerCommand({ id: "workbench.action.quickPickManyToggle", title: t("Toggle Selection in Quick Pick"), f1: false, run: () => toggleItem() });
 }

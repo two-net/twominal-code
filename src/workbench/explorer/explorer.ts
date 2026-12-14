@@ -4,7 +4,7 @@
 
 import { batch, signal } from "@preact/signals";
 import { message } from "@tauri-apps/plugin-dialog";
-import { t } from "../../base/l10n";
+import { plural, t } from "../../base/l10n";
 import { basename, dirname, isEqualOrParent, join, relative } from "../../base/paths";
 import { excludeMatcher, type GlobExpression } from "../../base/glob";
 import { clipboardFiles, clipboardSetFiles, errorMessage, listDir } from "../../platform/ipc";
@@ -160,7 +160,7 @@ class Explorer {
       if (isDirectory) await createFolder(path);
       else await createFile(path, undefined, { overwrite: true });
     } catch (err) {
-      notifications.error(`Cannot create '${name}': ${errorMessage(err)}`);
+      notifications.error(t("Cannot create '{0}': {1}", name, errorMessage(err)));
       return;
     }
     await this.model?.load(parent);
@@ -189,7 +189,7 @@ class Explorer {
     try {
       await moveFile(from, to, overwrite);
     } catch (err) {
-      notifications.error(`Cannot move '${basename(from)}': ${errorMessage(err)}`);
+      notifications.error(t("Cannot move '{0}': {1}", basename(from), errorMessage(err)));
       return false;
     }
     await this.reloadParents([from, to]);
@@ -212,11 +212,14 @@ class Explorer {
     const sources = paths.filter((p) => !isEqualOrParent(folder.path, p) && (copyItems || dirname(p) !== folder.path));
     if (sources.length === 0) return;
     if (!copyItems && settingValue("explorer.confirmDragAndDrop", true)) {
-      const what = sources.length === 1 ? `'${basename(sources[0])}'` : `the following ${sources.length} files/folders`;
-      const answer = await message(`Are you sure you want to move ${what} into '${folder.name}'?`, {
+      const question =
+        sources.length === 1
+          ? t("Are you sure you want to move '{0}' into '{1}'?", basename(sources[0]), folder.name)
+          : plural(sources.length, "Are you sure you want to move the following file/folder into '{1}'?", "Are you sure you want to move the following {0} files/folders into '{1}'?", folder.name);
+      const answer = await message(question, {
         title: product.name,
         kind: "warning",
-        buttons: { ok: "Move", cancel: "Cancel" },
+        buttons: { ok: t("Move"), cancel: t("Cancel") },
       });
       if (answer !== t("Move") && answer !== "Ok") return;
     }
@@ -235,10 +238,10 @@ class Explorer {
         if (copyItems && sameFolder) {
           name = incrementName(name, false, (n) => taken.has(n));
         } else {
-          const answer = await message(`A file or folder with the name '${name}' already exists in the destination folder. Do you want to replace it?`, {
+          const answer = await message(t("A file or folder with the name '{0}' already exists in the destination folder. Do you want to replace it?", name), {
             title: product.name,
             kind: "warning",
-            buttons: { ok: "Replace", cancel: "Cancel" },
+            buttons: { ok: t("Replace"), cancel: t("Cancel") },
           });
           if (answer !== t("Replace") && answer !== "Ok") continue;
         }
@@ -250,7 +253,7 @@ class Explorer {
           await copyFile(source, target, true);
           results.push(target);
         } catch (err) {
-          notifications.error(`Cannot copy '${basename(source)}': ${errorMessage(err)}`);
+          notifications.error(t("Cannot copy '{0}': {1}", basename(source), errorMessage(err)));
         }
       } else if (await this.moveTo(source, target, true)) {
         results.push(target);
@@ -270,7 +273,7 @@ class Explorer {
       await clipboardSetFiles(paths);
     } catch (err) {
       this.clipboard.value = undefined;
-      notifications.error(`Cannot copy to the clipboard: ${errorMessage(err)}`);
+      notifications.error(t("Cannot copy to the clipboard: {0}", errorMessage(err)));
     }
   }
 
@@ -283,7 +286,7 @@ class Explorer {
     const cut = !!own?.cut && own.paths.length === paths.length && own.paths.every((path) => paths.includes(path));
     // They are gone from there, or something else was copied since.
     if (own?.cut) this.clipboard.value = undefined;
-    if (!paths.length) return void notifications.info("There are no files on the clipboard.", { source: "Explorer" });
+    if (!paths.length) return void notifications.info(t("There are no files on the clipboard."), { source: t("Explorer") });
     // Pasting a folder into itself would never end.
     const sources = paths.filter((p) => !isEqualOrParent(folder.path, p));
     await this.transfer(sources, folder, !cut);
@@ -295,22 +298,25 @@ class Explorer {
     const items = this.targets().filter((i) => !this.model?.isRoot(i));
     if (items.length === 0) return;
     const trash = useTrash && settingValue("files.enableTrash", true);
-    const what = items.length === 1 ? `'${items[0].name}'` : `the following ${items.length} files/folders`;
-    const list = items.length > 1 ? `\n\n${items.map((i) => i.name).join("\n")}` : "";
+    const { length } = items;
+    const list = length > 1 ? `\n\n${items.map((i) => i.name).join("\n")}` : "";
     const dirty = unsaved.value.filter((f) => f.path && items.some((i) => isEqualOrParent(f.path!, i.path)));
-    const warning = dirty.length ? `\n\nYou are deleting ${dirty.length === 1 ? "a file" : "files"} with unsaved changes.` : "";
+    const warning = dirty.length ? `\n\n${plural(dirty.length, "You are deleting a file with unsaved changes.", "You are deleting files with unsaved changes.")}` : "";
     if (trash && (settingValue("explorer.confirmDelete", true) || dirty.length)) {
-      const answer = await message(`Are you sure you want to delete ${what}?${list}\n\nYou can restore ${items.length === 1 ? "this file" : "these files"} from the Trash.${warning}`, {
+      const question = length === 1 ? t("Are you sure you want to delete '{0}'?", items[0].name) : plural(length, "Are you sure you want to delete the following file/folder?", "Are you sure you want to delete the following {0} files/folders?");
+      const answer = await message(`${question}${list}\n\n${plural(length, "You can restore this file from the Trash.", "You can restore these files from the Trash.")}${warning}`, {
         title: product.name,
         kind: "warning",
-        buttons: { ok: "Move to Trash", cancel: "Cancel" },
+        buttons: { ok: t("Move to Trash"), cancel: t("Cancel") },
       });
       if (answer !== t("Move to Trash") && answer !== "Ok") return;
     } else if (!trash) {
-      const answer = await message(`Are you sure you want to permanently delete ${what}?${list}\n\nThis action is irreversible!${warning}`, {
+      const question =
+        length === 1 ? t("Are you sure you want to permanently delete '{0}'?", items[0].name) : plural(length, "Are you sure you want to permanently delete the following file/folder?", "Are you sure you want to permanently delete the following {0} files/folders?");
+      const answer = await message(`${question}${list}\n\n${t("This action is irreversible!")}${warning}`, {
         title: product.name,
         kind: "warning",
-        buttons: { ok: "Delete", cancel: "Cancel" },
+        buttons: { ok: "Delete", cancel: t("Cancel") },
       });
       if (answer !== t("Delete") && answer !== "Ok") return;
     }
@@ -319,7 +325,7 @@ class Explorer {
     const last = rows.indexOf(items[items.length - 1]);
     const next = rows.slice(last + 1).find((r) => !items.some((i) => isEqualOrParent(r.path, i.path))) ?? rows[rows.indexOf(items[0]) - 1];
     const failures = await deleteFiles(items.map((i) => i.path), trash);
-    for (const { path, error } of failures) notifications.error(`Cannot delete '${basename(path)}': ${errorMessage(error)}`);
+    for (const { path, error } of failures) notifications.error(t("Cannot delete '{0}': {1}", basename(path), errorMessage(error)));
     await this.reloadParents(items.map((i) => i.path));
     this.select(next ? [next] : []);
   }

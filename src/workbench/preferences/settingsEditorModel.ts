@@ -1,6 +1,7 @@
 // How the Settings editor names, groups and finds settings, apart from the
 // editor so it can be tested on its own.
 
+import { t } from "../../base/l10n";
 import { typesOf, type SettingSchema } from "../config/schema";
 
 /** "fontSize" → "Font Size"; "useIgnoreFiles" → "Use Ignore Files". */
@@ -95,11 +96,11 @@ export function filterSettings(settings: readonly SettingSchema[], query: Settin
 
 /** Whether a value typed for a number setting is acceptable; the message says why not. */
 export function validateNumber(setting: SettingSchema, text: string): { value?: number; error?: string } {
-  if (text.trim() === "") return { error: "Value must be a number." };
+  if (text.trim() === "") return { error: t("Value must be a number.") };
   const value = Number(text);
-  if (!Number.isFinite(value)) return { error: "Value must be a number." };
-  if (!typesOf(setting).includes("number") && !Number.isInteger(value)) return { error: "Value must be an integer." };
-  if (setting.minimum !== undefined && value < setting.minimum) return { error: `Value must be greater than or equal to ${setting.minimum}.` };
-  if (setting.maximum !== undefined && value > setting.maximum) return { error: `Value must be less than or equal to ${setting.maximum}.` };
+  if (!Number.isFinite(value)) return { error: t("Value must be a number.") };
+  if (!typesOf(setting).includes("number") && !Number.isInteger(value)) return { error: t("Value must be an integer.") };
+  if (setting.minimum !== undefined && value < setting.minimum) return { error: t("Value must be greater than or equal to {0}.", setting.minimum) };
+  if (setting.maximum !== undefined && value > setting.maximum) return { error: t("Value must be less than or equal to {0}.", setting.maximum) };
   return { value };
 }

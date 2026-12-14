@@ -6,6 +6,7 @@ import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { StandardKeyboardEvent } from "monaco-editor/base/browser/keyboardEvent";
 import type { IContextKey } from "monaco-editor/platform/contextkey/common/contextkey";
 import { useLayoutEffect, useRef, useState } from "preact/hooks";
+import { plural, t } from "../../base/l10n";
 import { errorMessage } from "../../platform/ipc";
 import { executeCommand, registerCommand } from "../commands";
 import { createContextKey } from "../context";
@@ -54,7 +55,7 @@ async function change(edit: (text: string) => string): Promise<void> {
     const next = edit(text);
     if (next !== text) await writeUserKeybindings(next);
   } catch (err) {
-    notifications.error(`Cannot change keybindings.json: ${errorMessage(err)}`);
+    notifications.error(t("Cannot change keybindings.json: {0}", errorMessage(err)));
   }
 }
 
@@ -93,18 +94,18 @@ const define = (row: KeybindingRow) => (editing.value = { kind: row.key ? "defin
 /** The menu of the row with the focus: all of its commands are about that. */
 function rowMenu(row: KeybindingRow) {
   void showContextMenu([
-    { label: "Copy", command: "keybindings.editor.copyKeybindingEntry" },
-    { label: "Copy Command ID", command: "keybindings.editor.copyCommandKeybindingEntry" },
-    { label: "Copy Command Title", command: "keybindings.editor.copyCommandTitle" },
+    { label: t("Copy"), command: "keybindings.editor.copyKeybindingEntry" },
+    { label: t("Copy Command ID"), command: "keybindings.editor.copyCommandKeybindingEntry" },
+    { label: t("Copy Command Title"), command: "keybindings.editor.copyCommandTitle" },
     "-",
-    { label: row.key ? "Change Keybinding..." : "Add Keybinding...", command: "keybindings.editor.defineKeybinding" },
-    ...(row.key ? [{ label: "Add Keybinding...", command: "keybindings.editor.addKeybinding" }] : []),
-    { label: "Change When Expression", enabled: !!row.key, command: "keybindings.editor.defineWhenExpression" },
+    { label: row.key ? t("Change Keybinding...") : t("Add Keybinding..."), command: "keybindings.editor.defineKeybinding" },
+    ...(row.key ? [{ label: t("Add Keybinding..."), command: "keybindings.editor.addKeybinding" }] : []),
+    { label: t("Change When Expression"), enabled: !!row.key, command: "keybindings.editor.defineWhenExpression" },
     "-",
-    { label: "Remove Keybinding", enabled: !!row.key, command: "keybindings.editor.removeKeybinding" },
-    { label: "Reset Keybinding", enabled: hasUserEntries(row), command: "keybindings.editor.resetKeybinding" },
+    { label: t("Remove Keybinding"), enabled: !!row.key, command: "keybindings.editor.removeKeybinding" },
+    { label: t("Reset Keybinding"), enabled: hasUserEntries(row), command: "keybindings.editor.resetKeybinding" },
     "-",
-    { label: "Show Same Keybindings", enabled: !!row.key, command: "keybindings.editor.showConflicts" },
+    { label: t("Show Same Keybindings"), enabled: !!row.key, command: "keybindings.editor.showConflicts" },
   ]);
 }
 
@@ -113,30 +114,30 @@ export function registerKeybindingsEditorCommands(): void {
     registerCommand({
       id: `keybindings.editor.${id}`,
       title,
-      category: "Keyboard Shortcuts",
+      category: t("Keyboard Shortcuts"),
       precondition: "inKeybindings && keybindingFocus",
       run: () => {
         const row = focusedRow();
         if (row) run(row);
       },
     });
-  ofRow("defineKeybinding", "Change Keybinding...", define);
-  ofRow("addKeybinding", "Add Keybinding...", (row) => (editing.value = { kind: "add", row }));
-  ofRow("defineWhenExpression", "Change When Expression", (row) => row.key && (editing.value = { kind: "when", row }));
-  ofRow("removeKeybinding", "Remove Keybinding", (row) => row.key && void change((text) => removeKeybinding(text, row)));
-  ofRow("resetKeybinding", "Reset Keybinding", (row) => void change((text) => resetKeybinding(text, row.command)));
-  ofRow("showConflicts", "Show Same Keybindings", (row) => row.key && (query.value = `"${row.key}"`));
-  ofRow("copyKeybindingEntry", "Copy", (row) => void writeText(bindingJson(row)));
-  ofRow("copyCommandKeybindingEntry", "Copy Command ID", (row) => void writeText(row.command));
-  ofRow("copyCommandTitle", "Copy Command Title", (row) => void writeText(row.title));
-  const inEditor = (id: string, title: string, run: () => void) => registerCommand({ id: `keybindings.editor.${id}`, title, category: "Keyboard Shortcuts", precondition: "inKeybindings", run });
-  inEditor("searchKeybindings", "Search Keybindings", () => searchKeybindings());
-  inEditor("clearSearchResults", "Clear Keybindings Search Input", () => searchKeybindings(""));
-  inEditor("recordSearchKeys", "Record Keys", () => {
+  ofRow("defineKeybinding", t("Change Keybinding..."), define);
+  ofRow("addKeybinding", t("Add Keybinding..."), (row) => (editing.value = { kind: "add", row }));
+  ofRow("defineWhenExpression", t("Change When Expression"), (row) => row.key && (editing.value = { kind: "when", row }));
+  ofRow("removeKeybinding", t("Remove Keybinding"), (row) => row.key && void change((text) => removeKeybinding(text, row)));
+  ofRow("resetKeybinding", t("Reset Keybinding"), (row) => void change((text) => resetKeybinding(text, row.command)));
+  ofRow("showConflicts", t("Show Same Keybindings"), (row) => row.key && (query.value = `"${row.key}"`));
+  ofRow("copyKeybindingEntry", t("Copy"), (row) => void writeText(bindingJson(row)));
+  ofRow("copyCommandKeybindingEntry", t("Copy Command ID"), (row) => void writeText(row.command));
+  ofRow("copyCommandTitle", t("Copy Command Title"), (row) => void writeText(row.title));
+  const inEditor = (id: string, title: string, run: () => void) => registerCommand({ id: `keybindings.editor.${id}`, title, category: t("Keyboard Shortcuts"), precondition: "inKeybindings", run });
+  inEditor("searchKeybindings", t("Search Keybindings"), () => searchKeybindings());
+  inEditor("clearSearchResults", t("Clear Keybindings Search Input"), () => searchKeybindings(""));
+  inEditor("recordSearchKeys", t("Record Keys"), () => {
     recordingSearch.value = !recordingSearch.peek();
     searchFocusRequest.value++;
   });
-  inEditor("focusKeybindings", "Focus on Keybindings List", () => void listFocusRequest.value++);
+  inEditor("focusKeybindings", t("Focus on Keybindings List"), () => void listFocusRequest.value++);
   focusKeys = { row: createContextKey("keybindingFocus", false), search: createContextKey("inKeybindingsSearch", false) };
   const hasQuery = createContextKey("keybindingsSearchHasValue", false);
   effect(() => hasQuery.set(query.value !== ""));
@@ -175,7 +176,7 @@ function Recorder({ target }: { target: { kind: "define" | "add"; row: Keybindin
   const conflicts = key ? rows.value.filter((r) => r.key && normalizeKey(r.key) === normalizeKey(key) && r.command !== target.row.command) : [];
   const close = () => (editing.value = undefined);
   // It takes every key, so nothing else says which ones it has.
-  const conflict = conflicts.length === 1 ? "1 existing command has this keybinding" : conflicts.length ? `${conflicts.length} existing commands have this keybinding` : "";
+  const conflict = conflicts.length ? plural(conflicts.length, "1 existing command has this keybinding", "{0} existing commands have this keybinding") : "";
   useLayoutEffect(() => announce([chords.map((c) => c.label).join(" "), conflict].filter(Boolean).join(". "), { about: "keybinding" }), [chords]);
   const accept = () => {
     if (!key) return;
@@ -185,12 +186,12 @@ function Recorder({ target }: { target: { kind: "define" | "add"; row: Keybindin
   };
   return (
     <div class="keybinding-recorder-backdrop" onMouseDown={(e) => e.target === e.currentTarget && close()}>
-      <div class="keybinding-recorder" role="dialog" aria-modal="true" aria-label={`Keybinding for ${target.row.title}`}>
-        <div class="keybinding-recorder-message" id="keybinding-recorder-message">Press desired key combination and then press ENTER.</div>
+      <div class="keybinding-recorder" role="dialog" aria-modal="true" aria-label={t("Keybinding for {0}", target.row.title)}>
+        <div class="keybinding-recorder-message" id="keybinding-recorder-message">{t("Press desired key combination and then press ENTER.")}</div>
         <input
           ref={input}
           class="keybinding-recorder-input"
-          aria-label={`Keybinding for ${target.row.title}`}
+          aria-label={t("Keybinding for {0}", target.row.title)}
           aria-describedby="keybinding-recorder-message"
           readOnly
           value={chords.map((c) => c.label).join(" ")}
@@ -233,7 +234,7 @@ function WhenEditor({ row }: { row: KeybindingRow }) {
       ref={input}
       class="input keybinding-when-input"
       defaultValue={row.when ?? ""}
-      aria-label="When expression"
+      aria-label={t("When expression")}
       {...{ [OWN_KEYS_ATTRIBUTE]: "" }}
       onClick={(e) => e.stopPropagation()}
       onKeyDown={(e) => {
@@ -250,7 +251,7 @@ function Row({ row, focused }: { row: KeybindingRow; focused: boolean }) {
   const edit = editing.value;
   return (
     <div
-      class={`keybinding-row${focused ? " focused" : ""}${row.source === "User" ? " user" : ""}`}
+      class={`keybinding-row${focused ? " focused" : ""}${row.origin === "user" ? " user" : ""}`}
       onMouseDown={() => (focusedId.value = row.id)}
       onDblClick={() => define(row)}
       onContextMenu={(e) => {
@@ -260,7 +261,7 @@ function Row({ row, focused }: { row: KeybindingRow; focused: boolean }) {
       }}
     >
       <span class="keybinding-cell command" role="gridcell" title={row.command}>
-        <span class="keybinding-edit" title={row.key ? "Change Keybinding" : "Add Keybinding"} onClick={() => define(row)}>
+        <span class="keybinding-edit" title={row.key ? t("Change Keybinding") : t("Add Keybinding")} onClick={() => define(row)}>
           <Codicon name={row.key ? "edit" : "add"} />
         </span>
         <span class="keybinding-title">{row.title}</span>
@@ -277,7 +278,7 @@ function Row({ row, focused }: { row: KeybindingRow; focused: boolean }) {
 
 const idOf = (row: KeybindingRow) => rowId("keybinding", row.id);
 
-const nameOf = (row: KeybindingRow) => [row.title, row.chords.join(" ") || "No key", row.when && `When ${row.when}`, row.source].filter(Boolean).join(", ");
+const nameOf = (row: KeybindingRow) => [row.title, row.chords.join(" ") || t("No key"), row.when && t("When {0}", row.when), row.source].filter(Boolean).join(", ");
 
 function List() {
   const list = useRef<HTMLDivElement>(null);
@@ -338,7 +339,7 @@ function List() {
       class="keybindings-list"
       tabIndex={0}
       role="grid"
-      aria-label="Keybindings"
+      aria-label={t("Keybindings")}
       aria-rowcount={items.length}
       data-vim-keys
       aria-activedescendant={index < 0 ? undefined : idOf(items[index]!)}
@@ -368,9 +369,9 @@ function SearchBox() {
   const recording = recordingSearch.value;
   void version.value;
   const recordLabel = keybindingLabel(RECORD_KEYS);
-  const found = shown.value.length === rows.value.length ? "" : shown.value.length === 1 ? "1 result" : `${shown.value.length} results`;
+  const found = shown.value.length === rows.value.length ? "" : plural(shown.value.length, "1 result", "{0} results");
   useAnnounced(found, "keybindings");
-  useAnnounced(recording ? "Recording keys. Press Escape to exit" : "", "recording");
+  useAnnounced(recording ? t("Recording keys. Press Escape to exit") : "", "recording");
   useLayoutEffect(() => {
     if (searchFocusRequest.value === 0) return;
     input.current?.focus();
@@ -383,8 +384,8 @@ function SearchBox() {
         ref={input}
         class="input keybindings-search-input"
         spellcheck={false}
-        placeholder={recording ? "Recording Keys. Press Escape to exit" : "Type to search in keybindings"}
-        aria-label="Search keybindings"
+        placeholder={recording ? t("Recording Keys. Press Escape to exit") : t("Type to search in keybindings")}
+        aria-label={t("Search keybindings")}
         value={query.value}
         data-autofocus
         {...(recording ? { [OWN_KEYS_ATTRIBUTE]: "" } : {})}
@@ -421,8 +422,8 @@ function SearchBox() {
       <button
         type="button"
         class={`search-toggle${recording ? " checked" : ""}`}
-        title={["Record Keys", recordLabel && `(${recordLabel})`].filter(Boolean).join(" ")}
-        aria-label="Record Keys"
+        title={[t("Record Keys"), recordLabel && `(${recordLabel})`].filter(Boolean).join(" ")}
+        aria-label={t("Record Keys")}
         aria-pressed={recording}
         onClick={() => void executeCommand(RECORD_KEYS)}
       >
@@ -440,21 +441,21 @@ export function KeybindingsEditor() {
     <div class="keybindings-editor">
       <div class="keybindings-header">
         <SearchBox />
-        <button type="button" class="action-button" title="Open Keyboard Shortcuts (JSON)" aria-label="Open Keyboard Shortcuts (JSON)" onClick={() => void executeCommand("workbench.action.openGlobalKeybindingsFile")}>
+        <button type="button" class="action-button" title={t("Open Keyboard Shortcuts (JSON)")} aria-label={t("Open Keyboard Shortcuts (JSON)")} onClick={() => void executeCommand("workbench.action.openGlobalKeybindingsFile")}>
           <Codicon name="go-to-file" />
         </button>
       </div>
       {problems.length > 0 && (
         <div class="keybindings-problems" role="status">
-          <Codicon name="warning" /> {problems.length === 1 ? problems[0] : `${problems.length} problems in keybindings.json: ${problems.join(" ")}`}
+          <Codicon name="warning" /> {problems.length === 1 ? problems[0] : plural(problems.length, "1 problem in keybindings.json: {1}", "{0} problems in keybindings.json: {1}", problems.join(" "))}
         </div>
       )}
       {/* Each row says itself what is in it. */}
       <div class="keybinding-row header" aria-hidden="true">
-        <span class="keybinding-cell command">Command</span>
-        <span class="keybinding-cell key">Keybinding</span>
-        <span class="keybinding-cell when">When</span>
-        <span class="keybinding-cell source">Source</span>
+        <span class="keybinding-cell command">{t("Command")}</span>
+        <span class="keybinding-cell key">{t("Keybinding")}</span>
+        <span class="keybinding-cell when">{t("When")}</span>
+        <span class="keybinding-cell source">{t("Source")}</span>
       </div>
       <List />
       {edit && edit.kind !== "when" && <Recorder target={edit as { kind: "define" | "add"; row: KeybindingRow }} />}

@@ -8,6 +8,7 @@
 
 import { batch, effect, signal, untracked, type Signal } from "@preact/signals";
 import { fuzzyMatch, type Range } from "../../base/filters";
+import { t } from "../../base/l10n";
 import type { ItemIcon } from "../ui/FileIcon";
 
 export interface QuickInputButton {
@@ -323,7 +324,7 @@ export const quickInput = {
       const session: QuickInputSession = {
         kind: "input",
         title: options.title,
-        prompt: options.prompt ?? "Press 'Enter' to confirm or 'Escape' to cancel",
+        prompt: options.prompt ?? t("Press 'Enter' to confirm or 'Escape' to cancel"),
         placeholder: options.placeholder,
         password: options.password,
         value: signal(options.value ?? ""),

@@ -2,6 +2,7 @@
 // first. "file:12" or "file:12:4" opens at a line and column.
 
 import { fuzzyMatch, type Range } from "../../base/filters";
+import { t } from "../../base/l10n";
 import { parseFileQuery, splitRanges } from "./queries";
 import { basename, dirname, join } from "../../base/paths";
 import { fileIndexQuery, stat } from "../../platform/ipc";
@@ -54,7 +55,7 @@ async function provide(filter: string, token: { cancelled: boolean }): Promise<Q
   const history = recentlyOpened.value;
   if (!query.trim()) {
     const items = history.map((p) => item(p));
-    if (items[0]) items[0] = { ...items[0], separator: "recently opened" };
+    if (items[0]) items[0] = { ...items[0], separator: t("recently opened") };
     return items;
   }
   const seen = new Set<string>();
@@ -105,8 +106,8 @@ async function provide(filter: string, token: { cancelled: boolean }): Promise<Q
       results.push(item(path, shifted(path, splitRanges(match.path, match.ranges))));
     }
   }
-  if (recent[0]) recent[0] = { ...recent[0], separator: "recently opened" };
-  if (results[0]) results[0] = { ...results[0], separator: recent.length ? "file results" : undefined };
+  if (recent[0]) recent[0] = { ...recent[0], separator: t("recently opened") };
+  if (results[0]) results[0] = { ...results[0], separator: recent.length ? t("file results") : undefined };
   return [...recent, ...results];
 }
 
@@ -124,8 +125,8 @@ export function startFilesQuickAccess(): void {
   let lastValue = "";
   registerQuickAccessProvider({
     prefix: "",
-    placeholder: "Search files by name (append : to go to line or @ to go to symbol)",
-    help: "Go to File",
+    placeholder: t("Search files by name (append : to go to line or @ to go to symbol)"),
+    help: t("Go to File"),
     provide: (filter, token) => {
       lastValue = filter;
       // "file@symbol" and "file:line" are handled by other providers after the file opens.
@@ -135,7 +136,7 @@ export function startFilesQuickAccess(): void {
   });
   registerCommand({
     id: "workbench.action.quickOpen",
-    title: "Go to File...",
+    title: t("Go to File..."),
     run: (prefix?: string) => {
       // ⌘P again while it shows files moves down the list, as in VS Code.
       if (prefix === undefined && currentQuickInput.value?.accessPrefix?.() === "") quickInput.navigate(1);

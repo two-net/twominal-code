@@ -3,6 +3,7 @@
 
 import { buildReplaceStringWithCasePreserved } from "monaco-editor/base/common/search";
 import { parseReplaceString } from "monaco-editor/editor/contrib/find/browser/replacePattern";
+import { plural, t } from "../../base/l10n";
 
 /**
  * What replaces a match, as in VS Code: a literal search replaces with the
@@ -95,7 +96,7 @@ export function expandFolderPatterns(includes: string, excludes: string, folders
     if (!rest) return { folders: [], pattern: "" };
     const named = folders.filter((f) => rest === f.name || rest.startsWith(`${f.name}/`));
     if (named.length === 0) {
-      error ??= `Workspace folder does not exist: ${rest.split("/")[0]}`;
+      error ??= t("Workspace folder does not exist: {0}", rest.split("/")[0]);
       return { folders: [], pattern: "" };
     }
     return { folders: named.map((f) => f.path), pattern: `./${rest.slice(named[0]!.name.length + 1)}` };
@@ -155,7 +156,7 @@ export function previewParts(
 
 /** "1 result in 1 file", "12 results in 3 files". */
 export function resultsMessage(results: number, files: number): string {
-  const r = results === 1 ? "1 result" : `${results} results`;
-  const f = files === 1 ? "1 file" : `${files} files`;
-  return `${r} in ${f}`;
+  const r = plural(results, "1 result", "{0} results");
+  const f = plural(files, "1 file", "{0} files");
+  return t("{0} in {1}", r, f);
 }

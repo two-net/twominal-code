@@ -8,6 +8,7 @@ import { openAsText } from "../accessibility/readAsText";
 import { registerCommand } from "../commands";
 import { configuration } from "../config/configuration";
 import { registerSettings } from "../config/schema";
+import { settingValue } from "../config/settingValue";
 import { editors, inputPath, type EditorGroup } from "../editor/editors";
 import { layout } from "../layout/layout";
 import { notifications } from "../notifications/notifications";
@@ -433,6 +434,12 @@ function registerTerminalCommands(): void {
   command("workbench.action.terminal.paste", "Paste into Active Terminal", async () => (await activeOrNew()).paste());
   command("workbench.action.terminal.selectAll", "Select All", () => target()?.xterm.selectAll());
   command("workbench.action.terminal.clearSelection", "Clear Selection", () => target()?.xterm.clearSelection());
+  // As VS Code: for every terminal, in the settings.
+  const FONT_SIZE = "terminal.integrated.fontSize";
+  const grow = (by: number) => configuration.update(FONT_SIZE, Math.max(6, Math.min(100, settingValue(FONT_SIZE, 12) + by)));
+  command("workbench.action.terminal.fontZoomIn", "Increase Font Size", () => grow(1));
+  command("workbench.action.terminal.fontZoomOut", "Decrease Font Size", () => grow(-1));
+  command("workbench.action.terminal.fontZoomReset", "Reset Font Size", () => configuration.update(FONT_SIZE, undefined));
   command("workbench.action.terminal.scrollUp", "Scroll Up (Line)", () => target()?.scrollLines(-1));
   command("workbench.action.terminal.scrollDown", "Scroll Down (Line)", () => target()?.scrollLines(1));
   command("workbench.action.terminal.scrollUpPage", "Scroll Up (Page)", () => target()?.scrollPages(-1));

@@ -51,12 +51,17 @@ export function Workbench() {
   const panels = usePresence(showPanel ? ["panel"] : [], String, beyond("bottom"));
 
   const maxPanel = () => (main.current?.clientHeight ?? 800) - EDITOR_MIN_HEIGHT;
+  /** As large as it is drawn: in a small window that is less than it would be. */
+  const drawn = (part: "sidebar" | "auxiliarybar" | "panel", size: Signal<number>) => {
+    const { offsetWidth = 0, offsetHeight = 0 } = root.current?.querySelector<HTMLElement>(`[data-part="${part}"]`)?.parentElement ?? {};
+    return Math.min(size.peek(), (part === "panel" ? offsetHeight : offsetWidth) || Infinity);
+  };
 
-  /** The sash of a side bar; `other` is as wide as what the other one takes away. */
-  const sash = (visible: Signal<boolean>, width: Signal<number>, initial: number, atRight: boolean, other: number) => (
+  /** The sash of a side bar; `other` is how wide the other one is. */
+  const sash = (part: "sidebar" | "auxiliarybar", visible: Signal<boolean>, width: Signal<number>, initial: number, atRight: boolean, other: () => number) => (
     <Sash
       orientation="vertical"
-      onDragStart={() => (dragStart.current = width.value)}
+      onDragStart={() => (dragStart.current = drawn(part, width))}
       onDrag={(delta) => {
         const size = dragStart.current + (atRight ? -delta : delta);
         if (size < SIDEBAR_MIN / 2) {
@@ -64,14 +69,14 @@ export function Workbench() {
           return;
         }
         visible.value = true;
-        const most = (root.current?.clientWidth ?? 1200) - (activityBarVisible.value ? ACTIVITY_BAR_WIDTH : 0) - EDITOR_MIN_WIDTH - other;
+        const most = (root.current?.clientWidth ?? 1200) - (activityBarVisible.value ? ACTIVITY_BAR_WIDTH : 0) - EDITOR_MIN_WIDTH - other();
         width.value = Math.max(SIDEBAR_MIN, Math.min(most, size));
       }}
       onReset={() => (width.value = initial)}
     />
   );
-  const sideBarSash = showSideBar && sash(layout.sideBarVisible, layout.sideBarWidth, 300, right, showAuxiliary ? layout.auxiliaryBarWidth.value : 0);
-  const auxiliarySash = showAuxiliary && sash(layout.auxiliaryBarVisible, layout.auxiliaryBarWidth, 380, !right, showSideBar ? layout.sideBarWidth.value : 0);
+  const sideBarSash = showSideBar && sash("sidebar", layout.sideBarVisible, layout.sideBarWidth, 300, right, () => (showAuxiliary ? drawn("auxiliarybar", layout.auxiliaryBarWidth) : 0));
+  const auxiliarySash = showAuxiliary && sash("auxiliarybar", layout.auxiliaryBarVisible, layout.auxiliaryBarWidth, 380, !right, () => (showSideBar ? drawn("sidebar", layout.sideBarWidth) : 0));
 
   const sideBar = sideBars.map(({ key, ref }) => (
     <div key={key} ref={ref} class="part-sidebar" style={{ width: `${layout.sideBarWidth.value}px` }}>
@@ -103,7 +108,7 @@ export function Workbench() {
           {showPanel && !maximized && (
             <Sash
               orientation="horizontal"
-              onDragStart={() => (dragStart.current = layout.panelHeight.value)}
+              onDragStart={() => (dragStart.current = drawn("panel", layout.panelHeight))}
               onDrag={(delta) => {
                 const size = dragStart.current - delta;
                 if (size < PANEL_MIN / 2) {

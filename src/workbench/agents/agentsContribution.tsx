@@ -65,6 +65,8 @@ registerSettings([
     description: "Where the Agents view is docked.",
     category: "Agents",
   },
+  { key: "chat.fontSize", type: "number", default: 13, minimum: 6, maximum: 100, description: "Controls the font size in pixels of what is written in threads.", category: "Agents" },
+  { key: "chat.editor.fontSize", type: "number", default: 12, minimum: 6, maximum: 100, description: "Controls the font size in pixels of code, commands and outputs in threads.", category: "Agents" },
   {
     key: NOTIFICATIONS_SETTING,
     type: "string",
@@ -342,6 +344,12 @@ export function startAgents(): void {
   const shown = createContextKey("twominal.agents.threadShown", false);
   const waits = createContextKey("twominal.agents.permissionWaits", false);
   effect(() => shown.set(currentThread.value !== undefined));
+  effect(() => {
+    void configuration.version.value;
+    const { style } = document.documentElement;
+    style.setProperty("--chat-size", `${settingValue("chat.fontSize", 13)}px`);
+    style.setProperty("--chat-size-code", `${settingValue("chat.editor.fontSize", 12)}px`);
+  });
   const lanes = createContextKey("twominal.harness.hasLanes", false);
   effect(() => lanes.set(agentHost().harness.lanes.value.length > 0));
   const inWorktree = createContextKey("twominal.agents.inWorktree", false);

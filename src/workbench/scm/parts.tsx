@@ -4,6 +4,8 @@
 import { signal } from "@preact/signals";
 import type { ComponentChildren } from "preact";
 import { useLayoutEffect, useRef } from "preact/hooks";
+import { configuration } from "../config/configuration";
+import { settingValue } from "../config/settingValue";
 import { createContextKey } from "../context";
 import { Codicon } from "../ui/labels";
 
@@ -101,16 +103,20 @@ export function GroupHeader({ id, label, count, actions, onMenu: menu }: HeaderP
 /** The box for the message. It grows with it, up to ten lines. */
 export function MessageBox({ value, placeholder, disabled, onInput, onFocus }: { value: string; placeholder: string; disabled?: boolean; onInput: (text: string) => void; onFocus: () => void }) {
   const textarea = useRef<HTMLTextAreaElement>(null);
+  void configuration.version.value;
+  const size = settingValue("scm.inputFontSize", 13);
+  const line = Math.round(size * 1.4);
   useLayoutEffect(() => {
     const el = textarea.current;
     if (!el) return;
     el.style.height = "auto";
-    el.style.height = `${Math.min(el.scrollHeight, 10 * 18 + 8)}px`;
-  }, [value]);
+    el.style.height = `${Math.min(el.scrollHeight, 10 * line + 8)}px`;
+  }, [value, line]);
   return (
     <textarea
       ref={textarea}
       class="scm-message"
+      style={{ fontSize: `${size}px`, lineHeight: `${line}px` }}
       rows={1}
       data-autofocus
       aria-label="Source Control Input"

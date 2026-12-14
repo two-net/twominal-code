@@ -135,6 +135,7 @@ function registerDebugSettings(): void {
       description: "Whether the values of variables stand beside their lines in the editor while a program is paused.",
       category: SECTION,
     },
+    { key: "debug.console.fontSize", type: "number", default: 13, minimum: 6, maximum: 100, description: "Controls the font size in pixels in the debug console.", category: SECTION },
     { key: "debug.console.wordWrap", type: "boolean", default: true, description: "Controls if the lines should wrap in the debug console.", category: SECTION },
     {
       key: "twominal.debug.adapters",

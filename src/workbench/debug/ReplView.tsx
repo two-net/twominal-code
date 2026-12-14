@@ -2,6 +2,8 @@
 // evaluates in the focused frame, with history on Up and Down.
 
 import { useEffect, useLayoutEffect, useRef } from "preact/hooks";
+import { configuration } from "../config/configuration";
+import { settingValue } from "../config/settingValue";
 import { showContextMenu } from "../ui/contextMenu";
 import { Codicon } from "../ui/labels";
 import { moveBetweenRows } from "../ui/rowKeys";
@@ -39,6 +41,8 @@ function Item({ item }: { item: ReplItem }) {
 
 export function ReplView() {
   const items = repl.items.value;
+  void configuration.version.value;
+  const size = settingValue("debug.console.fontSize", 13);
   const list = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const stick = useRef(true);
@@ -61,7 +65,7 @@ export function ReplView() {
     void evaluateInRepl(text);
   };
   return (
-    <div class="repl" onContextMenu={(e) => (e.preventDefault(), void showContextMenu([
+    <div class="repl" style={{ fontSize: `${size}px`, "--repl-line": `${Math.round(size * 1.45)}px` }} onContextMenu={(e) => (e.preventDefault(), void showContextMenu([
       { label: "Copy All", command: "workbench.debug.action.copyAll" },
       "-",
       { label: "Clear Console", command: "workbench.debug.panel.action.clearReplAction" },

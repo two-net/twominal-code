@@ -101,6 +101,7 @@ function registerScmSettings(): void {
       description: "The character to replace whitespace in new branch names, and to separate segments of a randomly generated branch name.",
       category: SECTION,
     },
+    { key: "scm.inputFontSize", type: "number", default: 13, minimum: 6, maximum: 100, description: "Controls the font size for the input message in pixels.", category: SECTION },
     {
       key: "scm.diffDecorations",
       type: "string",

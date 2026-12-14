@@ -70,7 +70,7 @@ let byKey = false;
 async function heightAbovePage(): Promise<number> {
   const window = getCurrentWindow();
   const [{ height }, scale] = await Promise.all([window.innerSize(), window.scaleFactor()]);
-  return Math.max(0, height / scale - innerHeight * zoomFactor(zoomLevel.peek() ?? 0));
+  return Math.max(0, height / scale - innerHeight * zoomFactor(zoomLevel.peek()));
 }
 
 /** Where a menu goes that a key opened: under the row or button it is about. */
@@ -82,7 +82,7 @@ function atFocus(): LogicalPosition | undefined {
   if (!width || !height) return undefined;
   // A row can be out of its list's sight.
   const list = document.activeElement!.getBoundingClientRect();
-  const zoom = zoomFactor(zoomLevel.peek() ?? 0);
+  const zoom = zoomFactor(zoomLevel.peek());
   return new LogicalPosition(Math.max(left, list.left) * zoom, Math.max(list.top, Math.min(bottom, list.bottom)) * zoom);
 }
 

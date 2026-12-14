@@ -779,6 +779,16 @@ pub fn bring_to_front<R: Runtime>(window: &WebviewWindow<R>) -> tauri::Result<()
     window.set_focus()
 }
 
+const ZOOM_SETTING: &str = "window.zoomLevel";
+/// As far as the setting goes, in both directions. `layout.ts` has the same.
+const MOST_ZOOM: f64 = 8.0;
+
+/// The zoom of the web view for the setting: a fifth more for each level.
+fn zoom_factor(setting: Option<serde_json::Value>) -> f64 {
+    let level = setting.and_then(|value| value.as_f64()).unwrap_or(0.0);
+    1.2f64.powf(level.clamp(-MOST_ZOOM, MOST_ZOOM))
+}
+
 fn build_window<R: Runtime>(
     app: &AppHandle<R>,
     label: &str,
@@ -802,6 +812,14 @@ fn build_window<R: Runtime>(
         }
     }
     let window = builder.build()?;
+    // The page sets it, too. Here it is for the first frame, the start screen.
+    let zoom = zoom_factor(session::user_setting(
+        app.state::<AppPaths>().inner(),
+        ZOOM_SETTING,
+    ));
+    if let Err(err) = window.set_zoom(zoom) {
+        log::warn!("cannot zoom the window: {err}");
+    }
     if let Ok(theme) = window.theme() {
         appearance::paint(&window, theme);
     }
@@ -873,6 +891,16 @@ fn describe(path: &Path) -> Target {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_zoom_has_limits() {
+        let zoom = |json: &str| zoom_factor(serde_json::from_str(json).ok());
+        assert_eq!(zoom_factor(None), 1.0);
+        assert_eq!(zoom("2"), 1.2f64.powf(2.0));
+        assert_eq!(zoom("-100"), 1.2f64.powf(-8.0));
+        assert_eq!(zoom("1e300"), 1.2f64.powf(8.0));
+        assert_eq!(zoom("\"large\""), 1.0);
+    }
 
     fn saved(id: &str, kind: Option<RecentKind>) -> WindowSession {
         WindowSession {

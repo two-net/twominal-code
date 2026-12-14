@@ -103,12 +103,12 @@
   overflow: clip;
   display: flex;
   flex-direction: column;
-  flex: 1 1 auto;
+  flex: 1 1 220px;
   min-width: 0;
 }
 
 .editor-area {
-  flex: 1 1 auto;
+  flex: 1 1 120px;
   min-height: 0;
   position: relative;
   background: var(--wb-editor-bg);
@@ -116,12 +116,21 @@
   flex-direction: column;
 }
 
+/* In a small window, or a large zoom, the parts around the editor give way first: it keeps its 220 by 120 for as long as they are not at their own least. */
 .part-sidebar,
 .part-panel {
-  flex: none;
-  min-width: 0;
-  min-height: 0;
+  flex: 0 100000 auto;
   display: flex;
+}
+
+.part-sidebar {
+  min-width: 170px;
+  min-height: 0;
+}
+
+.part-panel {
+  min-width: 0;
+  min-height: 100px;
 }
 
 .part-sidebar > *,
@@ -321,17 +330,6 @@ body.sash-dragging-horizontal * {
 .sidebar-right .part-auxiliarybar .sidebar {
   border-left: none;
   border-right: 1px solid var(--wb-border);
-}
-
-/* In a window too small for both side bars, they give way before the editor is gone. */
-.workbench-body:has(> .part-auxiliarybar) > .part-sidebar {
-  flex-shrink: 1;
-  min-width: 170px;
-}
-
-.workbench-body:has(> .part-auxiliarybar) > .workbench-main {
-  flex-basis: 220px;
-  flex-shrink: 0;
 }
 
 .part-title,
@@ -1079,9 +1077,11 @@ mark.highlight {
   gap: 8px;
 }
 
+/* They need 280 pixels, also if that is over the side bar. */
 .notifications-toasts {
-  right: calc(var(--wb-toasts-right, 0px) + 12px);
-  width: min(450px, calc(100vw - var(--wb-toasts-right, 0px) - 24px));
+  --right: max(12px, min(var(--wb-toasts-right, 0px) + 12px, 100vw - 292px));
+  right: var(--right);
+  width: min(450px, calc(100vw - var(--right) - 12px));
 }
 
 .notifications-center[data-leaving] {
@@ -3662,7 +3662,6 @@ button:is(.notebook-diff-same, .notebook-diff-part):hover {
   background: var(--wb-input-bg);
   color: var(--wb-fg);
   font: inherit;
-  line-height: 18px;
   overflow-y: auto;
 }
 
@@ -5228,13 +5227,13 @@ body.debugging .statusbar {
   display: flex;
   align-items: flex-start;
   gap: 4px;
-  min-height: 19px;
+  min-height: var(--repl-line);
   padding-right: 8px;
-  line-height: 19px;
+  line-height: var(--repl-line);
 }
 
 .repl-item .debug-row {
-  height: 19px;
+  height: var(--repl-line);
   padding-left: 0 !important;
 }
 
@@ -5290,7 +5289,7 @@ body.repl-nowrap .repl-text {
   font-family: var(--tc-font-code);
   font-feature-settings: var(--tc-code-features);
   font-size: inherit;
-  line-height: 19px;
+  line-height: var(--repl-line);
   outline: none;
 }
 
@@ -5548,6 +5547,19 @@ body.repl-nowrap .repl-text {
   min-height: 0;
 }
 
+/* What is written there grows with "chat.fontSize", and code with "chat.editor.fontSize". */
+:root {
+  --chat-size: 13px;
+  --chat-size-code: 12px;
+  --chat-size-small: calc(var(--chat-size) * 12 / 13);
+  --chat-size-smaller: calc(var(--chat-size) * 11 / 13);
+}
+
+.agent-transcript,
+.agent-composer {
+  font-size: var(--chat-size);
+}
+
 .agent-transcript {
   flex: 1 1 auto;
   min-height: 60px;
@@ -5649,7 +5661,7 @@ body.repl-nowrap .repl-text {
 .agent-record {
   display: flex;
   gap: 6px;
-  font-size: 12px;
+  font-size: var(--chat-size-small);
 }
 
 .agent-record .codicon,
@@ -5662,14 +5674,14 @@ body.repl-nowrap .repl-text {
 
 .agent-label {
   margin: 4px 0 2px;
-  font-size: 11px;
+  font-size: var(--chat-size-smaller);
 }
 
 .agent-note {
   display: flex;
   gap: 6px;
   color: var(--wb-fg-muted);
-  font-size: 12px;
+  font-size: var(--chat-size-small);
 }
 
 .agent-note-warning,
@@ -5751,7 +5763,7 @@ body.repl-nowrap .repl-text {
 .agent-diff-lines,
 .agent-path {
   font-family: var(--tc-font-code);
-  font-size: 12px;
+  font-size: var(--chat-size-code);
 }
 
 .agent-markdown :not(pre) > code {
@@ -5830,7 +5842,7 @@ body.repl-nowrap .repl-text {
 .agent-tool-title code,
 .agent-permission-title code {
   font-family: var(--tc-font-code);
-  font-size: 12px;
+  font-size: var(--chat-size-code);
 }
 
 .agent-tool-head {
@@ -5891,7 +5903,7 @@ body.repl-nowrap .repl-text {
   align-items: baseline;
   gap: 8px;
   margin-bottom: 2px;
-  font-size: 12px;
+  font-size: var(--chat-size-small);
 }
 
 .agent-diff-title .agent-path {
@@ -6352,7 +6364,7 @@ body.repl-nowrap .repl-text {
   align-items: center;
   gap: 6px;
   margin: 0 0 6px;
-  font-size: 13px;
+  font-size: var(--chat-size);
   font-weight: 600;
 }
 
@@ -6360,7 +6372,7 @@ body.repl-nowrap .repl-text {
   margin-left: auto;
   color: var(--wb-fg-muted);
   font-weight: 400;
-  font-size: 12px;
+  font-size: var(--chat-size-small);
 }
 
 .agent-permission-body {
@@ -6405,7 +6417,7 @@ body.repl-nowrap .repl-text {
 
 .agent-more-options {
   margin-top: 6px;
-  font-size: 12px;
+  font-size: var(--chat-size-small);
 }
 
 .agent-more-options summary {
@@ -6704,7 +6716,7 @@ body.repl-nowrap .repl-text {
   border: 1px solid var(--wb-border);
   border-radius: 4px;
   background: var(--wb-list-inactive);
-  font-size: 12px;
+  font-size: var(--chat-size-small);
 }
 
 .agent-chip img {
@@ -6798,7 +6810,7 @@ button.agent-chip-name:hover {
   gap: 6px;
   padding: 0 12px 2px;
   color: var(--wb-fg-muted);
-  font-size: 12px;
+  font-size: var(--chat-size-small);
 }
 
 .agent-queue-head > span:not(.codicon) {
@@ -6843,7 +6855,7 @@ button.agent-chip-name:hover {
 .agent-queue-state {
   flex: none;
   color: var(--wb-fg-muted);
-  font-size: 12px;
+  font-size: var(--chat-size-small);
 }
 
 .agent-queue-editor {
@@ -6871,7 +6883,7 @@ button.agent-chip-name:hover {
   align-items: center;
   gap: 4px 8px;
   margin-top: 6px;
-  font-size: 12px;
+  font-size: var(--chat-size-small);
 }
 
 .agent-option {

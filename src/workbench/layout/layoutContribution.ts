@@ -8,7 +8,7 @@ import { configuration } from "../config/configuration";
 import { registerSettings } from "../config/schema";
 import { createContextKey } from "../context";
 import { containersIn, focusPart, neighbourPart, openPanel, openViewContainer, panelViews, type Part } from "../views/views";
-import { activityBarVisible, layout, sideBarPosition, statusBarVisible, zoomFactor, zoomLevel } from "./layout";
+import { activityBarVisible, layout, MOST_ZOOM, sideBarPosition, statusBarVisible, zoomFactor, zoomLevel } from "./layout";
 import { resizeAround } from "./Sash";
 
 registerSettings([
@@ -40,6 +40,8 @@ registerSettings([
     key: "window.zoomLevel",
     type: "number",
     default: 0,
+    minimum: -MOST_ZOOM,
+    maximum: MOST_ZOOM,
     description: "Zoom of the window. 0 is the original size; each step up or down zooms by 20%.",
     category: "Window",
   },
@@ -87,7 +89,7 @@ export function startLayout(): void {
   // Zoom follows the setting, so it is the same in every window.
   effect(() => {
     getCurrentWebview()
-      .setZoom(zoomFactor(zoomLevel.value ?? 0))
+      .setZoom(zoomFactor(zoomLevel.value))
       .catch(() => {});
   });
 
@@ -240,18 +242,18 @@ export function startLayout(): void {
     },
   });
   const zoomTo = (level: number) =>
-    configuration.update("window.zoomLevel", level === 0 ? undefined : Math.max(-8, Math.min(8, level)));
+    configuration.update("window.zoomLevel", level === 0 ? undefined : Math.max(-MOST_ZOOM, Math.min(MOST_ZOOM, level)));
   registerCommand({
     id: "workbench.action.zoomIn",
     title: "Zoom In",
     category: view,
-    run: () => zoomTo((zoomLevel.value ?? 0) + 1),
+    run: () => zoomTo(zoomLevel.value + 1),
   });
   registerCommand({
     id: "workbench.action.zoomOut",
     title: "Zoom Out",
     category: view,
-    run: () => zoomTo((zoomLevel.value ?? 0) - 1),
+    run: () => zoomTo(zoomLevel.value - 1),
   });
   registerCommand({
     id: "workbench.action.zoomReset",

@@ -38,6 +38,12 @@ export const sideBarPosition = computed(() =>
   setting<string>("workbench.sideBar.location").value === "right" ? "right" : "left",
 );
 
-/** The webview zoom factor for `window.zoomLevel`, as in VS Code (×1.2 per level). */
-export const zoomLevel = setting<number>("window.zoomLevel");
+/** As far as `window.zoomLevel` goes, in both directions. `workspace_windows.rs` has the same. */
+export const MOST_ZOOM = 8;
+const zoomSetting = setting<unknown>("window.zoomLevel");
+export const zoomLevel = computed(() => {
+  const level = zoomSetting.value;
+  return typeof level === "number" ? Math.max(-MOST_ZOOM, Math.min(MOST_ZOOM, level)) : 0;
+});
+/** The zoom of the web view for it, as in VS Code (×1.2 per level). */
 export const zoomFactor = (level: number) => Math.pow(1.2, level);

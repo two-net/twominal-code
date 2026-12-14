@@ -4,7 +4,7 @@
 
 import { useEffect, useState } from "preact/hooks";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import type { AgentEntry } from "../../agent-host/catalog";
+import { uncheckedReason, type AgentEntry } from "../../agent-host/catalog";
 import { PROFILES } from "../../agent-host/profiles";
 import { errorMessage } from "../../platform/ipc";
 import { executeCommand } from "../commands";
@@ -92,6 +92,7 @@ function AgentCard({ entry, title }: { entry: AgentEntry; title: string }) {
   const version = custom ? "Custom" : installed ? `Version ${installed.version}${update ? `, ${update} is available` : ""}` : registry ? `Version ${registry.version}, not installed` : "Not installed";
   const website = registry?.website ?? registry?.repository;
   const open = workspaceFolders.value.length > 0;
+  const unchecked = !custom && (!installed || update) ? uncheckedReason(registry?.source) : undefined;
   return (
     <section class="agents-card" aria-label={title}>
       <div class="agents-card-text">
@@ -108,6 +109,12 @@ function AgentCard({ entry, title }: { entry: AgentEntry; title: string }) {
             </>
           )}
         </p>
+        {unchecked && (
+          <div class="agent-note agent-note-warning">
+            <Codicon name="warning" />
+            <span>{unchecked}</span>
+          </div>
+        )}
         {state && (
           <div class="agents-progress" role="status">
             <span>{state.text}</span>

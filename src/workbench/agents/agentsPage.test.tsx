@@ -11,7 +11,7 @@ vi.mock("../../editor-core/monaco", () => ({ monaco: {} }));
 vi.mock("../../editor-core/languages", () => ({ findLanguage: () => undefined }));
 vi.mock("@tauri-apps/plugin-clipboard-manager", () => ({ writeText: vi.fn() }));
 vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: vi.fn() }));
-vi.mock("../../platform/ipc", () => ({ errorMessage: String, networkOnline: async () => network.online }));
+vi.mock("../../platform/ipc", () => ({ errorMessage: String, isPlatformError: () => false, networkOnline: async () => network.online }));
 vi.mock("../commands", () => ({ executeCommand: vi.fn() }));
 vi.mock("../notifications/notifications", () => ({ notifications: { error: vi.fn() } }));
 vi.mock("../product", () => ({ product: { name: "Twominal Code" } }));
@@ -20,7 +20,7 @@ vi.mock("./agentsService", () => ({ ...service, installErrors: signal(new Map())
 
 import { AgentsPage } from "./AgentsPage";
 
-const catalog = { entries: signal([]), loading: signal(false), installing: signal(new Map()), offline: signal<string | null>(null), fetchedAt: signal<number | null>(null), loadRegistry: vi.fn(async () => undefined) };
+const catalog = { entries: signal<object[]>([]), loading: signal(false), installing: signal(new Map()), offline: signal<string | null>(null), fetchedAt: signal<number | null>(null), loadRegistry: vi.fn(async () => undefined) };
 let root: HTMLElement;
 const notes = () => [...root.querySelectorAll("[role=status]")].map((note) => note.textContent);
 const look = () =>
@@ -55,4 +55,28 @@ it("says that there is no network rather than what failed, and reads the registr
   await look();
   expect(catalog.loadRegistry).toHaveBeenCalledTimes(2);
   expect(catalog.loadRegistry).toHaveBeenLastCalledWith(false);
+});
+
+it("says before an agent is installed that its download cannot be checked (SEC-5)", async () => {
+  const entry = (id: string, source: object, more: object = {}) => ({ id, name: id, description: "", ready: false, registry: { id, name: id, version: "2", authors: [], source }, ...more });
+  const bare = { kind: "binary", archive: "https://example.com/a", cmd: "a", sha256: null };
+  await act(
+    () =>
+      void (catalog.entries.value = [
+        entry("bare", bare),
+        entry("checked", { ...bare, sha256: "ab" }),
+        entry("npm", { kind: "npm", package: "a@1.0.0" }),
+        entry("uv", { kind: "uv", package: "a==1" }),
+        // It is there, and nothing would be downloaded.
+        entry("there", bare, { ready: true, installed: { version: "2" } }),
+        entry("older", bare, { ready: true, installed: { version: "1" }, update: "2" }),
+        entry("own", bare, { ready: true, setting: { command: "a" } }),
+      ]),
+  );
+  const warned = [...root.querySelectorAll(".agents-card")].flatMap((card) => (card.querySelector(".agent-note-warning") ? [`${card.getAttribute("aria-label")}: ${card.querySelector(".agent-note-warning")!.textContent}`] : []));
+  expect(warned.sort()).toEqual([
+    "bare: The registry has no checksum for this agent, so its download cannot be verified.",
+    "older: The registry has no checksum for this agent, so its download cannot be verified.",
+    "uv: This agent is installed with uv, and what uv downloads cannot be verified here.",
+  ]);
 });

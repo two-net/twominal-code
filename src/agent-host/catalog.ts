@@ -2,7 +2,7 @@
 // ones the user added in the settings (SRS ACP-5 to ACP-7).
 
 import { computed, signal } from "@preact/signals";
-import { agentsInstall, agentsInstalled, agentsRegistry, agentsRemove, type AgentRegistry, type InstalledAgent, type InstallProgress, type RegistryAgent } from "../platform/ipc";
+import { agentsInstall, agentsInstalled, agentsRegistry, agentsRemove, type AgentRegistry, type AgentSource, type InstalledAgent, type InstallProgress, type RegistryAgent } from "../platform/ipc";
 import { object, strings, text } from "./protocol/read";
 import { NODE_ADVICE, ProblemError } from "./problems";
 import { ASKING, PROFILES, type AgentProfile } from "./profiles";
@@ -36,6 +36,16 @@ export interface AgentEntry {
 export function asksFirst({ id, setting }: AgentEntry): boolean {
   if (setting?.command || setting?.askMode) return setting.askMode !== undefined;
   return ASKING[id] !== undefined && ASKING[id].setting === undefined;
+}
+
+/**
+ * Why the download of an agent cannot be checked, if that is known before it
+ * is installed (SEC-5). Which checksums npm has is known only once it is asked.
+ */
+export function uncheckedReason(source: AgentSource | null | undefined): string | undefined {
+  if (source?.kind === "binary" && !source.sha256) return "The registry has no checksum for this agent, so its download cannot be verified.";
+  if (source?.kind === "uv") return "This agent is installed with uv, and what uv downloads cannot be verified here.";
+  return undefined;
 }
 
 /** How to start an agent, and how it is made to ask. */

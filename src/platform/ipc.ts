@@ -665,7 +665,7 @@ export const agentsRegistry = (refresh: boolean) => invoke<AgentRegistry>("agent
 export const agentsInstalled = () => invoke<InstalledAgent[]>("agents_installed");
 /**
  * Installs the registry's version of an agent, or updates to it. Fails with
- * `ENOCHECKSUM` if the registry has no checksum and `allowUnverified` is off.
+ * `ENOCHECKSUM` if no checksum was published for a part of it and `allowUnverified` is off.
  */
 export function agentsInstall(id: string, allowUnverified: boolean, onProgress: (event: InstallProgress) => void): Promise<void> {
   const progress = new Channel<InstallProgress>();

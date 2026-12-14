@@ -5,8 +5,10 @@
 
 use std::collections::BTreeMap;
 use std::path::Path;
+use std::sync::LazyLock;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use regex::Regex;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -68,6 +70,20 @@ fn platforms() -> Vec<String> {
     }
 }
 
+/// A name and one exact version. Package managers take much more: addresses,
+/// Git repositories, tags, ranges, options. For those no checksum is
+/// published, or they are another package tomorrow (SEC-5).
+static NPM_PACKAGE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r"^(@[a-zA-Z0-9~][a-zA-Z0-9._~-]*/)?[a-zA-Z0-9~][a-zA-Z0-9._~-]*@[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.+-]+)?$",
+    )
+    .expect("a valid pattern")
+});
+static PYTHON_PACKAGE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"^[a-zA-Z0-9][a-zA-Z0-9._-]*(\[[a-zA-Z0-9._,-]+\])?(==|@)[0-9][0-9a-zA-Z.+!-]*$")
+        .expect("a valid pattern")
+});
+
 /// Reads the entries. One this app cannot read is left out, not an error:
 /// the registry may grow kinds that did not exist when this was written.
 pub fn parse(text: &str) -> Result<Vec<RegistryAgent>> {
@@ -105,17 +121,16 @@ fn entry_of(entry: &Value, platforms: &[String]) -> Option<RegistryAgent> {
             };
             Some((source, target))
         });
-    let package = |kind: &str| {
+    let package = |kind: &str, pattern: &Regex| {
         let target = &distribution[kind];
-        // A name, never an option to the package manager.
-        let package = target["package"]
-            .as_str()
-            .filter(|p| !p.is_empty() && !p.starts_with('-') && !p.contains(char::is_whitespace))?;
+        let package = target["package"].as_str().filter(|p| pattern.is_match(p))?;
         Some((package.to_owned(), target))
     };
     let found = binary
-        .or_else(|| package("npx").map(|(package, t)| (Source::Npm { package }, t)))
-        .or_else(|| package("uvx").map(|(package, t)| (Source::Uv { package }, t)));
+        .or_else(|| package("npx", &NPM_PACKAGE).map(|(package, t)| (Source::Npm { package }, t)))
+        .or_else(|| {
+            package("uvx", &PYTHON_PACKAGE).map(|(package, t)| (Source::Uv { package }, t))
+        });
     let (source, target) = match found {
         Some((source, target)) => (Some(source), target),
         None => (None, &Value::Null),
@@ -246,7 +261,7 @@ mod tests {
                     }
                 },
                 { "id": "two", "version": "2", "distribution": {
-                    "npx": { "package": "@scope/two@2", "args": ["--acp"] } } },
+                    "npx": { "package": "@scope/two@2.0.0", "args": ["--acp"] } } },
                 { "id": "three", "version": "3", "distribution": { "uvx": { "package": "three==3" } } },
                 { "id": "elsewhere", "version": "1", "distribution": {
                     "binary": { "plan9-mips": { "archive": "https://example.com/x", "cmd": "x" } } } },
@@ -284,7 +299,7 @@ mod tests {
         assert_eq!(
             agents[1].source,
             Some(Source::Npm {
-                package: "@scope/two@2".into()
+                package: "@scope/two@2.0.0".into()
             })
         );
         assert_eq!(agents[1].name, "two");
@@ -297,6 +312,55 @@ mod tests {
         assert!(agents[3..].iter().all(|a| a.source.is_none()));
         assert!(parse("{}").is_err());
         assert!(parse("<html>").is_err());
+    }
+
+    #[test]
+    fn a_package_is_a_name_and_one_version() {
+        for good in [
+            "one@1.2.3",
+            "@scope/one.two@10.0.0-beta.1",
+            "one@1.0.0+build.5",
+        ] {
+            assert!(NPM_PACKAGE.is_match(good), "{good}");
+        }
+        for bad in [
+            "one",
+            "one@latest",
+            "one@^1.2.3",
+            "one@1",
+            "one@1.x",
+            "one@npm:other@1.2.3",
+            "one@https://example.com/one.tgz",
+            "https://example.com/one-1.2.3.tgz",
+            "git+ssh://git@example.com/one.git#1.2.3",
+            "someone/one@1.2.3",
+            "github:someone/one",
+            "file:../one@1.2.3",
+            "../one@1.2.3",
+            "--global@1.2.3",
+            "one@1.2.3 two@1.2.3",
+            "one@1.2.3\n",
+            "",
+        ] {
+            assert!(!NPM_PACKAGE.is_match(bad), "{bad}");
+        }
+        for good in ["one==0.1", "one@0.1.44", "one_two[acp]==1.0rc1"] {
+            assert!(PYTHON_PACKAGE.is_match(good), "{good}");
+        }
+        for bad in [
+            "one",
+            "one>=1",
+            "one==1.*",
+            "one==1,<2",
+            "one@latest",
+            "one @ https://example.com/one.whl",
+            "one@https://example.com/one.whl",
+            "git+https://example.com/one@1.0",
+            "--python==3",
+            "./one==1",
+        ] {
+            assert!(!PYTHON_PACKAGE.is_match(bad), "{bad}");
+        }
     }
 
     #[test]

@@ -6,7 +6,7 @@ import { computed, effect, signal } from "@preact/signals";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { AgentHost } from "../../agent-host/agentHost";
 import type { AgentEntry } from "../../agent-host/catalog";
-import { installProblem } from "../../agent-host/problems";
+import { installProblem, sentence } from "../../agent-host/problems";
 import type { AuthMethod, ToolServer } from "../../agent-host/protocol/types";
 import type { AgentSession } from "../../agent-host/session";
 import type { RunInTerminal } from "../../agent-host/terminals";
@@ -375,7 +375,7 @@ export async function installAgent(id: string): Promise<void> {
       await catalog.install(id, false, log);
     } catch (error) {
       if (!isPlatformError(error, "ENOCHECKSUM")) throw error;
-      if (!(await confirm(`The registry has no checksum for ${name}, so Twominal Code cannot verify that the download is what its publisher released.\n\nInstall it anyway?`, "Install Anyway"))) return;
+      if (!(await confirm(`${sentence(errorMessage(error))} So ${product.name} cannot verify that what ${name} consists of is what its publishers released.\n\nInstall it anyway?`, "Install Anyway"))) return;
       await catalog.install(id, true, log);
     }
   } catch (error) {

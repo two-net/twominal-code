@@ -1,7 +1,12 @@
 //! Puts one version of an agent into its folder: from an archive, from npm
 //! or with uv. Each version is complete before `installed.json` names it.
+//!
+//! What is downloaded is checked against the checksum that was published for
+//! it: an archive against that of the agent registry, and the packages of npm,
+//! with all that they need, against those of the npm registry. Where there is
+//! none, nothing is installed before the user agrees (SEC-5).
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::fs::File;
 use std::io::{BufReader, Read, Seek, SeekFrom};
 use std::path::{Component, Path, PathBuf};
@@ -34,16 +39,20 @@ pub fn install(
             format!("{} has no version for this computer", entry.name),
         )
     })?;
-    if let Source::Binary { sha256: None, .. } = source {
-        if !allow_unverified {
-            return Err(Error::new(
-                "ENOCHECKSUM",
-                format!(
-                    "the registry has no checksum for {}, so its download cannot be checked",
-                    entry.name
-                ),
-            ));
+    let unchecked = match source {
+        Source::Binary { sha256: None, .. } => {
+            Some(format!("the registry has no checksum for {}", entry.name))
         }
+        // uv can be given checksums, but is not known to look for those of its
+        // registry by itself.
+        Source::Uv { .. } => Some(format!(
+            "{} is installed with uv, and this app cannot check what uv downloads",
+            entry.name
+        )),
+        _ => None,
+    };
+    if let Some(why) = unchecked.filter(|_| !allow_unverified) {
+        return Err(Error::new("ENOCHECKSUM", why));
     }
     let target = dir.join(&entry.id).join(&entry.version);
     if in_use(&target) {
@@ -66,7 +75,7 @@ pub fn install(
             cmd,
             sha256,
         } => binary(&target, archive, cmd, sha256.as_deref(), report).map(|p| (p, None)),
-        Source::Npm { package } => npm(&target, package, report),
+        Source::Npm { package } => npm(&target, package, allow_unverified, report),
         Source::Uv { package } => uv(&target, package, report).map(|p| (p, None)),
     };
     let (program, runtime) = result.inspect_err(|_| {
@@ -238,15 +247,113 @@ fn run(
     ))
 }
 
-/// The name of a package without its version: `@scope/name@1.2` is `@scope/name`.
-fn package_name(package: &str) -> &str {
-    match package[1..].find('@') {
-        Some(at) => &package[..at + 1],
-        None => package,
+/// The name of a package and its version: `@scope/name` and `1.2.3` of `@scope/name@1.2.3`.
+fn name_and_version(package: &str) -> (&str, &str) {
+    match package.rfind('@') {
+        Some(at) if at > 0 => (&package[..at], &package[at + 1..]),
+        _ => (package, "*"),
     }
 }
 
-fn npm(target: &Path, package: &str, report: Report<'_>) -> Result<(String, Option<Runtime_>)> {
+/// The packages in a `package-lock.json` for which the npm registry published
+/// no checksum. One that comes inside another is checked with that one.
+fn without_checksum(lock: &Value) -> BTreeSet<String> {
+    let Some(packages) = lock["packages"].as_object() else {
+        // From an npm that is older than any Node.js an agent runs on.
+        return BTreeSet::from(["all packages".into()]);
+    };
+    let name = |path: &str| {
+        path.rsplit("node_modules/")
+            .next()
+            .unwrap_or(path)
+            .to_owned()
+    };
+    let without = packages
+        .iter()
+        .filter(|(path, one)| {
+            !path.is_empty()
+                && one["inBundle"] != true
+                && one["integrity"]
+                    .as_str()
+                    .is_none_or(|i| i.trim().is_empty())
+        })
+        .map(|(path, _)| name(path));
+    // For one from an address npm makes up a checksum, from whatever is there now.
+    let elsewhere = packages.values().flat_map(|one| {
+        ["dependencies", "optionalDependencies", "peerDependencies"]
+            .into_iter()
+            .filter_map(|kind| one[kind].as_object())
+            .flatten()
+            .filter(|(_, wanted)| {
+                wanted
+                    .as_str()
+                    .is_none_or(|w| !w.starts_with("npm:") && w.contains([':', '/']))
+            })
+            .map(|(name, _)| name.clone())
+    });
+    without.chain(elsewhere).collect()
+}
+
+/// Finds out what the package needs and which checksums there are, without
+/// downloading or running any of it, and then installs exactly that. npm
+/// compares each download with its checksum.
+fn npm_packages(
+    target: &Path,
+    package: &str,
+    allow_unverified: bool,
+    extra: &HashMap<String, String>,
+    report: Report<'_>,
+) -> Result<()> {
+    let (name, version) = name_and_version(package);
+    let wanted = serde_json::json!({ "private": true, "dependencies": { name: version } });
+    std::fs::write(target.join("package.json"), wanted.to_string())?;
+    let npm = |what: &[&str]| {
+        let prefix = target.to_string_lossy();
+        // Whatever the user's own configuration says.
+        let usual = [
+            "--prefix",
+            &prefix,
+            "--no-global",
+            "--package-lock",
+            "--no-audit",
+            "--no-fund",
+            "--omit=dev",
+        ];
+        let args: Vec<String> = what.iter().chain(&usual).map(|a| (*a).to_owned()).collect();
+        run("npm", &args, target, extra.clone(), report)
+    };
+    npm(&["install", "--package-lock-only", "--ignore-scripts"])?;
+    let lock: Value = std::fs::read(target.join("package-lock.json"))
+        .ok()
+        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+        .ok_or_else(|| Error::new("EINSTALL", "npm did not say what it would install"))?;
+    let unchecked = without_checksum(&lock);
+    if !unchecked.is_empty() && !allow_unverified {
+        return Err(Error::new(
+            "ENOCHECKSUM",
+            format!(
+                "the npm registry has no checksum for {}",
+                unchecked.into_iter().collect::<Vec<_>>().join(", ")
+            ),
+        ));
+    }
+    npm(&["ci"]).map_err(|e| {
+        if !e.message.contains("EINTEGRITY") {
+            return e;
+        }
+        Error::new(
+            "ECHECKSUM",
+            "a package is not the one that npm describes (its checksum differs), so nothing was installed",
+        )
+    })
+}
+
+fn npm(
+    target: &Path,
+    package: &str,
+    allow_unverified: bool,
+    report: Report<'_>,
+) -> Result<(String, Option<Runtime_>)> {
     let missing = || {
         Error::new(
             "ENONODE",
@@ -290,25 +397,11 @@ fn npm(target: &Path, package: &str, report: Report<'_>) -> Result<(String, Opti
             keep("npm_config_cache", real.join(".npm"));
         }
     }
-    let args: Vec<String> = [
-        "install",
-        "--prefix",
-        &target.to_string_lossy(),
-        "--no-audit",
-        "--no-fund",
-        "--no-save",
-        "--omit=dev",
-        "--",
-        package,
-    ]
-    .iter()
-    .map(|a| (*a).to_owned())
-    .collect();
-    let result = run("npm", &args, target, extra, report);
+    let result = npm_packages(target, package, allow_unverified, &extra, report);
     let _ = std::fs::remove_dir_all(&home);
     result?;
 
-    let name = package_name(package);
+    let (name, _) = name_and_version(package);
     let folder = target.join("node_modules").join(name);
     let manifest: Value = std::fs::read(folder.join("package.json"))
         .ok()
@@ -621,15 +714,58 @@ mod tests {
         // A download that fails leaves nothing behind.
         assert_eq!(try_(&entry, true, false), "ENET");
         assert!(!dir.path().join("one/1").exists());
+        entry.source = Some(Source::Uv {
+            package: "one==1".into(),
+        });
+        assert_eq!(try_(&entry, false, false), "ENOCHECKSUM");
+        assert!(!dir.path().join("one/1").exists());
         entry.source = None;
         assert_eq!(try_(&entry, true, false), "ENOTSUP");
     }
 
     #[test]
+    fn finds_the_packages_that_npm_cannot_check() {
+        let lock = serde_json::json!({ "lockfileVersion": 3, "packages": {
+            "": { "dependencies": { "one": "1.0.0" } },
+            "node_modules/one": { "resolved": "https://registry.npmjs.org/one/-/one-1.0.0.tgz", "integrity": "sha512-x" },
+            "node_modules/one/node_modules/inside": { "version": "1.0.0", "inBundle": true },
+        } });
+        assert!(without_checksum(&lock).is_empty());
+        let mut other = lock.clone();
+        let packages = other["packages"].as_object_mut().unwrap();
+        packages.insert(
+            "node_modules/one/node_modules/@from/git".into(),
+            serde_json::json!({ "resolved": "git+ssh://git@example.com/git.git#abc" }),
+        );
+        packages.insert(
+            "node_modules/empty".into(),
+            serde_json::json!({ "integrity": " " }),
+        );
+        packages.insert(
+            "node_modules/linked".into(),
+            serde_json::json!({ "resolved": "../linked", "link": true }),
+        );
+        // npm gives this one a checksum of its own making.
+        packages.insert(
+            "node_modules/asks".into(),
+            serde_json::json!({ "integrity": "sha512-y",
+                "dependencies": { "usual": "^1.0.0 || 2.x", "another": "npm:@scope/other@1.0.0", "address": "https://example.com/address.tgz" },
+                "optionalDependencies": { "short": "someone/short" } }),
+        );
+        let found: Vec<_> = without_checksum(&other).into_iter().collect();
+        assert_eq!(found, ["@from/git", "address", "empty", "linked", "short"]);
+        // Nothing is known about what cannot be read.
+        assert!(!without_checksum(&serde_json::json!({ "dependencies": {} })).is_empty());
+    }
+
+    #[test]
     fn reads_npm_packages() {
-        assert_eq!(package_name("@scope/name@1.2.3"), "@scope/name");
-        assert_eq!(package_name("@scope/name"), "@scope/name");
-        assert_eq!(package_name("name@1"), "name");
+        assert_eq!(
+            name_and_version("@scope/name@1.2.3"),
+            ("@scope/name", "1.2.3")
+        );
+        assert_eq!(name_and_version("@scope/name"), ("@scope/name", "*"));
+        assert_eq!(name_and_version("name@1.0.0"), ("name", "1.0.0"));
         let bin = |bin: Value, name| bin_of(&serde_json::json!({ "bin": bin }), name);
         assert_eq!(bin("a.js".into(), "x").as_deref(), Some("a.js"));
         assert_eq!(

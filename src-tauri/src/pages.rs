@@ -70,7 +70,7 @@ pub fn release<R: Runtime>(app: &AppHandle<R>, label: &str) {
 /// The process of a window's page ended. The window stays.
 #[cfg(target_os = "macos")]
 pub fn ended<R: Runtime>(webview: &tauri::Webview<R>) {
-    use crate::platform::session::Quit;
+    use crate::quit::Quit;
     use crate::t;
     use crate::workspace_windows::WindowRegistry;
     use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};

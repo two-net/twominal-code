@@ -11,7 +11,7 @@ use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
-use tauri::{AppHandle, Runtime, State};
+use tauri::State;
 
 use super::fs::atomic_write;
 
@@ -207,29 +207,6 @@ pub fn first_run_complete(store: State<'_, StateStore>) {
 #[tauri::command]
 pub fn recent_list(store: State<'_, StateStore>) -> Vec<Recent> {
     store.recent()
-}
-
-#[tauri::command]
-pub fn recent_add<R: Runtime>(
-    app: AppHandle<R>,
-    store: State<'_, StateStore>,
-    path: PathBuf,
-    kind: RecentKind,
-) {
-    store.add_recent(&path, kind);
-    crate::menu::refresh(&app);
-}
-
-#[tauri::command]
-pub fn recent_remove<R: Runtime>(app: AppHandle<R>, store: State<'_, StateStore>, path: String) {
-    store.remove_recent(&path);
-    crate::menu::refresh(&app);
-}
-
-#[tauri::command]
-pub fn recent_clear<R: Runtime>(app: AppHandle<R>, store: State<'_, StateStore>) {
-    store.clear_recent();
-    crate::menu::refresh(&app);
 }
 
 #[cfg(test)]

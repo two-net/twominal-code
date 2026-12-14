@@ -18,8 +18,7 @@ use tauri::{Runtime, State, WebviewWindow};
 use super::error::{Error, Result};
 use super::fs::{atomic_write, blocking};
 use super::paths::AppPaths;
-use super::session::{safe_id, storage_dir};
-use crate::workspace_windows::WindowRegistry;
+use super::session::{safe_id, storage_dir, WorkspaceIds};
 
 #[derive(Debug, PartialEq, Serialize)]
 pub struct Thread {
@@ -122,11 +121,10 @@ fn delete(dir: &Path, thread: &str) -> Result<()> {
 /// The workspace's folder for what its agents did.
 pub(super) fn folder<R: Runtime>(
     window: &WebviewWindow<R>,
-    registry: &WindowRegistry,
+    ids: &WorkspaceIds,
     paths: &AppPaths,
 ) -> Result<PathBuf> {
-    registry
-        .workspace_id(window.label())
+    ids.get(window.label())
         .and_then(|id| storage_dir(&paths.data_dir, &id))
         .map(|dir| dir.join("agents"))
         .ok_or_else(|| Error::invalid("this window has no workspace storage"))
@@ -135,56 +133,56 @@ pub(super) fn folder<R: Runtime>(
 #[tauri::command]
 pub async fn transcript_list<R: Runtime>(
     window: WebviewWindow<R>,
-    registry: State<'_, WindowRegistry>,
+    ids: State<'_, WorkspaceIds>,
     paths: State<'_, AppPaths>,
 ) -> Result<Vec<Thread>> {
-    let dir = folder(&window, &registry, &paths)?;
+    let dir = folder(&window, &ids, &paths)?;
     blocking(move || Ok(list(&dir))).await
 }
 
 #[tauri::command]
 pub async fn transcript_write_meta<R: Runtime>(
     window: WebviewWindow<R>,
-    registry: State<'_, WindowRegistry>,
+    ids: State<'_, WorkspaceIds>,
     paths: State<'_, AppPaths>,
     thread: String,
     meta: Value,
 ) -> Result<()> {
-    let path = file(&folder(&window, &registry, &paths)?, &thread, "json")?;
+    let path = file(&folder(&window, &ids, &paths)?, &thread, "json")?;
     blocking(move || atomic_write(&path, meta.to_string().as_bytes())).await
 }
 
 #[tauri::command]
 pub async fn transcript_append<R: Runtime>(
     window: WebviewWindow<R>,
-    registry: State<'_, WindowRegistry>,
+    ids: State<'_, WorkspaceIds>,
     paths: State<'_, AppPaths>,
     thread: String,
     lines: String,
 ) -> Result<()> {
-    let dir = folder(&window, &registry, &paths)?;
+    let dir = folder(&window, &ids, &paths)?;
     blocking(move || append(&dir, &thread, &lines)).await
 }
 
 #[tauri::command]
 pub async fn transcript_read<R: Runtime>(
     window: WebviewWindow<R>,
-    registry: State<'_, WindowRegistry>,
+    ids: State<'_, WorkspaceIds>,
     paths: State<'_, AppPaths>,
     thread: String,
 ) -> Result<String> {
-    let dir = folder(&window, &registry, &paths)?;
+    let dir = folder(&window, &ids, &paths)?;
     blocking(move || read(&dir, &thread)).await
 }
 
 #[tauri::command]
 pub async fn transcript_delete<R: Runtime>(
     window: WebviewWindow<R>,
-    registry: State<'_, WindowRegistry>,
+    ids: State<'_, WorkspaceIds>,
     paths: State<'_, AppPaths>,
     thread: String,
 ) -> Result<()> {
-    let dir = folder(&window, &registry, &paths)?;
+    let dir = folder(&window, &ids, &paths)?;
     blocking(move || delete(&dir, &thread)).await
 }
 

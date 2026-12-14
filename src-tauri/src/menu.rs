@@ -29,8 +29,9 @@ use tauri::{AppHandle, Emitter, EventTarget, Manager, Runtime, State};
 use tauri_plugin_dialog::DialogExt;
 
 use crate::appearance::{Appearance, Mode};
-use crate::l10n;
+use crate::platform::l10n;
 use crate::platform::state::{Recent, RecentKind, StateStore};
+use crate::quit;
 use crate::shell_command;
 use crate::t;
 use crate::workspace_windows::{self, WindowRegistry};
@@ -678,9 +679,34 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
     )
 }
 
+// ---- The recent list, which the menu shows ----
+
+#[tauri::command]
+pub fn recent_add<R: Runtime>(
+    app: AppHandle<R>,
+    store: State<'_, StateStore>,
+    path: PathBuf,
+    kind: RecentKind,
+) {
+    store.add_recent(&path, kind);
+    refresh(&app);
+}
+
+#[tauri::command]
+pub fn recent_remove<R: Runtime>(app: AppHandle<R>, store: State<'_, StateStore>, path: String) {
+    store.remove_recent(&path);
+    refresh(&app);
+}
+
+#[tauri::command]
+pub fn recent_clear<R: Runtime>(app: AppHandle<R>, store: State<'_, StateStore>) {
+    store.clear_recent();
+    refresh(&app);
+}
+
 pub fn handle_event<R: Runtime>(app: &AppHandle<R>, event: MenuEvent) {
     match event.id().as_ref() {
-        QUIT => crate::platform::session::request_quit(app),
+        QUIT => quit::request_quit(app),
         INSTALL_SHELL_COMMAND => shell_command::install(app.clone()),
         UNINSTALL_SHELL_COMMAND => shell_command::uninstall(app.clone()),
         CLEAR_RECENT => {

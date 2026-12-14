@@ -9,10 +9,10 @@ use serde::Serialize;
 use serde_json::Value;
 
 use super::registry::split_id;
-use crate::l10n;
 use crate::platform::archive::{self, MAX_UNPACKED};
 use crate::platform::error::{Error, Result};
 use crate::platform::fs::safe_name;
+use crate::platform::l10n;
 
 /// Unpacking and downloading happen under names that begin with this.
 pub const UNFINISHED: &str = ".new-";

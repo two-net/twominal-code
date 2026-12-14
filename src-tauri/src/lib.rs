@@ -1,9 +1,10 @@
 mod appearance;
-mod l10n;
 mod launch;
+mod links;
 mod menu;
 mod pages;
 mod platform;
+mod quit;
 mod shell_command;
 mod splash;
 mod terminal;
@@ -15,9 +16,10 @@ use tauri_plugin_deep_link::DeepLinkExt;
 use platform::file_index::FileIndexes;
 use platform::paths::AppPaths;
 use platform::search::Searches;
-use platform::session::Quit;
+use platform::session::WorkspaceIds;
 use platform::state::StateStore;
 use platform::watch::Watchers;
+use quit::Quit;
 use terminal::Terminals;
 use workspace_windows::WindowRegistry;
 
@@ -27,6 +29,7 @@ pub use platform::lane_tools::{relay as lane_tools_relay, RELAY_ARG as LANE_TOOL
 pub fn run() {
     splash::launched();
     pages::log_panics();
+    let workspace_ids = WorkspaceIds::default();
     let builder = tauri::Builder::default();
     // Tauri knows of it only on macOS.
     #[cfg(target_os = "macos")]
@@ -61,7 +64,8 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_notification::init())
-        .manage(WindowRegistry::default())
+        .manage(WindowRegistry::new(workspace_ids.clone()))
+        .manage(workspace_ids)
         .manage(Watchers::default())
         .manage(FileIndexes::default())
         .manage(Searches::default())
@@ -78,7 +82,7 @@ pub fn run() {
         .manage(platform::extension_host::ExtensionHosts::default())
         .manage(platform::trust::Trust::default())
         .manage(platform::secrets::Secrets::default())
-        .manage(platform::links::Links::default())
+        .manage(links::Links::default())
         .menu(menu::build)
         .on_menu_event(menu::handle_event)
         .on_window_event(|window, event| {
@@ -137,20 +141,20 @@ pub fn run() {
             platform::watch::watch_start,
             platform::watch::watch_stop,
             platform::state::recent_list,
-            platform::state::recent_add,
-            platform::state::recent_remove,
-            platform::state::recent_clear,
+            menu::recent_add,
+            menu::recent_remove,
+            menu::recent_clear,
             platform::session::workspace_state_read,
             platform::session::workspace_state_write,
             platform::session::backup_write,
             platform::session::backup_delete,
             platform::session::backup_list,
-            platform::session::app_quit,
+            quit::app_quit,
             shell_command::shell_command_install,
             shell_command::shell_command_uninstall,
-            platform::session::restart_safe_mode,
-            platform::session::quit_ack,
-            platform::session::quit_reply,
+            quit::restart_safe_mode,
+            quit::quit_ack,
+            quit::quit_reply,
             platform::git::git_find,
             platform::git::git_root,
             platform::git::git_init,
@@ -219,7 +223,7 @@ pub fn run() {
             platform::extensions::extensions_remove,
             platform::extensions::extensions_disable,
             platform::transcripts::transcript_list,
-            platform::links::links_take,
+            links::links_take,
             platform::fonts::fonts_list,
             platform::accessibility::screen_reader_on,
             platform::pasteboard::clipboard_files,
@@ -243,7 +247,7 @@ pub fn run() {
             platform::env::start();
             let paths = AppPaths::resolve(app.handle())?;
             // Before the first window and the menu.
-            l10n::init(&paths);
+            platform::l10n::init(&paths);
             app.manage(StateStore::load(paths.data_dir.join("state.json")));
             app.manage(platform::webview_server::WebviewServer::new(
                 paths.data_dir.join("webview-ports.json"),
@@ -268,7 +272,7 @@ pub fn run() {
             // The menu was built before the recent list and the mode were
             // loaded. The window, and so the splash screen, comes first.
             menu::refresh(app.handle());
-            platform::links::arrived(app.handle(), &links);
+            links::arrived(app.handle(), &links);
             let handle = app.handle().clone();
             app.deep_link().on_open_url(move |event| {
                 let (app, urls) = (handle.clone(), event.urls());
@@ -312,7 +316,7 @@ pub fn run() {
 /// The system asks for these: files, as from "Open With" in Finder, or links.
 fn open_urls(app: &tauri::AppHandle, urls: Vec<tauri::Url>) {
     let (files, links) = launch::files_and_links(urls);
-    platform::links::arrived(app, &links);
+    links::arrived(app, &links);
     if files.is_empty() {
         return;
     }

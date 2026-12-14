@@ -26,8 +26,9 @@ use tauri::{
 use crate::appearance;
 use crate::launch::SafeMode;
 use crate::platform::paths::AppPaths;
-use crate::platform::session::{self, Quit};
+use crate::platform::session::{self, WorkspaceIds};
 use crate::platform::state::{Recent, RecentKind, StateStore, WindowBounds, WindowSession};
+use crate::quit::Quit;
 use crate::splash;
 use crate::t;
 
@@ -38,6 +39,8 @@ const OPEN_FILES_EVENT: &str = "open-files";
 #[derive(Default)]
 pub struct WindowRegistry {
     inner: Mutex<Registry>,
+    /// Each window's storage id, which platform services look up as well.
+    workspace_ids: WorkspaceIds,
 }
 
 #[derive(Default)]
@@ -52,8 +55,6 @@ struct Registry {
     pending: HashMap<String, Vec<String>>,
     /// Windows whose page ended by itself and is being loaded again.
     recovered: HashSet<String>,
-    /// Each window's storage id (see `platform::session`).
-    workspace_ids: HashMap<String, String>,
     /// Each window's frame, for the session.
     frames: HashMap<String, Frame>,
     /// Windows in the order they opened.
@@ -136,6 +137,13 @@ pub struct WindowContext {
 }
 
 impl WindowRegistry {
+    pub fn new(workspace_ids: WorkspaceIds) -> Self {
+        Self {
+            workspace_ids,
+            ..Self::default()
+        }
+    }
+
     fn lock(&self) -> std::sync::MutexGuard<'_, Registry> {
         // A panic while holding the lock leaves plain data behind; keep going.
         self.inner.lock().unwrap_or_else(|e| e.into_inner())
@@ -153,10 +161,6 @@ impl WindowRegistry {
 
     pub fn last_focused(&self) -> Option<String> {
         self.lock().last_focused.clone()
-    }
-
-    pub fn workspace_id(&self, label: &str) -> Option<String> {
-        self.lock().workspace_ids.get(label).cloned()
     }
 
     /// Windows whose workbench has started.
@@ -190,7 +194,7 @@ impl WindowRegistry {
         registry.ready.remove(label);
         registry.pending.remove(label);
         registry.recovered.remove(label);
-        registry.workspace_ids.remove(label);
+        self.workspace_ids.remove(label);
         registry.frames.remove(label);
         registry.roots.remove(label);
         registry.order.retain(|l| l != label);
@@ -202,17 +206,15 @@ impl WindowRegistry {
     /// A new window's place in the session.
     fn added(&self, label: &str, workspace_id: String, frame: Frame) {
         let mut registry = self.lock();
-        registry
-            .workspace_ids
-            .insert(label.to_owned(), workspace_id);
+        self.workspace_ids.set(label, workspace_id);
         registry.frames.insert(label.to_owned(), frame);
         registry.order.push(label.to_owned());
     }
 
-    fn session_of(registry: &Registry, label: &str) -> Option<WindowSession> {
+    fn session_of(&self, registry: &Registry, label: &str) -> Option<WindowSession> {
         let frame = registry.frames.get(label).copied().unwrap_or_default();
         Some(WindowSession {
-            workspace_id: registry.workspace_ids.get(label)?.clone(),
+            workspace_id: self.workspace_ids.get(label)?,
             target: registry.targets.get(label).map(|t| Recent {
                 path: t.path.clone(),
                 kind: t.kind.recent(),
@@ -235,7 +237,7 @@ impl WindowRegistry {
         }
         labels
             .iter()
-            .filter_map(|l| Self::session_of(&registry, l))
+            .filter_map(|l| self.session_of(&registry, l))
             .collect()
     }
 }
@@ -277,7 +279,7 @@ pub fn window_destroyed<R: Runtime>(app: &AppHandle<R>, label: &str) {
         let last = {
             let inner = registry.lock();
             (inner.order.len() == 1 && inner.order[0] == label)
-                .then(|| WindowRegistry::session_of(&inner, label))
+                .then(|| registry.session_of(&inner, label))
                 .flatten()
         };
         registry.destroyed(label);
@@ -366,7 +368,7 @@ pub fn window_context<R: Runtime>(
         inner.ready.insert(label.clone());
         (
             inner.targets.get(&label).cloned(),
-            inner.workspace_ids.get(&label).cloned(),
+            registry.workspace_ids.get(&label),
             inner.pending.remove(&label).unwrap_or_default(),
             inner.recovered.remove(&label),
         )
@@ -460,14 +462,14 @@ pub fn set_window_folder<R: Runtime>(
             None => session::empty_workspace_id(),
         };
         if migrate == Some(true) {
-            if let Some(old) = inner.workspace_ids.get(&label) {
+            if let Some(old) = registry.workspace_ids.get(&label) {
                 let data_dir = &app.state::<AppPaths>().data_dir;
-                if let Err(err) = session::migrate(data_dir, old, &workspace_id) {
+                if let Err(err) = session::migrate(data_dir, &old, &workspace_id) {
                     log::warn!("cannot move the window's state to the workspace: {err}");
                 }
             }
         }
-        inner.workspace_ids.insert(label.clone(), workspace_id);
+        registry.workspace_ids.set(&label, workspace_id);
         if let (Some(key), Some(target)) = (key, &target) {
             inner.by_path.insert(key, label.clone());
             inner.targets.insert(label.clone(), target.clone());

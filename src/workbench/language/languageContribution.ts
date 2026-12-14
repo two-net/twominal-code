@@ -1,5 +1,5 @@
 // The setting for the language of the interface (SRS ACC-5). Rust reads it
-// before the first window (src-tauri/src/l10n.rs).
+// before the first window (src-tauri/src/platform/l10n.rs).
 
 import { languages, t } from "../../base/l10n";
 import { registerSettings } from "../config/schema";

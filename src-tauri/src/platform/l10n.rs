@@ -12,8 +12,8 @@ use std::sync::OnceLock;
 
 use serde_json::Value;
 
-use crate::platform::paths::AppPaths;
-use crate::platform::session;
+use super::paths::AppPaths;
+use super::session;
 
 // `LOCALES: &[(&str, &str)]`: the languages, in order, and their files.
 include!(concat!(env!("OUT_DIR"), "/locales.rs"));
@@ -151,7 +151,7 @@ fn fill(text: &str, values: &[&dyn std::fmt::Display]) -> String {
 #[macro_export]
 macro_rules! t {
     ($text:literal $(, $value:expr)* $(,)?) => {
-        $crate::l10n::text($text, &[$(&$value as &dyn std::fmt::Display),*])
+        $crate::platform::l10n::text($text, &[$(&$value as &dyn std::fmt::Display),*])
     };
 }
 

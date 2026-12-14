@@ -6,7 +6,7 @@ fn main() {
     tauri_build::build()
 }
 
-/// The languages of the interface, for `src/l10n.rs`: every JSON file in
+/// The languages of the interface, for `src/platform/l10n.rs`: every JSON file in
 /// `src/locales` of the page. There need not be any.
 fn embed_locales() {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../src/locales");

@@ -35,6 +35,8 @@ The Rust app shell sits outside the components:
 - `lib.rs`: plugins, commands and window events.
 - `workspace_windows.rs`: one window per folder or workspace.
 - `splash.rs`: what a page knows before it runs; see [Starting](#starting).
+- `quit.rs`: has every window save before the app ends, or starts over in safe mode.
+- `links.rs`: links to the app, which wait there for a window.
 - `menu.rs`, `launch.rs`, and the `twc` command (`bin/twc.rs`, `shell_command/`).
 
 ## Starting
@@ -103,7 +105,7 @@ Whatever the mouse can do, the keyboard can (ACC-1). These parts see to it:
 - **Write whole sentences.** Other languages have another order, so a sentence cannot be put together from a verb and an ending.
 - **Never compare a shown text with its English wording.** Tell things apart by an id. The buttons of a dialog are the exception, as the system answers with their label: compare with `t("Replace")`.
 - **English stays** what agents, protocols and logs have, what extension authors see, and names. `src/translated.node.test.ts` reads the source, fails for what is forgotten, and has the exceptions with their reasons.
-- **The texts are there before any module runs.** Rust picks the language (`src-tauri/src/l10n.rs`), builds the files of `src/locales/` in, and hands the texts over in `__TWOMINAL_START__`. So `t()` may be used for constants, and another language needs a new start. Rust's own texts are in `t!("...")` and in the same file.
+- **The texts are there before any module runs.** Rust picks the language (`src-tauri/src/platform/l10n.rs`), builds the files of `src/locales/` in, and hands the texts over in `__TWOMINAL_START__`. So `t()` may be used for constants, and another language needs a new start. Rust's own texts are in `t!("...")` and in the same file.
 
 ## The clipboard and dropped files
 
@@ -408,7 +410,7 @@ Not there: chat sessions, skills and instructions of extensions, which are not p
 
 **Accounts.** An extension that can sign in to a service has the sessions, and the window has the say (`workbench/accounts/accounts.ts`). Another extension's request goes from the host to the window, which reads the sessions from the first one, looks in `accounts.json` whether this extension may use the account (`access.ts`), and asks the user otherwise. An extension that does not want to disturb leaves a wish in the Accounts menu. The tokens are kept by the extensions, in their secrets. GitHub's is VS Code's own, without the id of the app that Microsoft has registered for VS Code. An id for Twominal Code belongs into `GITHUB_CLIENT_ID` in `scripts/builtin-extensions.mjs`. Until there is one, only personal access tokens are offered.
 
-**Links.** The system hands `twominal-code:` links to Rust (`platform/links.rs`, through Tauri's deep-link plugin), where they wait until a window takes them. `asExternalUri` puts the name of the window into a link, so that the answer of a browser comes back to where it was asked for. The window asks the user and passes the link on (`workbench/links/links.ts`).
+**Links.** The system hands `twominal-code:` links to Rust (`links.rs`, through Tauri's deep-link plugin), where they wait until a window takes them. `asExternalUri` puts the name of the window into a link, so that the answer of a browser comes back to where it was asked for. The window asks the user and passes the link on (`workbench/links/links.ts`).
 
 Secrets are in `secrets.json`, encrypted with a key from the system's keychain (`secrets.rs`). There is one keychain entry however many secrets there are, and the name of the extension is part of what is encrypted, so one extension's secret cannot be passed off as another's.
 

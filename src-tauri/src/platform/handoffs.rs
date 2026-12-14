@@ -10,9 +10,8 @@ use tauri::{Runtime, State, WebviewWindow};
 use super::error::{Error, Result};
 use super::fs::{atomic_write, blocking};
 use super::paths::AppPaths;
-use super::session::safe_id;
+use super::session::{safe_id, WorkspaceIds};
 use super::transcripts;
-use crate::workspace_windows::WindowRegistry;
 
 #[derive(Debug, PartialEq, Serialize)]
 pub struct Handoff {
@@ -57,19 +56,19 @@ fn delete(dir: &Path, id: &str) -> Result<()> {
 
 fn folder<R: Runtime>(
     window: &WebviewWindow<R>,
-    registry: &WindowRegistry,
+    ids: &WorkspaceIds,
     paths: &AppPaths,
 ) -> Result<PathBuf> {
-    Ok(transcripts::folder(window, registry, paths)?.join("handoffs"))
+    Ok(transcripts::folder(window, ids, paths)?.join("handoffs"))
 }
 
 #[tauri::command]
 pub async fn handoff_list<R: Runtime>(
     window: WebviewWindow<R>,
-    registry: State<'_, WindowRegistry>,
+    ids: State<'_, WorkspaceIds>,
     paths: State<'_, AppPaths>,
 ) -> Result<Vec<Handoff>> {
-    let dir = folder(&window, &registry, &paths)?;
+    let dir = folder(&window, &ids, &paths)?;
     blocking(move || Ok(list(&dir))).await
 }
 
@@ -77,23 +76,23 @@ pub async fn handoff_list<R: Runtime>(
 #[tauri::command]
 pub async fn handoff_write<R: Runtime>(
     window: WebviewWindow<R>,
-    registry: State<'_, WindowRegistry>,
+    ids: State<'_, WorkspaceIds>,
     paths: State<'_, AppPaths>,
     id: String,
     text: String,
 ) -> Result<PathBuf> {
-    let dir = folder(&window, &registry, &paths)?;
+    let dir = folder(&window, &ids, &paths)?;
     blocking(move || write(&dir, &id, &text)).await
 }
 
 #[tauri::command]
 pub async fn handoff_delete<R: Runtime>(
     window: WebviewWindow<R>,
-    registry: State<'_, WindowRegistry>,
+    ids: State<'_, WorkspaceIds>,
     paths: State<'_, AppPaths>,
     id: String,
 ) -> Result<()> {
-    let dir = folder(&window, &registry, &paths)?;
+    let dir = folder(&window, &ids, &paths)?;
     blocking(move || delete(&dir, &id)).await
 }
 

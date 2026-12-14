@@ -14,7 +14,7 @@ use serde_json::Value;
 use tauri::{AppHandle, Manager, Runtime};
 use tauri_plugin_opener::OpenerExt;
 
-use crate::l10n;
+use crate::platform::l10n;
 use crate::platform::paths::AppPaths;
 use crate::platform::session;
 

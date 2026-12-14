@@ -195,6 +195,8 @@ export class EditorGroup {
   /** Set by the group's view while it is mounted. */
   view?: {
     focus(): void;
+    /** Whether it, or the tabs above it, have the focus. */
+    hasFocus(): boolean;
     codeEditor(): monaco.editor.ICodeEditor | undefined;
     /** All that show text: a diff has two, the original first. */
     codeEditors(): monaco.editor.ICodeEditor[];
@@ -471,7 +473,7 @@ class Editors {
    * first; returns false if the user cancelled.
    */
   async close(group: EditorGroup, entries: readonly EditorEntry[], confirm: (files: Unsaved[]) => Promise<boolean>): Promise<boolean> {
-    const hadFocus = group.view?.codeEditor()?.hasWidgetFocus();
+    const hadFocus = group.view?.hasFocus();
     const closing = new Set(entries);
     const stillShown = new Set<Unsaved>();
     for (const g of this.groups.value) {

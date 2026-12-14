@@ -1,5 +1,5 @@
 import { useRef } from "preact/hooks";
-import { scrollSideways, useActiveInView } from "../ui/tabStrip";
+import { moveBetweenTabs, scrollSideways, useActiveInView } from "../ui/tabStrip";
 import { containersIn, type ViewContainer } from "../views/views";
 import { layout } from "./layout";
 
@@ -41,9 +41,9 @@ export function AuxiliaryBar() {
         {containers.length === 1 ? (
           <ContainerTitle container={container} />
         ) : (
-          <div class="panel-tabs" role="tablist" ref={tabs} onWheel={scrollSideways}>
+          <div class="panel-tabs" role="tablist" aria-label="Secondary Side Bar Views" ref={tabs} onWheel={scrollSideways} onKeyDown={moveBetweenTabs}>
             {containers.map(({ id, title }) => (
-              <button key={id} role="tab" aria-selected={id === container.id} class={`panel-tab${id === container.id ? " active" : ""}`} onClick={() => (layout.activeAuxiliary.value = id)}>
+              <button key={id} role="tab" tabIndex={id === container.id ? 0 : -1} aria-selected={id === container.id} class={`panel-tab${id === container.id ? " active" : ""}`} onClick={() => (layout.activeAuxiliary.value = id)}>
                 {title}
               </button>
             ))}

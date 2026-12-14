@@ -11,6 +11,7 @@ import { AnyIcon, type ItemIcon } from "../ui/FileIcon";
 import { Codicon } from "../ui/labels";
 import { useSplitMotion } from "../ui/motion";
 import { moveBetweenRows } from "../ui/rowKeys";
+import { rowKind } from "../ui/rowKind";
 import type { TerminalInstance } from "./terminalInstance";
 import { evenSizes, resizePanes } from "./terminalModel";
 import {
@@ -128,6 +129,9 @@ export function iconOf({ launch: { icon = "terminal", color } }: TerminalInstanc
   return typeof icon === "string" ? { codicon: icon, color } : "codicon" in icon ? { color, ...icon } : icon;
 }
 
+/** The rows of the list, each about its terminal. */
+export const terminalRows = rowKind<TerminalInstance>("terminalTabsFocus");
+
 function TerminalTabs() {
   const active = activePanelTerminal.value;
   return (
@@ -137,6 +141,7 @@ function TerminalTabs() {
         return instances.map((instance, i) => (
           <div
             key={instance.id}
+            ref={terminalRows.row(instance)}
             role="listitem"
             tabIndex={0}
             class={`terminal-tab${instance === active ? " active" : ""}`}

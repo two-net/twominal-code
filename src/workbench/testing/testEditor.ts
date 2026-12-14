@@ -8,7 +8,9 @@ import type { ProfileKind } from "../../extension-host/protocol/tests";
 import { settingValue } from "../config/settingValue";
 import { configuration } from "../config/configuration";
 import { breakpointItems } from "../debug/debugEditor";
+import { editors } from "../editor/editors";
 import { contextMenu, contextOfEditor } from "../menus";
+import { notifications } from "../notifications/notifications";
 import { showContextMenu, type ContextMenuItem } from "../ui/contextMenu";
 import { plainText } from "../ui/hover";
 import { lastOutcome, resultsVersion, stateOf, type TestMessage } from "./results";
@@ -135,6 +137,17 @@ function attach(editor: monaco.editor.ICodeEditor): void {
     void runTests(kind, nodes.filter((node) => canRun(node, kind)));
   });
   editor.onDidDispose(() => listener.dispose());
+}
+
+/** The same menu without a mouse, for the line of the cursor. */
+export function showTestMenu(): void {
+  const editor = editors.activeCodeEditor();
+  const model = editor?.getModel();
+  const line = editor?.getPosition()?.lineNumber;
+  if (!editor || !model || !line) return;
+  const nodes = testsAt(model, line);
+  if (nodes.length) void showContextMenu(menuAt(editor, model, line, nodes));
+  else notifications.status("There is no test on this line.", 5000);
 }
 
 export function startTestEditor(): void {

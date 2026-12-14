@@ -584,6 +584,12 @@ body.sash-dragging-horizontal * {
   outline-offset: -1px;
 }
 
+/* These have a line around them already. */
+:is(.action-button, .search-toggle).checked:focus-visible {
+  outline: 2px solid var(--wb-focus);
+  outline-offset: 1px;
+}
+
 .action-button:disabled {
   opacity: 0.4;
   cursor: default;
@@ -1332,7 +1338,6 @@ kbd {
   flex: 1 1 auto;
   min-height: 0;
   display: flex;
-  outline: none;
 }
 
 /* The editor goes where an agent works. The status bar says so in words. */
@@ -1885,6 +1890,12 @@ kbd {
   outline: none;
 }
 
+/* These show the focus at one of their rows, so here only if it is at none. */
+:is(.explorer-list, .tree, .search-results, .keybindings-list):focus-visible:not([aria-activedescendant]) {
+  outline: 1px solid var(--wb-focus);
+  outline-offset: -1px;
+}
+
 .explorer-list.drop-target {
   background: color-mix(in srgb, var(--wb-accent) 10%, transparent);
 }
@@ -2346,10 +2357,6 @@ ins.search-replacement {
   overflow: auto;
 }
 
-.changes-page:focus {
-  outline: none;
-}
-
 .changes-page-title {
   display: flex;
   align-items: center;
@@ -2655,8 +2662,15 @@ ins.search-replacement {
   background: var(--wb-cell-selected);
 }
 
+/* The one with the focus has a wider bar, and while its keys are the notebook's, a line around it. */
 .notebook-cell.focused::before {
+  width: 5px;
   background: var(--wb-cell-focus);
+}
+
+.notebook-scroll:focus-visible .notebook-cell.focused .cell-input {
+  outline: 1px solid var(--wb-cell-focus);
+  outline-offset: 1px;
 }
 
 .cell-gutter {
@@ -2915,6 +2929,11 @@ button:is(.notebook-diff-same, .notebook-diff-part):hover {
   gap: 16px;
   margin-top: 10px;
   border-bottom: 1px solid var(--wb-border);
+}
+
+.settings-targets {
+  display: flex;
+  gap: 16px;
 }
 
 .settings-tab {
@@ -3451,6 +3470,7 @@ button:is(.notebook-diff-same, .notebook-diff-part):hover {
 }
 
 .terminal-tab:hover .terminal-tab-actions,
+.terminal-tab:focus-within .terminal-tab-actions,
 .terminal-tab.active .terminal-tab-actions {
   display: flex;
 }
@@ -5129,7 +5149,6 @@ body.debugging .statusbar {
   min-height: 0;
   overflow: auto;
   padding: 4px 0;
-  outline: none;
   user-select: text;
   -webkit-user-select: text;
 }
@@ -5182,6 +5201,11 @@ body.repl-nowrap .repl-text {
   border-top: 1px solid var(--wb-border);
 }
 
+.repl-input:focus-within {
+  outline: 1px solid var(--wb-focus);
+  outline-offset: -1px;
+}
+
 .repl-input textarea {
   flex: 1 1 auto;
   resize: none;
@@ -5200,7 +5224,6 @@ body.repl-nowrap .repl-text {
 .import-editor {
   height: 100%;
   overflow: auto;
-  outline: none;
 }
 
 .import-content {

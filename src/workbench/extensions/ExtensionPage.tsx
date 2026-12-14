@@ -14,6 +14,7 @@ import { errorMessage, extensionsAsset, extensionsDetails, extensionsVersions, l
 import { notifications } from "../notifications/notifications";
 import { product } from "../product";
 import { Codicon } from "../ui/labels";
+import { moveBetweenTabs } from "../ui/tabStrip";
 import { ExtensionActions } from "./ExtensionsView";
 import { openExtensionPage } from "./extensionPages";
 import { extensionCatalog, installErrors } from "./extensionsService";
@@ -180,9 +181,9 @@ export function ExtensionPage({ id }: { id: string }) {
       )}
       <div class="extension-page-body">
         <main>
-          <div class="extension-page-tabs" role="tablist">
+          <div class="extension-page-tabs" role="tablist" aria-label="About the extension" onKeyDown={moveBetweenTabs}>
             {(["readme", "changelog"] as const).map((one) => (
-              <button type="button" key={one} role="tab" aria-selected={tab === one} class="extension-page-tab" onClick={() => setTab(one)}>
+              <button type="button" key={one} role="tab" tabIndex={tab === one ? 0 : -1} aria-selected={tab === one} class="extension-page-tab" onClick={() => setTab(one)}>
                 {one === "readme" ? "Details" : "Changelog"}
               </button>
             ))}

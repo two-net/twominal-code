@@ -221,7 +221,8 @@ class EditorComments {
   async begin(lines: monaco.IRange | undefined): Promise<void> {
     const uri = this.editor.getModel()?.uri;
     const takers = this.takers(lines);
-    if (!uri || !takers.length) return;
+    if (!uri) return;
+    if (!takers.length) return void notifications.status(lines ? "This line takes no comments." : "This file takes no comments.", 5000);
     const controller = takers.length === 1 ? takers[0] : (await quickInput.pick(takers.map((one) => ({ label: one.label, controller: one })), { placeholder: "Who is the comment for?" }))?.controller;
     const thread = await controller?.begin(uri, lines);
     if (!thread) return;

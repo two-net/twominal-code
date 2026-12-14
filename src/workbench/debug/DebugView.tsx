@@ -342,9 +342,17 @@ function VariablesView() {
 function WatchInput({ watch }: { watch?: WatchExpression }) {
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => input.current?.focus(), []);
-  const done = (accept: boolean) => {
+  const done = (accept: boolean, byKey = false) => {
     const value = input.current?.value ?? "";
+    const tree = input.current?.closest(".debug-tree");
+    const at = [...(tree?.querySelectorAll(".debug-row") ?? [])].indexOf(input.current!.closest(".debug-row")!);
     editingWatch.value = undefined;
+    // The keys go on from the row that was written, or from the one before if there is none.
+    if (byKey)
+      requestAnimationFrame(() => {
+        const rows = tree?.querySelectorAll<HTMLElement>(".debug-row") ?? [];
+        (rows[at] ?? rows[rows.length - 1])?.focus();
+      });
     if (!accept) return;
     if (watch) editWatch(watch, value);
     else addWatch(value);
@@ -358,11 +366,11 @@ function WatchInput({ watch }: { watch?: WatchExpression }) {
         placeholder="Expression to watch"
         value={watch?.expression ?? ""}
         onKeyDown={(e) => {
-          if (e.key === "Enter") done(true);
-          else if (e.key === "Escape") done(false);
+          if (e.key === "Enter") done(true, true);
+          else if (e.key === "Escape") done(false, true);
           e.stopPropagation();
         }}
-        onBlur={() => done(true)}
+        onBlur={() => editingWatch.peek() !== undefined && done(true)}
       />
     </div>
   );
@@ -422,7 +430,7 @@ function WatchView() {
             {session && !session.ended.value ? (
               <VariableTree session={session} item={item} depth={0} onContext={(at) => (at.variable ? void showContextMenu(variableMenu(session, at)) : showMenu())} />
             ) : (
-              <div ref={watchRows.row(item.watch!)} class="debug-row" tabIndex={0} style={{ paddingLeft: "4px" }} onContextMenu={(e) => (e.preventDefault(), showMenu())}>
+              <div ref={watchRows.row(item.watch!)} class="debug-row" role="treeitem" tabIndex={0} style={{ paddingLeft: "4px" }} onContextMenu={(e) => (e.preventDefault(), showMenu())}>
                 <span class="debug-twistie" />
                 <span class="debug-name">{w.expression}</span>
                 <span class="debug-separator">: </span>

@@ -32,12 +32,16 @@ const { startNotifications } = await import("../notifications/notificationsContr
 const { notificationCenterVisible, Notifications } = await import("../notifications/NotificationToasts");
 const { Sash } = await import("../layout/Sash");
 const { focusIn } = await import("../views/views");
+const { layout } = await import("../layout/layout");
 const { registerPane, revealPane, setPaneContent } = await import("../views/paneRegistry");
 const { startLayout } = await import("../layout/layoutContribution");
 const { showContextMenu, startContextMenus } = await import("./contextMenu");
 const { hover, HoverLayer, startHovers } = await import("./hover");
 const { startListCommands } = await import("./listCommands");
+const { startKeepFocus } = await import("./keepFocus");
 const { drawnRows, moveBetweenRows, startRowFocus } = await import("./rowKeys");
+const { moveBetweenTabs } = await import("./tabStrip");
+const { ThreadBox } = await import("../comments/parts");
 const { commandTitles } = await import("../keybindings/keybindingsEditorModel");
 const { rowKind, startRowKinds } = await import("./rowKind");
 const { Tree } = await import("./Tree");
@@ -49,6 +53,7 @@ startFocusKeys();
 startListCommands();
 startRowKinds();
 startRowFocus();
+startKeepFocus();
 startContextMenus();
 startHovers();
 startCommandsQuickAccess();
@@ -314,6 +319,155 @@ describe("a row that goes while it has the focus", () => {
     await frame();
     expect(at()).toBe("box");
   });
+});
+
+describe("Tab", () => {
+  const stops = () => [...root.querySelectorAll<HTMLElement>("[role=treeitem]")].filter(({ tabIndex }) => tabIndex === 0).map(({ id }) => id);
+  const Rows = ({ of }: { of: string[] }) => (
+    <div data-vim-keys role="tree">
+      {of.map((id) => (
+        <div key={id} id={id} role="treeitem" tabIndex={0} />
+      ))}
+    </div>
+  );
+
+  it("stops once in a list: where the focus was last", async () => {
+    draw(
+      <>
+        <Rows of={["a", "b", "c"]} />
+        <input id="box" />
+      </>,
+    );
+    act(() => document.getElementById("b")!.focus());
+    expect(stops()).toEqual(["b"]);
+    // Also when that row goes, or others come, while the focus is elsewhere.
+    act(() => document.getElementById("box")!.focus());
+    draw(
+      <>
+        <Rows of={["a", "c", "d"]} />
+        <input id="box" />
+      </>,
+    );
+    await frame();
+    expect(stops()).toEqual(["a"]);
+  });
+
+  it("stops once in a row of tabs, and the arrows go on from there", () => {
+    const opened = vi.fn();
+    draw(
+      <div role="tablist" onKeyDown={moveBetweenTabs}>
+        {["one", "two", "three"].map((id) => (
+          <button key={id} id={id} role="tab" tabIndex={id === "two" ? 0 : -1} onClick={() => opened(id)} />
+        ))}
+      </div>,
+    );
+    document.getElementById("two")!.focus();
+    const after = (key: string) => (press(key), document.activeElement?.id);
+    expect([after("ArrowRight"), after("ArrowRight"), after("ArrowLeft"), after("Home"), after("End")]).toEqual(["three", "one", "three", "one", "three"]);
+    expect(opened).not.toHaveBeenCalled();
+  });
+});
+
+describe("what had the focus and goes", () => {
+  const toEditor = vi.fn();
+  const at = () => document.activeElement?.id;
+  const goTo = (id: string) => act(() => document.getElementById(id)!.focus());
+  /** Longer than others have to find a better place. */
+  const later = () => act(async () => void (await new Promise((done) => setTimeout(done, 80))));
+  beforeEach(() => {
+    toEditor.mockClear();
+    registerCommand({ id: "workbench.action.focusActiveEditorGroup", title: "Focus the Editor", run: toEditor });
+  });
+
+  it("is a part that is hidden: then it is in the editor", () => {
+    draw(
+      <>
+        <div data-part="sidebar">
+          <button id="in-side-bar" />
+        </div>
+        <div data-part="panel">
+          <button id="in-panel" />
+        </div>
+      </>,
+    );
+    act(() => void ((layout.sideBarVisible.value = true), (layout.panelVisible.value = true)));
+    goTo("in-panel");
+    act(() => void (layout.sideBarVisible.value = false));
+    expect(toEditor).not.toHaveBeenCalled();
+    act(() => void (layout.panelVisible.value = false));
+    expect(toEditor).toHaveBeenCalledOnce();
+  });
+
+  it("leaves it to what is nearby", async () => {
+    const Page = ({ answered, open = true }: { answered: boolean; open?: boolean }) => (
+      <div data-part="sidebar">
+        <button id="elsewhere" />
+        {open && (
+          <section>
+            <p>{answered ? "Done" : <button id="answer" />}</p>
+            <button id="next" />
+          </section>
+        )}
+      </div>
+    );
+    draw(<Page answered={false} />);
+    goTo("answer");
+    draw(<Page answered />);
+    press("Enter");
+    expect(at()).toBe("next");
+    // It can also go while no key is pressed, and with all that is around it.
+    act(() => document.getElementById("next")!.click());
+    draw(<Page answered open={false} />);
+    await later();
+    expect(at()).toBe("elsewhere");
+    expect(toEditor).not.toHaveBeenCalled();
+  });
+
+  it("can also be a button that can do nothing any more", async () => {
+    const Page = ({ done }: { done: boolean }) => (
+      <form>
+        <textarea id="message" />
+        <button id="send" type="button" disabled={done} />
+      </form>
+    );
+    draw(<Page done={false} />);
+    goTo("send");
+    draw(<Page done />);
+    press("a");
+    expect(at()).toBe("message");
+  });
+
+  it("leaves it to the editor if nothing else is there, and to the user if they went elsewhere", async () => {
+    draw(<button id="alone" />);
+    goTo("alone");
+    act(() => (document.activeElement as HTMLElement).blur());
+    document.body.click();
+    await later();
+    expect(toEditor).not.toHaveBeenCalled();
+    goTo("alone");
+    draw(null);
+    document.body.click();
+    await later();
+    expect(toEditor).toHaveBeenCalledOnce();
+  });
+});
+
+it("the box for an answer stays when it has the focus", async () => {
+  const { signal } = await import("@preact/signals");
+  const thread = {
+    info: signal({ comments: [{ id: 1, author: { name: "Ada" }, body: "Why?", reactions: [] }], canReply: true, resolved: false }),
+    controller: {},
+    answer: signal(""),
+    context: () => ({}),
+    args: { thread: () => undefined, reply: () => undefined, comment: () => undefined },
+  } as unknown as Parameters<typeof ThreadBox>[0]["thread"];
+  const begun = signal<typeof thread | undefined>(thread);
+  const nothing = () => undefined;
+  draw(<ThreadBox thread={thread} begun={begun} onWrite={nothing} onLeave={nothing} onClose={nothing} />);
+  await frame();
+  await frame();
+  expect(begun.value).toBeUndefined();
+  expect(document.activeElement).toBe(root.querySelector("textarea"));
 });
 
 describe("going to a part", () => {

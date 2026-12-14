@@ -3,6 +3,7 @@ import { executeCommand } from "../commands";
 import { keybindingLabel } from "../keybindings/defaults";
 import { Codicon } from "../ui/labels";
 import { picture } from "../ui/pictures";
+import { moveBetweenTabs } from "../ui/tabStrip";
 import { hideViewContainer, viewContainers, viewContainerVisible } from "../views/views";
 
 /** A picture in the colour of the bar's other icons: only its shape counts, as in VS Code. */
@@ -13,21 +14,25 @@ function ShapeIcon({ path }: { path: string }) {
 }
 
 export function ActivityBar() {
+  // Those in the panel have a tab there.
+  const containers = viewContainers.value.filter((container) => container.location?.value !== "panel");
+  // Tab stops at what is open, or at the first if nothing is.
+  const stop = containers.find(({ id }) => viewContainerVisible(id)) ?? containers[0];
   return (
     <nav class="activitybar" data-part="activitybar" aria-label="Active View Switcher">
-      <ul class="activitybar-items" role="tablist" aria-orientation="vertical">
-        {/* Those in the panel have a tab there. */}
-        {viewContainers.value.filter((container) => container.location?.value !== "panel").map((container) => {
+      <ul class="activitybar-items" role="tablist" aria-label="Views" aria-orientation="vertical" onKeyDown={moveBetweenTabs}>
+        {containers.map((container) => {
           const key = keybindingLabel(container.id);
           const active = viewContainerVisible(container.id);
           const badge = container.badge?.() ?? 0;
           const title = key ? `${container.title} (${key})` : container.title;
           const label = badge ? `${title} - ${container.badgeLabel?.(badge) ?? `${badge} pending change${badge === 1 ? "" : "s"}`}` : title;
           return (
-            <li key={container.id}>
+            <li key={container.id} role="none">
               <button
                 class={`activitybar-item${active ? " active" : ""}`}
                 role="tab"
+                tabIndex={container === stop ? 0 : -1}
                 aria-selected={active}
                 title={label}
                 // Named explicitly: the badge's number would otherwise be the whole accessible name.

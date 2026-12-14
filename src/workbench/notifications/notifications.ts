@@ -75,7 +75,13 @@ export const notifications = {
     );
     replaceList([...list, entry].slice(-50));
     if (severity !== "error" && !options.sticky && options.progress === undefined && entry.actions.length === 0) {
-      setTimeout(() => this.hideToast(id), TOAST_TIMEOUT[severity]);
+      const hide = () => {
+        // Not while one is in it.
+        if (globalThis.document?.activeElement?.closest(`[data-notification="${id}"]`)) later();
+        else this.hideToast(id);
+      };
+      const later = () => setTimeout(hide, TOAST_TIMEOUT[severity]);
+      later();
     }
     return id;
   },

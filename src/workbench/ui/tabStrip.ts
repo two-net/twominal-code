@@ -1,5 +1,6 @@
 // What rows of tabs have in common: if there is not room for all, they can
-// be scrolled, and the one that is chosen is always to be seen.
+// be scrolled, and the one that is chosen is always to be seen. The arrow
+// keys go from one to the next.
 
 import type { RefObject } from "preact";
 import { useEffect } from "preact/hooks";
@@ -20,4 +21,23 @@ export function useActiveInView(strip: RefObject<HTMLElement | null>, now: strin
 /** For `onWheel`: a vertical wheel scrolls the tabs sideways. */
 export function scrollSideways(e: WheelEvent & { currentTarget: HTMLElement }): void {
   if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) e.currentTarget.scrollLeft += e.deltaY;
+}
+
+/**
+ * For `onKeyDown` of a tablist: the arrows, Home and End move the focus
+ * between its tabs, and Enter or Space opens the one with the focus. Only the
+ * tab that is open can be reached with Tab, so give the others `tabIndex={-1}`.
+ */
+export function moveBetweenTabs(e: KeyboardEvent & { currentTarget: HTMLElement }): void {
+  if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+  const tabs = [...e.currentTarget.querySelectorAll<HTMLElement>('[role="tab"]')];
+  const index = tabs.indexOf(e.target as HTMLElement);
+  if (index < 0) return;
+  const [back, on] = e.currentTarget.getAttribute("aria-orientation") === "vertical" ? ["ArrowUp", "ArrowDown"] : ["ArrowLeft", "ArrowRight"];
+  const next = e.key === back ? index - 1 + tabs.length : e.key === on ? index + 1 : e.key === "Home" ? 0 : e.key === "End" ? tabs.length - 1 : undefined;
+  if (next === undefined) return;
+  e.preventDefault();
+  const tab = tabs[next % tabs.length]!;
+  tab.focus();
+  tab.scrollIntoView?.({ block: "nearest", inline: "nearest" });
 }

@@ -1,6 +1,6 @@
 // Commands, settings and context keys for the layout.
 
-import { effect } from "@preact/signals";
+import { effect, untracked } from "@preact/signals";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { executeCommand, registerCommand } from "../commands";
@@ -45,6 +45,8 @@ registerSettings([
   },
 ]);
 
+const goTo = (part: Part) => (part === "editor" ? executeCommand("workbench.action.focusActiveEditorGroup") : focusPart(part));
+
 export function startLayout(): void {
   const sideBarVisibleKey = createContextKey("sideBarVisible", layout.sideBarVisible.value);
   const panelVisibleKey = createContextKey("panelVisible", layout.panelVisible.value);
@@ -67,6 +69,20 @@ export function startLayout(): void {
     panelMaximizedKey.set(layout.panelVisible.value && layout.panelMaximized.value);
     activePanelKey.set(layout.panelVisible.value ? (layout.activePanel.value ?? "") : "");
   });
+
+  // Whatever hides a part, a key, a button or an extension: the focus does not go with it (SRS ACC-1).
+  const hidden: readonly [part: Part, isHidden: () => boolean, to: Part][] = [
+    ["sidebar", () => !layout.sideBarVisible.value, "editor"],
+    ["auxiliarybar", () => !layout.auxiliaryBarVisible.value, "editor"],
+    ["panel", () => !layout.panelVisible.value, "editor"],
+    ["editor", () => layout.panelVisible.value && layout.panelMaximized.value, "panel"],
+  ];
+  for (const [part, isHidden, to] of hidden) {
+    effect(() => {
+      // It is still drawn, so it still has the focus.
+      if (isHidden() && document.activeElement?.closest(`[data-part="${part}"]`)) untracked(() => goTo(to));
+    });
+  }
 
   // Zoom follows the setting, so it is the same in every window.
   effect(() => {
@@ -178,7 +194,6 @@ export function startLayout(): void {
       layout.panelMaximized.value = !layout.panelMaximized.value;
     },
   });
-  const goTo = (part: Part) => (part === "editor" ? executeCommand("workbench.action.focusActiveEditorGroup") : focusPart(part));
   registerCommand({ id: "workbench.action.focusNextPart", title: "Focus Next Part", category: view, run: () => goTo(neighbourPart(1)) });
   registerCommand({ id: "workbench.action.focusPreviousPart", title: "Focus Previous Part", category: view, run: () => goTo(neighbourPart(-1)) });
   registerCommand({

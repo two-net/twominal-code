@@ -17,7 +17,8 @@ function Item({ item }: { item: StatusbarItem }) {
   const told = typeof tooltip === "object" ? hover(() => item.tooltip) : { title: tooltip };
   if (!item.command) {
     return (
-      <span class={cls} {...told} aria-label={item.label} style={style}>
+      // What it tells is to be had with the keyboard, too.
+      <span class={cls} {...told} role="note" tabIndex={tooltip ? 0 : undefined} aria-label={item.label} style={style}>
         {content}
       </span>
     );

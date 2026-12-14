@@ -34,6 +34,14 @@ export function scrollTranscript(element: HTMLElement, key: "PageUp" | "PageDown
 }
 const steppers = new WeakMap<HTMLElement, (key: string) => boolean>();
 
+/** To the entry after the one with the focus, or before it: in the transcript that has the focus, or that belongs to what has it. */
+export function stepTranscript(by: 1 | -1): void {
+  const at = document.activeElement;
+  const list = at?.closest<HTMLElement>(".agent-transcript") ?? at?.closest(".agent-thread, .harness-lane")?.querySelector<HTMLElement>(".agent-transcript") ?? document.querySelector<HTMLElement>(".agent-transcript");
+  if (list) entrySteppers.get(list)?.(by);
+}
+const entrySteppers = new WeakMap<HTMLElement, (by: 1 | -1) => void>();
+
 export function TranscriptView({ thread }: { thread: AgentSession }) {
   const { transcript } = thread;
   const length = transcript.length.value;
@@ -154,7 +162,29 @@ export function TranscriptView({ thread }: { thread: AgentSession }) {
     else el.scrollTop += by;
     return true;
   };
-  useLayoutEffect(() => void steppers.set(list.current!, step), []);
+  /** From the transcript itself, to the last entry in view or the first. */
+  const stepEntry = (by: 1 | -1) => {
+    const el = list.current!;
+    const view = el.getBoundingClientRect();
+    const items = [...el.querySelectorAll<HTMLElement>(".agent-item")];
+    const now = document.activeElement?.closest<HTMLElement>(".agent-item");
+    const isInView = (item: HTMLElement) => {
+      const box = item.getBoundingClientRect();
+      return box.bottom > view.top && box.top < view.bottom;
+    };
+    const at = now && el.contains(now) ? items.indexOf(now) + by : by > 0 ? items.findIndex(isInView) : items.findLastIndex(isInView);
+    const next = items[at];
+    if (!next) return;
+    acted();
+    if (at < items.length - 1) stick.current = false;
+    next.focus({ preventScroll: true });
+    // Of one that does not fit, the beginning.
+    next.scrollIntoView({ block: next.offsetHeight > el.clientHeight ? "start" : "nearest" });
+  };
+  useLayoutEffect(() => {
+    steppers.set(list.current!, step);
+    entrySteppers.set(list.current!, stepEntry);
+  }, []);
 
   return (
     <div
@@ -179,8 +209,14 @@ export function TranscriptView({ thread }: { thread: AgentSession }) {
       }}
       onKeyDown={(e) => {
         acted();
-        if (e.target !== e.currentTarget || e.metaKey || e.ctrlKey || e.altKey) return;
-        if (step(e.key)) e.preventDefault();
+        if (e.metaKey || e.ctrlKey) return;
+        if (e.altKey) {
+          if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+          e.preventDefault();
+          return stepEntry(e.key === "ArrowDown" ? 1 : -1);
+        }
+        const onEntry = (e.target as HTMLElement).classList.contains("agent-item");
+        if ((e.target === e.currentTarget || onEntry) && step(e.key)) e.preventDefault();
       }}
     >
       <div class="agent-entries">
@@ -190,7 +226,7 @@ export function TranscriptView({ thread }: { thread: AgentSession }) {
           </button>
         )}
         {transcript.items.slice(from, to).map((item, index) => (
-          <div key={item.id} class="agent-item">
+          <div key={item.id} class="agent-item" tabIndex={-1}>
             <EntryView item={item} index={from + index} thread={thread} />
           </div>
         ))}

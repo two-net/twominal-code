@@ -411,6 +411,7 @@ function Results() {
       case " ":
         if (!row) return;
         if (row.kind === "match") void openMatch(row.result, row.match, { preserveFocus: e.key === " ", sideways: e.key === "Enter" && (e.metaKey || e.ctrlKey) });
+        else if (e.key === "Enter") void openFileResult(row.result);
         else searchView.setExpanded(row.result.path, !row.expanded);
         break;
       case "/":

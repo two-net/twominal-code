@@ -3,7 +3,7 @@
 
 import { h } from "preact";
 import { isMac, isWindows, os } from "../../base/os";
-import { executeCommand, registerCommand } from "../commands";
+import { registerCommand } from "../commands";
 import { configuration } from "../config/configuration";
 import { registerSettings } from "../config/schema";
 import { editors, inputPath, type EditorGroup } from "../editor/editors";
@@ -11,7 +11,7 @@ import { layout } from "../layout/layout";
 import { notifications } from "../notifications/notifications";
 import { quickInput, type QuickPickItem } from "../quickinput/quickinput";
 import { registerPanelView } from "../views/views";
-import { TerminalActions, TerminalView } from "./TerminalView";
+import { TerminalActions, terminalRows, TerminalView } from "./TerminalView";
 import { createTerminalEditor, isInEditor, putIntoEditor } from "./terminalEditor";
 import type { TerminalInstance } from "./terminalInstance";
 import { DEFAULT_PROFILES, platformKey, resizePanes } from "./terminalModel";
@@ -268,9 +268,9 @@ function registerTerminalSettings(): void {
   ]);
 }
 
-/** The terminal a command acts on: the focused one, else the active one. */
+/** The terminal a command acts on: the focused one, also in the list, else the active one. */
 function target(): TerminalInstance | undefined {
-  return focusedTerminal.peek() ?? activeTerminal.peek();
+  return focusedTerminal.peek() ?? terminalRows.focused() ?? activeTerminal.peek();
 }
 
 /** The active terminal, starting one if there is none. */
@@ -388,7 +388,6 @@ function registerTerminalCommands(): void {
   command("workbench.action.terminal.toggleTerminal", "Toggle Terminal", async () => {
     if (layout.panelVisible.peek() && layout.activePanel.peek() === TERMINAL_VIEW_ID) {
       layout.panelVisible.value = false;
-      await executeCommand("workbench.action.focusActiveEditorGroup");
       return;
     }
     const instance = activePanelTerminal.peek();

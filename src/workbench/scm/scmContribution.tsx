@@ -19,6 +19,7 @@ import { quickInput, type QuickPickItem } from "../quickinput/quickinput";
 import { setStatusbarItem, removeStatusbarItem } from "../statusbar/statusbar";
 import { registerViewContainer } from "../views/views";
 import { branchLabel, type GitResource } from "./gitModel";
+import { registerChangeCommands } from "./goToChange";
 import { startQuickDiff } from "./quickDiff";
 import type { Repository } from "./repository";
 import { showGitError, showGitLog } from "./repository";
@@ -516,6 +517,7 @@ export function startScm(): void {
     return passed.length ? passed.flatMap((resource) => givenRepository([resource])?.abs(resource.rel) ?? []) : targetPaths();
   });
   startQuickDiff();
+  registerChangeCommands();
   startBranchStatus();
   startSourceStatus();
 }

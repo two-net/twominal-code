@@ -2,7 +2,7 @@ import { useRef } from "preact/hooks";
 import { executeCommand } from "../commands";
 import { Codicon } from "../ui/labels";
 import { useActiveLine } from "../ui/motion";
-import { scrollSideways, useActiveInView } from "../ui/tabStrip";
+import { moveBetweenTabs, scrollSideways, useActiveInView } from "../ui/tabStrip";
 import { panelViews } from "../views/views";
 import { layout } from "./layout";
 
@@ -17,11 +17,12 @@ export function Panel() {
   return (
     <section class="panel" data-part="panel" aria-label="Panel">
       <header class="panel-title">
-        <div class="panel-tabs" role="tablist" ref={tabs} onWheel={scrollSideways}>
+        <div class="panel-tabs" role="tablist" aria-label="Panel Views" ref={tabs} onWheel={scrollSideways} onKeyDown={moveBetweenTabs}>
           {views.map((view) => (
             <button
               key={view.id}
               role="tab"
+              tabIndex={view.id === active.id ? 0 : -1}
               aria-selected={view.id === active.id}
               class={`panel-tab${view.id === active.id ? " active" : ""}`}
               onClick={() => (layout.activePanel.value = view.id)}

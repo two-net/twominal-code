@@ -256,6 +256,8 @@ export function ThreadBox({ thread, begun, onWrite, onLeave, onClose }: ThreadBo
               placeholder={controller.placeholder ?? (empty ? "Type a new comment" : "Reply...")}
               focus={wanted || answering}
               onFocused={() => {
+                // The box for an answer stays, also once nobody asks for it any more.
+                if (!empty) setAnswering(true);
                 if (begun.peek() === thread) begun.value = undefined;
                 onWrite();
               }}

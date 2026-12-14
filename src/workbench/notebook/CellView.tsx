@@ -62,15 +62,15 @@ export function newCell(view: NotebookView, kind: typeof CODE | typeof MARKUP, a
   return cell!;
 }
 
-/** Between two cells: buttons for a new one, and where a dragged one would go. */
+/** Between two cells: buttons for a new one, and where a dragged one would go. Tab goes past them, for there are commands that do the same. */
 export function Between({ view, at }: { view: NotebookView; at: number }) {
   return (
     <div class={`notebook-between${view.dropAt.value === at ? " drop" : ""}`}>
       <div class="notebook-between-buttons">
-        <button type="button" class="action-button labelled" onClick={() => newCell(view, CODE, at)} title="Add a code cell here">
+        <button type="button" class="action-button labelled" tabIndex={-1} onClick={() => newCell(view, CODE, at)} title="Add a code cell here">
           <Codicon name="add" /> Code
         </button>
-        <button type="button" class="action-button labelled" onClick={() => newCell(view, MARKUP, at)} title="Add a Markdown cell here">
+        <button type="button" class="action-button labelled" tabIndex={-1} onClick={() => newCell(view, MARKUP, at)} title="Add a Markdown cell here">
           <Codicon name="add" /> Markdown
         </button>
       </div>
@@ -276,7 +276,7 @@ export function CellView({ view, cell, index, page, layout, near, watch }: CellV
           </div>
         )}
         {hiddenInput && (
-          <button type="button" class="cell-collapsed" onClick={() => view.setHidden("inputs", [cell], false)} title="Expand Cell Input">
+          <button type="button" class="cell-collapsed" onClick={() => (view.setHidden("inputs", [cell], false), view.takeFocus())} title="Expand Cell Input">
             <Codicon name="chevron-right" /> <code>{cell.model.getLineContent(1)}</code>
           </button>
         )}
@@ -290,7 +290,7 @@ export function CellView({ view, cell, index, page, layout, near, watch }: CellV
         </div>
       )}
       {hiddenOutput && (
-        <button type="button" class="cell-collapsed" onClick={() => view.setHidden("outputs", [cell], false)}>
+        <button type="button" class="cell-collapsed" onClick={() => (view.setHidden("outputs", [cell], false), view.takeFocus())}>
           <Codicon name="chevron-right" /> Outputs are collapsed
         </button>
       )}

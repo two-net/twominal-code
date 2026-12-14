@@ -139,7 +139,7 @@ function Message({ message }: { message: TestMessage }) {
   const differs = expected !== undefined && actual !== undefined;
   const around: MenuContext = { testMessage: context ?? "" };
   return (
-    <div class={`testing-message${differs ? " differs" : ""}`}>
+    <div class={`testing-message${differs ? " differs" : ""}`} role="group" aria-label="What went wrong" tabIndex={0}>
       <div class="testing-message-text">
         <HoverText text={text} />
         <MenuActions menu="testing/message/content" shown="navigation" hideMore context={around} args={[message.argument]} />

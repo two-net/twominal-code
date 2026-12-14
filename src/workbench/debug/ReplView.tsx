@@ -4,6 +4,7 @@
 import { useEffect, useLayoutEffect, useRef } from "preact/hooks";
 import { showContextMenu } from "../ui/contextMenu";
 import { Codicon } from "../ui/labels";
+import { moveBetweenRows } from "../ui/rowKeys";
 import { focusedSession, evaluateInRepl, sessions } from "./debugService";
 import { VariableTree } from "./DebugView";
 import { repl, type ReplItem } from "./repl";
@@ -69,6 +70,7 @@ export function ReplView() {
         role="log"
         aria-label="Debug Console"
         tabIndex={0}
+        onKeyDown={(e) => moveBetweenRows(e, ".debug-row")}
         onScroll={(e) => {
           const el = e.currentTarget;
           stick.current = el.scrollTop + el.clientHeight >= el.scrollHeight - 4;

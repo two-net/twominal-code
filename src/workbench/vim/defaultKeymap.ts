@@ -5,9 +5,6 @@
 
 import type { KeymapSource, MappedCommand } from "./keymap";
 
-export const NEXT_CHANGE = "twominal.vim.nextChange";
-export const PREVIOUS_CHANGE = "twominal.vim.previousChange";
-
 const run = (command: string): MappedCommand => ({ command });
 const workbench = (name: string) => run(`workbench.action.${name}`);
 
@@ -39,8 +36,8 @@ export const defaultKeymap: KeymapSource = {
     gO: workbench("gotoSymbol"),
     "]d": run("editor.action.marker.next"),
     "[d": run("editor.action.marker.prev"),
-    "]c": run(NEXT_CHANGE),
-    "[c": run(PREVIOUS_CHANGE),
+    "]c": workbench("editor.nextChange"),
+    "[c": workbench("editor.previousChange"),
     za: run("editor.toggleFold"),
     zo: run("editor.unfold"),
     zc: run("editor.fold"),

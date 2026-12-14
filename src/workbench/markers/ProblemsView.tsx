@@ -214,10 +214,12 @@ function MarkerRow({ marker }: { marker: Marker }) {
       onClick={() => open(true)}
       onDblClick={() => open(false)}
       onKeyDown={(e) => {
-        if (e.key === "Enter") {
-          e.preventDefault();
-          open(false);
-        }
+        if (e.key === "Enter") open(false);
+        // Space shows it and stays here, as a click does.
+        else if (e.key === " ") open(true);
+        else if (e.key === "ArrowLeft") e.currentTarget.closest(".problems-group")?.querySelector<HTMLElement>(".problems-file")?.focus();
+        else return;
+        e.preventDefault();
       }}
       onContextMenu={(e) => {
         e.preventDefault();

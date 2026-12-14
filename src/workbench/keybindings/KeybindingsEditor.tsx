@@ -80,6 +80,12 @@ export function searchKeybindings(text?: string): void {
   searchFocusRequest.value++;
 }
 
+/** Ends what a key ended: the list has the focus again. */
+function doneEditing(): void {
+  editing.value = undefined;
+  listFocusRequest.value++;
+}
+
 const define = (row: KeybindingRow) => (editing.value = { kind: row.key ? "define" : "add", row });
 
 /** The menu of the row with the focus: all of its commands are about that. */
@@ -169,7 +175,7 @@ function Recorder({ target }: { target: { kind: "define" | "add"; row: Keybindin
   const accept = () => {
     if (!key) return;
     const row = target.row;
-    close();
+    doneEditing();
     void change((text) => (target.kind === "add" || !row.key ? addKeybinding(text, row.command, key, row.when, row.args) : defineKeybinding(text, row, key)));
   };
   return (
@@ -186,7 +192,7 @@ function Recorder({ target }: { target: { kind: "define" | "add"; row: Keybindin
             e.preventDefault();
             e.stopPropagation();
             if (e.key === "Enter" && !hasModifier(e)) return accept();
-            if (e.key === "Escape" && !hasModifier(e)) return close();
+            if (e.key === "Escape" && !hasModifier(e)) return doneEditing();
             const recorded = recordKey(e);
             if (!recorded) return;
             // Two chords at most; a third key starts again.
@@ -211,10 +217,11 @@ function WhenEditor({ row }: { row: KeybindingRow }) {
     input.current?.focus();
     input.current?.select();
   }, []);
-  const finish = (value: string | undefined) => {
+  const finish = (value: string | undefined, byKey: boolean) => {
     if (done.current) return;
     done.current = true;
-    editing.value = undefined;
+    if (byKey) doneEditing();
+    else editing.value = undefined;
     if (value === undefined || value.trim() === (row.when ?? "")) return;
     void change((text) => changeWhen(text, row, value.trim() || undefined));
   };
@@ -228,10 +235,10 @@ function WhenEditor({ row }: { row: KeybindingRow }) {
       onClick={(e) => e.stopPropagation()}
       onKeyDown={(e) => {
         e.stopPropagation();
-        if (e.key === "Enter") finish((e.currentTarget as HTMLInputElement).value);
-        else if (e.key === "Escape") finish(undefined);
+        if (e.key === "Enter") finish((e.currentTarget as HTMLInputElement).value, true);
+        else if (e.key === "Escape") finish(undefined, true);
       }}
-      onBlur={(e) => finish((e.currentTarget as HTMLInputElement).value)}
+      onBlur={(e) => finish((e.currentTarget as HTMLInputElement).value, false)}
     />
   );
 }

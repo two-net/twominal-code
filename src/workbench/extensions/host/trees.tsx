@@ -14,6 +14,7 @@ import { fileDecoration } from "../../decorations/decorations";
 import { RESOURCES_DRAG_TYPE } from "../../editor/Tabs";
 import { contextMenu, type MenuContext } from "../../menus";
 import { mainLog } from "../../output/output";
+import { quickInput } from "../../quickinput/quickinput";
 import { showContextMenu } from "../../ui/contextMenu";
 import { AnyIcon, FileIcon } from "../../ui/FileIcon";
 import type { HoverText } from "../../ui/hover";
@@ -38,6 +39,13 @@ let lastDrag = 0;
 
 const pathOf = ({ resource }: TreeItemData): string | undefined => resource && (resource.scheme === "file" ? resource.fsPath : resource.path);
 const textOf = (item: TreeItemData): string => item.label ?? basename(pathOf(item) ?? "");
+
+/** The items around one, from the outside in. */
+function folderPath(node: Node): string {
+  const names: string[] = [];
+  for (let at = node.parent; at; at = at.parent) names.unshift(textOf(at.value));
+  return names.join(" › ");
+}
 
 function ItemIcon({ item, expanded }: { item: TreeItemData; expanded: boolean }) {
   const { icon, state } = item;
@@ -114,6 +122,7 @@ class HostTree {
       }),
     });
     this.store.add(registerCommand({ id: `workbench.actions.treeView.${view}.collapseAll`, title: `Collapse All in ${paneOf(view)?.name ?? view}`, category: "View", precondition: `view.${view}.visible`, run: () => this.model.collapseAll() }));
+    if (options.drag && options.drop.length) this.store.add(registerCommand({ id: `twominal.treeView.${view}.move`, title: `Move Selected Items in ${paneOf(view)?.name ?? view}...`, category: "View", precondition: `view.${view}.visible`, run: () => this.move() }));
     this.store.add(registerCommand({ id: `workbench.actions.treeView.${view}.refresh`, title: `Refresh ${paneOf(view)?.name ?? view}`, category: "View", precondition: `view.${view}.visible`, run: () => this.load() }));
   }
 
@@ -175,6 +184,30 @@ class HostTree {
     return [item.resource?.scheme === "file" ? item.resource.fsPath : textOf(item), decoration].filter(Boolean).join(" • ");
   }
 
+  /** What dragging does, without a mouse: the selected items go to one that is picked. */
+  async move(): Promise<void> {
+    const selected = this.model.selection.peek();
+    const focused = this.model.focused.peek();
+    const nodes = selected.length ? selected : focused ? [focused] : [];
+    if (!nodes.length) return;
+    const places = this.model.rows().filter((node) => !nodes.includes(node));
+    const top = { label: "To the top of the view", node: undefined as Node | undefined };
+    const picked = await quickInput.pick([top, ...places.map((node) => ({ label: textOf(node.value), description: folderPath(node), node }))], {
+      placeholder: nodes.length === 1 ? `Where ${textOf(nodes[0]!.value)} goes` : `Where the ${nodes.length} items go`,
+      keepOrder: true,
+      matchOnDescription: true,
+    });
+    if (!picked) return;
+    const id = ++lastDrag;
+    const { trees } = this.run.host;
+    try {
+      await trees.drag(this.view, nodes.map((node) => node.id), id);
+      await this.put(readDrop(null), picked.node, id);
+    } finally {
+      trees.onDragEnd(id);
+    }
+  }
+
   // ---- Dragging ----
 
   drag(e: DragEvent, nodes: readonly Node[]): void {
@@ -203,8 +236,10 @@ class HostTree {
     return this.options.drop.some((type) => type === "*/*" || there.has(type) || (type.endsWith("/*") && [...there].some((one) => one.startsWith(type.slice(0, -1)))));
   }
   async drop(e: DragEvent, node: Node | undefined): Promise<void> {
-    const drag = dragged?.id;
-    const data = await this.transfers.add(readDrop(e.dataTransfer));
+    await this.put(readDrop(e.dataTransfer), node, dragged?.id);
+  }
+  private async put(transfer: ReturnType<typeof readDrop>, node: Node | undefined, drag: number | undefined): Promise<void> {
+    const data = await this.transfers.add(transfer);
     try {
       await this.run.host.trees.drop(this.view, node?.id, data, drag);
     } catch (error) {

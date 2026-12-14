@@ -44,33 +44,60 @@ export function moveBetweenRows(e: KeyboardEvent, selector: string): void {
 
 const ROW = ":is([role=treeitem], [role=option], [role=listitem])";
 
+/** In each list that had the focus: the row that Tab stops at. */
+const stops = new WeakMap<Element, HTMLElement>();
+
+/** Leaves one row of a list that Tab stops at. */
+function settle(list: Element, rows: readonly HTMLElement[]): void {
+  const taking = rows.filter((row) => row.hasAttribute("tabindex"));
+  const known = stops.get(list);
+  const stop = known && taking.includes(known) ? known : taking[0];
+  for (const row of taking) if (row.tabIndex !== (row === stop ? 0 : -1)) row.tabIndex = row === stop ? 0 : -1;
+}
+
 /**
+ * For every list that gives its rows the focus, in `data-vim-keys`:
+ *
  * When the row with the focus goes, such as a file that is staged, the next
  * one gets the focus, or else the one before. Keys would lead nowhere
- * otherwise. This is for every list that gives its rows the focus.
+ * otherwise.
+ *
+ * Tab stops once in a list, at the row that had the focus last, and goes on
+ * from there to what comes after the list. Draw all rows with
+ * `tabIndex={0}`: this changes it for the others once one had the focus.
  */
 export function startRowFocus(): void {
-  let row: Element | undefined;
+  let row: HTMLElement | undefined;
   let list: Element | undefined;
   let rows: HTMLElement[] = [];
-  const read = () => void (rows = [...list!.querySelectorAll<HTMLElement>(ROW)]);
-  const observer = new MutationObserver(() => {
-    if (!row || !list) return;
-    if (row.isConnected) return read();
-    const index = rows.indexOf(row as HTMLElement);
-    const next = [...rows.slice(index + 1), ...rows.slice(0, index).reverse()].find((other) => other.isConnected);
-    row = undefined;
-    if (document.activeElement === document.body || !document.activeElement) next?.focus();
-  });
+  const changed = (inside: Element) => {
+    const now = [...inside.querySelectorAll<HTMLElement>(ROW)];
+    if (row && list === inside) {
+      if (row.isConnected) rows = now;
+      else {
+        const index = rows.indexOf(row);
+        const next = [...rows.slice(index + 1), ...rows.slice(0, index).reverse()].find((other) => other.isConnected);
+        row = undefined;
+        if (document.activeElement === document.body || !document.activeElement) next?.focus();
+      }
+    }
+    settle(inside, now);
+  };
+  const watched = new WeakSet<Element>();
   window.addEventListener(
     "focusin",
     ({ target }) => {
-      observer.disconnect();
-      row = (target as Element).closest?.(ROW) ?? undefined;
+      row = (target as Element).closest?.<HTMLElement>(ROW) ?? undefined;
       list = row?.closest("[data-vim-keys]") ?? undefined;
-      if (!list) return void (row = undefined);
-      read();
-      observer.observe(list, { childList: true, subtree: true });
+      if (!row || !list) return void (row = undefined);
+      stops.set(list, row);
+      rows = [...list.querySelectorAll<HTMLElement>(ROW)];
+      settle(list, rows);
+      if (watched.has(list)) return;
+      // Also while the focus is elsewhere: the row that Tab stops at can go then.
+      const here = list;
+      watched.add(here);
+      new MutationObserver(() => changed(here)).observe(here, { childList: true, subtree: true });
     },
     true,
   );

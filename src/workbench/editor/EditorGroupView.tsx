@@ -113,6 +113,7 @@ export function EditorGroupView({ group }: { group: EditorGroup }) {
           if (!focusOwn()) requestAnimationFrame(focusOwn);
         } else body.current?.focus();
       },
+      hasFocus: () => !!body.current?.closest(".editor-group")?.contains(document.activeElement),
       codeEditor: () => {
         const kind = shown.current?.input.kind;
         if (kind === "text") return editor;

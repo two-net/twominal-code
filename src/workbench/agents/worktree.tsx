@@ -93,7 +93,7 @@ export function PlaceChoice({ thread }: { thread: AgentSession }) {
   const repository = repositoryFor(thread.home);
   if ((!repository && !worktree) || isParticipant(thread.agentId)) return null;
   const choice = (chosen: boolean, icon: string, label: string, description: string, choose: () => void) => (
-    <button class={`agent-place${chosen ? " checked" : ""}`} role="radio" aria-checked={chosen} onClick={() => !chosen && choose()}>
+    <button class={`agent-place${chosen ? " checked" : ""}`} aria-pressed={chosen} onClick={() => !chosen && choose()}>
       <Codicon name={chosen ? "pass-filled" : "circle-large-outline"} />
       <span>
         <span class="agent-place-name">
@@ -104,7 +104,7 @@ export function PlaceChoice({ thread }: { thread: AgentSession }) {
     </button>
   );
   return (
-    <div class="agent-places" role="radiogroup" aria-label="Where this thread works">
+    <div class="agent-places" role="group" aria-label="Where this thread works">
       {choice(!worktree, "folder", "Working copy", "Changes the files you have open here.", () => void leaveUnused(thread))}
       {choice(
         !!worktree,

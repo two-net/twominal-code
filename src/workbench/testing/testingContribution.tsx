@@ -22,7 +22,7 @@ import { shownCoverage } from "./coverage";
 import { CoverageView, followCoverage } from "./CoverageView";
 import { clearResults, failedTests, lastOutcome, results, resultsVersion } from "./results";
 import { continuousFor, hooks, runAgain, runTests, startContinuous } from "./runTests";
-import { startTestEditor } from "./testEditor";
+import { showTestMenu, startTestEditor } from "./testEditor";
 import { badgeCount, followTests, model, TestingActions, TestingView, registerFilterCommands } from "./TestingView";
 import { goToFailure, showResult, TestResults, TestResultsActions } from "./TestResults";
 import { anyProfile, canRun, controllers, findTest, profilesOf, testAt, testsIn, testsVersion, type Profile, type TestNode } from "./tests";
@@ -210,6 +210,7 @@ function registerCommands(): void {
     shownCoverage.value = results.peek().find(({ coverage }) => coverage.size);
     if (shownCoverage.peek()) revealPane(COVERAGE);
   });
+  add("twominal.testing.showMenuAtCursor", "Show the Menu of the Test at Cursor", showTestMenu);
   add("testing.goToRelatedTest", "Go to Test at Cursor in the Testing View", async () => {
     const [test] = atCursor();
     if (!test) return;

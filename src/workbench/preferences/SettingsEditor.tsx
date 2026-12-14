@@ -14,6 +14,7 @@ import { notifications } from "../notifications/notifications";
 import { showContextMenu } from "../ui/contextMenu";
 import { Codicon } from "../ui/labels";
 import { rowKind } from "../ui/rowKind";
+import { moveBetweenTabs } from "../ui/tabStrip";
 import { workbenchState, workspaceFolders } from "../workspace";
 import { filterSettings, parseSettingsQuery, settingLabel, tableOfContents, validateNumber } from "./settingsEditorModel";
 
@@ -299,8 +300,10 @@ export function SettingsEditor() {
 
   const reveal = (category: string) => {
     tocSelection.value = category;
-    const el = list.current?.querySelector(`[data-category^="${CSS.escape(category)}"]`);
-    el?.scrollIntoView({ block: "start" });
+    const group = list.current?.querySelector(`[data-category^="${CSS.escape(category)}"]`)?.closest(".settings-group");
+    group?.scrollIntoView({ block: "start" });
+    // The next Tab is in the group.
+    group?.querySelector<HTMLElement>(".settings-group-title")?.focus({ preventScroll: true });
   };
 
   return (
@@ -326,31 +329,34 @@ export function SettingsEditor() {
           />
           {searching && <span class="settings-count">{found.length === 1 ? "1 Setting Found" : `${found.length} Settings Found`}</span>}
         </div>
-        <div class="settings-tabs" role="tablist">
-          <button type="button" role="tab" class={`settings-tab${target === "user" ? " active" : ""}`} aria-selected={target === "user"} onClick={() => (settingsTarget.value = "user")}>
-            User
-          </button>
-          {hasWorkspace && (
-            <button type="button" role="tab" class={`settings-tab${target === "workspace" ? " active" : ""}`} aria-selected={target === "workspace"} onClick={() => (settingsTarget.value = "workspace")}>
-              Workspace
+        <div class="settings-tabs">
+          <div class="settings-targets" role="tablist" aria-label="Where the settings apply" onKeyDown={moveBetweenTabs}>
+            <button type="button" role="tab" tabIndex={target === "user" ? 0 : -1} class={`settings-tab${target === "user" ? " active" : ""}`} aria-selected={target === "user"} onClick={() => (settingsTarget.value = "user")}>
+              User
             </button>
-          )}
-          {folders.length > 0 && (
-            <button
-              type="button"
-              role="tab"
-              class={`settings-tab${target === "folder" ? " active" : ""}`}
-              aria-selected={target === "folder"}
-              aria-haspopup="menu"
-              title="Settings of one workspace folder"
-              onClick={() => {
-                if (folder && target !== "folder") settingsTarget.value = "folder";
-                else chooseFolder();
-              }}
-            >
-              {folder?.name ?? "Folder"} <Codicon name="chevron-down" />
-            </button>
-          )}
+            {hasWorkspace && (
+              <button type="button" role="tab" tabIndex={target === "workspace" ? 0 : -1} class={`settings-tab${target === "workspace" ? " active" : ""}`} aria-selected={target === "workspace"} onClick={() => (settingsTarget.value = "workspace")}>
+                Workspace
+              </button>
+            )}
+            {folders.length > 0 && (
+              <button
+                type="button"
+                role="tab"
+                tabIndex={target === "folder" ? 0 : -1}
+                class={`settings-tab${target === "folder" ? " active" : ""}`}
+                aria-selected={target === "folder"}
+                aria-haspopup="menu"
+                title="Settings of one workspace folder"
+                onClick={() => {
+                  if (folder && target !== "folder") settingsTarget.value = "folder";
+                  else chooseFolder();
+                }}
+              >
+                {folder?.name ?? "Folder"} <Codicon name="chevron-down" />
+              </button>
+            )}
+          </div>
           {query.language && <span class="settings-language">Language: {query.language}</span>}
           <span class="settings-tabs-spacer" />
           <button
@@ -391,7 +397,7 @@ export function SettingsEditor() {
               if (items.length === 0) return null;
               return (
                 <section key={group} class="settings-group">
-                  <h3 class="settings-group-title">{group}</h3>
+                  <h3 class="settings-group-title" tabIndex={-1}>{group}</h3>
                   {items.map((s) => (
                     <SettingItem key={`${target}:${folder?.path ?? ""}:${query.language ?? ""}:${s.key}`} setting={s} target={target} language={query.language} />
                   ))}

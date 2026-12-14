@@ -13,7 +13,7 @@ import { folderOf, workspaceFolders } from "../workspace";
 import { searchModel } from "./searchModel";
 import { registerSearchSettings } from "./searchSettings";
 import { rememberSearch, SearchActions, SearchView } from "./SearchView";
-import { fileKey, openMatch, searchView } from "./searchViewState";
+import { fileKey, openFileResult, openMatch, searchView } from "./searchViewState";
 
 export const SEARCH_ID = "workbench.view.search";
 
@@ -226,10 +226,10 @@ function registerSearchCommands(): void {
     id: "search.action.openResult",
     title: "Open Result",
     category: "Search",
-    precondition: "matchFocus",
+    precondition: "fileMatchOrMatchFocus",
     run: () => {
       const row = searchView.focusedRow.peek();
-      if (row?.kind === "match") return openMatch(row.result, row.match);
+      return row?.kind === "match" ? openMatch(row.result, row.match) : row && openFileResult(row.result);
     },
   });
 }

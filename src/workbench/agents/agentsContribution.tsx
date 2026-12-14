@@ -46,6 +46,7 @@ import { activeReview, startEditorReview } from "./review/editorReview";
 import { ReviewPage } from "./review/ReviewPage";
 import { hasBegun, togglePlan } from "./ThreadParts";
 import { onThread } from "./threadRows";
+import { stepTranscript } from "./TranscriptView";
 import { followTrust } from "./untrusted";
 import { deleteThread, discardWorktree, mergeWorktree, openWorktreeTerminal, useNewWorktree, watchWorktrees } from "./worktree";
 import { repositoryFor } from "../scm/scmService";
@@ -215,6 +216,8 @@ function registerCommands(): void {
     "twominal.agents.threadShown",
     true,
   );
+  command("nextEntry", "Go to Next Entry of the Thread", () => stepTranscript(1), "twominal.agents.threadShown");
+  command("previousEntry", "Go to Previous Entry of the Thread", () => stepTranscript(-1), "twominal.agents.threadShown");
   command("setOption", "Choose Model, Effort and Other Options...", () => currentThread.peek() && chooseOption(currentThread.peek()!), "twominal.agents.threadShown");
 }
 

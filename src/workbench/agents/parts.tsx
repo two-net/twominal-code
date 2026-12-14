@@ -188,6 +188,9 @@ export function Markdown({ text, streaming, thread }: { text: string; streaming:
   useLayoutEffect(() => {
     const draw = () => {
       const last = drawn.current;
+      // All of it is made anew, and what is there only gets longer: so a link in it keeps its place, and the focus.
+      const links = () => [...ref.current!.querySelectorAll<HTMLElement>("a, button, [tabindex]")];
+      const focused = ref.current!.contains(document.activeElement) ? links().indexOf(document.activeElement as HTMLElement) : -1;
       last.dispose?.();
       const { dispose } = renderMarkdown(
         { value: text },
@@ -201,6 +204,7 @@ export function Markdown({ text, streaming, thread }: { text: string; streaming:
         ref.current!,
       );
       drawn.current = { text, streaming, at: performance.now(), dispose };
+      if (focused >= 0) links()[focused]?.focus({ preventScroll: true });
     };
     const wait = streaming ? drawn.current.at + REDRAW - performance.now() : 0;
     if (wait <= 0) {

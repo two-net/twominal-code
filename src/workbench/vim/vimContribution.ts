@@ -3,17 +3,13 @@
 
 import { effect } from "@preact/signals";
 import { isMac } from "../../base/os";
-import { monaco } from "../../editor-core/monaco";
 import { setKeyRepeat } from "../../platform/ipc";
 import { registerCommand } from "../commands";
 import { configuration } from "../config/configuration";
 import { createContextKey } from "../context";
-import { editors } from "../editor/editors";
 import { notifications } from "../notifications/notifications";
 import { mainLog } from "../output/output";
-import { adjacentChange } from "../scm/quickDiff";
 import { suspendedMessage } from "./conflicts";
-import { NEXT_CHANGE, PREVIOUS_CHANGE } from "./defaultKeymap";
 import { startListKeys } from "./listKeys";
 import { suspendedBy, VIM_ENABLED, vimActive, vimWanted } from "./vimMode";
 
@@ -23,23 +19,6 @@ async function toggleVim(): Promise<void> {
   await configuration.update(VIM_ENABLED, on || undefined);
   const extension = suspendedBy.peek();
   if (on && extension) notifications.info(suspendedMessage(extension));
-}
-
-/** To the next change against Git in the active file, or between the sides of a diff editor. */
-function goToChange(forward: boolean): void {
-  const editor = editors.activeCodeEditor();
-  const diff = monaco.editor.getDiffEditors().find((d) => d.getModifiedEditor() === editor);
-  if (diff) {
-    diff.goToDiff(forward ? "next" : "previous");
-    return;
-  }
-  const model = editor?.getModel();
-  const position = editor?.getPosition();
-  if (!editor || !model || !position) return;
-  const line = adjacentChange(model, position.lineNumber, forward);
-  if (line === undefined) return;
-  editor.setPosition({ lineNumber: line, column: Math.max(1, model.getLineFirstNonWhitespaceColumn(line)) });
-  editor.revealLineInCenterIfOutsideViewport(line);
 }
 
 /** Turns the engine on and off, one after the other, and loads it the first time. */
@@ -64,8 +43,6 @@ export const vimReady = (): Promise<void> => switching;
 
 export function startVim(): void {
   registerCommand({ id: "twominal.vim.toggle", title: "Toggle Vim Mode", category: "Vim", run: toggleVim });
-  registerCommand({ id: NEXT_CHANGE, title: "Go to Next Change", category: "Vim", run: () => goToChange(true) });
-  registerCommand({ id: PREVIOUS_CHANGE, title: "Go to Previous Change", category: "Vim", run: () => goToChange(false) });
   startListKeys();
   const activeKey = createContextKey("vim.active", false);
   effect(() => {

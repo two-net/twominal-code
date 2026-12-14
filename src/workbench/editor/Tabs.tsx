@@ -10,7 +10,7 @@ import { settingValue } from "../config/settingValue";
 import { fileDecoration } from "../decorations/decorations";
 import { Codicon } from "../ui/labels";
 import { useActiveLine, useGlide } from "../ui/motion";
-import { scrollSideways, useActiveInView } from "../ui/tabStrip";
+import { moveBetweenTabs, scrollSideways, useActiveInView } from "../ui/tabStrip";
 import { monaco } from "../../editor-core/monaco";
 import { contextMenu, contextOfEditor, type MenuContext } from "../menus";
 import { resourceContext } from "../resourceContext";
@@ -164,6 +164,7 @@ export function Tabs({ group }: { group: EditorGroup }) {
         class="tabs"
         ref={strip}
         role="tablist"
+        aria-label="Editors"
         onDblClick={(e) => {
           if (e.target === e.currentTarget) {
             editors.setActiveGroup(group);
@@ -171,6 +172,7 @@ export function Tabs({ group }: { group: EditorGroup }) {
           }
         }}
         onWheel={scrollSideways}
+        onKeyDown={moveBetweenTabs}
         onDragOver={(e) => onDragOver(e, list.length)}
         onDragLeave={(e) => {
           if (!strip.current?.contains(e.relatedTarget as Node)) setDropIndex(undefined);
@@ -194,6 +196,7 @@ export function Tabs({ group }: { group: EditorGroup }) {
               key={entry.input.id}
               class={`tab${entry === active ? " active" : ""}${entry.preview ? " preview" : ""}${dirty ? " dirty" : ""}${file?.orphaned.value ? " deleted" : ""}${dropIndex === index ? " drop-before" : ""}`}
               role="tab"
+              tabIndex={entry === active ? 0 : -1}
               aria-selected={entry === active}
               title={tabTooltip(entry)}
               draggable
@@ -207,6 +210,14 @@ export function Tabs({ group }: { group: EditorGroup }) {
               onDblClick={(e) => {
                 e.stopPropagation();
                 editors.pin(group, entry);
+              }}
+              onKeyDown={(e) => {
+                if (e.target !== e.currentTarget || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+                // Space shows the editor and stays in the row of tabs.
+                if (e.key === "Enter" || e.key === " ") void editors.openInput(entry.input, { group, preview: entry.preview, preserveFocus: e.key === " " });
+                else if (e.key === "Delete") void closeEntries(group, [entry]);
+                else return;
+                e.preventDefault();
               }}
               onContextMenu={(e) => {
                 e.preventDefault();

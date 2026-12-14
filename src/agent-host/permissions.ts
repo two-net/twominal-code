@@ -7,14 +7,15 @@
 // | Commands and everything else inside| ask | ask          | allow  |
 // | Anything that names a path outside | ask | ask          | ask    |
 
+import { plural, t } from "../base/l10n";
 import type { Operation } from "./operations";
 import type { PermissionOption, ToolKind } from "./protocol/types";
 import type { PermissionMode } from "./transcript";
 
 export const PERMISSION_MODES: readonly { id: PermissionMode; label: string; description: string }[] = [
-  { id: "ask", label: "Ask", description: "Asks before every change and command" },
-  { id: "acceptEdits", label: "Accept Edits", description: "Edits files in the workspace without asking, and asks for the rest" },
-  { id: "bypass", label: "Bypass", description: "Does everything in the workspace without asking" },
+  { id: "ask", label: t("Ask"), description: t("Asks before every change and command") },
+  { id: "acceptEdits", label: t("Accept Edits"), description: t("Edits files in the workspace without asking, and asks for the rest") },
+  { id: "bypass", label: t("Bypass"), description: t("Does everything in the workspace without asking") },
 ];
 
 const STRICTNESS: readonly PermissionMode[] = ["ask", "acceptEdits", "bypass"];
@@ -37,21 +38,21 @@ export function turnScope(operation: Operation): { key: string; exact: boolean }
 }
 
 const TURN_LABELS: Partial<Record<ToolKind, string>> = {
-  read: "Allow Reading for This Turn",
-  edit: "Allow Edits for This Turn",
-  delete: "Allow Deleting for This Turn",
-  move: "Allow Moving Files for This Turn",
-  search: "Allow Searching for This Turn",
-  execute: "Allow Commands for This Turn",
-  fetch: "Allow Web Access for This Turn",
+  read: t("Allow Reading for This Turn"),
+  edit: t("Allow Edits for This Turn"),
+  delete: t("Allow Deleting for This Turn"),
+  move: t("Allow Moving Files for This Turn"),
+  search: t("Allow Searching for This Turn"),
+  execute: t("Allow Commands for This Turn"),
+  fetch: t("Allow Web Access for This Turn"),
 };
 
 export function turnLabel(operation: Operation): string {
   const { exact } = turnScope(operation);
-  if (!exact) return TURN_LABELS[operation.kind] ?? "Allow This for This Turn";
-  if (operation.command !== undefined) return "Allow This Command for This Turn";
-  if (operation.targets.length) return operation.targets.length === 1 ? "Allow This File for This Turn" : "Allow These Files for This Turn";
-  return "Allow This Tool for This Turn";
+  if (!exact) return TURN_LABELS[operation.kind] ?? t("Allow This for This Turn");
+  if (operation.command !== undefined) return t("Allow This Command for This Turn");
+  if (operation.targets.length) return plural(operation.targets.length, "Allow This File for This Turn", "Allow These Files for This Turn");
+  return t("Allow This Tool for This Turn");
 }
 
 /** Who allows an operation; undefined if the user is to be asked. */

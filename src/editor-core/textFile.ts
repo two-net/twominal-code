@@ -9,6 +9,7 @@
 
 import { signal } from "@preact/signals";
 import { Emitter } from "../base/event";
+import { t } from "../base/l10n";
 import { basename } from "../base/paths";
 import { isWindows } from "../base/os";
 import { isPlatformError } from "../platform/ipc";
@@ -22,13 +23,13 @@ import { minimalLineEdit } from "./textEdits";
 
 export class SaveConflictError extends Error {
   constructor(readonly file: TextFile) {
-    super(`The content of ${file.name.value} on disk is newer than the version being saved.`);
+    super(t("The content of {0} on disk is newer than the version being saved.", file.name.value));
   }
 }
 
 export class BinaryFileError extends Error {
   constructor(readonly path: string) {
-    super(`${basename(path)} is binary or uses an unsupported text encoding.`);
+    super(t("{0} is binary or uses an unsupported text encoding.", basename(path)));
   }
 }
 
@@ -237,7 +238,7 @@ export class TextFile {
    * who waits for saves hears of it, but it is written only if that changed it.
    */
   async save(options: { reason?: SaveReason; overwrite?: boolean; skipParticipants?: boolean; cursorLines?: number[]; always?: boolean } = {}): Promise<void> {
-    if (!this.store) throw new Error("An untitled file must be saved under a name.");
+    if (!this.store) throw new Error(t("An untitled file must be saved under a name."));
     // One save at a time; a second waits and then saves what is new.
     while (this.saving) await this.saving.catch(() => undefined);
     if (!this.isBehind && !options.overwrite && (!options.always || this.readonly.value)) return;

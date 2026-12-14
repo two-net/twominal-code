@@ -116,7 +116,7 @@ export async function start(): Promise<void> {
   setEditorSettings(configuration);
   await configuration
     .loadUser(join(context.paths.userDir, "settings.json"))
-    .catch((err) => notifications.error(`Cannot read your settings: ${err?.message ?? err}`));
+    .catch((err) => notifications.error(t("Cannot read your settings: {0}", err?.message ?? err)));
   splash.stage(t("Opening the workspace"));
   // What the user trusts decides which of the workspace's settings count.
   await startTrust();
@@ -198,7 +198,7 @@ export async function start(): Promise<void> {
   if (context.recovered) announceRecovery();
   afterStart(context.filesToOpen).catch((err) => {
     mainLog.error(`After the start: ${err?.message ?? err}\n${err?.stack ?? ""}`);
-    notifications.error(`Something went wrong while starting: ${err?.message ?? err}`);
+    notifications.error(t("Something went wrong while starting: {0}", err?.message ?? err));
   });
 }
 

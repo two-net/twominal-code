@@ -26,26 +26,30 @@ const SHOWN_ATTRIBUTES = /^(title|label|placeholder|alt|empty|aria-(label|descri
 const SHOWN_FIELDS = /^(title|label|labels|description|detail|placeholder|prompt|tooltip|category|separator|enumDescriptions|enumLabels|deprecated|hover|aria|ariaLabel|spoken|noun|verb|heading|advice|empty|hint|question|originalAriaLabel|modifiedAriaLabel|okLabel|cancelLabel|buttonLabel|validationMessage|filterName)$/;
 /** Attributes and fields that are for programs, whatever is in them. */
 const HIDDEN_ATTRIBUTES = /^(class|id|key|role|type|style|href|src|rel|name|command|icon|for|form|d|viewBox|dir|lang|target|menu|shown|data-.*|aria-(?!label|description|roledescription|valuetext).*|on[A-Z].*)$/;
-const HIDDEN_FIELDS = /^(id|key|command|when|kind|type|icon|class|className|cssClass|cssText|fontFamily|selector|scheme|mime|precondition|contextKey|pattern|regexp|language|languages|source|easing|font|transition|animation|transform|viewId|container|program|glyphMarginClassName|inlineClassName|from|group|model|event|url|uri|href|code|inputSchema|\$schema|\$id|\$ref|const)$/;
+const HIDDEN_FIELDS = /^(id|key|command|when|kind|type|icon|class|className|cssClass|cssText|fontFamily|selector|scheme|mime|precondition|contextKey|pattern|regexp|language|languages|source|easing|font|transition|animation|transform|viewId|container|program|glyphMarginClassName|inlineClassName|from|group|model|event|url|uri|href|code|inputSchema|about|item|\$schema|\$id|\$ref|const)$/;
 /** Functions whose texts nobody reads but programs, or those who read a log. */
-const FOR_PROGRAMS = /(^|\.)(querySelector(All)?|closest|matches|getElementById|(get|set|remove|has|toggle)Attribute|setProperty|getPropertyValue|createElement(NS)?|(add|remove)EventListener|includes|startsWith|endsWith|indexOf|lastIndexOf|split|replace(All)?|match(All)?|test|exec|localeCompare|registerProxyDocument|createContextKey|rowKind|executeCommand|keybindingLabel|invoke|listen|emit|RegExp|CustomEvent|Event|fetch|has|contextMenu|menuItems|supports|getItem|setItem|removeItem|matchMedia|createDecorationsCollection|stylesheet|classList\.\w+)$/;
+const FOR_PROGRAMS = /(^|\.)(querySelector(All)?|closest|matches|getElementById|(get|set|remove|has|toggle)Attribute|setProperty|getPropertyValue|createElement(NS)?|(add|remove)EventListener|includes|startsWith|endsWith|indexOf|lastIndexOf|split|replace(All)?|match(All)?|test|exec|localeCompare|registerProxyDocument|createContextKey|rowKind|executeCommand|keybindingLabel|invoke|listen|emit|RegExp|CustomEvent|Event|fetch|has|contextMenu|menuItems|supports|getItem|setItem|removeItem|matchMedia|createDecorationsCollection|stylesheet|field|classList\.\w+)$/;
 const LOGS = /(^|[.\w])(log|Log|logger|console|trace|extension|contributor)(\(\))?\.(trace|debug|info|log|warn|error|appendLine|append|write)$|(^|\.)log$|^log[A-Z]\w*$|\.(appendLine|trace)$|^(output|getOutputChannel)$/;
 const TRANSLATED = /^(t|tIn|plural|tParts)$/;
 const KEYS = /^(Enter|Escape|Tab|Home|End|PageUp|PageDown|Backspace|Delete|Insert|Space|Shift|Meta|Control|Ctrl|Cmd|Alt|Option|Win|Arrow(Up|Down|Left|Right)|Up|Down|Left|Right|Dead|Unidentified|ContextMenu|CapsLock|Process)$/;
 
+/** Names are the same in every language. */
+const NAMES = /^(UTF-\S+( with BOM| [LB]E)?|LF|CRLF|Cmd|Esc|Del|Ins|Git|GitHub|npm|Node\.js|Vim|VS Code|VSCodium|Twominal( Code)?|Linux|Windows|macOS|Markdown|JSON( with Comments)?|Dart|Go|Menlo|Monaco|Consolas|Claude|Gemini|Grok)$/;
+
 const bare = (text) => text.replace(/\$\([a-z0-9~-]+\)/g, " ").replace(/\{\d+\}/g, " ");
 /** In a place where it is shown: anything with a word in it that is no name of a program's thing. */
-const isWord = (text) => /\p{L}{2}/u.test(bare(text)) && !/^[a-z]+(?:[-.:_/][\w-]+)+$|^[a-z]+[A-Z]\w*$|^https?:/.test(bare(text).trim());
+const isWord = (text) => /\p{L}{2}/u.test(bare(text)) && !NAMES.test(text) && !/^[a-z]+(?:[-.:_/][\w-]+)+$|^[a-z]+[A-Z]\w*$|^https?:/.test(bare(text).trim());
 /** Anywhere else: words with spaces between them, or one that begins like a title. */
 function isProse(text) {
-  const words = bare(text).trim();
-  if (KEYS.test(words)) return false;
+  if (!/\p{L}{2}/u.test(bare(text)) || KEYS.test(text) || NAMES.test(text)) return false;
+  // A value is a word as well.
+  const words = text.replace(/\$\([a-z0-9~-]+\)/g, " ").replace(/\{\d+\}/g, "Xx").trim();
   // Names of CSS classes, one after the other.
   const tokens = words.split(/\s+/);
   if (tokens.every((token) => /^[a-z][\w-]*$/.test(token)) && tokens.filter((token) => token.includes("-")).length * 2 >= tokens.length) return false;
   // Selectors, styles, types and the like have signs that sentences do not.
   if (/[{};<>=\\^|]|::|\w\(\)|^[.#[@/:]|^--?\w|^\S+\/\S+$|^[\w-]+:\s*\d|px\b|\bvar\(/.test(words) && !/[.!?…]$/.test(words)) return false;
-  return /^\p{Lu}\p{Ll}+(?:…|\.\.\.)?$/u.test(words) || /\p{L}{2,}[,:;)”"’']* ["“‘'(]?\p{L}+/u.test(words);
+  return /^\p{Lu}\p{Ll}+(?:…|\.\.\.|[.!?])?$/u.test(words) || /\p{L}{2,}[,:;)”"’']* ["“‘'(]?\p{L}+/u.test(words);
 }
 
 // ---- The source of the page ----
@@ -131,6 +135,8 @@ export function look({ name, source }) {
           if (at.callee === inner) break;
           const callee = codeOf(source, at.callee).replace(/\s+/g, "").replace(/<[^>]*>$/, "");
           if (FOR_PROGRAMS.test(callee) || LOGS.test(callee)) return false;
+          // What it is about, so that the next of it takes its place.
+          if (callee === "useAnnounced" && at.arguments[1] === inner) return false;
           break;
         }
         case "ArrowFunctionExpression":

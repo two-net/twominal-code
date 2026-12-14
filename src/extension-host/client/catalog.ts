@@ -3,6 +3,7 @@
 // EXT-7, EXT-14).
 
 import { computed, signal } from "@preact/signals";
+import { t } from "../../base/l10n";
 import { errorMessage, extensionsDetails, extensionsDisable, extensionsInstall, extensionsInstalled, extensionsInstallVsix, extensionsReadVsix, extensionsRemove, extensionsVersions, type ExtensionVersion, type InstalledExtension } from "../../platform/ipc";
 import { API_VERSION, compareVersions } from "../manifest/engine";
 import { knownProblem, newestThatFits, problemWith } from "../manifest/fits";
@@ -72,7 +73,7 @@ const MAX_PAGES = 8;
 /** The newest version that fits this app, or why there is none. */
 export async function chooseVersion(id: string, preRelease: boolean): Promise<ExtensionVersion> {
   const problem = knownProblem(id);
-  if (problem) throw new Error(`${id} cannot be installed. ${problem}`);
+  if (problem) throw new Error(t("{0} cannot be installed. {1}", id, problem));
   const seen: ExtensionVersion[] = [];
   let offset: number | null = 0;
   for (let page = 0; page < MAX_PAGES && offset !== null; page++) {
@@ -85,8 +86,8 @@ export async function chooseVersion(id: string, preRelease: boolean): Promise<Ex
   }
   const last = newestThatFits(seen, true);
   if (last) return last;
-  if (!seen.length) throw new Error(`The registry has no ${id} for this computer.`);
-  throw new Error(`No version of ${id} fits this app, which has the extension API of VS Code ${API_VERSION}. The newest needs VS Code ${seen[0].engine || "of an unknown version"}.`);
+  if (!seen.length) throw new Error(t("The registry has no {0} for this computer.", id));
+  throw new Error(t("No version of {0} fits this app, which has the extension API of VS Code {1}. The newest needs VS Code {2}.", id, API_VERSION, seen[0].engine || "?"));
 }
 
 export class ExtensionCatalog {
@@ -145,7 +146,7 @@ export class ExtensionCatalog {
   readonly enabled = computed(() => this.entries.value.filter((entry) => !entry.off));
 
   private ownReason(key: string, { installed, manifest }: { installed: InstalledExtension; manifest: ExtensionManifest | undefined }): Off | undefined {
-    if (!manifest) return { kind: "problem", text: installed.problem ? `It cannot be loaded: ${installed.problem}.` : "Its package.json is not that of an extension." };
+    if (!manifest) return { kind: "problem", text: installed.problem ? t("It cannot be loaded: {0}.", installed.problem) : t("Its package.json is not that of an extension.") };
     const problem = installed.source.kind !== "builtin" && problemWith(installed.id, manifest);
     if (problem) return { kind: "problem", text: problem };
     if (this.safeMode.value) return { kind: "safeMode" };
@@ -222,7 +223,7 @@ export class ExtensionCatalog {
    * itself, then the rest of its pack. With `version`, that one.
    */
   async plan(id: string, options: { version?: string; preRelease?: boolean } = {}): Promise<Plan> {
-    if (isBuiltin(id)) throw new Error(`${id} is part of this app.`);
+    if (isBuiltin(id)) throw new Error(t("{0} is part of this app.", id));
     const plan: Plan = { steps: [], left: [] };
     const seen = new Set<string>();
     const add = async (wanted: string, optional: boolean, version?: string, preRelease = false): Promise<void> => {
@@ -255,7 +256,7 @@ export class ExtensionCatalog {
   /** Carries out a plan. Gives the members of packs that could not be installed. */
   async install(plan: Plan, allowUnverified: boolean): Promise<Plan["left"]> {
     const left = [...plan.left];
-    for (const step of plan.steps) this.setInstalling(step.id, { text: "Waiting…" });
+    for (const step of plan.steps) this.setInstalling(step.id, { text: t("Waiting…") });
     try {
       for (const step of plan.steps) {
         try {
@@ -279,11 +280,11 @@ export class ExtensionCatalog {
   async checkVsix(path: string): Promise<ExtensionManifest> {
     const { manifest: json, nls } = await extensionsReadVsix(path);
     const manifest = readManifest(json, nls);
-    if (!manifest) throw new Error("Its package.json does not say which extension it is.");
+    if (!manifest) throw new Error(t("Its package.json does not say which extension it is."));
     const id = manifestId(manifest);
-    if (isBuiltin(id)) throw new Error(`${id} is part of this app.`);
+    if (isBuiltin(id)) throw new Error(t("{0} is part of this app.", id));
     const problem = problemWith(id, manifest);
-    if (problem) throw new Error(`${manifest.displayName} cannot be installed. ${problem}`);
+    if (problem) throw new Error(t("{0} cannot be installed. {1}", manifest.displayName, problem));
     return manifest;
   }
 
@@ -345,9 +346,9 @@ export class ExtensionCatalog {
 }
 
 function progressOf(event: { kind: "unpack" } | { kind: "download"; received: number; total: number | null }): Installing {
-  if (event.kind === "unpack") return { text: "Unpacking…" };
-  const size = (bytes: number) => (bytes < 1024 * 1024 ? `${Math.ceil(bytes / 1024)} KB` : `${Math.round(bytes / 1024 / 1024)} MB`);
-  return event.total ? { text: `Downloading ${size(event.received)} of ${size(event.total)}`, progress: event.received / event.total } : { text: `Downloading ${size(event.received)}` };
+  if (event.kind === "unpack") return { text: t("Unpacking…") };
+  const size = (bytes: number) => (bytes < 1024 * 1024 ? t("{0} KB", Math.ceil(bytes / 1024)) : t("{0} MB", Math.round(bytes / 1024 / 1024)));
+  return event.total ? { text: t("Downloading {0} of {1}", size(event.received), size(event.total)), progress: event.received / event.total } : { text: t("Downloading {0}", size(event.received)) };
 }
 
 /** Why an extension is off, in a sentence; nothing for one that runs. */
@@ -356,16 +357,16 @@ export function offText(off: Off | undefined): string {
     case undefined:
       return "";
     case "safeMode":
-      return "Off in safe mode.";
+      return t("Off in safe mode.");
     case "untrusted":
-      return `Off in Restricted Mode.${off.text ? ` ${off.text}` : ""}`;
+      return `${t("Off in Restricted Mode.")} ${off.text ?? ""}`.trim();
     case "problem":
       return off.text;
     case "everywhere":
-      return "Disabled.";
+      return t("Disabled.");
     case "workspace":
-      return "Disabled in this workspace.";
+      return t("Disabled in this workspace.");
     case "dependency":
-      return off.missing ? `Off: it needs ${off.id}, which is not installed.` : `Off: it needs ${off.id}, which is off.`;
+      return off.missing ? t("Off: it needs {0}, which is not installed.", off.id) : t("Off: it needs {0}, which is off.", off.id);
   }
 }

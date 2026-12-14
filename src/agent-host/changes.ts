@@ -9,6 +9,7 @@
 // into `base`, so that only the agent's lines are open.
 
 import { signal, type ReadonlySignal } from "@preact/signals";
+import { t } from "../base/l10n";
 import { hunksOf, linesOf, merge3, type FileText, type Hunk } from "../base/lines";
 
 /** A file whose changes are not all accepted or rejected. */
@@ -98,7 +99,7 @@ function decode(kept: Kept, known: FileText | undefined): FileText {
   for (const [start, removed, added] of [...kept.edits].reverse()) lines.splice(start, removed, ...added);
   const text = lines.join("\n");
   // A text put together wrongly must never get into the user's file.
-  if (sumOf(text) !== kept.sum) throw new Error("The text before is missing.");
+  if (sumOf(text) !== kept.sum) throw new Error(t("The text before is missing."));
   return text;
 }
 
@@ -181,7 +182,7 @@ export class ChangeLog {
     if (!opaque) {
       try {
         const known = this.texts.get(path);
-        if (kept.before === undefined && known === undefined) throw new Error("The text before is missing.");
+        if (kept.before === undefined && known === undefined) throw new Error(t("The text before is missing."));
         const before = kept.before === undefined ? known! : decode(kept.before, known);
         const after = decode(kept.after, before);
         this.texts.set(path, after);

@@ -3,6 +3,7 @@
 // model, so they are undoable there; files with no unsaved changes before
 // are saved after, and the whole edit can be undone in one step.
 
+import { t } from "../base/l10n";
 import { basename } from "../base/paths";
 import { deletePath, isPlatformError, readFile, stat, writeTextFile } from "../platform/ipc";
 import type { FileText } from "../base/lines";
@@ -81,7 +82,7 @@ export async function applyWorkspaceEdit(changes: readonly FileEdit[], options: 
       continue;
     }
     if (file.readonly.value) {
-      failures.push({ path: change.path, error: new Error("The file is read-only.") });
+      failures.push({ path: change.path, error: new Error(t("The file is read-only.")) });
       continue;
     }
     retain(file);
@@ -134,7 +135,7 @@ export async function writeFileThroughEditor(path: string, text: string): Promis
     await writeTextFile(path, text, { mkdirp: true });
     return;
   }
-  if (open.dirty.peek()) throw new Error(`${basename(path)} has unsaved changes: save or revert it, then try again.`);
+  if (open.dirty.peek()) throw new Error(t("{0} has unsaved changes: save or revert it, then try again.", basename(path)));
   const model = open.model;
   const before = model.getValue(monaco.editor.EndOfLinePreference.LF);
   if (before === text) return;
@@ -205,8 +206,8 @@ export interface DiskText {
 
 /** Bytes as a text to compare. Throws `NotComparableError` for those that are none. */
 export function comparableText(bytes: Uint8Array, path: string): DiskText {
-  if (bytes.length > COMPARED_SIZE_LIMIT) throw new NotComparableError(`${basename(path)} is too large.`);
-  if (!encodingFromBOM(bytes) && sniff(bytes).binary) throw new NotComparableError(`${basename(path)} is not text.`);
+  if (bytes.length > COMPARED_SIZE_LIMIT) throw new NotComparableError(t("{0} is too large.", basename(path)));
+  if (!encodingFromBOM(bytes) && sniff(bytes).binary) throw new NotComparableError(t("{0} is not text.", basename(path)));
   const encoding = textFiles.get(path)?.encoding.peek() ?? settings().get<string>("files.encoding", { resource: path }) ?? "utf8";
   const { text } = decode(bytes, encoding);
   return { text: text.replace(/\r\n?/g, "\n"), crlf: text.includes("\r\n") };
@@ -221,8 +222,8 @@ export async function rereadText(path: string): Promise<DiskText | null> {
   await textFiles.get(path)?.diskChanged("changed");
   try {
     const info = await stat(path);
-    if (info.kind !== "file") throw new NotAFileError(`${basename(path)} is not a file.`);
-    if (info.size > COMPARED_SIZE_LIMIT) throw new NotComparableError(`${basename(path)} is too large.`);
+    if (info.kind !== "file") throw new NotAFileError(t("{0} is not a file.", basename(path)));
+    if (info.size > COMPARED_SIZE_LIMIT) throw new NotComparableError(t("{0} is too large.", basename(path)));
     return comparableText(await readFile(path), path);
   } catch (error) {
     if (isPlatformError(error, "ENOENT")) return null;

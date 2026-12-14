@@ -2,6 +2,7 @@
 // of version 1's own ways is here; `types.ts` is what the rest sees.
 
 import type * as acp from "@agentclientprotocol/sdk";
+import { t } from "../../base/l10n";
 import { isPlatformError } from "../../platform/ipc";
 import { RpcError, type RpcPeer } from "../rpc";
 import { defined, list, number, object, oneOf, strings, text, type Json } from "./read";
@@ -163,8 +164,8 @@ function olderOptions(result: Json, known: readonly ConfigOption[]): ConfigOptio
     const choices = list(state?.[values], (item) => readValue({ ...item, value: item[valueId] })) ?? [];
     if (choices.length) made.push({ id, name, category, type: "select", value, values: choices });
   };
-  add(MODEL_OPTION, "Model", "model", object(result.models), "currentModelId", "availableModels", "modelId");
-  add(MODE_OPTION, "Mode", "mode", object(result.modes), "currentModeId", "availableModes", "id");
+  add(MODEL_OPTION, t("Model"), "model", object(result.models), "currentModelId", "availableModels", "modelId");
+  add(MODE_OPTION, t("Mode"), "mode", object(result.modes), "currentModeId", "availableModes", "id");
   return made;
 }
 
@@ -442,7 +443,7 @@ export function connectV1(
     newSession: async (value) => {
       const result = await request("session/new", setup(value) satisfies acp.NewSessionRequest);
       const sessionId = text(result.sessionId);
-      if (sessionId === undefined) throw new Error("The agent opened no session.");
+      if (sessionId === undefined) throw new Error(t("The agent opened no session."));
       return opened(sessionId, result);
     },
     openSession: async (sessionId, how, value) =>

@@ -4,6 +4,8 @@
 // event. Each version has an adapter (`v1.ts`) that translates; nothing above
 // this folder knows the wire format.
 
+import { t } from "../../base/l10n";
+
 /** A piece of a message. */
 export type ContentPart =
   | { type: "text"; text: string }
@@ -218,7 +220,7 @@ export interface AgentConnection {
 
 /** The agent wants the user to sign in first. */
 export class AuthRequiredError extends Error {
-  constructor(message = "Sign in to use this agent.") {
+  constructor(message = t("Sign in to use this agent.")) {
     super(message);
   }
 }
@@ -229,6 +231,6 @@ export class SessionNotFoundError extends Error {}
 /** The agent speaks no version of the protocol that this app does. */
 export class UnsupportedVersionError extends Error {
   constructor(readonly version: unknown) {
-    super(`The agent speaks version ${String(version)} of the Agent Client Protocol, which Twominal Code does not support.`);
+    super(t("The agent speaks version {0} of the Agent Client Protocol, which Twominal Code does not support.", String(version)));
   }
 }

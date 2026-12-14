@@ -2,6 +2,7 @@
 // (SRS EXT-6). The window runs the sessions. The host runs the adapters that
 // extensions have a say in: those they make, and those they listen to.
 
+import { t } from "../../base/l10n";
 import type { Token } from "./rpc";
 import type { UriLike } from "./services";
 
@@ -118,7 +119,7 @@ export const isAddress = (path: string): boolean => /^[a-z][a-z\d+.-]+:/i.test(p
 /** Where the source is that an adapter names: an address that only its session can open, or a path. */
 export function placeOfSource(source: { path?: string; name?: string; sourceReference?: number }, session: string | undefined): { path: string; query?: string } | undefined {
   if (source.sourceReference) {
-    const path = source.path || source.name || `source ${source.sourceReference}`;
+    const path = source.path || source.name || t("source {0}", source.sourceReference);
     // Two slashes would begin the name of a server.
     return { path: path.replace(/^\/{2,}/, "/"), query: `${session === undefined ? "" : `session=${encodeURIComponent(session)}&`}ref=${source.sourceReference}` };
   }

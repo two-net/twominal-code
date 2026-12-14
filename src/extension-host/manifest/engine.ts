@@ -1,6 +1,8 @@
 // Which extensions fit this app's version of the VS Code API (SRS EXT-4).
 // `engines.vscode` in a manifest is a range of versions in npm's notation.
 
+import { t } from "../../base/l10n";
+
 /** The version of the VS Code API that this app has: that of `@types/vscode`. */
 export const API_VERSION = "1.150.0";
 
@@ -96,10 +98,10 @@ export function inRange(version: string, range: string): boolean | undefined {
 
 /** Why an extension with this `engines.vscode` does not fit, or undefined if it does. */
 export function engineProblem(engine: string | undefined, api = API_VERSION): string | undefined {
-  if (!engine) return "Its manifest does not say which version of VS Code it is made for.";
+  if (!engine) return t("Its manifest does not say which version of VS Code it is made for.");
   const fits = inRange(api, engine);
-  if (fits === undefined) return `Its manifest asks for a version of VS Code that cannot be read: ${engine}.`;
-  return fits ? undefined : `It is made for VS Code ${engine}. This app has the extension API of VS Code ${api}.`;
+  if (fits === undefined) return t("Its manifest asks for a version of VS Code that cannot be read: {0}.", engine);
+  return fits ? undefined : t("It is made for VS Code {0}. This app has the extension API of VS Code {1}.", engine, api);
 }
 
 /** Orders versions by their numbers, the older first. A pre-release comes before its version. */

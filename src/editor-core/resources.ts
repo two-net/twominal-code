@@ -3,6 +3,7 @@
 // "git:". Everything else about a text file is the same for both.
 
 import { Emitter, type Disposable } from "../base/event";
+import { t } from "../base/l10n";
 import { dirname } from "../base/paths";
 import { deletePath, isPlatformError, mkdir, readFile, rename, stat, writeFile } from "../platform/ipc";
 import type { monaco } from "./monaco";
@@ -96,11 +97,11 @@ class Resources {
   async store(uri: monaco.Uri): Promise<Store> {
     if (uri.scheme === "file") return diskStore(uri.fsPath);
     if (!this.providers.has(uri.scheme)) await this.findProvider(uri.scheme);
-    if (!this.providers.has(uri.scheme)) throw new Error(`Nothing can open ${uri.toString(true)}: no extension provides "${uri.scheme}:".`);
+    if (!this.providers.has(uri.scheme)) throw new Error(t('Nothing can open {0}: no extension provides "{1}:".', uri.toString(true), uri.scheme));
     // Asked for each time: an extension that was started again has another one.
     const provided = () => {
       const provider = this.providers.get(uri.scheme)?.at(-1);
-      if (!provider) throw new Error(`The extension that provides "${uri.scheme}:" does not run any more.`);
+      if (!provider) throw new Error(t('The extension that provides "{0}:" does not run any more.', uri.scheme));
       return provider(uri);
     };
     return {
@@ -124,7 +125,7 @@ class Resources {
     if (uri.scheme === "file") return diskTree;
     if (!this.providers.has(uri.scheme)) await this.findProvider(uri.scheme);
     const tree = this.trees.get(uri.scheme);
-    if (!tree) throw new Error(`Files cannot be made, moved or deleted where ${uri.toString(true)} is.`);
+    if (!tree) throw new Error(t("Files cannot be made, moved or deleted where {0} is.", uri.toString(true)));
     return tree;
   }
 

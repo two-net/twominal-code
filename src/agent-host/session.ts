@@ -4,6 +4,7 @@
 
 import { computed, signal, type ReadonlySignal } from "@preact/signals";
 import { Emitter } from "../base/event";
+import { t } from "../base/l10n";
 import { hunksOf } from "../base/lines";
 import { basename, isEqualOrParent, join, relative } from "../base/paths";
 import { currentText, presentText, replaceFileText } from "../editor-core/workspaceEdit";
@@ -162,7 +163,7 @@ const CANCEL_LIMIT = 15_000;
 /** How long an agent may take to say whether it took a message into a turn that has ended. */
 const STEER_LIMIT = 5_000;
 
-const nameOfPart = (part: ContentPart) => (part.type === "link" ? part.name : part.type === "resource" ? placeOf(part.uri) : "Picture");
+const nameOfPart = (part: ContentPart) => (part.type === "link" ? part.name : part.type === "resource" ? placeOf(part.uri) : t("Picture"));
 
 export class AgentSession {
   readonly transcript = new Transcript();
@@ -264,7 +265,7 @@ export class AgentSession {
     this.kept = !isNew;
     this.loaded.value = isNew;
     this.log = new AppendLog(id, (error) =>
-      this.transcript.notice("error", `What happens in this thread could not be saved: ${errorMessage(error)}. Twominal Code keeps it and tries again as long as this window is open.`),
+      this.transcript.notice("error", t("What happens in this thread could not be saved: {0}. Twominal Code keeps it and tries again as long as this window is open.", errorMessage(error))),
     );
     this.writer = new TranscriptWriter((lines) => this.write(() => this.log.append(lines)));
     this.transcript.onRecord = (record) => this.writer.add(record);
@@ -386,7 +387,7 @@ export class AgentSession {
       await this.load();
       const { worktree } = this.meta;
       if (worktree && !(await exists(worktree.path))) {
-        throw new ProblemError({ kind: "failed", message: `The worktree “${worktree.branch}” is not in ${worktree.path} any more.`, advice: "Discard it in the menu of this thread to go on in the working copy." });
+        throw new ProblemError({ kind: "failed", message: t("The worktree “{0}” is not in {1} any more.", worktree.branch, worktree.path), advice: t("Discard it in the menu of this thread to go on in the working copy.") });
       }
       const connection = await this.connect(run);
       if (!connection || this.run !== run) return;
@@ -448,7 +449,7 @@ export class AgentSession {
     run.tools = { close: () => served.forEach((one) => one.close()) };
     // Ended meanwhile.
     if (run.stopping) run.tools.close();
-    if (refused.length) skipped.push(`${this.agentName} does not take tool servers of this kind, so it was not given ${refused.map((server) => server.name).join(", ")}.`);
+    if (refused.length) skipped.push(t("{0} does not take tool servers of this kind, so it was not given {1}.", this.agentName, refused.map((server) => server.name).join(", ")));
     return { toolServers: [...usable, ...served.map(({ server }) => server)], notices: skipped };
   }
 
@@ -476,8 +477,8 @@ export class AgentSession {
       if (!how) {
         throw new ProblemError({
           kind: "cannotResume",
-          message: `${this.agentName} cannot go on with an earlier session.`,
-          advice: "What was said stays here to read. Start a new thread to go on.",
+          message: t("{0} cannot go on with an earlier session.", this.agentName),
+          advice: t("What was said stays here to read. Start a new thread to go on."),
         });
       }
       run.sessionId = earlier;
@@ -487,7 +488,7 @@ export class AgentSession {
       } finally {
         this.muted = false;
       }
-      if (!known && how === "resume") this.transcript.notice("info", "The agent remembers this session but cannot show what was said before.");
+      if (!known && how === "resume") this.transcript.notice("info", t("The agent remembers this session but cannot show what was said before."));
     }
     run.sessionId = opened.sessionId;
     run.opened = true;
@@ -519,7 +520,7 @@ export class AgentSession {
     this.setMode("ask");
     if (!this.run) return;
     this.stop();
-    this.transcript.notice("warning", `This workspace is not trusted any more, so ${this.agentName} was stopped. With your next message it starts again, in Restricted Mode.`);
+    this.transcript.notice("warning", t("This workspace is not trusted any more, so {0} was stopped. With your next message it starts again, in Restricted Mode.", this.agentName));
   }
 
   async restart(): Promise<void> {
@@ -552,7 +553,7 @@ export class AgentSession {
     if (!worktree || commit === undefined) return;
     this.setMeta({ worktree: { ...worktree, merged: commit } });
     this.worktree.value = this.meta.worktree;
-    this.transcript.notice("info", `“${worktree.branch}” was merged into the working copy.`);
+    this.transcript.notice("info", t("“{0}” was merged into the working copy.", worktree.branch));
   }
 
   /** Whether the files of a turn are gone with the worktree they were in, so that it cannot be undone. */
@@ -581,7 +582,7 @@ export class AgentSession {
     this.setMode("ask");
     this.problem.value = undefined;
     if (this.phase.peek() === "error") this.phase.value = "stopped";
-    if (this.transcript.items.length) this.transcript.notice("info", `The worktree “${worktree.branch}” was removed. With your next message, ${this.agentName} starts anew in the working copy and does not know what was said before.`);
+    if (this.transcript.items.length) this.transcript.notice("info", t("The worktree “{0}” was removed. With your next message, {1} starts anew in the working copy and does not know what was said before.", worktree.branch, this.agentName));
   }
 
   private endRun(run: Run): void {
@@ -643,8 +644,8 @@ export class AgentSession {
       if (run && this.run !== run) return;
       const failed = error instanceof AuthRequiredError ? error : new AuthRequiredError();
       const problem = problemOf(failed, { name: this.agentName }, run?.connection?.authMethods ?? [method]);
-      const why = error instanceof AuthRequiredError ? "" : ` ${errorMessage(error)}`;
-      this.problem.value = { ...problem, message: `${this.agentName} could not sign in.${why}` };
+      const why = error instanceof AuthRequiredError ? "" : errorMessage(error);
+      this.problem.value = { ...problem, message: `${t("{0} could not sign in.", this.agentName)} ${why}`.trim() };
       this.phase.value = "error";
     }
   }
@@ -764,7 +765,7 @@ export class AgentSession {
   }
 
   private check(connection: AgentConnection, parts: readonly ContentPart[]): void {
-    if (!connection.capabilities.images && parts.some((part) => part.type === "image")) throw new Error(`${this.agentName} does not take pictures.`);
+    if (!connection.capabilities.images && parts.some((part) => part.type === "image")) throw new Error(t("{0} does not take pictures.", this.agentName));
   }
 
   /** An agent that takes no texts that go along gets them in the message. */
@@ -859,7 +860,7 @@ export class AgentSession {
     clearTimeout(this.cancelTimer);
     this.cancelTimer = setTimeout(() => {
       if (this.run !== run || this.phase.peek() !== "busy") return;
-      this.transcript.notice("warning", `${this.agentName} did not stop, so it was ended. It starts again with your next message.`);
+      this.transcript.notice("warning", t("{0} did not stop, so it was ended. It starts again with your next message.", this.agentName));
       const goOn = !this.queue.paused.peek();
       this.stop();
       // The user has said more since.
@@ -1013,7 +1014,7 @@ export class AgentSession {
       this.decidesItself.value = decidesItself;
       if (this.phase.peek() === "busy") {
         const name = option.values.find((value) => value.value === target)?.name ?? target;
-        this.transcript.notice("info", `${this.agentName} changed to its mode “${from}”. Twominal Code set it back to “${name}”, so that it keeps asking.`);
+        this.transcript.notice("info", t("{0} changed to its mode “{1}”. Twominal Code set it back to “{2}”, so that it keeps asking.", this.agentName, from, name));
       }
     } catch (error) {
       this.services.log(this.agentName, `Cannot set the mode "${target}": ${errorMessage(error)}`);
@@ -1027,7 +1028,7 @@ export class AgentSession {
     if (mode === this.mode.peek() || (mode === "bypass" && !this.services.trusted())) return;
     this.mode.value = mode;
     const label = PERMISSION_MODES.find((m) => m.id === mode)?.label ?? mode;
-    if (this.transcript.items.length) this.transcript.notice("info", `Permission mode: ${label}`);
+    if (this.transcript.items.length) this.transcript.notice("info", t("Permission mode: {0}", label));
     // What waits may be allowed now.
     for (const request of this.pending.peek()) {
       const { choices, operation, settle } = request as Waiting;
@@ -1190,7 +1191,7 @@ export class AgentSession {
         const [target] = await resolveTargets([path], this.boundary());
         if (!target) throw new Error("The path is empty.");
         if (target.outside && !this.wasApproved(target)) {
-          const operation: Operation = { kind: "read", title: `Read ${basename(target.file)}`, targets: [target] };
+          const operation: Operation = { kind: "read", title: t("Read {0}", basename(target.file)), targets: [target] };
           await this.demand(operation, [], new AbortController().signal);
         }
         void this.wentTo([{ path, ...(line === undefined ? {} : { line }) }]);
@@ -1208,7 +1209,7 @@ export class AgentSession {
         if (!target) throw new Error("The path is empty.");
         if (!this.wasApproved(target)) {
           const before = await presentText(target.file).catch(() => null);
-          const operation: Operation = { kind: "edit", title: `${before === null ? "Create" : "Edit"} ${basename(target.file)}`, targets: [target] };
+          const operation: Operation = { kind: "edit", title: before === null ? t("Create {0}", basename(target.file)) : t("Edit {0}", basename(target.file)), targets: [target] };
           await this.demand(operation, [{ type: "diff", path: target.file, oldText: before, newText: text }], signal);
         }
         this.written.add(target.real);
@@ -1316,8 +1317,8 @@ export class AgentSession {
 
   /** Asks on the agent's behalf, when it did something without asking first. */
   private async demand(operation: Operation, content: ToolContent[], signal: AbortSignal): Promise<void> {
-    const allow: PermissionOption = { id: "allow", name: "Allow", kind: "allow_once" };
-    const reject: PermissionOption = { id: "reject", name: "Reject", kind: "reject_once" };
+    const allow: PermissionOption = { id: "allow", name: t("Allow"), kind: "allow_once" };
+    const reject: PermissionOption = { id: "reject", name: t("Reject"), kind: "reject_once" };
     const { decision } = await this.decide(operation, content, { allow, reject, more: [] }, undefined, signal);
     if (decision !== "allowed") throw new Error(decision === "rejected" ? "The user rejected this." : "The turn was cancelled.");
   }

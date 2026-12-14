@@ -2,6 +2,7 @@
 // (SRS AP-4, AP-5). The agent's changes are in the files already: accepting
 // only closes them, and rejecting writes the earlier text back.
 
+import { t } from "../base/l10n";
 import { applyHunk, hunksOf, merge3, revertHunk, type FileText, type Hunk } from "../base/lines";
 import { presentText, setFileText } from "../editor-core/workspaceEdit";
 import { errorMessage } from "../platform/ipc";
@@ -57,7 +58,7 @@ export class Review {
     return this.queue(async () => {
       const file = this.changes.file(path);
       if (!file) return undefined;
-      if (file.opaque) throw new Error("Its earlier content was not kept, because it is large or not text.");
+      if (file.opaque) throw new Error(t("Its earlier content was not kept, because it is large or not text."));
       const current = await presentText(path);
       const { base, hunks } = openChanges(file, current);
       const found = hunk && hunks.find((other) => sameHunk(other, hunk));
@@ -152,10 +153,10 @@ export class Review {
     for (const file of files) {
       const { path, crlf = false } = file;
       try {
-        if (file.opaque) throw new Error("Its earlier content was not kept.");
+        if (file.opaque) throw new Error(t("Its earlier content was not kept."));
         const before = await presentText(path);
         const after = next(file, before);
-        if (after === undefined) throw new Error("The same lines were changed since.");
+        if (after === undefined) throw new Error(t("The same lines were changed since."));
         if (after === before) continue;
         await this.write(path, after, crlf);
         steps.push({ path, before, after, crlf });

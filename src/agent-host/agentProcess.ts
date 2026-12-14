@@ -1,6 +1,7 @@
 // The process of an agent and the connection to it: starting it, shaking hands,
 // ending it. Threads, inline assist and short questions all begin here.
 
+import { t } from "../base/l10n";
 import { agentSend, agentStart, agentStop } from "../platform/ipc";
 import type { LaunchPlan } from "./catalog";
 import { endedProblem, ProblemError } from "./problems";
@@ -101,7 +102,7 @@ export async function openConnection(
   const shaken = connect(run.rpc!, { version: services.version }, requests, onEvent);
   // The process ending closes the conversation; why it ended says more.
   shaken.catch(() => undefined);
-  return within(Promise.race([exited, shaken.catch((error: unknown) => Promise.race([exited, later(error)]))]), HANDSHAKE_LIMIT, `${name} did not answer. It may not be an agent that speaks the Agent Client Protocol.`);
+  return within(Promise.race([exited, shaken.catch((error: unknown) => Promise.race([exited, later(error)]))]), HANDSHAKE_LIMIT, t("{0} did not answer. It may not be an agent that speaks the Agent Client Protocol.", name));
 }
 
 /** Rejects a moment later, so that a better reason can come first. */
@@ -116,7 +117,7 @@ export async function withAgent<T>(
 ): Promise<T> {
   const run = newRun();
   const no = () => {
-    throw new Error("There is no session.");
+    throw new Error(t("There is no session."));
   };
   const requests: AgentRequests = {
     permission: async () => undefined,

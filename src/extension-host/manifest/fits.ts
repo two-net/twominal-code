@@ -1,8 +1,9 @@
 // Whether an extension can be installed and run here, and if not, why
 // (SRS EXT-4, EXT-12).
 
+import { list, t } from "../../base/l10n";
 import { compareVersions, engineProblem } from "./engine";
-import list from "./incompatible.json";
+import known from "./incompatible.json";
 import { extensionKey, type ExtensionManifest } from "./manifest";
 
 export interface Incompatible {
@@ -14,22 +15,22 @@ export interface Incompatible {
 }
 
 export const REASONS = {
-  license: "Microsoft's license allows it only in Microsoft's own products.",
-  remote: "Working on another computer or in a container is not possible in this app.",
-  unstable: "It needs unstable parts of the extension API, which VS Code gives only to a few extensions.",
-  maker: "Its maker allows it only in an editor of their own.",
-  inside: "It loads a part of VS Code's own program, which this app does not have.",
+  license: t("Microsoft's license allows it only in Microsoft's own products."),
+  remote: t("Working on another computer or in a container is not possible in this app."),
+  unstable: t("It needs unstable parts of the extension API, which VS Code gives only to a few extensions."),
+  maker: t("Its maker allows it only in an editor of their own."),
+  inside: t("It loads a part of VS Code's own program, which this app does not have."),
 };
 
-export const INCOMPATIBLE: readonly Incompatible[] = list.extensions as Incompatible[];
+export const INCOMPATIBLE: readonly Incompatible[] = known.extensions as Incompatible[];
 const byKey = new Map(INCOMPATIBLE.map((entry) => [extensionKey(entry.id), entry]));
 
 /** Why an extension that is known not to work does not, or undefined. */
 export function knownProblem(id: string): string | undefined {
   const entry = byKey.get(extensionKey(id));
   if (!entry) return undefined;
-  const instead = entry.instead.length ? ` You could use ${entry.instead.join(" or ")} instead.` : "";
-  return REASONS[entry.reason] + instead;
+  const instead = entry.instead.length ? t("You could use {0} instead.", list(entry.instead, "disjunction")) : "";
+  return `${REASONS[entry.reason]} ${instead}`.trim();
 }
 
 /** Why an extension cannot run here, or undefined if it can. */
@@ -37,7 +38,7 @@ export function problemWith(id: string, manifest: ExtensionManifest): string | u
   return (
     knownProblem(id) ??
     engineProblem(manifest.engine) ??
-    (manifest.browser && !manifest.main ? "It is made for VS Code in a browser only, and has no program for the desktop." : undefined)
+    (manifest.browser && !manifest.main ? t("It is made for VS Code in a browser only, and has no program for the desktop.") : undefined)
   );
 }
 

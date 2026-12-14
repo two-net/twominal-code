@@ -2,6 +2,7 @@
 // its own, beside the repository, in which an agent works without touching
 // the working copy. What it did can be merged back or thrown away.
 
+import { t } from "../base/l10n";
 import { basename, dirname, join } from "../base/paths";
 import { gitAhead, gitCommit, gitMerge, gitRefs, gitStage, gitStatus, gitWorktreeAdd, gitWorktreeRemove, stat } from "../platform/ipc";
 
@@ -22,9 +23,9 @@ export function worktreePath(repository: string, branch: string): string {
 
 /** What cannot be the name of a branch and a folder, in words; Git has the last word. */
 export function nameProblem(name: string, taken: ReadonlySet<string>): string | undefined {
-  if (!name.trim()) return "Enter a name.";
-  if (/[\s~^:?*[\\\u0000-\u001f\u007f]|\.\.|@\{|\/\/|^[-/.]|[/.]$|\.lock$|\/\./.test(name)) return "This cannot be the name of a branch.";
-  return taken.has(name) ? `There is a branch “${name}” already.` : undefined;
+  if (!name.trim()) return t("Enter a name.");
+  if (/[\s~^:?*[\\\u0000-\u001f\u007f]|\.\.|@\{|\/\/|^[-/.]|[/.]$|\.lock$|\/\./.test(name)) return t("This cannot be the name of a branch.");
+  return taken.has(name) ? t("There is a branch “{0}” already.", name) : undefined;
 }
 
 /** A name that is free, and those that are not. */

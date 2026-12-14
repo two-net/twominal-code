@@ -2,6 +2,7 @@
 // ones the user added in the settings (SRS ACP-5 to ACP-7).
 
 import { computed, signal } from "@preact/signals";
+import { t } from "../base/l10n";
 import { agentsInstall, agentsInstalled, agentsRegistry, agentsRemove, type AgentRegistry, type AgentSource, type InstalledAgent, type InstallProgress, type RegistryAgent } from "../platform/ipc";
 import { object, strings, text } from "./protocol/read";
 import { NODE_ADVICE, ProblemError } from "./problems";
@@ -43,8 +44,8 @@ export function asksFirst({ id, setting }: AgentEntry): boolean {
  * is installed (SEC-5). Which checksums npm has is known only once it is asked.
  */
 export function uncheckedReason(source: AgentSource | null | undefined): string | undefined {
-  if (source?.kind === "binary" && !source.sha256) return "The registry has no checksum for this agent, so its download cannot be verified.";
-  if (source?.kind === "uv") return "This agent is installed with uv, and what uv downloads cannot be verified here.";
+  if (source?.kind === "binary" && !source.sha256) return t("The registry has no checksum for this agent, so its download cannot be verified.");
+  if (source?.kind === "uv") return t("This agent is installed with uv, and what uv downloads cannot be verified here.");
   return undefined;
 }
 
@@ -174,18 +175,18 @@ export class Catalog {
   /** Installs or updates. `log` gets what the package manager prints. */
   async install(id: string, allowUnverified: boolean, log: (line: string) => void = () => undefined): Promise<void> {
     if (this.installing.peek().has(id)) return;
-    this.setInstalling(id, { text: "Starting…" });
+    this.setInstalling(id, { text: t("Starting…") });
     try {
       await agentsInstall(id, allowUnverified, (event: InstallProgress) => {
         if (event.kind === "log") {
           log(event.text);
-          this.setInstalling(id, { text: "Installing…" });
+          this.setInstalling(id, { text: t("Installing…") });
         } else if (event.kind === "unpack") {
-          this.setInstalling(id, { text: "Unpacking…" });
+          this.setInstalling(id, { text: t("Unpacking…") });
         } else {
-          const size = (bytes: number) => `${Math.round(bytes / 1024 / 1024)} MB`;
+          const size = (bytes: number) => t("{0} MB", Math.round(bytes / 1024 / 1024));
           this.setInstalling(id, {
-            text: event.total ? `Downloading ${size(event.received)} of ${size(event.total)}` : `Downloading ${size(event.received)}`,
+            text: event.total ? t("Downloading {0} of {1}", size(event.received), size(event.total)) : t("Downloading {0}", size(event.received)),
             ...(event.total ? { progress: event.received / event.total } : {}),
           });
         }
@@ -214,14 +215,14 @@ export class Catalog {
     }
     const name = entry?.name ?? id;
     if (!entry?.installed) {
-      throw new ProblemError({ kind: "install", message: `${name} is not installed.`, advice: "Install it on the Agents page." });
+      throw new ProblemError({ kind: "install", message: t("{0} is not installed.", name), advice: t("Install it on the Agents page.") });
     }
     const { launch, missing } = entry.installed;
     if (!launch) {
       throw new ProblemError(
         missing === "node"
-          ? { kind: "node", message: `${name} needs Node.js, which was not found on this computer.`, advice: NODE_ADVICE }
-          : { kind: "install", message: `The files of ${name} are gone.`, advice: "Install it again on the Agents page." },
+          ? { kind: "node", message: t("{0} needs Node.js, which was not found on this computer.", name), advice: NODE_ADVICE }
+          : { kind: "install", message: t("The files of {0} are gone.", name), advice: t("Install it again on the Agents page.") },
       );
     }
     const asking = ASKING[id];

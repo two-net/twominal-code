@@ -5,6 +5,7 @@
 // was said is kept. What the agent does is recorded (`sideRecord.ts`).
 
 import { signal } from "@preact/signals";
+import { t } from "../base/l10n";
 import { basename } from "../base/paths";
 import { errorMessage, realPaths } from "../platform/ipc";
 import { closeRun, inText, newRun, openConnection, type Run } from "./agentProcess";
@@ -166,7 +167,7 @@ export class AssistSession {
     const { known } = this;
     const content = promptFor(part, this.requests, known?.text === part.text && known.start === part.start && known.end === part.end);
     this.status.value = "busy";
-    this.activity.value = "Thinking";
+    this.activity.value = t("Thinking");
     // So that the answer is not taken for more of the last one.
     this.transcript.add({ type: "user", parts: [{ type: "text", text: request }] });
     const from = this.transcript.items.length;
@@ -198,9 +199,9 @@ export class AssistSession {
     const block = messages.map(answerIn).findLast((one) => one !== undefined);
     if (block?.closed) return { text: withPart(part, block.lines), said: block.beside };
     if (this.draft !== undefined) return { text: this.draft, said: block ? "" : last };
-    if (block || reason === "max_tokens") return { said: "The answer was cut off before its end." };
-    if (this.tried.size) return { said: `${this.agentName} tried to change files itself, which is refused here, and proposed nothing that can be shown. ${last}`.trim() };
-    return { said: last || (reason === "refusal" ? `${this.agentName} refused to do this.` : `${this.agentName} gave no answer.`) };
+    if (block || reason === "max_tokens") return { said: t("The answer was cut off before its end.") };
+    if (this.tried.size) return { said: `${t("{0} tried to change files itself, which is refused here, and proposed nothing that can be shown.", this.agentName)} ${last}`.trim() };
+    return { said: last || (reason === "refusal" ? t("{0} refused to do this.", this.agentName) : t("{0} gave no answer.", this.agentName)) };
   }
 
   /** Stops what was asked last. */
@@ -219,7 +220,7 @@ export class AssistSession {
 
   /** The workspace is not trusted any more: the agent goes, and starts anew with the next request (SEC-2). */
   trustEnded(): void {
-    if (this.run) this.fail(this.run, new ProblemError({ kind: "failed", message: `This workspace is not trusted any more, so ${this.agentName} was stopped.`, advice: "Ask again to start it in Restricted Mode." }));
+    if (this.run) this.fail(this.run, new ProblemError({ kind: "failed", message: t("This workspace is not trusted any more, so {0} was stopped.", this.agentName), advice: t("Ask again to start it in Restricted Mode.") }));
   }
 
   /** Ends the agent: the user is done. */
@@ -238,7 +239,7 @@ export class AssistSession {
       case "message":
         if (event.role === "user") return;
         this.transcript.message(event);
-        this.activity.value = event.role === "agent" ? "Writing" : "Thinking";
+        this.activity.value = event.role === "agent" ? t("Writing") : t("Thinking");
         return;
       case "tool": {
         this.transcript.tool(event.patch);
@@ -316,7 +317,7 @@ export class AssistSession {
       readTextFile: async (request) => {
         guard();
         const { file, text } = await this.actions!.read(request);
-        this.activity.value = `Reading ${basename(file)}`;
+        this.activity.value = t("Reading {0}", basename(file));
         return text;
       },
       writeTextFile: async ({ path, text }) => {

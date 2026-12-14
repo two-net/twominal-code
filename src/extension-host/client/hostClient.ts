@@ -4,6 +4,7 @@
 
 import { signal } from "@preact/signals";
 import { DisposableStore } from "../../base/event";
+import { t } from "../../base/l10n";
 import { decode, join, MessageReader, type SharedTypes } from "../protocol/codec";
 import { Rpc, type Remote } from "../protocol/rpc";
 import type { HostServices, InitData, WatchdogMessage, WindowServices } from "../protocol/services";
@@ -132,7 +133,7 @@ export class ExtensionHostClient {
     const store = new DisposableStore();
     const send = batches(
       () => life.process,
-      (error) => this.life === life && options.onError("Cannot reach the extension host", error),
+      (error) => this.life === life && options.onError(t("Cannot reach the extension host"), error),
     );
     const rpc = new Rpc<HostServices>({ types: options.types, send, onError: options.onError });
     const messages = new MessageReader((message) => rpc.receive(message));
@@ -178,7 +179,7 @@ export class ExtensionHostClient {
           // If it ended, that has been said.
           if (close("The extension host could not be started.")) {
             this.state.value = "failed";
-            options.onError("The extension host could not be started", error);
+            options.onError(t("The extension host could not be started"), error);
           }
           throw error;
         },
@@ -205,7 +206,7 @@ export class ExtensionHostClient {
     this.life = undefined;
     this.state.value = "off";
     this.options.onBlocked(undefined);
-    life.rpc.close("The extension host has been stopped.");
+    life.rpc.close(t("The extension host has been stopped."));
     life.store.dispose();
     try {
       await (await life.process).stop(now);

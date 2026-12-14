@@ -7,6 +7,7 @@
 
 import { effect, signal, untracked, type ReadonlySignal } from "@preact/signals";
 import type { Disposable } from "../base/event";
+import { list, t } from "../base/l10n";
 import { errorMessage } from "../platform/ipc";
 import type { Harness, Lane } from "./harness";
 import type { QueuedPrompt } from "./promptQueue";
@@ -110,8 +111,8 @@ export class LaneMessages {
    */
   review(asker: AgentSession, reviewer: AgentSession, request: ContentPart[]): void {
     const [from, to] = [this.harness.laneOf(asker), this.harness.laneOf(reviewer)];
-    if (!from || !to || from === to) throw new Error("A review needs two lanes.");
-    if (this.waitsThrough(reviewer, asker)) throw new Error(`${to.name} waits for ${from.name}, so it cannot review anything now.`);
+    if (!from || !to || from === to) throw new Error(t("A review needs two lanes."));
+    if (this.waitsThrough(reviewer, asker)) throw new Error(t("{0} waits for {1}, so it cannot review anything now.", to.name, from.name));
     this.ask(asker, reviewer, to.name, { thread: asker.id, lane: from.name, review: true, mode: "ask" }, "ask", { left: MESSAGE_LIMIT }, request);
   }
 
@@ -185,7 +186,7 @@ export class LaneMessages {
     const asked = this.asks(thread);
     if (!asked.length) return;
     for (const exchange of asked) this.end(exchange);
-    thread.transcript.notice("info", `You ended the wait for ${[...new Set(asked.map((exchange) => exchange.lane))].join(" and ")}.`);
+    thread.transcript.notice("info", t("You ended the wait for {0}.", list([...new Set(asked.map((exchange) => exchange.lane))])));
   }
 
   /** The user stopped a thread: it waits for nobody, and whoever waits for it is not made to go on. */
@@ -194,14 +195,14 @@ export class LaneMessages {
     // What is in its queue may still go out. Not what its agent was started for.
     const queued = new Set(thread.queue.items.peek().map((item) => item.from));
     for (const exchange of this.open.peek()) {
-      if (exchange.asked === thread && exchange.state !== "answered" && !queued.has(exchange.question)) this.end(exchange, `${exchange.lane} was stopped, so there is no answer from it.`);
+      if (exchange.asked === thread && exchange.state !== "answered" && !queued.has(exchange.question)) this.end(exchange, t("{0} was stopped, so there is no answer from it.", exchange.lane));
     }
   }
 
   private removed(item: QueuedPrompt): void {
     const question = item.from && this.questions.get(item.from);
     const answer = item.from && this.answers.get(item.from);
-    if (question) this.end(question, `The message to ${question.lane} was removed, so there is no answer to it.`);
+    if (question) this.end(question, t("The message to {0} was removed, so there is no answer to it.", question.lane));
     if (answer) this.end(answer);
   }
 
@@ -214,7 +215,7 @@ export class LaneMessages {
       this.budgets.delete(thread.id);
       for (const exchange of this.open.peek()) {
         if (exchange.asker === thread) this.end(exchange);
-        else if (exchange.asked === thread) this.end(exchange, `${exchange.lane} was deleted, so there is no answer from it.`);
+        else if (exchange.asked === thread) this.end(exchange, t("{0} was deleted, so there is no answer from it.", exchange.lane));
       }
     }
     for (const thread of threads) {

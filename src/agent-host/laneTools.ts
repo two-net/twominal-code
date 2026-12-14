@@ -8,8 +8,8 @@ import { effect } from "@preact/signals";
 import type { Harness } from "./harness";
 import type { LaneMessages } from "./laneMessages";
 import { serveTools, type OwnServer, type OwnTool } from "./ownServer";
-import { PERMISSION_MODES } from "./permissions";
 import type { AgentSession, SessionStatus } from "./session";
+import type { PermissionMode } from "./transcript";
 
 export const SERVER_NAME = "twominal-lanes";
 
@@ -45,6 +45,8 @@ const DOES: Record<SessionStatus, string> = {
   error: "stopped by a problem",
   stopped: "not running, and starts with a message",
 };
+/** Agents read English, whatever the user reads. */
+const MODES: Record<PermissionMode, string> = { ask: "Ask", acceptEdits: "Accept Edits", bypass: "Bypass" };
 
 export class LaneTools {
   constructor(
@@ -101,7 +103,7 @@ export class LaneTools {
       const about = title.peek() ? `, on “${title.peek()}”` : "";
       const tree = worktree.peek();
       const place = tree ? `works in its own worktree, ${tree.path}` : shares ? "works in the same files as you" : "works in the folder of the project";
-      return `- ${lane.name} (${agentName}): ${DOES[status.peek()]}${about}; ${place}; its permission mode is ${PERMISSION_MODES.find(({ id }) => id === mode.peek())?.label ?? mode.peek()}`;
+      return `- ${lane.name} (${agentName}): ${DOES[status.peek()]}${about}; ${place}; its permission mode is ${MODES[mode.peek()]}`;
     });
     return `You are ${own.name}. The other lanes are:\n${lines.join("\n")}`;
   }

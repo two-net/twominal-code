@@ -3,6 +3,8 @@
 // sends that this side does not know is answered or ignored, and never ends
 // the conversation (SRS ACP-18).
 
+import { t } from "../base/l10n";
+
 export interface RpcTransport {
   send(message: string): void;
   onMessage(listener: (message: string) => void): void;
@@ -31,7 +33,7 @@ export class RpcError extends Error {
 /** The conversation ended before an answer came. */
 export class RpcClosedError extends Error {
   constructor() {
-    super("The agent has ended.");
+    super(t("The agent has ended."));
   }
 }
 
@@ -122,7 +124,7 @@ export class RpcPeer {
     this.waiting.delete(message.id!);
     if (message.error) {
       const { code, message: why, data } = message.error;
-      waiting.reject(new RpcError(typeof code === "number" ? code : INTERNAL_ERROR, typeof why === "string" && why ? why : "The agent reported an error.", data));
+      waiting.reject(new RpcError(typeof code === "number" ? code : INTERNAL_ERROR, typeof why === "string" && why ? why : t("The agent reported an error."), data));
     } else {
       waiting.resolve(message.result);
     }

@@ -3,6 +3,7 @@
 // (`AgentServices`) and shows what it has.
 
 import { computed, signal } from "@preact/signals";
+import { t } from "../base/l10n";
 import { agentKillWindow, errorMessage, transcriptDelete, transcriptList } from "../platform/ipc";
 import { withAgent } from "./agentProcess";
 import { AssistSession } from "./assist";
@@ -44,7 +45,7 @@ export class AgentHost {
     const tools = new LaneTools(this.harness, this.messages, services.version);
     this.services = {
       ...services,
-      sideRecord: new SideRecord((error) => warn(`What agents do for inline assist and for extensions could not be recorded: ${errorMessage(error)}. Twominal Code keeps it and tries again as long as this window is open.`)),
+      sideRecord: new SideRecord((error) => warn(t("What agents do for inline assist and for extensions could not be recorded: {0}. Twominal Code keeps it and tries again as long as this window is open.", errorMessage(error)))),
       laneServer: (thread) => tools.serve(thread),
       launchPlan: (id, cwd) => this.launchPlan(id, cwd),
       updateOf: (id) => this.catalog.entry(id)?.update,
@@ -103,7 +104,10 @@ export class AgentHost {
   /** What a thread changed and did not commit. Throws with words for the user if there is nothing to review. */
   async openChanges(thread: AgentSession): Promise<OpenChanges> {
     const changes = await openChanges(await this.services.git(), thread);
-    if (!changes.files && !changes.left.length) throw new Error(`${this.harness.laneOf(thread)?.name ?? "This thread"} has no uncommitted changes to review.`);
+    if (!changes.files && !changes.left.length) {
+      const lane = this.harness.laneOf(thread)?.name;
+      throw new Error(lane ? t("{0} has no uncommitted changes to review.", lane) : t("This thread has no uncommitted changes to review."));
+    }
     return changes;
   }
 
@@ -152,8 +156,8 @@ export class AgentHost {
     if (plan.heedsFolder && !(await allowUntrusted(id, this.name(id)))) {
       throw new ProblemError({
         kind: "failed",
-        message: `${this.name(id)} was not started, because this workspace is not trusted.`,
-        advice: "Trust the workspace, or try again and choose to start it anyway.",
+        message: t("{0} was not started, because this workspace is not trusted.", this.name(id)),
+        advice: t("Trust the workspace, or try again and choose to start it anyway."),
       });
     }
     return plan;

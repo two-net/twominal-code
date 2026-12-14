@@ -2,6 +2,7 @@
 // (SRS HAR-9): a diff against the last commit. It goes along with the message,
 // so the other lane sees the same as the user, wherever it works itself.
 
+import { t } from "../base/l10n";
 import { unifiedDiff, type FileText } from "../base/lines";
 import { join } from "../base/paths";
 import { comparableText, presentText } from "../editor-core/workspaceEdit";
@@ -29,7 +30,7 @@ export interface OpenChanges {
  */
 export async function openChanges(git: string | undefined, thread: AgentSession): Promise<OpenChanges> {
   const root = git === undefined ? null : await gitRoot(git, thread.folder);
-  if (git === undefined || root === null) throw new Error("A review needs a Git repository, as it is about what changed since the last commit.");
+  if (git === undefined || root === null) throw new Error(t("A review needs a Git repository, as it is about what changed since the last commit."));
   const { head, files } = await gitStatus(git, root);
   const own = thread.worktree.peek() ? undefined : await changedBy(thread);
   const paths = files.map((file) => join(root, file.path));

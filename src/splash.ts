@@ -7,7 +7,7 @@
 // here may import Monaco, Preact or anything of the workbench.
 
 import { animate, FADE_MS, levelFor, motionLevel } from "./base/motion";
-import { t, type Language } from "./base/l10n";
+import { type Language, t } from "./base/l10n";
 import { openLogs, restartSafeMode } from "./platform/ipc";
 import logo from "./assets/logo.svg?raw";
 

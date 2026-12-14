@@ -3,6 +3,7 @@
 // so this is made by asking for it, which works with all of them. Each is a
 // Markdown file in the workspace's storage, which the user can change.
 
+import { t } from "../base/l10n";
 import { basename } from "../base/paths";
 import { errorMessage, gitRoot, gitStatus, handoffDelete, handoffList, handoffWrite, type StoredHandoff } from "../platform/ipc";
 import type { Harness } from "./harness";
@@ -96,20 +97,20 @@ export class Handoffs {
         if (turn.stopReason === "cancelled") return done(() => resolve(undefined));
         const text = thread.transcript.answerOf(turn.message);
         if (turn.stopReason !== "error" && text) return done(() => resolve(text));
-        done(() => reject(new Error(thread.problem.peek()?.message ?? `${from.lane} wrote nothing.`)));
+        done(() => reject(new Error(thread.problem.peek()?.message ?? t("{0} wrote nothing.", from.lane))));
       });
       const removed = thread.queue.onDidRemove((item) => {
         if (item.from === from) done(() => resolve(undefined));
       });
       thread.submit([{ type: "text", text: REQUEST }], { from }).then(
-        (sent) => sent || done(() => reject(new Error(thread.problem.peek()?.message ?? `${thread.agentName} does not start.`))),
+        (sent) => sent || done(() => reject(new Error(thread.problem.peek()?.message ?? t("{0} does not start.", thread.agentName)))),
         (error: unknown) => done(() => reject(error as Error)),
       );
     });
   }
 
   private async keep(thread: AgentSession, lane: string, text: string): Promise<Handoff> {
-    const title = thread.title.peek() || "New Thread";
+    const title = thread.title.peek() || t("New Thread");
     const created = new Date();
     const by = lane === thread.agentName ? lane : `${lane} (${thread.agentName})`;
     const head = { title, by, created: created.toISOString(), folder: thread.folder, ...(await this.commitOf(thread)) };

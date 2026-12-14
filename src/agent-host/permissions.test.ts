@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { commandOf, commandPaths, operationOf, resolveTargets, type Boundary, type Operation, type Target } from "./operations";
 import { allowedBy, choicesOf, turnLabel, turnScope } from "./permissions";
+import { PROFILES } from "./profiles";
 import type { PermissionOption, ToolCall, ToolKind } from "./protocol/types";
 
 const links: Record<string, string> = { "/work/link": "/etc", "/tmp/ws": "/private/tmp/ws" };
@@ -100,6 +101,12 @@ describe("what an operation touches", () => {
 
   it.each([".git/config", "sub/.git/hooks/x", ".VSCode/settings.json", ".mcp.json", ".claude/settings.json", "x.code-workspace", ".github/workflows/ci.yml", "Library/Application Support/com.twominal.code/User/settings.json"])("guards %s", async (path) => {
     expect((await resolveTargets([path], boundary))[0].guarded).toBe(true);
+  });
+
+  it("guards what each of the agents that are offered reads from a folder, whichever of them writes there", async () => {
+    const folders = PROFILES.flatMap((profile) => profile.folders);
+    expect(PROFILES.filter((profile) => !profile.folders.length)).toEqual([]);
+    expect((await resolveTargets(folders.map((folder) => `sub/${folder}/settings`), boundary)).filter(({ guarded }) => !guarded)).toEqual([]);
   });
 
   it.each(["src/git.ts", ".gitignore", "claude/settings.json"])("does not guard %s", async (path) => {

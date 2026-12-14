@@ -234,7 +234,7 @@ Two Vim modes must not share an editor. **The extension host ([#11](https://gith
 
 **The protocol stays in `protocol/`.** `types.ts` describes a connection without a version, in the shape of ACP 2: a turn ends with an event. `connect.ts` agrees on a version, and `v1.ts` translates. A `v2.ts` goes next to it. Agents send more than the protocol has, so everything that comes in is read leniently (`read.ts`): what is unknown or malformed is left out, never an error. The official SDK is used for its types and in the tests; the app ships without it.
 
-**Nothing about one vendor in the code.** What differs is data in `profiles.ts`: which agents of the registry belong to the four profiles, and how each is made to ask. Models, efforts and modes are whatever the agent advertises.
+**Nothing about one vendor in the code.** What differs is data in `profiles.ts`: which agents of the registry belong to the four profiles, how each is made to ask, and which folders have its settings, which are guarded. `src/architecture.node.test.ts` finds the name of a vendor anywhere else in the code. Models, efforts and modes are whatever the agent advertises.
 
 **Who decides.** An agent has permission modes of its own, and some start in one that does not ask. So there are two sides:
 

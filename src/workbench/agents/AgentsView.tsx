@@ -2,8 +2,9 @@
 // one thread with its plan, transcript, what it asks and the box to write in.
 
 import { useEffect, useState } from "preact/hooks";
+import { PROFILES } from "../../agent-host/profiles";
 import type { AgentSession } from "../../agent-host/session";
-import { t } from "../../base/l10n";
+import { list, t } from "../../base/l10n";
 import { executeCommand } from "../commands";
 import { Codicon } from "../ui/labels";
 import { moveBetweenRows } from "../ui/rowKeys";
@@ -65,7 +66,7 @@ function ThreadList({ threads }: { threads: readonly AgentSession[] }) {
       <div class="view-empty">
         {folder ? (
           <>
-            <p>{ready ? t("Agents work in this folder and ask before they change something.") : t("Use Claude, Gemini, GPT, Grok and other agents here, with your own accounts.")}</p>
+            <p>{ready ? t("Agents work in this folder and ask before they change something.") : t("Use agents such as {0} here, with your own accounts.", list(PROFILES.map(({ name }) => name)))}</p>
             <p>
               <button class="button" data-autofocus onClick={() => (ready ? void newThread() : openAgentsPage())}>
                 {ready ? t("New Thread") : t("Choose an Agent")}

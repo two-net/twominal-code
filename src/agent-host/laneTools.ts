@@ -28,7 +28,7 @@ const TOOLS: readonly OwnTool[] = [
       "Sends a message to another lane: a question, or something for it to do. It does not see your conversation, so say all that it needs to know. Then end your turn: its answer comes to you by itself, as a message of its own. Use this if the user asks for it, or if you need something that only the other lane knows.",
     inputSchema: {
       type: "object",
-      properties: { lane: { type: "string", description: "The name of the lane, such as Claude-1. list_lanes has the names." }, message: { type: "string", description: "What to tell it." } },
+      properties: { lane: { type: "string", description: "The name of the lane, as list_lanes gives it." }, message: { type: "string", description: "What to tell it." } },
       required: ["lane", "message"],
       additionalProperties: false,
     },

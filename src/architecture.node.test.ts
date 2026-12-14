@@ -4,6 +4,7 @@
 // diagram in SRS.md comes first and docs/architecture.md with it.
 
 import { describe, expect, it } from "vitest";
+import { ASKING, PROFILES } from "./agent-host/profiles";
 import { native, program, textOf, using, type Source } from "./sources.node";
 
 const SRS = textOf("SRS.md");
@@ -134,14 +135,36 @@ describe("dependencies point one way (ARC-2)", () => {
   });
 });
 
+/** The names that a file imports from the typed client. */
+const fromIpc = (text: string): string[] => [...text.matchAll(/import \{([^}]*)\} from "[^"]*platform\/ipc"/g)].flatMap(([, names]) => names!.split(",").map((name) => name.trim().split(" as ")[0]!));
+
+/** Code alone. A "//" in an address stays, as it has no space before it. */
+const withoutComments = (text: string): string => text.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|\s)\/\/.*$/gm, "");
+
 describe("one way in for each kind of add-on (ARC-3)", () => {
   it("only the protocol folder knows the wire format (ACP-4)", () => {
     expect(using(program, /@agentclientprotocol\/sdk/).filter((name) => !name.startsWith("agent-host/protocol/"))).toEqual([]);
   });
-});
 
-/** The names that a file imports from the typed client. */
-const fromIpc = (text: string): string[] => [...text.matchAll(/import \{([^}]*)\} from "[^"]*platform\/ipc"/g)].flatMap(([, names]) => names!.split(",").map((name) => name.trim().split(" as ")[0]!));
+  it("one place starts agents, and one the program that runs extensions", () => {
+    const starting = (command: string) => program.filter(({ name, text }) => name !== "platform/ipc.ts" && fromIpc(text).includes(command)).map(({ name }) => name);
+    expect(starting("agentStart")).toEqual(["agent-host/agentProcess.ts"]);
+    expect(starting("extensionHostStart")).toEqual(["workbench/extensions/host/hostService.ts"]);
+  });
+
+  it("what differs between agents is data: no code names a vendor", () => {
+    const NAMES = /claude|gemini|gpt|grok|codex|antigravity|anthropic|openai|copilot/i;
+    /** Lines that are no code for a vendor. */
+    const ALLOWED = [
+      "agent-host/profiles.ts: ", // the data
+      'workbench/agents/chatCommands.ts: command("workbench.panel.chat.view.copilot.focus"', // what VS Code calls the command; extensions run it
+    ];
+    const named = [...program, ...native].flatMap(({ name, text }) => withoutComments(text).split("\n").filter((line) => NAMES.test(line)).map((line) => `${name}: ${line.trim()}`));
+    expect(named.filter((line) => !ALLOWED.some((one) => line.startsWith(one)))).toEqual([]);
+    // Each agent that is offered is one that the profiles know how to have ask.
+    expect(PROFILES.flatMap(({ agents }) => agents).filter((id) => !ASKING[id])).toEqual([]);
+  });
+});
 
 describe("one way to change files (ARC-4)", () => {
   const WRITERS = new Set(["writeFile", "writeTextFile", "deletePath", "rename", "copy", "mkdir"]);

@@ -13,13 +13,15 @@ export interface AgentProfile {
   name: string;
   /** The registry's agents for it, the preferred one first. */
   agents: readonly string[];
+  /** Where a folder has settings for it, which can run programs. No agent changes them without being asked about (SRS ACP-14). */
+  folders: readonly string[];
 }
 
 export const PROFILES: readonly AgentProfile[] = [
-  { id: "claude", name: "Claude", agents: ["claude-acp"] },
-  { id: "gemini", name: "Gemini", agents: ["antigravity-acp", "gemini"] },
-  { id: "gpt", name: "GPT", agents: ["codex-acp"] },
-  { id: "grok", name: "Grok", agents: ["grok-build"] },
+  { id: "claude", name: "Claude", agents: ["claude-acp"], folders: [".claude"] },
+  { id: "gemini", name: "Gemini", agents: ["antigravity-acp", "gemini"], folders: [".gemini", ".antigravity"] },
+  { id: "gpt", name: "GPT", agents: ["codex-acp"], folders: [".codex"] },
+  { id: "grok", name: "Grok", agents: ["grok-build"], folders: [".grok"] },
 ];
 
 /**

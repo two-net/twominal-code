@@ -4,6 +4,7 @@
 // is shown but nothing is decided by it.
 
 import { isEqualOrParent, join, relative, resolvePath } from "../base/paths";
+import { PROFILES } from "./profiles";
 import { object, text } from "./protocol/read";
 import type { ToolCall, ToolContent, ToolKind } from "./protocol/types";
 
@@ -41,7 +42,8 @@ export interface Boundary {
 
 // Names that make a file guarded, wherever in the workspace it is.
 const GUARDED_FOLDERS = new Set([
-  ".git", ".vscode", ".twominal", ".claude", ".codex", ".gemini", ".antigravity", ".grok", ".agents", ".cursor", ".zed", ".idea", ".husky", ".githooks", ".ssh", ".github",
+  ...PROFILES.flatMap(({ folders }) => folders),
+  ".git", ".vscode", ".twominal", ".agents", ".cursor", ".zed", ".idea", ".husky", ".githooks", ".ssh", ".github",
   // Where this app keeps its settings and what the user trusts, if the workspace is around it.
   "com.twominal.code",
 ]);

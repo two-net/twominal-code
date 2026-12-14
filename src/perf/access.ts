@@ -5,6 +5,7 @@
 
 import type { AxeResults } from "axe-core";
 import { monaco } from "../editor-core/monaco";
+import { join } from "../base/paths";
 import { writeFile } from "../platform/ipc";
 import { openHarness } from "../workbench/agents/harness/harnessService";
 import { openReview } from "../workbench/agents/review/reviewService";
@@ -147,8 +148,8 @@ const VIEWS: Record<string, View> = {
   "Agents page": { open: () => openAgentsPage(), root: EDITOR },
   Harness: { open: async () => (openHarness(), sleep(500)), root: EDITOR },
   "Review of changes": { open: () => openReview(agentHost().threads.peek()[0]!), root: EDITOR },
-  Notebook: { open: async () => (await editors.openFile(`${workspaceFolder()}/notes.ipynb`, { preview: false }), await there(".cell-status, .notebook-cell, [data-cell]").catch(() => undefined), sleep(1000)), root: EDITOR },
-  Picture: { open: async () => (await editors.openFile(`${workspaceFolder()}/picture.svg`, { preview: false }), sleep(500)), root: EDITOR },
+  Notebook: { open: async () => (await editors.openFile(join(workspaceFolder()!, "notes.ipynb"), { preview: false }), await there(".cell-status, .notebook-cell, [data-cell]").catch(() => undefined), sleep(1000)), root: EDITOR },
+  Picture: { open: async () => (await editors.openFile(join(workspaceFolder()!, "picture.svg"), { preview: false }), sleep(500)), root: EDITOR },
   "Text of a view": { open: () => openAsText({ name: "Output", text: "one\ntwo\n" }), root: EDITOR },
   Commands: { open: async () => (void run("workbench.action.showCommands"), there(".quick-input [role=option]")), root: ".quick-input", close: () => run("workbench.action.closeQuickOpen") },
   "Go to a file": { open: async () => (void quickInput.show("big"), there(".quick-input [role=option]")), root: ".quick-input", close: () => run("workbench.action.closeQuickOpen") },
@@ -353,8 +354,9 @@ function zoomed(root: HTMLElement): Finding[] {
   // Two side bars at their least can leave it less. Either can be closed.
   const bars = [...document.querySelectorAll(".part-sidebar")].filter(isSeen).length;
   if (area && area.width < EDITOR_MIN_WIDTH - 1 && innerWidth - ACTIVITY_BAR_WIDTH - bars * SIDEBAR_MIN >= EDITOR_MIN_WIDTH) found.push({ what: `The editor is only ${Math.round(area.width)} wide, in a window of ${innerWidth}`, where: EDITOR });
+  const edges = ({ left, top, right, bottom }: Pick<DOMRect, "left" | "top" | "right" | "bottom">) => [left, top, right, bottom].map(Math.round).join(" ");
   const { left, top, right, bottom } = root.getBoundingClientRect();
-  if (right > innerWidth + 1 || bottom > innerHeight + 1 || left < -1 || top < -1) found.push({ what: `It is beyond the edge of the window (${[left, top, right, bottom].map(Math.round).join(" ")} in ${innerWidth} × ${innerHeight})`, where: describe(root) });
+  if (right > innerWidth + 1 || bottom > innerHeight + 1 || left < -1 || top < -1) found.push({ what: `It is beyond the edge of the window (${edges(root.getBoundingClientRect())} in ${innerWidth} × ${innerHeight})`, where: describe(root) });
   for (const element of root.querySelectorAll<HTMLElement>(CONTROLS)) {
     if (!isSeen(element) || element.closest(".view-lines, .minimap, .xterm, [aria-hidden=true]") || element.matches(".inputarea, .native-edit-context")) continue;
     const rect = element.getBoundingClientRect();
@@ -368,7 +370,7 @@ function zoomed(root: HTMLElement): Finding[] {
     }
     const across = rect.left >= cut.right - 2 || rect.right <= cut.left + 2;
     const down = rect.top >= cut.bottom - 2 || rect.bottom <= cut.top + 2;
-    if ((across && !canScroll(element, true)) || (down && !canScroll(element, false))) found.push({ what: "It is out of sight, and nothing scrolls there", where: describe(element) });
+    if ((across && !canScroll(element, true)) || (down && !canScroll(element, false))) found.push({ what: `It is out of sight, and nothing scrolls there (${edges(rect)}, cut off at ${edges(cut)})`, where: describe(element) });
   }
   return [...found, ...cutOff(root)];
 }
@@ -400,7 +402,9 @@ const GIVEN = [
 /** What this check writes itself. */
 const SAID = ["A name", "It is taken", "Something is wrong", "Something takes long", "A test", "Try Again", "Access", "Run: all tests", "Output"];
 /** Names of keys, and Monaco's marks for its own texts. */
-const KEYS = /[⌃⌥⇧⌘](Enter|Tab|Space|Escape|Backspace|Delete|Home|End|PageUp|PageDown|F\d+|NumPad\d)|\b(Del|Enter|Tab|Space|Escape|Backspace|Delete|Home|End|PageUp|PageDown|F\d+)\b|［[^］]*］/g;
+const KEYS = /[⌃⌥⇧⌘](Enter|Tab|Space|Escape|Backspace|Delete|Home|End|PageUp|PageDown|F\d+|NumPad\d)|\b(Del|Enter|Tab|Space|Escape|Backspace|Delete|Home|End|PageUp|PageDown|(Up|Down|Left|Right)Arrow|NumPad\d|F\d+)\b|［[^］]*］/g;
+/** The system writes it, in its own way. */
+const TIMES = /\b\d{1,2}:\d\d(:\d\d)?(\s[AP]M\b)?/g;
 const MARKED = /⟦[^⟦⟧]*(?:⟦[^⟦⟧]*(?:⟦[^⟦⟧]*⟧[^⟦⟧]*)*⟧[^⟦⟧]*)*⟧/g;
 
 function texts(root: HTMLElement): Finding[] {
@@ -415,7 +419,7 @@ function texts(root: HTMLElement): Finding[] {
   const note = (text: string, where: string) => {
     let left = text.replace(MARKED, " ");
     for (const name of given) left = left.replaceAll(name, " ");
-    left = left.replace(KEYS, " ").replace(/https?:\/\/\S+|[~.]?\/[\w./@-]+|[\w./-]+\.(ts|json|ipynb|svg|txt)\b|\b[\w-]+(\.[\w-]+)+\b/g, " ").trim();
+    left = left.replace(KEYS, " ").replace(TIMES, " ").replace(/https?:\/\/\S+|\b[A-Za-z]:\\[\w.\\@-]*|[~.]?\/[\w./@-]+|[\w./-]+\.(ts|json|ipynb|svg|txt)\b|\b[\w-]+(\.[\w-]+)+\b/g, " ").trim();
     if (/[A-Za-z]{2}/.test(left) && !found.has(left)) found.set(left, where);
   };
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT);

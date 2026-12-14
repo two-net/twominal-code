@@ -40,6 +40,28 @@ export function spread(values: readonly number[]): Spread {
 
 // ---- Keys ----
 
+/** What Chromium has for an editor: its text goes there, and not into the element. */
+interface EditContext extends EventTarget {
+  readonly selectionStart: number;
+  readonly selectionEnd: number;
+  updateText(from: number, to: number, text: string): void;
+  updateSelection(from: number, to: number): void;
+}
+declare const TextUpdateEvent: new (type: string, init: object) => Event;
+
+/** Puts a text where the cursor is, as the web view does after a key. */
+function insert(target: Element, text: string): void {
+  const { editContext } = target as { editContext?: EditContext | null };
+  if (!editContext) return void document.execCommand("insertText", false, text);
+  if (text === "\n") return void target.dispatchEvent(new InputEvent("beforeinput", { inputType: "insertParagraph", bubbles: true, cancelable: true }));
+  const from = Math.min(editContext.selectionStart, editContext.selectionEnd);
+  const to = Math.max(editContext.selectionStart, editContext.selectionEnd);
+  const cursor = from + text.length;
+  editContext.updateText(from, to, text);
+  editContext.updateSelection(cursor, cursor);
+  editContext.dispatchEvent(new TextUpdateEvent("textupdate", { text, updateRangeStart: from, updateRangeEnd: to, selectionStart: cursor, selectionEnd: cursor }));
+}
+
 /** A key as the web view gives it: the event, and then the text goes into what has the focus. */
 function press(text: string): void {
   const target = document.activeElement ?? document.body;
@@ -50,7 +72,7 @@ function press(text: string): void {
     Object.defineProperty(made, "keyCode", { value: /^[\w\n ]$/.test(text) ? keyCode : 0 });
     return made;
   };
-  if (target.dispatchEvent(event("keydown"))) document.execCommand("insertText", false, text);
+  if (target.dispatchEvent(event("keydown"))) insert(target, text);
   target.dispatchEvent(event("keyup"));
 }
 

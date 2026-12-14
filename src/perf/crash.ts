@@ -2,11 +2,12 @@
 // user would, and asks the script (scripts/crash/run.mjs) to end something.
 // After that, the next page says what it has. The script judges.
 
-import { agentHost, openAgentsPage, openThreads } from "../workbench/agents/agentsService";
+import { agentHost, openAgentsPage, openThreads, showThread } from "../workbench/agents/agentsService";
 import { openHarness } from "../workbench/agents/harness/harnessService";
 import { executeCommand } from "../workbench/commands";
 import { saveFile } from "../workbench/editor/editorActions";
 import { searchExtensions } from "../workbench/extensions/ExtensionsView";
+import { installFromVsix } from "../workbench/extensions/extensionsService";
 import { extensionHost } from "../workbench/extensions/host/hostService";
 import { notificationList } from "../workbench/notifications/notifications";
 import { repositoryFor } from "../workbench/scm/scmService";
@@ -15,7 +16,8 @@ import { workspaceFolder } from "../workbench/workspace";
 import type { AgentSession } from "../agent-host/session";
 import { monaco } from "../editor-core/monaco";
 import { textFiles } from "../editor-core/textFiles";
-import { stat, writeFile } from "../platform/ipc";
+import { dirname, join } from "../base/paths";
+import { appQuit, extensionsSearch, stat, writeFile } from "../platform/ipc";
 import { sleep, until } from "./frames";
 
 export interface CrashTask {
@@ -126,8 +128,8 @@ async function page(task: CrashTask, open: Open): Promise<never> {
   throw new Error("The page did not end.");
 }
 
-/** The app has no network. Everything but the models of agents works, and each place for agents says so. */
-async function offline(_task: CrashTask, open: Open) {
+/** What everybody does: a change that the language's extension looks at, a command in a terminal, and a commit. */
+async function work(open: Open) {
   const editor = await open("a.ts");
   const model = editor.getModel()!;
   const file = textFiles.byUri(model.uri.toString())!;
@@ -139,12 +141,44 @@ async function offline(_task: CrashTask, open: Open) {
   const terminal = await createTerminal();
   await sleep(2500);
   terminal.sendText("echo $((40 + 2)) > terminal.txt", true);
-  const made = `${workspaceFolder()}/terminal.txt`;
+  const made = join(workspaceFolder()!, "terminal.txt");
   for (let i = 0; i < 100 && !(await stat(made).then(({ size }) => size > 0, () => false)); i++) await sleep(100);
 
   await until(() => repositoryFor(file.path!), "the repository is known");
-  const committed = await repositoryFor(file.path!)!.commit("Made offline", { all: true });
+  const committed = await repositoryFor(file.path!)!.commit("Made by the app", { all: true });
+  return { editor, terminal, committed };
+}
 
+/** What somebody does in a day, in the app as it is installed. The rest is for the next start. */
+async function day(task: CrashTask, open: Open) {
+  const { editor, terminal, committed } = await work(open);
+  const ended = new Promise<number | null>((done) => terminal.onExit(done));
+  terminal.sendText("exit", true);
+  const code = await Promise.race([ended, sleep(20_000).then(() => "still running")]);
+
+  await installFromVsix(join(dirname(task.result), "toy.vsix"));
+  const greeting = await executeCommand("toy.greet", "you");
+  // The registry is asked through the app's own connection, with the certificates of the system.
+  const registry = await extensionsSearch("", { sort: "downloadCount", offset: 0, size: 5 }).then(({ extensions }) => extensions.length, String);
+
+  const agents = agentHost();
+  await until(() => agents.catalog.entry("scripted"), "the agent is known");
+  const thread = agents.create("scripted", workspaceFolder()!);
+  await thread.submit([{ type: "text", text: "say hello" }]);
+  await until(() => ["idle", "error"].includes(thread.status.peek()), "the agent has answered");
+  showThread(thread);
+
+  await createTerminal();
+  editor.setPosition({ lineNumber: 1, column: 1 });
+  editor.trigger("keyboard", "type", { text: "// kept, and not saved" });
+  await sleep(2000);
+  await ask(task, "picture");
+  return { committed, code, greeting, registry, agent: thread.status.peek(), said: said() };
+}
+
+/** The app has no network. Everything but the models of agents works, and each place for agents says so. */
+async function offline(_task: CrashTask, open: Open) {
+  const { editor, committed } = await work(open);
   const notes: Record<string, string> = {};
   const note = async (place: string, selector: string) => {
     const found = () => document.querySelector(selector)?.textContent;
@@ -172,13 +206,15 @@ async function offline(_task: CrashTask, open: Open) {
   return { committed, agent: thread.status.peek(), notes };
 }
 
-const SCENARIOS: Record<string, (task: CrashTask, open: Open) => Promise<unknown>> = { typing, saving, look, host, agent, page, offline };
+const SCENARIOS: Record<string, (task: CrashTask, open: Open) => Promise<unknown>> = { typing, saving, look, host, agent, page, day, offline };
 
 /** Does what the folder's `perf.json` says, if that is a crash. The script ends the app. */
 export async function crash(task: CrashTask, open: Open): Promise<void> {
   const say = (result: object) => write(task.result, JSON.stringify(result));
   try {
     await say({ result: await SCENARIOS[task.scenario.replace("crash-", "")](task, open) });
+    // With something that is not saved, and without a question.
+    if (task.scenario === "crash-day") await appQuit();
   } catch (error) {
     await say({ error: error instanceof Error ? `${error.message}\n${error.stack}` : String(error) });
   }

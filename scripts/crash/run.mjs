@@ -11,13 +11,16 @@
 //
 // A power loss cannot be tried here: after a SIGKILL the system still writes
 // what it was given. Half a file is made by hand where one could be.
+//
+// Before that, `day` does what somebody does in a day, and quits. With
+// `TWOMINAL_APP` all of it uses an app that was installed.
 
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, truncateSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { AGENT, build, cache, clear, data, end, fresh, isWebKit, kill, logs, open, ours, processes, sleep, storageId } from "../perf/app.mjs";
-import { makeProject } from "../perf/data.mjs";
+import { AGENT, build, cache, canBeOffline, clear, data, end, fresh, keepTraces, kill, killed, logs, open, ours, pagesOf, picture, processes, sleep, spelled, storageId } from "../perf/app.mjs";
+import { makeProject, makeVsix } from "../perf/data.mjs";
 
 /** How long after a change it is in a backup at the latest, in milliseconds (src/editor-core/backups.ts), and what writing one may take. */
 const LIMIT = 5000;
@@ -75,14 +78,6 @@ async function look(how) {
   return answer();
 }
 
-/** The process of the app's page. Other apps have such processes, too: the system knows whose each is. */
-function pageOf(app) {
-  const all = processes().filter((one) => isWebKit(one) && one.program.endsWith("WebContent"));
-  const script = "import ctypes,sys\nf=ctypes.CDLL(None).responsibility_get_pid_responsible_for_pid\nprint(*[f(int(pid)) for pid in sys.argv[1:]])";
-  const owners = execFileSync("/usr/bin/python3", ["-I", "-c", script, ...all.map(({ pid }) => String(pid))], { encoding: "utf8" }).trim().split(" ").map(Number);
-  return all.filter((_, i) => owners[i] === app).map(({ pid }) => pid);
-}
-
 // ---- What ends ----
 
 /** The app, while somebody types without a pause. */
@@ -96,7 +91,7 @@ async function typing() {
     await until(count, "the page types");
     const seen = [];
     for (const last = Date.now() + after; Date.now() < last; await sleep(10)) if (count() > (seen.at(-1)?.count ?? 0)) seen.push({ count: count(), at: Date.now() });
-    kill(app);
+    await killed(app);
     const { files } = await look();
     const found = files.find(({ path }) => path === file);
     const kept = found?.dirty ? /x*$/.exec(found.line100)[0].length : 0;
@@ -122,7 +117,7 @@ async function saving() {
     await sleep(round * 130);
     // In half of them, when there is a backup: the file is about to be written, or is being written.
     if (round % 2) for (const last = Date.now() + 5000; !hasBackup() && Date.now() < last; );
-    kill(app);
+    await killed(app);
     const saved = count();
     await sleep(200);
     const behind = hasBackup();
@@ -149,7 +144,7 @@ async function host() {
   const app = await launch("host");
   for (let i = 0; i < 3; i++) {
     await until(() => read(asked), "the page asks for the end of the host", 120_000);
-    const hosts = processes().filter(({ parent, program }) => parent === app && program.endsWith("/node"));
+    const hosts = processes().filter(({ parent, program }) => parent === app && /[\\/]node(\.exe)?$/.test(program));
     check(hosts.length === 1, "There is not one extension host", hosts);
     kill(hosts[0].pid);
     rmSync(asked);
@@ -180,12 +175,18 @@ async function agent() {
 async function page() {
   const app = await launch("page");
   for (let i = 0; i < 3; i++) {
-    if (i === 0) await until(() => read(asked), "the page asks for its end", 120_000);
-    const pages = pageOf(app);
+    if (i === 0) {
+      await until(() => read(asked), "the page asks for its end", 120_000);
+      // The disk may be busy. The text was typed two seconds ago.
+      await until(hasBackup, "there is a backup", LIMIT + WRITING - 2000);
+    }
+    const pages = pagesOf(app);
     check(pages.length > 0, "The app has no page");
-    forget();
+    rmSync(result, { force: true });
     writeFileSync(join(project, "perf.json"), JSON.stringify(task("look")));
     for (const pid of pages) kill(pid);
+    // Not before: the page goes on when this is gone.
+    rmSync(asked, { force: true });
     if (i === 2) break;
     const { files, said } = await answer();
     const found = files.find(({ path }) => path === join(project, "src/changed.ts"));
@@ -210,36 +211,70 @@ async function windows() {
   await fresh(project, { "window.restoreWindows": "none" });
   const app = await launch("typing");
   await until(hasBackup, "there is a backup");
-  kill(app);
+  await killed(app);
   const { files } = await look({ opened: other });
   check(files.some(({ dirty, line100 }) => dirty && line100.endsWith("x")), "The window with the unsaved text is not back", files);
   return 'the window with unsaved text came back, with another folder named and "restoreWindows" off';
 }
 
-/** Everything, in an app that the system lets reach no other computer. */
-async function offline() {
-  project = join(cache, "offline");
+/** A small project of its own. Gives what runs Git there. */
+function smallProject(name) {
+  project = join(cache, name);
   rmSync(project, { recursive: true, force: true });
   mkdirSync(project);
-  project = realpathSync(project);
+  project = spelled(realpathSync(project));
   writeFileSync(join(project, "a.ts"), "export const one = 1;\n");
   const git = (...args) => execFileSync("git", ["-C", project, ...args], { encoding: "utf8" }).trim();
   git("init", "-q", "-b", "main");
-  for (const [name, value] of [["user.name", "Perf"], ["user.email", "perf@localhost"], ["commit.gpgsign", "false"], ["core.hooksPath", "/dev/null"]]) git("config", name, value);
+  for (const [name, value] of [["user.name", "Perf"], ["user.email", "perf@localhost"], ["commit.gpgsign", "false"], ["core.hooksPath", "/dev/null"], ["core.autocrlf", "false"]]) git("config", name, value);
   git("add", "-A");
   git("commit", "-q", "-m", "The project");
+  return git;
+}
+/** What `work` in src/perf/crash.ts leaves behind. */
+function checkWork(git, committed) {
+  check(readFileSync(join(project, "a.ts"), "utf8").includes("const two"), "The file was not saved");
+  // Windows PowerShell writes UTF-16.
+  const bytes = readFileSync(join(project, "terminal.txt"));
+  check(bytes.toString(bytes[0] === 0xff ? "utf16le" : "utf8").replace(/^\ufeff/, "").trim() === "42", "The terminal does not work");
+  check(committed && git("log", "-1", "--format=%s") === "Made by the app", "Nothing was committed");
+}
+
+/** A day's work, in an app that `twc` starts and the user quits. */
+async function day() {
+  const git = smallProject("day");
+  makeVsix(join(cache, "toy.vsix"));
+  await fresh(project);
+  await launch("day", { twc: true });
+  await until(() => read(asked), "the page has worked", 240_000);
+  picture("day");
+  rmSync(asked);
+  const { committed, code, greeting, registry, agent: status, said } = await answer();
+  checkWork(git, committed);
+  check(code === 0, "The terminal did not say that its shell has ended", code);
+  check(greeting === `Hello you, from ${process.platform}`, "The extension does not work", { greeting, said });
+  check(registry === 5, "The registry of extensions does not answer", registry);
+  check(status === "idle", "The agent does not work", status);
+  await until(() => !ours().length, "the app has quit");
+  const { files } = await look({ twc: true });
+  check(files.some(({ path, dirty, first }) => path === join(project, "a.ts") && dirty && first.startsWith("// kept, and not saved")), "What was not saved is not back", files);
+  picture("day-after");
+  return "a file, a terminal, Git, an extension, the registry and an agent work, and what was not saved came back after quitting";
+}
+
+/** Everything, in an app that the system lets reach no other computer. */
+async function offline() {
+  const git = smallProject("offline");
   await fresh(project);
   await launch("offline", { offline: true });
   const { committed, agent: status, notes } = await answer();
-  check(readFileSync(join(project, "a.ts"), "utf8").includes("const two"), "The file was not saved");
-  check(read(join(project, "terminal.txt")).trim() === "42", "The terminal does not work");
-  check(committed && git("log", "-1", "--format=%s") === "Made offline", "Nothing was committed");
+  checkWork(git, committed);
   check(status === "idle", "An agent that needs no network does not work", status);
   for (const [place, note] of Object.entries(notes)) check(note.startsWith("You are offline."), `${place} does not say that there is no network`, note);
   return `editing, a terminal, Git, extensions and an agent on this computer work, and ${Object.keys(notes).length} places say that there is no network`;
 }
 
-const ALL = { typing, saving, host, agent, page, windows, offline };
+const ALL = { day, typing, saving, host, agent, page, windows, ...(canBeOffline && { offline }) };
 const unknown = named.filter((name) => !ALL[name]);
 if (unknown.length) throw new Error(`There is no ${unknown.join(", ")}. There are ${Object.keys(ALL).join(", ")}.`);
 
@@ -256,11 +291,12 @@ try {
     } catch (error) {
       failed = true;
       console.log(`FAILED. ${error.message}`);
+      keepTraces(name);
     }
   }
 } finally {
   await end();
   forget();
-  clear(["Application Support", "Caches", "WebKit"]);
+  clear({ keepLogs: true });
 }
 process.exit(failed ? 1 : 0);

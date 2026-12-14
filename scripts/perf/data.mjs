@@ -4,8 +4,10 @@
 import { execFileSync } from "node:child_process";
 import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, extname, join } from "node:path";
+import { crc32 } from "node:zlib";
 import { fileURLToPath } from "node:url";
 import { fetchVsix, key } from "../compat/download.mjs";
+import { spelled } from "./app.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, "../..");
@@ -67,6 +69,7 @@ export function makeProject(cache) {
     for (let n = 1; n <= 3000; n++) writeFileSync(join(folder, `many/file-${n}.ts`), `export const value${n} = ${n};\n`);
     writeFileSync(join(folder, "large.log"), log(50_000_000));
     git("init", "-q", "-b", "main");
+    git("config", "core.autocrlf", "false");
     git("add", "-A");
     git("commit", "-q", "-m", "The project");
     writeFileSync(join(folder, ".git/made"), "");
@@ -77,7 +80,7 @@ export function makeProject(cache) {
   const change = (file, every) => writeFileSync(join(folder, file), source(10_000).split("\n").map((line, n) => (n % every === every - 1 ? `${line} // ${n}` : line)).join("\n"));
   change("src/big.ts", 250);
   change("src/changed.ts", 3);
-  return realpathSync(folder);
+  return spelled(realpathSync(folder));
 }
 
 /** The log of a thread with `count` entries (src/agent-host/transcript.ts). */
@@ -99,6 +102,40 @@ export function transcript(count) {
     else add({ type: "agent", parts: [{ type: "text", text: `**Part ${n}** calls \`collect${n}\` twice:\n\n- once when it opens\n- once for each change\n\n\`\`\`ts\n${n % 3 ? code : code.slice(0, 200)}\n\`\`\`\n\nOnly the first one waits, so the list can be empty. ${"I will change the second caller and run the tests again. ".repeat(1 + (n % 4))}` }] });
   }
   return `${records.map((record) => JSON.stringify(record)).join("\n")}\n`;
+}
+
+/** An extension with a program, as a VSIX file: a zip archive whose files are not made smaller. */
+export function makeVsix(file) {
+  const manifest = { name: "toy", publisher: "perf", version: "1.0.0", displayName: "Toy", engines: { vscode: "^1.80.0" }, main: "./main.js", activationEvents: ["onCommand:toy.greet"], contributes: { commands: [{ command: "toy.greet", title: "Greet" }] } };
+  const program = 'const vscode = require("vscode");\nexports.activate = ({ subscriptions }) => subscriptions.push(vscode.commands.registerCommand("toy.greet", (name) => `Hello ${name}, from ${process.platform}`));\n';
+  const files = { "extension.vsixmanifest": "<PackageManifest/>", "extension/package.json": JSON.stringify(manifest), "extension/main.js": program };
+  const parts = [];
+  const list = [];
+  let at = 0;
+  for (const [name, text] of Object.entries(files)) {
+    const [path, bytes] = [Buffer.from(name), Buffer.from(text)];
+    // What both headers have: version, flags, method, time, date, checksum, size in the file and outside, length of the name and of the rest.
+    const common = Buffer.alloc(26);
+    common.writeUInt16LE(20, 0);
+    common.writeUInt16LE(0x21, 8);
+    common.writeUInt32LE(crc32(bytes), 10);
+    common.writeUInt32LE(bytes.length, 14);
+    common.writeUInt32LE(bytes.length, 18);
+    common.writeUInt16LE(path.length, 22);
+    const place = Buffer.alloc(14);
+    place.writeUInt32LE(at, 10);
+    const local = Buffer.concat([Buffer.from("PK\x03\x04"), common, path, bytes]);
+    parts.push(local);
+    list.push(Buffer.concat([Buffer.from("PK\x01\x02\x14\0"), common, place, path]));
+    at += local.length;
+  }
+  const directory = Buffer.concat(list);
+  const end = Buffer.alloc(18);
+  end.writeUInt16LE(list.length, 4);
+  end.writeUInt16LE(list.length, 6);
+  end.writeUInt32LE(directory.length, 8);
+  end.writeUInt32LE(at, 12);
+  writeFileSync(file, Buffer.concat([...parts, directory, Buffer.from("PK\x05\x06"), end]));
 }
 
 /** Files that are only read. Nothing else of an extension is kept, so that no program of it is left. */
@@ -126,7 +163,8 @@ export async function makeExtensions(cache, count) {
     const { file } = await fetchVsix(one.id, one.version);
     const unpacked = mkdtempSync(join(cache, "unpack-"));
     try {
-      execFileSync("/usr/bin/unzip", ["-q", "-o", file, "extension/*", "-d", unpacked], { stdio: ["ignore", "ignore", "inherit"], maxBuffer: 2 ** 28 });
+      const [program, ...args] = process.platform === "win32" ? [join(process.env.SystemRoot, "System32/tar.exe"), "-xf", file, "-C", unpacked, "extension"] : ["unzip", "-q", "-o", file, "extension/*", "-d", unpacked];
+      execFileSync(program, args, { stdio: ["ignore", "ignore", "inherit"], maxBuffer: 2 ** 28 });
       const from = join(unpacked, "extension");
       const to = join(folder, name(one));
       cpSync(from, to, { recursive: true, verbatimSymlinks: true, filter: keeps });
@@ -147,7 +185,8 @@ export async function makeExtensions(cache, count) {
 }
 
 function keeps(path) {
-  if (/\/node_modules(\/|$)/.test(path.slice(path.lastIndexOf("/extension/")))) return false;
+  const inside = path.replaceAll("\\", "/");
+  if (/\/node_modules(\/|$)/.test(inside.slice(inside.lastIndexOf("/extension/")))) return false;
   const found = lstatSync(path);
   return found.isDirectory() || (found.isFile() && PLAIN.has(extname(path).toLowerCase()));
 }

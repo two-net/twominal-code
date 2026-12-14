@@ -20,7 +20,8 @@ use std::sync::Mutex;
 
 use serde::Serialize;
 use tauri::{
-    AppHandle, Emitter, Manager, Runtime, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder,
+    AppHandle, Emitter, LogicalSize, Manager, Runtime, State, WebviewUrl, WebviewWindow,
+    WebviewWindowBuilder,
 };
 
 use crate::appearance;
@@ -815,12 +816,23 @@ fn build_window<R: Runtime>(
         .on_navigation(|url| url.scheme() != "file");
     if let Some(bounds) = frame.bounds {
         builder = builder.inner_size(bounds.width.max(640.0), bounds.height.max(400.0));
-        // A frame no longer on screen keeps its size but not its place.
-        if bounds.x.is_finite() && bounds.y.is_finite() {
-            builder = builder.position(bounds.x, bounds.y);
-        }
     }
+    let place = frame
+        .bounds
+        .filter(|bounds| bounds.x.is_finite() && bounds.y.is_finite());
+    builder = match place {
+        Some(WindowBounds { x, y, .. }) => builder.position(x, y),
+        // A new one, or its place is no longer on a screen. Many laptops with
+        // Windows have less than 800 points from top to bottom. The margin is
+        // for the system, which does not put a window into the very corner,
+        // and for the menu bar.
+        None => builder.prevent_overflow_with_margin(LogicalSize::new(40.0, 40.0)),
+    };
     let window = builder.build()?;
+    #[cfg(windows)]
+    if place.is_none() {
+        keep_in_sight(&window)?;
+    }
     #[cfg(target_os = "linux")]
     crate::menu::page_first(&window)?;
     #[cfg(not(target_os = "macos"))]
@@ -848,6 +860,35 @@ fn build_window<R: Runtime>(
     // Its frame is in the session from the start, not only once it moves.
     frame_changed(&window.as_ref().window());
     window.set_focus()
+}
+
+/// Windows puts a new window a little below the last one, also if its lower
+/// end is then behind the taskbar.
+#[cfg(windows)]
+fn keep_in_sight<R: Runtime>(window: &WebviewWindow<R>) -> tauri::Result<()> {
+    let Some(screen) = window.current_monitor()? else {
+        return Ok(());
+    };
+    let (room, at, size) = (
+        screen.work_area(),
+        window.outer_position()?,
+        window.outer_size()?,
+    );
+    let to = tauri::PhysicalPosition::new(
+        within(at.x, size.width, room.position.x, room.size.width),
+        within(at.y, size.height, room.position.y, room.size.height),
+    );
+    if to != at {
+        window.set_position(to)?;
+    }
+    Ok(())
+}
+
+/// Where something of `size` begins that should begin `at`, so that it ends
+/// in the `room` that starts at `from`. If it is too large, its end is cut off.
+#[cfg(any(windows, test))]
+fn within(at: i32, size: u32, from: i32, room: u32) -> i32 {
+    at.min(from + room as i32 - size as i32).max(from)
 }
 
 fn window_title<R: Runtime>(app: &AppHandle<R>, target: &Target) -> String {
@@ -907,6 +948,16 @@ fn describe(path: &Path) -> Target {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_new_window_ends_within_the_screen() {
+        assert_eq!(within(78, 600, 0, 720), 78);
+        assert_eq!(within(78, 708, 0, 720), 12);
+        assert_eq!(within(78, 800, 0, 720), 0);
+        // On a second screen, to the left and with a bar at its top.
+        assert_eq!(within(-900, 1000, -1024, 1024), -1000);
+        assert_eq!(within(10, 500, 40, 728), 40);
+    }
 
     #[test]
     fn the_zoom_has_limits() {

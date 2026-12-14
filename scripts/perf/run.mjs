@@ -16,10 +16,11 @@
 
 import { execFileSync, spawn } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { cpus, release, totalmem } from "node:os";
+import { cpus, totalmem } from "node:os";
 import { join } from "node:path";
-import { binary, build, cache, clear, data, end, fresh as freshApp, isWebKit, logs, open, ours, processes, root, sleep, storageId } from "./app.mjs";
+import { build, cache, clear, data, end, fresh as freshApp, isOurs, isWebKit, logs, open, ours, processes, root, sleep, storageId } from "./app.mjs";
 import { makeExtensions, makeProject, transcript } from "./data.mjs";
+import { thisComputer } from "./computer.mjs";
 import { BY_HAND, report } from "./report.mjs";
 
 const resultsFile = join(cache, "results.json");
@@ -38,6 +39,7 @@ const times = timesAt >= 0 ? Number(args.splice(timesAt, 2)[1]) : 1;
 const settingsAt = args.indexOf("--settings");
 const ownSettings = settingsAt >= 0 ? JSON.parse(args.splice(settingsAt, 2)[1]) : {};
 const [noBuild, docs, purge] = ["--no-build", "--docs", "--purge"].map(option);
+if (purge && process.platform === "win32") throw new Error("Windows has nothing that empties its file cache. Leave out --purge.");
 const ALL = ["start", "start-extensions", "typing", "scrolling", "animations", "lanes", "large", "idle"];
 const wanted = args.length ? args : ALL;
 const unknown = wanted.filter((name) => !ALL.includes(name));
@@ -99,7 +101,7 @@ async function starts(extensions) {
   if (purge) {
     const cold = [];
     for (let i = 0; i < 3; i++) {
-      execFileSync("sudo", ["purge"], { stdio: "inherit" });
+      execFileSync("sudo", computer.purge, { stdio: "inherit" });
       await sleep(3000);
       const { launchedAt, started } = await launch("start");
       cold.push(started.drawnAt - launchedAt);
@@ -119,7 +121,7 @@ async function idle() {
     await sleep(REST * 1000);
     const belongs = () => {
       const all = processes();
-      const found = new Map(all.filter((one) => one.program === binary || (isWebKit(one) && !before.has(one.pid))).map((one) => [one.pid, one]));
+      const found = new Map(all.filter((one) => isOurs(one) || (isWebKit(one) && !before.has(one.pid))).map((one) => [one.pid, one]));
       for (let more = true; more; ) {
         more = false;
         for (const one of all) {
@@ -135,7 +137,7 @@ async function idle() {
     await sleep(IDLE * 1000);
     const last = belongs();
     const passed = (Date.now() - from) / 1000;
-    const each = [...last.values()].map(({ pid, time, program }) => ({ program: program.split("/").at(-1), percent: ((time - (first.get(pid)?.time ?? 0)) / passed) * 100 }));
+    const each = [...last.values()].map(({ pid, time, program }) => ({ program: program.split(/[\\/]/).at(-1), percent: ((time - (first.get(pid)?.time ?? 0)) / passed) * 100 }));
     const rest = existsSync(join(cache, "result.json.rest")) ? readFileSync(join(cache, "result.json.rest"), "utf8").split("\n") : [];
     return { result: { rest, percent: each.reduce((sum, { percent }) => sum + percent, 0), each: each.sort((a, b) => b.percent - a.percent) } };
   });
@@ -156,18 +158,18 @@ const RUN = {
 
 build(noBuild);
 
-const power = execFileSync("pmset", ["-g", "batt"], { encoding: "utf8" });
-if (!power.includes("AC Power")) console.warn("This computer runs on its battery, which can make it slower.");
+const computer = thisComputer();
+if (computer.onBattery) console.warn("This computer runs on its battery, which can make it slower.");
 const machine = {
-  model: execFileSync("sysctl", ["-n", "hw.model"], { encoding: "utf8" }).trim(),
-  processor: cpus()[0].model,
+  model: computer.model,
+  processor: cpus()[0].model.trim(),
   memory: Math.round(totalmem() / 2 ** 30),
-  system: `macOS ${execFileSync("sw_vers", ["-productVersion"], { encoding: "utf8" }).trim()} (Darwin ${release()})`,
+  system: computer.system,
   commit: execFileSync("git", ["-C", root, "describe", "--always", "--dirty"], { encoding: "utf8" }).trim(),
 };
 
 // Nobody touches the computer meanwhile, and a window on a display that is off draws nothing.
-const awake = spawn("caffeinate", ["-disu", "-w", String(process.pid)], { stdio: "ignore" });
+const awake = computer.stayAwake && spawn(computer.stayAwake[0], computer.stayAwake.slice(1), { stdio: "ignore" }).on("error", () => console.warn("This computer may turn its display off meanwhile."));
 
 const results = {};
 let failed = false;
@@ -185,9 +187,9 @@ try {
     }
   }
 } finally {
-  awake.kill();
+  awake?.kill();
   await end();
-  clear(["Application Support", "Caches", "WebKit"]);
+  clear({ keepLogs: true });
 }
 // What was measured before stays for the scenarios that were left out.
 const known = existsSync(resultsFile) ? JSON.parse(readFileSync(resultsFile, "utf8")) : {};

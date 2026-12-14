@@ -5,6 +5,8 @@
 
 import { effect } from "@preact/signals";
 import { isResting } from "../base/motion";
+import { isWindows } from "../base/os";
+import { join } from "../base/paths";
 import { monaco } from "../editor-core/monaco";
 import { appQuit, readTextFile, stat, writeFile } from "../platform/ipc";
 import { addLane, openAsLane } from "../workbench/agents/harness/harnessService";
@@ -40,7 +42,9 @@ for (const name of total) seen.set(name, (seen.get(name) ?? 0) + 1);
 return { first: total[0], last: total[total.length - 1], size: seen.size };
 `;
 
-const file = (path: string) => `${workspaceFolder()}/${path}`;
+const file = (path: string) => join(workspaceFolder()!, path);
+/** Has a terminal write this many lines. */
+const printed = (count: number) => (isWindows() ? `1..${count} | % { "line $_ of a long output => with != some <= ligatures" }` : `seq -f 'line %g of a long output => with != some <= ligatures' 1 ${count}`);
 const run = (command: string, ...args: unknown[]) => executeCommand(command, ...args);
 
 async function open(path: string, line = 1): Promise<monaco.editor.ICodeEditor> {
@@ -84,7 +88,7 @@ async function scrolling(thread: string): Promise<Record<string, Frames>> {
 
   const terminal = await createTerminal();
   await sleep(2500);
-  terminal.sendText("seq -f 'line %g of a long output => with != some <= ligatures' 1 5000", true);
+  terminal.sendText(printed(5000), true);
   await sleep(3000);
   const { buffer } = (terminal as unknown as { xterm: { buffer: { active: { viewportY: number } } } }).xterm;
   const screen = terminal.element.querySelector(".xterm-screen")!;
@@ -95,7 +99,7 @@ async function scrolling(thread: string): Promise<Record<string, Frames>> {
     moved ||= buffer.active.viewportY !== from;
   });
   if (!moved) throw new Error("The terminal did not scroll.");
-  terminal.sendText("seq -f 'line %g of a long output => with != some <= ligatures' 1 400000", true);
+  terminal.sendText(printed(400_000), true);
   result.terminalOutput = await during(5000, () => undefined);
   terminal.sendData("\x03");
   await run("workbench.action.togglePanel");
@@ -167,7 +171,9 @@ async function large(): Promise<unknown> {
   editor.revealLineInCenter(line);
   editor.focus();
   await sleep(1000);
+  const before = model.getVersionId();
   const typed = await type(CODE.slice(0, 220));
+  if (model.getVersionId() < before + 220) throw new Error("The keys did not arrive in the large file.");
   const scrolled = await during(4000, (elapsed) => wheel(editor.getDomNode()!.querySelector(".view-lines")!, 90 * thereAndBack(elapsed, 2000)));
   await sleep(3000);
   const { activeInput } = editors;
@@ -260,7 +266,7 @@ const SCENARIOS: Record<string, (task: Task) => Promise<unknown>> = {
 /** Does what the folder's `perf.json` says. */
 export async function measure(started: Started): Promise<void> {
   const folder = workspaceFolder();
-  const text = folder && (await readTextFile(`${folder}/perf.json`));
+  const text = folder && (await readTextFile(join(folder, "perf.json")));
   if (!text) return;
   const task = JSON.parse(text) as Task;
   if (task.scenario.startsWith("crash-")) return crash(task, open);

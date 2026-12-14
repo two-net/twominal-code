@@ -18,6 +18,8 @@ env:
   RUST: 1.100.0
   # What Tauri needs on Linux, and shells for the tests.
   LINUX_PACKAGES: libwebkit2gtk-4.1-dev librsvg2-dev libdbus-1-dev libssl-dev xdg-utils zsh fish
+  # A screen for the app, with windows, a bus, and something that takes pictures.
+  SCREEN_PACKAGES: xvfb xauth openbox dbus at-spi2-core imagemagick fonts-dejavu-core adwaita-icon-theme rpm file
 
 jobs:
   window:
@@ -80,3 +82,107 @@ jobs:
         if: ${{ !cancelled() }}
       - run: cargo test
         if: ${{ !cancelled() }}
+
+  # The app as somebody has it who installs it: from the package, started with
+  # `twc`, and used (scripts/crash/run.mjs, scripts/access/run.mjs).
+  app:
+    name: App (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-24.04, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    env:
+      TWOMINAL_PICTURES: ${{ github.workspace }}/pictures
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - name: Packages (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends $LINUX_PACKAGES $SCREEN_PACKAGES
+      - name: Rust
+        shell: bash
+        run: rustup toolchain install "$RUST" --profile minimal && rustup default "$RUST"
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: src-tauri
+      - run: npm ci
+
+      # With what plays the user (src/perf/), under a name and with folders of its own.
+      - name: Build the packages to try
+        run: npm run tauri -- build --config scripts/perf/tauri.json
+        env:
+          VITE_PERF: 1
+      - name: Install (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          hdiutil attach -nobrowse -mountpoint "$RUNNER_TEMP/dmg" src-tauri/target/release/bundle/dmg/*.dmg
+          cp -R "$RUNNER_TEMP/dmg/Twominal Code Perf.app" /Applications/
+          hdiutil detach "$RUNNER_TEMP/dmg"
+          echo "TWOMINAL_APP=/Applications/Twominal Code Perf.app/Contents/MacOS/twominal-code" >> "$GITHUB_ENV"
+      - name: Install (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get install -y ./src-tauri/target/release/bundle/deb/*.deb
+          echo "TWOMINAL_APP=/usr/bin/twominal-code" >> "$GITHUB_ENV"
+          # For the run without a network.
+          sudo sysctl kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Install (Windows)
+        if: runner.os == 'Windows'
+        run: |
+          $setup = Get-ChildItem src-tauri/target/release/bundle/nsis/*-setup.exe
+          $ended = Start-Process $setup /S -Wait -PassThru
+          if ($ended.ExitCode) { throw "The installer ended with $($ended.ExitCode)" }
+          $app = "$env:LOCALAPPDATA\Twominal Code Perf\twominal-code.exe"
+          if (!(Test-Path $app)) { throw "There is no $app" }
+          "TWOMINAL_APP=$app" >> $env:GITHUB_ENV
+
+      - name: Use it
+        shell: bash
+        run: ${{ runner.os == 'Linux' && 'scripts/on-a-screen.sh' || '' }} npm run crash -- --no-build
+      - name: Look at each view
+        if: ${{ !cancelled() && env.TWOMINAL_APP }}
+        shell: bash
+        run: ${{ runner.os == 'Linux' && 'scripts/on-a-screen.sh' || '' }} npm run access -- --no-build
+
+      - name: Uninstall (Windows)
+        if: ${{ !cancelled() && runner.os == 'Windows' && env.TWOMINAL_APP }}
+        run: |
+          $folder = Split-Path $env:TWOMINAL_APP
+          # What src-tauri/installer/windows.nsh has registered.
+          function Registered { Get-ChildItem HKCU:\Software\Classes -Recurse -ErrorAction SilentlyContinue | Where-Object { "$($_.Name) $($_.Property)" -like "*com.twominal.code.perf*" } }
+          $before = @(Registered).Count
+          if ($before -lt 100) { throw "Only $before places in the registry name the app" }
+          # It goes on in a copy of itself, which nobody can wait for.
+          Start-Process "$folder\uninstall.exe" /S -Wait
+          for ($i = 0; $i -lt 60 -and ((Test-Path $folder) -or (Registered)); $i++) { Start-Sleep 1 }
+          if (Test-Path $folder) { throw "There is still $folder" }
+          if (Registered) { throw "Still registered: $(Registered)" }
+          "$before places in the registry are gone, and so is the folder."
+
+      - name: Build the installers
+        if: ${{ !cancelled() }}
+        run: npm run tauri -- build
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: pictures-${{ matrix.os }}
+          path: pictures
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: installers-${{ matrix.os }}
+          path: |
+            src-tauri/target/release/bundle/dmg/Twominal Code_*.dmg
+            src-tauri/target/release/bundle/nsis/Twominal Code_*.exe
+            src-tauri/target/release/bundle/deb/Twominal Code_*.deb
+            src-tauri/target/release/bundle/rpm/Twominal Code-*.rpm
+            src-tauri/target/release/bundle/appimage/Twominal Code_*.AppImage
+          if-no-files-found: error

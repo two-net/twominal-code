@@ -249,15 +249,16 @@ async function day() {
   await until(() => read(asked), "the page has worked", 240_000);
   picture("day");
   rmSync(asked);
-  const { committed, code, greeting, registry, agent: status, said } = await answer();
+  const { committed, code, greeting, registry, agent: status, size, said } = await answer();
   checkWork(git, committed);
   check(code === 0, "The terminal did not say that its shell has ended", code);
   check(greeting === `Hello you, from ${process.platform}`, "The extension does not work", { greeting, said });
   check(registry === 5, "The registry of extensions does not answer", registry);
   check(status === "idle", "The agent does not work", status);
   await until(() => !ours().length, "the app has quit");
-  const { files } = await look({ twc: true });
+  const { files, size: then } = await look({ twc: true });
   check(files.some(({ path, dirty, first }) => path === join(project, "a.ts") && dirty && first.startsWith("// kept, and not saved")), "What was not saved is not back", files);
+  check(then === size, "The window has another size than before", { before: size, then });
   picture("day-after");
   return "a file, a terminal, Git, an extension, the registry and an agent work, and what was not saved came back after quitting";
 }

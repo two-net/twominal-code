@@ -801,10 +801,16 @@ fn build_window<R: Runtime>(
     frame: Frame,
 ) -> tauri::Result<()> {
     let splash = app.state::<WindowRegistry>().take_splash();
+    let size = match frame.bounds {
+        Some(WindowBounds { width, height, .. }) => {
+            LogicalSize::new(width.max(640.0), height.max(400.0))
+        }
+        None => LogicalSize::new(1200.0, 800.0),
+    };
     let mut builder = WebviewWindowBuilder::new(app, label, WebviewUrl::App("index.html".into()))
         .initialization_script(splash::start_script(app, splash))
         .title(title)
-        .inner_size(1200.0, 800.0)
+        .inner_size(size.width, size.height)
         .min_inner_size(640.0, 400.0)
         // Tauri's handler takes every drag on macOS, so the page never saw a
         // tab or explorer drag. The workbench's own HTML5 drag and drop needs it off.
@@ -814,9 +820,6 @@ fn build_window<R: Runtime>(
         // A web view loads a file that is dropped on it in place of the
         // workbench. The page refuses that, and this holds if it fails to.
         .on_navigation(|url| url.scheme() != "file");
-    if let Some(bounds) = frame.bounds {
-        builder = builder.inner_size(bounds.width.max(640.0), bounds.height.max(400.0));
-    }
     let place = frame
         .bounds
         .filter(|bounds| bounds.x.is_finite() && bounds.y.is_finite());
@@ -830,8 +833,11 @@ fn build_window<R: Runtime>(
     };
     let window = builder.build()?;
     #[cfg(windows)]
-    if place.is_none() {
-        keep_in_sight(&window)?;
+    match place {
+        // The menu bar comes after the size above, and takes its height from
+        // the page. A window would be lower by that with each start.
+        Some(_) => window.set_size(size)?,
+        None => keep_in_sight(&window)?,
     }
     #[cfg(target_os = "linux")]
     crate::menu::page_first(&window)?;

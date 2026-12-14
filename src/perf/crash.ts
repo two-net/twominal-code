@@ -30,6 +30,8 @@ type Open = (path: string, line?: number) => Promise<monaco.editor.ICodeEditor>;
 const utf8 = new TextEncoder();
 const write = (path: string, text: string) => writeFile(path, utf8.encode(text));
 const said = () => notificationList.peek().map(({ message }) => message);
+/** Of the page: what is left of the window without its frame and menu bar. */
+const size = () => `${innerWidth} × ${innerHeight}`;
 
 /** Has the script end something, and goes on when it has. */
 async function ask(task: CrashTask, what: string): Promise<void> {
@@ -73,7 +75,7 @@ async function look() {
     const end = text.indexOf("\n");
     return { path: file.path, dirty: file.dirty.peek(), line100: file.model.getLineCount() >= 100 ? file.model.getLineContent(100) : "", first: text.slice(0, end), rest: await hash(text.slice(end)) };
   });
-  return { files: await Promise.all(files), said: said() };
+  return { files: await Promise.all(files), size: size(), said: said() };
 }
 
 /** The extension host ends three times. The window goes on, and the user starts it again. */
@@ -173,7 +175,7 @@ async function day(task: CrashTask, open: Open) {
   editor.trigger("keyboard", "type", { text: "// kept, and not saved" });
   await sleep(2000);
   await ask(task, "picture");
-  return { committed, code, greeting, registry, agent: thread.status.peek(), said: said() };
+  return { committed, code, greeting, registry, agent: thread.status.peek(), size: size(), said: said() };
 }
 
 /** The app has no network. Everything but the models of agents works, and each place for agents says so. */

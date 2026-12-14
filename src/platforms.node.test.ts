@@ -96,7 +96,7 @@ const NATIVE: Record<string, string> = {
   "shell_command/mod.rs": "how a command gets on the PATH",
   "terminal.rs": RUNNING,
   "terminal/shell.rs": RUNNING,
-  "workspace_windows.rs": "what a window needs from its web view; Windows puts a new one where its end may be out of sight",
+  "workspace_windows.rs": "what a window needs from its web view; Windows puts a new one where its end may be out of sight, and takes the menu bar from its height",
 };
 
 const ASKS = /\bisMac\(\)|\bisWindows\(\)|\bos\(\)|process\.platform/;

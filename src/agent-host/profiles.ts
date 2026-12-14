@@ -44,7 +44,7 @@ export interface Asking {
    * rules that allow things. All of that can run programs as soon as a session
    * opens, so in a workspace that is not trusted the agent must leave it alone
    * (SRS SEC-2). Without this the user is asked before the agent starts.
-   * Write one only after trying it with the real agent, as docs/architecture.md
+   * Write one only after trying it with the real agent, as docs/agents.md
    * says. `env` is what the agent would be started with.
    */
   untrusted?(folders: readonly string[], env: Readonly<Record<string, string>>): Untrusted;

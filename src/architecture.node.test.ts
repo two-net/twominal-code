@@ -3,9 +3,11 @@
 // likely taken a shortcut; if the architecture is what has to change, the
 // diagram in SRS.md comes first and docs/architecture.md with it.
 
+import { existsSync, readdirSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { ASKING, PROFILES } from "./agent-host/profiles";
-import { native, program, textOf, using, type Source } from "./sources.node";
+import { native, program, ROOT, textOf, using, type Source } from "./sources.node";
 
 const SRS = textOf("SRS.md");
 
@@ -256,5 +258,54 @@ describe("settings and state are in documented files that people can read (ARC-6
     const name = (text: string) => /UNTITLED_WORKSPACES(?:: &str)? = "([^"]+)"/.exec(text)?.[1];
     expect(name(textOf("src/workbench/window/workspaceCommands.ts"))).toBe("Workspaces");
     expect(name(textOf("src-tauri/src/workspace_windows.rs"))).toBe("Workspaces");
+  });
+});
+
+describe("the overview (ARC-7)", () => {
+  const overview = textOf("docs/architecture.md");
+
+  it("is one page", () => {
+    expect(overview.trimEnd().split("\n").length).toBeLessThanOrEqual(60);
+    expect(overview.split(/\s+/).filter(Boolean).length).toBeLessThanOrEqual(600);
+  });
+
+  it("shows what the SRS and the code have", () => {
+    expect(arrowsIn(overview)).toEqual(arrowsIn(SRS));
+    const rows = [...overview.matchAll(/^\| ([A-Z][\w ]+) \| [^|]+ \| ([^|]+) \|/gm)].filter(([, name]) => name !== "Component");
+    expect(rows.map(([, name]) => name)).toEqual(Object.keys(COMPONENTS));
+    // Where each is: the first place that the row names.
+    for (const [, name, places] of rows) expect(sources.some((file) => file.name.startsWith(/`([^`]+)`/.exec(places!)![1]!) && COMPONENTS[name!]!.test(file.name)), name).toBe(true);
+  });
+
+  it("names only what is there", () => {
+    const paths = [...overview.matchAll(/`((?:src|src-tauri|docs)\/[^`]*)`/g)].map(([, path]) => path!);
+    expect(paths.length).toBeGreaterThan(10);
+    expect(paths.filter((path) => !existsSync(join(ROOT, path)))).toEqual([]);
+  });
+
+  it("was looked at for this version", () => {
+    // Read the page again before you change the number in it.
+    expect(/Checked for version ([\d.]+\d)\./.exec(overview)?.[1]).toBe((JSON.parse(textOf("package.json")) as { version: string }).version);
+  });
+});
+
+describe("the documents", () => {
+  const documents = ["README.md", "SRS.md", ...readdirSync(join(ROOT, "docs")).filter((name) => name.endsWith(".md")).map((name) => `docs/${name}`)];
+  /** As GitHub names the headings. */
+  const headings = (document: string) => [...textOf(document).matchAll(/^#+ (.+)$/gm)].map(([, text]) => text!.toLowerCase().replace(/[^\p{L}\p{N} _-]/gu, "").trim().replace(/ /g, "-"));
+
+  it("link only to what is there", () => {
+    const broken = documents.flatMap((document) =>
+      [...textOf(document).matchAll(/\]\((?!https?:|mailto:)([^)#\s]*)(?:#([^)\s]+))?\)/g)].flatMap(([link, path, heading]) => {
+        const target = path ? join(dirname(document), path) : document;
+        return existsSync(join(ROOT, target)) && (!heading || !target.endsWith(".md") || headings(target).includes(heading)) ? [] : [`${document}: ${link}`];
+      }),
+    );
+    expect(broken).toEqual([]);
+  });
+
+  it("are all reached from the overview", () => {
+    const text = textOf("docs/architecture.md");
+    expect(documents.filter((name) => name.startsWith("docs/") && name !== "docs/architecture.md" && !text.includes(`](${name.slice(5)})`))).toEqual([]);
   });
 });

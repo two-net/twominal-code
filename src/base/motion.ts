@@ -3,7 +3,7 @@
 //
 // An animation only decorates a change that has already happened: the state,
 // the layout and the focus are final before it starts, and nothing waits for
-// it to end. The rules are in docs/architecture.md, under "Motion".
+// it to end. The rules are in docs/workbench.md, under "Motion".
 
 import { computed, signal, type ReadonlySignal } from "@preact/signals";
 

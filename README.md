@@ -632,7 +632,7 @@ cargo test
 
 `npm run access` opens each view in the same build of the app, and checks what the keyboard and screen readers need (SRS 5.4): names, roles and contrast, with axe-core; whether Tab and the arrow keys lead everywhere and the focus shows; whether all is in sight at high zoom; and whether every text can be translated. It needs the screen for a few minutes. `npm run access -- keys` runs only the checks you name, and `--view=Search` only looks at one view. It runs on macOS only so far.
 
-[docs/architecture.md](docs/architecture.md) describes how the code is laid out.
+[docs/architecture.md](docs/architecture.md) shows on one page how the code is laid out, and links to what there is to know about each part.
 
 ### Translate the interface
 
@@ -652,7 +652,7 @@ Write the translations into the file, and start the app again with `npm run taur
 
 The app takes the first language of the system that it has. `twominal.language` picks one; the setting appears once there is a choice. Set it to `pseudo` to see every text marked and longer than in English. What is not marked cannot be translated: names, code, what extensions and agents write, and messages from the system and from Git. The names of settings follow from their keys and stay English, too. Languages written from right to left are not supported.
 
-In the code, every text that people read is in `t("...")`, and `npm test` says if one is not. See [docs/architecture.md](docs/architecture.md#texts-and-languages).
+In the code, every text that people read is in `t("...")`, and `npm test` says if one is not. See [docs/workbench.md](docs/workbench.md#texts-and-languages).
 
 ## Build
 

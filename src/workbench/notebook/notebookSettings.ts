@@ -3,7 +3,7 @@
 import { t } from "../../base/l10n";
 import { registerSettings } from "../config/schema";
 
-const CATEGORY = "Features › Notebook";
+const CATEGORY = t("Features › Notebook");
 
 export function registerNotebookSettings(): void {
   registerSettings([

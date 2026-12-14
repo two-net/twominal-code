@@ -25,7 +25,7 @@ const SILENT = 2;
 
 const scopeOf = (model: Model): ConfigScope => ({ resource: model.uri.scheme === "file" ? model.uri.fsPath : undefined, language: model.getLanguageId() });
 const sameId = (formatter: Formatter, id: string) => formatter.extensionId?.value.toLowerCase() === id.toLowerCase();
-const nameOf = (formatter: Formatter) => formatter.displayName ?? formatter.extensionId?.value ?? "Built-in";
+const nameOf = (formatter: Formatter) => formatter.displayName ?? formatter.extensionId?.value ?? t("Built-in");
 
 /** The formatter to use, or why there is none. */
 export function decide<F extends Formatter>(formatters: readonly F[], wanted: string | undefined): F | "missing" | "several" | undefined {

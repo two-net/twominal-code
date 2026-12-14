@@ -42,14 +42,16 @@ const isWord = (text) => /\p{L}{2}/u.test(bare(text)) && !NAMES.test(text) && !/
 /** Anywhere else: words with spaces between them, or one that begins like a title. */
 function isProse(text) {
   if (!/\p{L}{2}/u.test(bare(text)) || KEYS.test(text) || NAMES.test(text)) return false;
+  // A category of settings and the one in it.
+  if (text.includes(" › ")) return text.split(" › ").some(isWord);
   // A value is a word as well.
-  const words = text.replace(/\$\([a-z0-9~-]+\)/g, " ").replace(/\{\d+\}/g, "Xx").trim();
+  const words = text.replace(/\$\([a-z0-9~-]+\)/g, " ").replace(/\{\d+\}/g, "Xx").replace(/^[\s•·–—,]+|[\s•·–—,]+$/g, "");
   // Names of CSS classes, one after the other.
   const tokens = words.split(/\s+/);
   if (tokens.every((token) => /^([a-z][\w-]*|Xx)$/.test(token)) && tokens.filter((token) => token.includes("-")).length * 2 >= tokens.length) return false;
   // Selectors, styles, types and the like have signs that sentences do not.
   if (/[{};<>=\\^|]|::|\w\(\)|^[.#[@/:]|^--?\w|^\S+\/\S+$|^[\w-]+:\s*\d|px\b|^[a-z-]+\(/.test(words) && !/[.!?…]$/.test(words)) return false;
-  return /^\p{Lu}\p{Ll}+(?:…|\.\.\.|[.!?])?$/u.test(words) || /\p{L}{2,}[,:;)%”"’']* ["“‘'(]?\p{L}+/u.test(words);
+  return (/^\p{Lu}\p{Ll}+(?:-\p{Ll}+)*(?:…|\.\.\.|[.!?])?$/u.test(words) && !/^\{\d+\}-/.test(text)) || /\p{L}{2,}[,:;)%”"’']* ["“‘'(]?\p{L}+/u.test(words);
 }
 
 // ---- The source of the page ----

@@ -33,7 +33,7 @@ import { startIgnoreFiles } from "./ignoreFiles";
 import { initRepository, openChange, openRepositories, pickRepository, repositoryFor, scm, startScmService } from "./scmService";
 
 export const SCM_ID = "workbench.view.scm";
-const SECTION = "Extensions › Git";
+const SECTION = `${t("Extensions")} › Git`;
 
 function registerScmSettings(): void {
   registerSettings([

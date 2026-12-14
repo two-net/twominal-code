@@ -46,7 +46,7 @@ import {
 } from "./terminalService";
 
 const CATEGORY = t("Terminal");
-const SECTION = "Features › Terminal";
+const SECTION = t("Features › Terminal");
 
 function registerTerminalSettings(): void {
   const profileSchema = (key: "osx" | "linux" | "windows", name: string) => ({

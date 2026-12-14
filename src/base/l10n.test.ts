@@ -43,5 +43,7 @@ describe("texts in the user's language (ACC-5)", () => {
     expect(t("Open {0}", "a.ts")).toBe("⟦Öpéñ a.ts~~~⟧");
     expect(t("$(check) Set `a.b` in [settings](command:x)")).toMatch(/^⟦\$\(check\) Šéţ `a\.b` îñ \[šéţţîñğš\]\(command:x\)~+⟧$/);
     expect(plural(1, "1 file", "{0} files")).toMatch(/^⟦1 fîļé~+⟧$/);
+    // The settings page shows the parts of a category by themselves.
+    expect(t("Text Editor › Font")).toMatch(/^⟦[^⟦⟧]+⟧ › ⟦[^⟦⟧]+⟧$/);
   });
 });

@@ -23,7 +23,7 @@ import { compareCells, isChanged, textOfMetadata, type CellChange } from "./note
 import { notebookHost } from "./notebookFile";
 import { imageOf, outputText } from "./outputActions";
 
-const CATEGORY = "Features › Notebook";
+const CATEGORY = t("Features › Notebook");
 /** Changes of a text come together, as when a file is read again. */
 const DELAY = 100;
 

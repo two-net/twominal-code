@@ -33,7 +33,7 @@ const CONTAINER = "workbench.view.extension.test";
 const VIEW = "workbench.view.testing";
 const COVERAGE = "workbench.view.testCoverage";
 const PANEL = "workbench.panel.testResults";
-const SECTION = "Features › Testing";
+const SECTION = t("Features › Testing");
 const CATEGORY = t("Test");
 
 function registerTestingSettings(): void {

@@ -49,6 +49,8 @@ const NOT_WORDS = /\{\d+\}|\$\([a-z0-9~-]+\)|`[^`]*`|\]\([^)]*\)|https?:\/\/\S+|
 
 /** Marks a text and makes it a third longer, as translations are. What shows up without the marks cannot be translated. */
 function pseudoText(text: string): string {
+  // Categories of settings are taken apart at this.
+  if (text.includes(" › ")) return text.split(" › ").map(pseudoText).join(" › ");
   let out = "";
   let last = 0;
   const words = (part: string) => part.replace(/[a-zA-Z]/g, (letter) => ACCENTS[letter] ?? letter);

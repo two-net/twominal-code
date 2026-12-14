@@ -58,7 +58,7 @@ import { addFunctionBreakpoint, addWatchExpression, DebugActions, DebugView, reg
 import { repl } from "./repl";
 import { focusReplInput, ReplActions, ReplView } from "./ReplView";
 
-const SECTION = "Features › Debug";
+const SECTION = t("Features › Debug");
 
 function registerDebugSettings(): void {
   registerSettings([

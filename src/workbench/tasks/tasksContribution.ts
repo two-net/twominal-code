@@ -26,7 +26,7 @@ import {
 } from "./taskService";
 
 const CATEGORY = t("Tasks");
-const SECTION = "Features › Tasks";
+const SECTION = t("Features › Tasks");
 
 function registerTaskSettings(): void {
   registerSettings([

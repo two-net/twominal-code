@@ -18,7 +18,7 @@ import { collapseFiles, CommentsActions, CommentsView, focusComments, followComm
 import { leaveComment, sendComment } from "./parts";
 
 const PANEL = "workbench.panel.comments";
-const SECTION = "Features › Comments";
+const SECTION = t("Features › Comments");
 const CATEGORY = t("Comments");
 
 function registerCommentSettings(): void {

@@ -4,7 +4,7 @@ import { render } from "preact";
 import { act } from "preact/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const ipc = vi.hoisted(() => ({ errorMessage: (e: Error) => e.message, extensionsSearch: vi.fn(), extensionsInstalled: vi.fn() }));
+const ipc = vi.hoisted(() => ({ errorMessage: (e: Error) => e.message, extensionsSearch: vi.fn(), extensionsInstalled: vi.fn(), networkOnline: vi.fn(async () => true) }));
 const service = vi.hoisted(() => ({ installExtension: vi.fn(), updateExtension: vi.fn(), updateAll: vi.fn(), setEnabled: vi.fn(), removeExtension: vi.fn(), installAnotherVersion: vi.fn(), switchPreRelease: vi.fn(), installFromVsix: vi.fn() }));
 const menu = vi.hoisted(() => ({ showContextMenu: vi.fn() }));
 const pages = vi.hoisted(() => ({ openExtensionPage: vi.fn() }));
@@ -85,6 +85,30 @@ describe("the Extensions view (EXT-2)", () => {
     await act(() => button("Show More")!.click());
     await vi.waitFor(() => expect(names()).toEqual(["Found x.a", "Found Pub.one", "Found x.b"]));
     expect(button("Show More")).toBeUndefined();
+  });
+
+  it("says that a search needs the network, and makes it again when there is one (REL-3)", async () => {
+    const look = () =>
+      act(async () => {
+        dispatchEvent(new Event("focus"));
+        await new Promise((done) => setTimeout(done, 0));
+      });
+    const alert = () => root.querySelector("[role=alert]")?.textContent;
+    ipc.networkOnline.mockResolvedValue(false);
+    ipc.extensionsSearch.mockRejectedValueOnce(new Error("cannot reach open-vsx.org"));
+    await draw();
+    await act(async () => searchExtensions("theme", true));
+    // Once for the note to come, and once for what it finds.
+    await look();
+    await look();
+    expect(alert()).toBe("You are offline. The registry can be searched when the network is back. Installed extensions go on working.");
+    ipc.networkOnline.mockResolvedValue(true);
+    ipc.extensionsSearch.mockResolvedValueOnce({ total: 1, extensions: [found("x.a")] });
+    await look();
+    await look();
+    expect(alert()).toBeUndefined();
+    expect(names()).toEqual(["Found x.a"]);
+    expect(ipc.extensionsSearch).toHaveBeenCalledTimes(2);
   });
 
   it("shows only the last search's answer, and says when there is none", async () => {

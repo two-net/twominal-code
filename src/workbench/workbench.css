@@ -5581,6 +5581,13 @@ body.repl-nowrap .repl-text {
   color: var(--wb-error);
 }
 
+.agents-view > .agent-offline,
+.harness > .agent-offline {
+  flex: none;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--wb-border);
+}
+
 .agent-markdown > :first-child,
 .agent-markdown li > p:first-child {
   margin-top: 0;

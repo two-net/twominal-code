@@ -19,7 +19,8 @@ vi.mock("../ui/contextMenu", () => menu);
 vi.mock("../../editor-core/monaco", () => ({ monaco: { languages: { getLanguages: () => [] }, editor: {} } }));
 vi.mock("../../editor-core/languages", () => ({ findLanguage: () => undefined, onDidChangeLanguages: () => undefined }));
 vi.mock("@tauri-apps/plugin-clipboard-manager", () => ({ writeText: vi.fn() }));
-vi.mock("../../platform/ipc", () => ({ errorMessage: String }));
+const network = vi.hoisted(() => ({ online: true }));
+vi.mock("../../platform/ipc", () => ({ errorMessage: String, networkOnline: async () => network.online }));
 
 import type { Operation, Target } from "../../agent-host/operations";
 import type { AgentSession, PendingRequest } from "../../agent-host/session";
@@ -116,6 +117,42 @@ describe("a thread", () => {
     expect(root.querySelector(".agent-mode-badge")?.textContent).toContain("Bypass");
     act(() => void (rights.value = "ask"));
     expect(root.querySelector(".agent-mode-badge")).toBeNull();
+  });
+
+  it("says that there is no network, and still sends (REL-3)", async () => {
+    const problem = signal<unknown>(undefined);
+    const thread = shown({ problem });
+    const note = () => root.querySelector(".agent-offline")?.textContent;
+    const after = (change: () => unknown) =>
+      act(async () => {
+        change();
+        await new Promise((done) => setTimeout(done, 0));
+      });
+    const look = () => after(() => dispatchEvent(new Event("focus")));
+    await look();
+    expect(note()).toBeUndefined();
+    network.online = false;
+    try {
+      await look();
+      expect(note()).toContain("You are offline. Agents cannot reach their models");
+      expect(note()).toContain("go on working");
+      await after(() => (problem.value = { kind: "failed", message: "Connection error." }));
+      expect(root.querySelector(".agent-problem")?.textContent).toContain("You are offline, which may be the reason.");
+      // A network would not help here.
+      await after(() => (problem.value = { kind: "cannotResume", message: "Scripted no longer has this session." }));
+      expect(root.querySelector(".agent-problem")?.textContent).not.toContain("offline");
+      const box = root.querySelector("textarea")!;
+      act(() => {
+        box.value = "to a model on this computer";
+        box.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      await act(async () => void box.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })));
+      expect(thread.submit).toHaveBeenCalledOnce();
+    } finally {
+      network.online = true;
+    }
+    await look();
+    expect(note()).toBeUndefined();
   });
 
   it("leads to the others from its title", () => {

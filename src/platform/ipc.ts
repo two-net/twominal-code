@@ -815,6 +815,9 @@ export const firstRunComplete = () => invoke<void>("first_run_complete");
 /** macOS: whether a key held down repeats, rather than offering accented letters. */
 export const setKeyRepeat = (repeat: boolean) => invoke<void>("key_repeat_set", { repeat });
 
+/** Whether the system has a route to the internet. Asking sends nothing. */
+export const networkOnline = () => invoke<boolean>("network_online");
+
 /** What the extension host's process does besides sending messages. */
 export type ExtensionHostEvent = { kind: "output"; text: string; error: boolean } | { kind: "exit"; code: number | null; signal: number | null };
 

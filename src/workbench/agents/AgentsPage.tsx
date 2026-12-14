@@ -9,10 +9,12 @@ import { PROFILES } from "../../agent-host/profiles";
 import { errorMessage } from "../../platform/ipc";
 import { executeCommand } from "../commands";
 import { notifications } from "../notifications/notifications";
+import { useNetwork } from "../network";
 import { product } from "../product";
 import { Codicon } from "../ui/labels";
 import { workspaceFolders } from "../workspace";
 import { addCustomAgent, agentHost, installAgent, installErrors, newThread, removeAgent, removeCustomAgent, SERVERS_SETTING, signInToAgent } from "./agentsService";
+import { OfflineNote } from "./parts";
 
 export const loadRegistry = (refresh: boolean) =>
   agentHost()
@@ -29,8 +31,10 @@ export function AgentsPage() {
   const profiles = PROFILES.map((profile) => ({ profile, entries: profile.agents.flatMap((id) => entries.find((entry) => entry.id === id && entry.profile) ?? []) }));
   const custom = entries.filter((entry) => entry.setting?.command && matches(entry));
   const others = entries.filter((entry) => !entry.profile && !entry.setting?.command && matches(entry)).sort((a, b) => Number(b.ready) - Number(a.ready) || a.name.localeCompare(b.name));
-  const offline = catalog.offline.value;
+  const error = catalog.offline.value;
   const fetchedAt = catalog.fetchedAt.value;
+  const age = fetchedAt ? `This is the list of ${new Date(fetchedAt).toLocaleString()}.` : "Installed agents are still listed.";
+  const offline = useNetwork();
   return (
     <div class="agents-page">
       <div class="agents-page-content">
@@ -39,11 +43,12 @@ export function AgentsPage() {
           Agents are programs by other companies. They run on this computer with your rights, and you use them with your own accounts: {product.name} never sees your credentials. It asks before an agent changes files or runs commands, but an agent could also act
           without asking.
         </p>
-        {offline && (
+        <OfflineNote back={() => catalog.offline.peek() && loadRegistry(false)}>{error && age}</OfflineNote>
+        {error && !offline && (
           <div class="agent-note agent-note-warning" role="status">
             <Codicon name="warning" />
             <span>
-              The list of agents could not be updated: {offline}. {fetchedAt ? `This is the one of ${new Date(fetchedAt).toLocaleString()}.` : "Installed agents still work."}
+              The list of agents could not be updated: {error}. {age}
             </span>
           </div>
         )}

@@ -8,6 +8,7 @@ import { offText } from "../../extension-host/client/catalog";
 import { knownProblem } from "../../extension-host/manifest/fits";
 import { extensionKey } from "../../extension-host/manifest/manifest";
 import { errorMessage, extensionsSearch, type RegistryExtension } from "../../platform/ipc";
+import { useNetwork } from "../network";
 import { product } from "../product";
 import { showContextMenu, type ContextMenuItem } from "../ui/contextMenu";
 import { Codicon } from "../ui/labels";
@@ -271,6 +272,16 @@ const matching = (text: string) => {
   };
 };
 
+/** Why a search failed. It is made again when there is a network again. */
+function SearchProblem({ error }: { error: string }) {
+  const offline = useNetwork(false, () => searchExtensions(searchText.peek(), true));
+  return (
+    <p class={`extensions-note${offline ? "" : " extensions-error"}`} role="alert">
+      {offline ? "You are offline. The registry can be searched when the network is back. Installed extensions go on working." : `Cannot search the registry: ${error}`}
+    </p>
+  );
+}
+
 export function ExtensionsView() {
   const box = useRef<HTMLInputElement>(null);
   const query = parseQuery(searchText.value);
@@ -321,9 +332,7 @@ export function ExtensionsView() {
       {searches ? (
         <>
           {searchError.value ? (
-            <p class="extensions-note extensions-error" role="alert">
-              Cannot search the registry: {searchError.value}
-            </p>
+            <SearchProblem error={searchError.value} />
           ) : (
             !searching.value && !found.value.length && <p class="extensions-empty">No extension found.</p>
           )}

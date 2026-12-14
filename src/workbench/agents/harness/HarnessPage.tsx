@@ -10,6 +10,7 @@ import { workspaceFolders } from "../../workspace";
 import { agentHost, openAgentsPage, surface } from "../agentsService";
 import { Composer, useDrafts } from "../Composer";
 import { Action, hasBegun } from "../ThreadParts";
+import { OfflineNote, works } from "../parts";
 import { isParticipant } from "../participants";
 import { useNewWorktree } from "../worktree";
 import { addLane, bringBack, dismissSharing, lastLanes, pickLane, sharingIsNews } from "./harnessService";
@@ -22,6 +23,7 @@ export function HarnessPage() {
   const active = harness.active.value;
   return (
     <div class="harness" tabIndex={-1} onFocusIn={() => void (surface.value = "harness")}>
+      <OfflineNote waits={lanes.some(({ thread }) => works(thread))} />
       {active ? (
         <>
           <SharingBar />

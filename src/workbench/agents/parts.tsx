@@ -1,14 +1,17 @@
 // Small pieces of the Agents view and page: what state a thread is in, text
 // that hides nothing, diffs and markdown.
 
+import type { ComponentChildren } from "preact";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { renderMarkdown } from "monaco-editor/base/browser/markdownRenderer";
+import type { Problem } from "../../agent-host/problems";
 import type { AgentSession, SessionStatus } from "../../agent-host/session";
 import { PERMISSION_MODES } from "../../agent-host/permissions";
 import type { PermissionMode } from "../../agent-host/transcript";
 import { findLanguage } from "../../editor-core/languages";
 import { monaco } from "../../editor-core/monaco";
+import { useNetwork } from "../network";
 import { Codicon } from "../ui/labels";
 import { openLink } from "./agentsService";
 import { countChanges, diffLines, revealHidden, STATUS } from "./agentText";
@@ -32,6 +35,29 @@ export function ModeBadge({ mode }: { mode: PermissionMode }) {
     </span>
   );
 }
+
+/** Says that there is no network, and what that means (REL-3). `waits`: an agent works. */
+export function OfflineNote({ waits = false, brief = false, class: name = "", back, children }: { waits?: boolean; brief?: boolean; class?: string; back?: () => unknown; children?: ComponentChildren }) {
+  if (!useNetwork(waits, back)) return null;
+  return (
+    <div class={`agent-note agent-note-warning agent-offline ${name}`} role="status">
+      <Codicon name="debug-disconnect" />
+      <span>
+        You are offline. Agents cannot reach their models until the network is back.
+        {!brief && " Editing, terminals, Git and installed extensions go on working."} {children}
+      </span>
+    </div>
+  );
+}
+
+/** Below what went wrong with an agent: that may be why. */
+export function OfflineReason({ problem }: { problem: Problem }) {
+  const offline = useNetwork();
+  const unrelated = problem.kind === "node" || problem.kind === "update" || problem.kind === "cannotResume";
+  return offline && !unrelated ? <p>You are offline, which may be the reason.</p> : null;
+}
+
+export const works = (thread: AgentSession) => thread.status.value === "busy" || thread.status.value === "starting";
 
 /** Draws every second while this is true, for times that run. */
 export function useSeconds(runs: boolean): void {

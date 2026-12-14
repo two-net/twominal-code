@@ -48,7 +48,7 @@ vi.mock("../agentsService", () => ({
   openAgentsPage: world.openPage,
   signInToAgent: vi.fn(async () => undefined),
 }));
-vi.mock("../parts", () => ({ ExactText: ({ text }: { text: string }) => text }));
+vi.mock("../parts", () => ({ ExactText: ({ text }: { text: string }) => text, OfflineNote: () => null, OfflineReason: () => null }));
 vi.mock("../review/inlineDiff", () => ({ InlineDiff: class {} }));
 vi.mock("../../config/configuration", () => ({ configuration: { update: world.update } }));
 vi.mock("../../config/settingValue", () => ({ settingValue: () => world.setting }));

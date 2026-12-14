@@ -14,7 +14,7 @@ import { editors, type EditorGroup } from "../../editor/editors";
 import { keybindingLabel } from "../../keybindings/defaults";
 import { Codicon } from "../../ui/labels";
 import { agentHost, openAgentsPage, signInToAgent } from "../agentsService";
-import { ExactText } from "../parts";
+import { ExactText, OfflineNote, OfflineReason } from "../parts";
 import { InlineDiff } from "../review/inlineDiff";
 import { activeAssist, assists, type InlineAssist } from "./inlineAssist";
 
@@ -102,6 +102,7 @@ export function AssistBox({ assist, editor }: { assist: InlineAssist; editor: mo
           <ExactText text={assist.said.value} />
         </div>
       )}
+      <OfflineNote brief waits={busy} />
       {session.problem.value && <AssistProblem assist={assist} problem={session.problem.value} back={back} />}
       {changed.length > 0 && (
         <div class="agent-note" role="alert">
@@ -168,6 +169,7 @@ function AssistProblem({ assist, problem, back }: { assist: InlineAssist; proble
       <div>
         <p class="agent-plain">{problem.message}</p>
         {problem.advice && <p>{problem.advice}</p>}
+        <OfflineReason problem={problem} />
         <div class="agent-problem-actions">
           {problem.kind === "signIn" && (
             <button class="button" onClick={() => void signInToAgent(session.agentId).then(again)}>

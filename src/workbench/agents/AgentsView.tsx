@@ -13,7 +13,7 @@ import { AnswerBar } from "./AnswerBar";
 import { Composer, focusComposer, useDrafts } from "./Composer";
 import { following, toggleFollow } from "./follow";
 import { openHarness } from "./harness/harnessService";
-import { ModeBadge, StatusIcon } from "./parts";
+import { ModeBadge, OfflineNote, StatusIcon, works } from "./parts";
 import { PermissionCard } from "./PermissionCard";
 import { QueueView } from "./QueueView";
 import { ChangesBar } from "./review/ThreadChanges";
@@ -41,6 +41,7 @@ export function AgentsView() {
   // Commands are about the thread that the user works with.
   return (
     <div class="agents-view" onFocusIn={() => void (surface.value = "view")}>
+      <OfflineNote waits={threads.value.some(works)} />
       {thread ? <ThreadView key={thread.id} thread={thread} /> : <ThreadList threads={threads.value} />}
     </div>
   );

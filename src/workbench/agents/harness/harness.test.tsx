@@ -6,7 +6,8 @@ import { h, render } from "preact";
 import { act } from "preact/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("@tauri-apps/api/core", async (original) => ({ ...(await original<object>()), invoke: async () => [] }));
+const network = vi.hoisted(() => ({ online: true }));
+vi.mock("@tauri-apps/api/core", async (original) => ({ ...(await original<object>()), invoke: async (command: string) => (command === "network_online" ? network.online : []) }));
 vi.mock("../../../editor-core/fontProbe", () => ({ isFontAvailable: () => true, rendersDifferently: () => false }));
 // DOMPurify does not work in happy-dom.
 vi.mock("monaco-editor/base/browser/markdownRenderer", () => ({ renderMarkdown: (_text: unknown, _options: unknown, target: HTMLElement) => ({ element: target, dispose: () => undefined }) }));
@@ -140,6 +141,28 @@ describe("the Harness", () => {
     expect(lanes()).toEqual(["Claude-1, Waiting for you"].map((label) => label.replace("Claude-1", active()!)));
     expect(starts).toHaveBeenCalledOnce();
     expect(document.activeElement).toBe(box());
+  });
+
+  it("says once that there is no network, empty or with lanes, and still writes to them (REL-3)", async () => {
+    const note = () => $(".agent-offline").map((one) => one.textContent);
+    const look = async () => (dispatchEvent(new Event("focus")), await settled());
+    expect(note()).toEqual([]);
+    network.online = false;
+    try {
+      await look();
+      expect(note()).toEqual([expect.stringContaining("You are offline.")]);
+      await open("claude", "gpt");
+      expect(note().length).toBe(1);
+      box().value = "for a model on this computer";
+      act(() => void box().dispatchEvent(new InputEvent("input", { bubbles: true })));
+      press("enter", box());
+      await settled();
+      expect(submits).toHaveBeenCalledOnce();
+    } finally {
+      network.online = true;
+    }
+    await look();
+    expect(note()).toEqual([]);
   });
 
   it("has one box, which writes to the active lane and keeps what was typed for each (HAR-3)", async () => {

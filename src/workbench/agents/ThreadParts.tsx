@@ -16,7 +16,7 @@ import { focusComposer, type ComposerPlace } from "./Composer";
 import { attach, droppedAttachments, isPicture, pathAttachments } from "./context";
 import { addLane } from "./harness/harnessService";
 import { duration } from "./agentText";
-import { useSeconds } from "./parts";
+import { OfflineReason, useSeconds } from "./parts";
 
 export function Action({ icon, title, run }: { icon: string; title: string; run: () => void }) {
   return (
@@ -186,6 +186,7 @@ export function ProblemView({ problem, thread, place }: { problem: Problem; thre
       <div>
         <p class="agent-plain">{message}</p>
         {advice && <p>{advice}</p>}
+        <OfflineReason problem={problem} />
         <div class="agent-problem-actions">
           {kind === "signIn" && methods?.length ? (
             <button class="button" onClick={() => void signIn()}>

@@ -11,18 +11,14 @@ import { moveBetweenRows } from "../ui/rowKeys";
 import { workspaceFolders } from "../workspace";
 import { agentHost, newThread, openAgentsPage, resumeFromAgent, showThread, shownThread, surface, switchThread } from "./agentsService";
 import { ago, STATUS } from "./agentText";
-import { AnswerBar } from "./AnswerBar";
-import { Composer, focusComposer, useDrafts } from "./Composer";
+import { Composer, useDrafts } from "./Composer";
 import { following, toggleFollow } from "./follow";
 import { openHarness } from "./harness/harnessService";
 import { ModeBadge, OfflineNote, spokenMode, StatusIcon, works } from "./parts";
-import { PermissionCard } from "./PermissionCard";
-import { QueueView } from "./QueueView";
-import { ChangesBar } from "./review/ThreadChanges";
-import { Action, hasBegun, PlanView, ProblemView, threadMenu, useDrop, WaitView } from "./ThreadParts";
+import { ThreadBody } from "./ThreadBody";
+import { Action, threadMenu, useDrop } from "./ThreadParts";
 import { threadRows } from "./threadRows";
-import { TranscriptView } from "./TranscriptView";
-import { PlaceChoice, WorktreeBadge } from "./worktree";
+import { WorktreeBadge } from "./worktree";
 
 export function AgentsActions() {
   const thread = shownThread.value;
@@ -145,11 +141,7 @@ function ThreadRow({ thread, first }: { thread: AgentSession; first: boolean }) 
 
 function ThreadView({ thread }: { thread: AgentSession }) {
   const status = thread.status.value;
-  const pending = thread.pending.value;
-  const problem = thread.problem.value;
   const title = thread.title.value || t("New Thread");
-  // Where it works is chosen before the first message.
-  const begun = hasBegun(thread);
   const { over, ...drop } = useDrop(thread, "view");
   return (
     <div class={`agent-thread${over ? " agent-drop" : ""}`} {...drop}>
@@ -179,15 +171,7 @@ function ThreadView({ thread }: { thread: AgentSession }) {
         </button>
         <Action icon="ellipsis" title={t("More Actions for This Thread")} run={() => threadMenu(thread, "view")} />
       </header>
-      <PlanView thread={thread} />
-      {thread.loaded.value && !begun && <PlaceChoice thread={thread} />}
-      {thread.loaded.value ? <TranscriptView thread={thread} /> : <div class="agent-transcript" />}
-      {problem && <ProblemView problem={problem} thread={thread} place="view" />}
-      {pending.length > 0 && <PermissionCard key={pending[0].id} request={pending[0]} thread={thread} waiting={pending.length} back={() => focusComposer("view")} />}
-      <WaitView thread={thread} back={() => focusComposer("view")} />
-      <AnswerBar thread={thread} />
-      <ChangesBar thread={thread} />
-      <QueueView thread={thread} back={() => focusComposer("view")} />
+      <ThreadBody thread={thread} place="view" />
       <Composer thread={thread} />
     </div>
   );

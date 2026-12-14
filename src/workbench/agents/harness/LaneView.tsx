@@ -8,23 +8,14 @@ import { list, plural, t } from "../../../base/l10n";
 import { Codicon } from "../../ui/labels";
 import { agentHost } from "../agentsService";
 import { duration, STATUS } from "../agentText";
-import { focusComposer } from "../Composer";
 import { contextText, ModeBadge, spokenMode, StatusIcon, usageText, useSeconds } from "../parts";
-import { PermissionCard } from "../PermissionCard";
-import { QueueView } from "../QueueView";
-import { ChangesBar } from "../review/ThreadChanges";
-import { AnswerBar } from "../AnswerBar";
-import { Action, hasBegun, PlanView, ProblemView, threadMenu, useDrop, WaitView } from "../ThreadParts";
-import { TranscriptView } from "../TranscriptView";
-import { PlaceChoice, WorktreeBadge } from "../worktree";
+import { ThreadBody } from "../ThreadBody";
+import { Action, threadMenu, useDrop } from "../ThreadParts";
+import { WorktreeBadge } from "../worktree";
 import { closeLane } from "./harnessService";
-
-const back = () => focusComposer("harness");
 
 export function LaneView({ lane: { name, thread }, active }: { lane: Lane; active: boolean }) {
   const status = thread.status.value;
-  const pending = thread.pending.value;
-  const problem = thread.problem.value;
   const title = thread.title.value;
   const { harness } = agentHost();
   const sharing = harness.sharing.value;
@@ -68,15 +59,7 @@ export function LaneView({ lane: { name, thread }, active }: { lane: Lane; activ
         <Action icon="close" title={t("Close {0}. Its thread stays in the Agents view.", name)} run={() => closeLane(thread)} />
         <Figures thread={thread} />
       </header>
-      <PlanView thread={thread} />
-      {thread.loaded.value && !hasBegun(thread) && <PlaceChoice thread={thread} />}
-      {thread.loaded.value ? <TranscriptView thread={thread} /> : <div class="agent-transcript" />}
-      {problem && <ProblemView problem={problem} thread={thread} place="harness" />}
-      {pending.length > 0 && <PermissionCard key={pending[0].id} request={pending[0]} thread={thread} waiting={pending.length} back={back} />}
-      <WaitView thread={thread} back={back} />
-      <AnswerBar thread={thread} />
-      <ChangesBar thread={thread} />
-      <QueueView thread={thread} back={back} />
+      <ThreadBody thread={thread} place="harness" />
     </section>
   );
 }

@@ -205,3 +205,17 @@ describe("one way to change files (ARC-4)", () => {
     for (const name of ["agent-host/session.ts", "agent-host/review.ts", "workbench/extensions/host/edits.ts"]) expect(using(program, /from "[^"]*editor-core\/workspaceEdit"/)).toContain(name);
   });
 });
+
+describe("one session model with two views (ARC-5)", () => {
+  it("only the agent host makes sessions", () => {
+    expect(using(program, /new AgentSession\(/)).toEqual(["agent-host/agentHost.ts"]);
+  });
+
+  it("the Agents view and the lanes of the Harness draw the same thread", () => {
+    expect(using(program, /<ThreadBody /)).toEqual(["workbench/agents/AgentsView.tsx", "workbench/agents/harness/LaneView.tsx"]);
+    // Neither has a part of a thread beside it.
+    for (const part of ["PlanView", "PlaceChoice", "TranscriptView", "ProblemView", "PermissionCard", "WaitView", "AnswerBar", "ChangesBar", "QueueView"]) {
+      expect(using(program, new RegExp(`<${part}\\s`)), part).toEqual(["workbench/agents/ThreadBody.tsx"]);
+    }
+  });
+});

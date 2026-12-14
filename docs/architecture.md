@@ -259,7 +259,7 @@ The agent's file and terminal requests go through the same decision. If no reque
 
 **What a session is told next** goes through `submit()`, whoever says it: the user, another lane, or this app when it asks for a handoff. It is sent, offered to the running turn (`connection.steer`, if the agent has it) or put into the session's `PromptQueue`. Only one thing is sent at a time, and the next goes out once the turn before has ended and its state is cleared. An offer that the agent did not take goes back to the head of the queue. A steered message is logged when the agent has taken it, not before.
 
-**The Harness** is a list of sessions. `harness.ts` has which threads are lanes, their names, the active one, and which of them share files. It keeps nothing about what a thread does. The page is in `workbench/agents/harness/`. Because one thread can be on screen twice, **nothing of a view may be kept per thread only**: use ids of their own for DOM elements, and say which composer a focus request is for.
+**The Harness** is a list of sessions. `harness.ts` has which threads are lanes, their names, the active one, and which of them share files. It keeps nothing about what a thread does. The page is in `workbench/agents/harness/`. It and the Agents view are two views of one session (ARC-5): what is between the header and the box to write in is drawn by `workbench/agents/ThreadBody.tsx` for both. Because one thread can be on screen twice, **nothing of a view may be kept per thread only**: use ids of their own for DOM elements, and say which composer a focus request is for.
 
 **Lanes speak to each other** (HAR-8) in three parts:
 

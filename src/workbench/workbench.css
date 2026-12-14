@@ -235,9 +235,22 @@ body.sash-dragging-horizontal * {
 }
 
 .activitybar-items {
+  flex: none;
   list-style: none;
   margin: 0;
   padding: 0;
+}
+
+/* In a low window the views can be scrolled, and what is beneath them stays. */
+.activitybar-items[role="tablist"] {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow: hidden auto;
+  scrollbar-width: none;
+}
+
+.activitybar-items::-webkit-scrollbar {
+  display: none;
 }
 
 .activitybar-item {
@@ -392,8 +405,26 @@ body.sash-dragging-horizontal * {
   scrollbar-width: none;
 }
 
-.panel-tabs::-webkit-scrollbar {
+.panel-tabs::-webkit-scrollbar,
+.panel-title > .part-actions::-webkit-scrollbar {
   display: none;
+}
+
+/* The tabs give way first. In a narrow window the buttons can be scrolled as well. */
+.panel-title > .panel-tabs {
+  flex: 0 1000 auto;
+  min-width: 60px;
+}
+
+.panel-title > .part-actions {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: auto hidden;
+  scrollbar-width: none;
+}
+
+.panel-title > .part-actions > * {
+  flex-shrink: 0;
 }
 
 .panel-tab {
@@ -1548,11 +1579,7 @@ kbd {
   justify-content: center;
   width: 20px;
   height: 20px;
-  border: none;
   border-radius: 4px;
-  padding: 0;
-  background: none;
-  color: inherit;
   cursor: pointer;
 }
 
@@ -2567,9 +2594,14 @@ ins.search-replacement {
   flex: none;
   height: 32px;
   padding: 0 8px;
-  overflow: hidden;
+  overflow: auto hidden;
+  scrollbar-width: none;
   white-space: nowrap;
   border-bottom: 1px solid var(--wb-border);
+}
+
+.notebook-toolbar::-webkit-scrollbar {
+  display: none;
 }
 
 .notebook-toolbar .action-button.labelled,
@@ -2603,7 +2635,7 @@ ins.search-replacement {
 }
 
 .notebook-toolbar-space {
-  flex: 1;
+  flex: 1 0 8px;
 }
 
 .notebook-scroll {
@@ -2714,6 +2746,12 @@ ins.search-replacement {
 .notebook-scroll:focus-visible .notebook-cell.focused .cell-input {
   outline: 1px solid var(--wb-cell-focus);
   outline-offset: 1px;
+}
+
+/* Text that is shown, and not its source. */
+.notebook-scroll:focus-visible .notebook-cell.focused:not(:has(.cell-input)) {
+  outline: 1px solid var(--wb-cell-focus);
+  outline-offset: -1px;
 }
 
 .cell-gutter {
@@ -3195,6 +3233,7 @@ button:is(.notebook-diff-same, .notebook-diff-part):hover {
 
 .keybindings-search {
   flex: 1 1 auto;
+  min-width: 0;
   position: relative;
   display: flex;
   align-items: center;
@@ -4247,7 +4286,7 @@ button:is(.notebook-diff-same, .notebook-diff-part):hover {
   margin-top: 16px;
 }
 
-.extension-page-body > main {
+.extension-page-main {
   flex: 1 1 0;
   min-width: 0;
 }
@@ -4262,7 +4301,7 @@ button:is(.notebook-diff-same, .notebook-diff-part):hover {
     flex-direction: column;
   }
 
-  .extension-page-body > main,
+  .extension-page-main,
   .extension-page-body > aside {
     flex: none;
     width: 100%;
@@ -5545,6 +5584,8 @@ body.repl-nowrap .repl-text {
   flex-direction: column;
   flex: 1 1 auto;
   min-height: 0;
+  /* In a low window not even the least of each part has room. */
+  overflow: hidden auto;
 }
 
 /* What is written there grows with "chat.fontSize", and code with "chat.editor.fontSize". */

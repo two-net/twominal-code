@@ -16,7 +16,7 @@ import { showContextMenu } from "../ui/contextMenu";
 import { Codicon } from "../ui/labels";
 import { rowKind } from "../ui/rowKind";
 import { moveBetweenTabs, tabContentProps, tabProps } from "../ui/tabStrip";
-import { rowId } from "../ui/rowKeys";
+import { moveBetweenRows, rowId } from "../ui/rowKeys";
 import { useAnnounced } from "../accessibility/useAnnounced";
 import { workbenchState, workspaceFolders } from "../workspace";
 import { filterSettings, parseSettingsQuery, settingLabel, tableOfContents, validateNumber } from "./settingsEditorModel";
@@ -307,6 +307,8 @@ export function SettingsEditor() {
     );
   const searching = settingsQuery.value.trim() !== "";
   const toc = tableOfContents(found);
+  const categories = toc.flatMap((node) => [node.id, ...node.children.map(({ id }) => id)]);
+  const stop = categories.find((id) => id === tocSelection.value) ?? categories[0];
   const count = found.length === 0 ? t("No Settings Found") : plural(found.length, "1 Setting Found", "{0} Settings Found");
   useAnnounced(searching ? count : undefined, "settings");
 
@@ -387,15 +389,16 @@ export function SettingsEditor() {
         </div>
       </div>
       <div class="settings-body" {...tabContentProps("settings", target)}>
-        <nav class="settings-toc" aria-label={t("Settings categories")}>
+        {/* Tab stops here once: the arrow keys go through them. */}
+        <nav class="settings-toc" aria-label={t("Settings categories")} onKeyDown={(e) => moveBetweenRows(e, ".settings-toc-item")}>
           {toc.map((node) => (
             <div key={node.id}>
-              <button type="button" class={`settings-toc-item${tocSelection.value === node.id ? " active" : ""}`} aria-current={tocSelection.value === node.id ? "true" : undefined} onClick={() => reveal(node.id)}>
+              <button type="button" class={`settings-toc-item${tocSelection.value === node.id ? " active" : ""}`} tabIndex={stop === node.id ? 0 : -1} aria-current={tocSelection.value === node.id ? "true" : undefined} onClick={() => reveal(node.id)}>
                 {node.label}
                 {searching && <span class="settings-toc-count"> ({node.count})</span>}
               </button>
               {node.children.map((child) => (
-                <button key={child.id} type="button" class={`settings-toc-item child${tocSelection.value === child.id ? " active" : ""}`} aria-current={tocSelection.value === child.id ? "true" : undefined} onClick={() => reveal(child.id)}>
+                <button key={child.id} type="button" class={`settings-toc-item child${tocSelection.value === child.id ? " active" : ""}`} tabIndex={stop === child.id ? 0 : -1} aria-current={tocSelection.value === child.id ? "true" : undefined} onClick={() => reveal(child.id)}>
                   {child.label}
                   {searching && <span class="settings-toc-count"> ({child.count})</span>}
                 </button>

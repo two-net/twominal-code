@@ -181,7 +181,7 @@ export function ExtensionPage({ id }: { id: string }) {
         </div>
       )}
       <div class="extension-page-body">
-        <main>
+        <div class="extension-page-main">
           <div class="extension-page-tabs" role="tablist" aria-label={t("About the extension")} onKeyDown={moveBetweenTabs}>
             {(["readme", "changelog"] as const).map((one) => (
               <button type="button" key={one} {...tabProps("extension-page", one, tab === one)} class="extension-page-tab" onClick={() => setTab(one)}>
@@ -192,7 +192,7 @@ export function ExtensionPage({ id }: { id: string }) {
           <div {...tabContentProps("extension-page", tab)}>
             {shown?.text ? <Text text={shown.text} /> : <p class="extensions-publisher">{shown?.error ?? (shown ? (tab === "readme" ? t("It has no README.") : t("It has no changelog.")) : problem ? "" : t("Reading…"))}</p>}
           </div>
-        </main>
+        </div>
         <aside>
           <dl>
             {facts.map(

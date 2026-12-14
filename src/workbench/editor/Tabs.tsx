@@ -55,9 +55,9 @@ function tabTooltip(entry: EditorEntry, state?: string): string {
   const path = inputPath(entry.input);
   const file = inputFile(entry.input);
   let text = path ? tildify(path) : inputName(entry.input);
-  if (file?.orphaned.value) text += " • Deleted";
-  else if (file?.readonly.value) text += " • Read-only";
-  if (isDirty(entry.input)) text += " • Unsaved";
+  if (file?.orphaned.value) text += ` • ${t("Deleted")}`;
+  else if (file?.readonly.value) text += ` • ${t("Read-only")}`;
+  if (isDirty(entry.input)) text += ` • ${t("Unsaved")}`;
   if (state) text += ` • ${state}`;
   return text;
 }
@@ -253,12 +253,11 @@ export function Tabs({ group }: { group: EditorGroup }) {
                   {decoLetter}
                 </span>
               )}
-              <button
+              <span
                 class="tab-close"
                 title={dirty ? t("Unsaved changes") : t("Close")}
-                // For the mouse. With the keyboard it is Delete, and a command.
+                // For the mouse, and no button: there can be none in a tab. With the keyboard it is Delete, and a command.
                 aria-hidden="true"
-                tabIndex={-1}
                 onClick={(e) => {
                   e.stopPropagation();
                   void closeEntries(group, [entry]);
@@ -266,7 +265,7 @@ export function Tabs({ group }: { group: EditorGroup }) {
               >
                 <Codicon name="close" class="tab-close-icon" />
                 <Codicon name="circle-filled" class="tab-dirty-icon" />
-              </button>
+              </span>
             </div>
           );
         })}

@@ -6,6 +6,7 @@
 import { computed, signal } from "@preact/signals";
 import { configuration } from "../config/configuration";
 
+export const ACTIVITY_BAR_WIDTH = 48;
 export const SIDEBAR_MIN = 170;
 export const PANEL_MIN = 100;
 export const EDITOR_MIN_WIDTH = 220;

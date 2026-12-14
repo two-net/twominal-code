@@ -14,6 +14,7 @@ import { QuickInput } from "../quickinput/QuickInputWidget";
 import { Notifications } from "../notifications/NotificationToasts";
 import { containersIn, panelViews } from "../views/views";
 import {
+  ACTIVITY_BAR_WIDTH,
   activityBarVisible,
   EDITOR_MIN_HEIGHT,
   EDITOR_MIN_WIDTH,
@@ -32,8 +33,6 @@ export const editorAreaContent = signal<() => ComponentChildren>(() => null);
 
 /** Floating parts over the editor area and panel, such as the debug toolbar. */
 export const mainOverlays = signal<readonly (() => ComponentChildren)[]>([]);
-
-const ACTIVITY_BAR_WIDTH = 48;
 
 export function Workbench() {
   const root = useRef<HTMLDivElement>(null);

@@ -10,6 +10,7 @@ import { announce } from "../accessibility/announce";
 import { executeCommand } from "../commands";
 import { MenuActions } from "../ui/MenuActions";
 import { Codicon } from "../ui/labels";
+import { scrollSideways } from "../ui/tabStrip";
 import { CellLayout } from "./cellLayout";
 import { Between, CellView, newCell, spokenCell } from "./CellView";
 import { kernelsFor, likelyKernel, lookingForKernels, pickKernel } from "./kernels";
@@ -51,7 +52,7 @@ function Toolbar({ view }: { view: NotebookView }) {
     return focused ? cells.indexOf(focused) + 1 : cells.length;
   };
   return (
-    <div class="notebook-toolbar" role="toolbar" aria-label={t("Notebook")}>
+    <div class="notebook-toolbar" role="toolbar" aria-label={t("Notebook")} onWheel={scrollSideways}>
       <button type="button" class="action-button labelled" title={t("Add a code cell below the one that is selected")} onClick={() => newCell(view, CODE, at())}><Codicon name="add" /> {t("Code")}</button>
       <button type="button" class="action-button labelled" title={t("Add a Markdown cell below the one that is selected")} onClick={() => newCell(view, MARKUP, at())}><Codicon name="add" /> {t("Markdown")}</button>
       <span class="notebook-toolbar-line" />

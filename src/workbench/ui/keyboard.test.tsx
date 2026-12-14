@@ -35,6 +35,8 @@ const { focusIn } = await import("../views/views");
 const { layout } = await import("../layout/layout");
 const { registerPane, revealPane, setPaneContent } = await import("../views/paneRegistry");
 const { startLayout } = await import("../layout/layoutContribution");
+const { registerSettings } = await import("../config/schema");
+const { SettingsEditor, settingsQuery } = await import("../preferences/SettingsEditor");
 const { showContextMenu, startContextMenus } = await import("./contextMenu");
 const { hover, HoverLayer, startHovers } = await import("./hover");
 const { startListCommands } = await import("./listCommands");
@@ -365,6 +367,26 @@ describe("Tab", () => {
     const after = (key: string) => (press(key), document.activeElement?.id);
     expect([after("ArrowRight"), after("ArrowRight"), after("ArrowLeft"), after("Home"), after("End")]).toEqual(["three", "one", "three", "one", "three"]);
     expect(opened).not.toHaveBeenCalled();
+  });
+
+  it("stops once in the categories of the settings, also while one searches", () => {
+    registerSettings(["One", "One › Two", "Three"].map((category, i) => ({ key: `test.${i}`, type: "boolean", default: false, description: "", category })));
+    draw(<SettingsEditor />);
+    const categories = () => [...document.querySelectorAll<HTMLElement>(".settings-toc-item")];
+    const stops = () => categories().filter(({ tabIndex }) => tabIndex === 0);
+    const last = categories().length - 1;
+    expect(last).toBeGreaterThan(1);
+    expect(stops()).toEqual([categories()[0]]);
+    stops()[0]!.focus();
+    press("ArrowDown");
+    expect(document.activeElement).toBe(categories()[1]);
+
+    act(() => categories()[last]!.click());
+    expect(stops()).toEqual([categories()[last]]);
+    // The one that was chosen may not be among those that are found.
+    act(() => void (settingsQuery.value = "@id:test.1"));
+    expect(categories().map((one) => one.tabIndex)).toEqual([0, -1]);
+    act(() => void (settingsQuery.value = ""));
   });
 });
 

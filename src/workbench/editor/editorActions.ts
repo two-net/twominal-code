@@ -3,13 +3,12 @@
 
 import { message, save as saveDialog } from "@tauri-apps/plugin-dialog";
 import { plural, t } from "../../base/l10n";
-import { backups } from "../../editor-core/backups";
 import { monaco } from "../../editor-core/monaco";
 import { textFiles } from "../../editor-core/textFiles";
 import { SaveConflictError, type TextFile } from "../../editor-core/textFile";
-import { encode } from "../../editor-core/encoding";
+import { saveCopy } from "../../editor-core/workspaceEdit";
 import { basename, dirname, join } from "../../base/paths";
-import { errorMessage, isPlatformError, stat, writeFile } from "../../platform/ipc";
+import { errorMessage, isPlatformError, stat } from "../../platform/ipc";
 import { notifications } from "../notifications/notifications";
 import { product } from "../product";
 import { workspaceFolder } from "../workspace";
@@ -151,9 +150,7 @@ export async function saveTo(file: TextFile, target: string): Promise<TextFile |
       open.model.setValue(file.model.getValue());
       await open.save({ overwrite: true });
     } else {
-      // Writing can end in the middle.
-      await backups.ensure(file);
-      await writeFile(target, await encode(file.model.getValue(), file.encoding.value, false), { mkdirp: true, sync: true });
+      await saveCopy(file, target);
     }
     const saved = open ?? (await textFiles.open(target));
     if (file.isUntitled && saved.model.getLanguageId() === "plaintext") {

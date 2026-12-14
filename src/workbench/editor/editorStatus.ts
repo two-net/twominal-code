@@ -7,6 +7,7 @@ import { activeEditorTick, trackActiveEditor } from "./activeEditor";
 import { ENCODINGS, encodingInfo } from "../../editor-core/encoding";
 import { knownLanguages, languageFor, languageName } from "../../editor-core/languages";
 import { monaco } from "../../editor-core/monaco";
+import { changeLineEnds } from "../../editor-core/textEdits";
 import { extname } from "../../base/paths";
 import { registerCommand } from "../commands";
 import { configuration } from "../config/configuration";
@@ -154,9 +155,7 @@ async function changeEOL(): Promise<void> {
     { placeholder: t("Select End of Line Sequence"), activeItem: { label: crlf ? "CRLF" : "LF", eol: 0 } },
   );
   if (!chosen) return;
-  model.pushStackElement();
-  model.pushEOL(chosen.eol);
-  model.pushStackElement();
+  changeLineEnds(model, chosen.eol);
 }
 
 async function changeEncoding(): Promise<void> {

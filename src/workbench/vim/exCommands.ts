@@ -3,12 +3,11 @@
 
 import { t } from "../../base/l10n";
 import { dirname, resolvePath } from "../../base/paths";
-import { backups } from "../../editor-core/backups";
-import { encode } from "../../editor-core/encoding";
 import type { TextFile } from "../../editor-core/textFile";
 import type { VimAdapter } from "../../editor-core/vim/adapter";
 import { Vim } from "../../editor-core/vim/engine";
-import { errorMessage, stat, writeFile } from "../../platform/ipc";
+import { saveCopy } from "../../editor-core/workspaceEdit";
+import { errorMessage, stat } from "../../platform/ipc";
 import { executeCommand } from "../commands";
 import { revertFile, saveAll, saveFile, saveTo } from "../editor/editorActions";
 import { editors, inputFile, isDirty } from "../editor/editors";
@@ -62,8 +61,7 @@ async function write({ cm, force, argument }: Ex): Promise<boolean> {
   }
   // A file without a name takes this one. Any other is only copied there.
   if (file.isUntitled) return (await saveTo(file, target!)) !== undefined;
-  await backups.ensure(file);
-  await writeFile(target!, await encode(file.model.getValue(), file.encoding.value, false), { mkdirp: true, sync: true });
+  await saveCopy(file, target!);
   say(cm, t('"{0}" written', argument));
   return true;
 }

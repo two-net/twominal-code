@@ -168,6 +168,29 @@ describe("documents", () => {
     expect(await ext("kept.will.dispose(); const { document } = vscode.window.activeTextEditor; return [document.eol, document.isDirty]")).toEqual([2, false]);
   });
 
+  it("have the text that was there when line ends and text are changed together and undone (ARC-4)", async () => {
+    await writeFiles(folder, { "ends.ts": "one\ntwo\n", "ends2.ts": "one\ntwo\n" });
+    const steps = async (name: string) => {
+      const { model } = textFiles.get(path(name))!;
+      const texts = [model.getValue()];
+      while (model.canUndo()) {
+        await model.undo();
+        texts.push(model.getValue());
+      }
+      return texts;
+    };
+    const texts = ["one\r\nxtwo\r\n", "one\nxtwo\n", "one\ntwo\n"];
+    await ext(`await vscode.window.showTextDocument(vscode.Uri.file(args.folder + "/ends.ts")); kept.will = vscode.workspace.onWillSaveTextDocument((event) => event.waitUntil(Promise.resolve([vscode.TextEdit.insert(new vscode.Position(1, 0), "x"), vscode.TextEdit.setEndOfLine(vscode.EndOfLine.CRLF)])));`);
+    await executeCommand("workbench.action.files.save");
+    await ext("kept.will.dispose()");
+    expect(await readFile(path("ends.ts"), "utf8")).toBe(texts[0]);
+    expect(await steps("ends.ts")).toEqual(texts);
+
+    await ext(`const editor = await vscode.window.showTextDocument(vscode.Uri.file(args.folder + "/ends2.ts")); await editor.edit((edit) => { edit.insert(new vscode.Position(1, 0), "x"); edit.setEndOfLine(vscode.EndOfLine.CRLF); });`);
+    expect(await steps("ends2.ts")).toEqual(texts);
+    await textFiles.saveAll();
+  });
+
   it("are read and written in other encodings", async () => {
     await writeFiles(folder, { "cafe.txt": Buffer.from("café", "latin1") as never });
     expect(await ext(`

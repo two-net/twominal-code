@@ -4,16 +4,14 @@
 
 import { untracked } from "@preact/signals";
 import { message } from "@tauri-apps/plugin-dialog";
-import { StandaloneServices } from "monaco-editor/editor/standalone/browser/standaloneServices";
-import { MultiModelEditStackElement, SingleModelEditStackElement } from "monaco-editor/editor/common/model/editStack";
 import { SnippetController2 } from "monaco-editor/editor/contrib/snippet/browser/snippetController2";
-import { IUndoRedoService } from "monaco-editor/platform/undoRedo/common/undoRedo";
 import { SnippetParser } from "monaco-editor/editor/contrib/snippet/browser/snippetParser";
 import { t } from "../../../base/l10n";
 import { monaco } from "../../../editor-core/monaco";
 import { resources } from "../../../editor-core/resources";
 import { textFiles } from "../../../editor-core/textFiles";
 import type { TextFile } from "../../../editor-core/textFile";
+import { editTexts, openForEdit } from "../../../editor-core/workspaceEdit";
 import type { EditData } from "../../../extension-host/protocol/services";
 import { errorMessage } from "../../../platform/ipc";
 import { settingValue } from "../../config/settingValue";
@@ -29,8 +27,6 @@ import { keepForAWhile, monacoRange, monacoUri } from "./documents";
 type TextData = Extract<EditData, { kind: "text" | "snippet" }>;
 type NotebookData = Extract<EditData, { kind: "notebook" }>;
 type FileData = Extract<EditData, { kind: "file" }>;
-
-const UNDO_CODE = "undoredo.workspaceEdit";
 
 type Operation = "create" | "rename" | "delete";
 const operationOf = ({ from, to }: FileData): Operation => (from && to ? "rename" : to ? "create" : "delete");
@@ -121,9 +117,8 @@ async function textAt(uri: monaco.Uri, changed: Changed): Promise<monaco.editor.
     changed.notebooks.add(cell.notebook);
     return cell.cell.model;
   }
-  const file = await textFiles.openResource(uri);
-  if (file.readonly.peek()) throw new Error(t("{0} is read-only.", file.name.peek()));
-  if (!changed.files.has(file)) keepForAWhile(file);
+  const file = await openForEdit(uri);
+  if (file.isUntitled && !changed.files.has(file)) keepForAWhile(file);
   changed.files.add(file);
   return file.model;
 }
@@ -135,22 +130,18 @@ async function changeTexts(edits: readonly TextData[], changed: Changed, label: 
     const model = await textAt(monacoUri(edit.uri), changed);
     byModel.set(model, [...(byModel.get(model) ?? []), edit]);
   }
-  const models = [...byModel.keys()];
-  models.forEach((model) => model.pushStackElement());
-  const together = models.length > 1 ? new MultiModelEditStackElement(label, UNDO_CODE, models.map((model) => new SingleModelEditStackElement(label, UNDO_CODE, model, null))) : undefined;
-  if (together) StandaloneServices.get(IUndoRedoService).pushElement(together);
-  for (const [model, own] of byModel) {
-    if (editor?.getModel() === model && changeWithSnippets(editor, own)) continue;
-    model.pushEditOperations(
-      [],
-      own.map((edit) => ({ range: monacoRange(edit.range), text: edit.kind === "snippet" ? plain(edit.snippet) : edit.text })),
-      () => null,
-    );
-    const eol = own.findLast((edit) => edit.kind === "text" && edit.eol);
-    if (eol?.kind === "text") model.pushEOL(eol.eol === "\r\n" ? monaco.editor.EndOfLineSequence.CRLF : monaco.editor.EndOfLineSequence.LF);
-  }
-  together?.close();
-  models.forEach((model) => model.pushStackElement());
+  editTexts(
+    [...byModel].map(([model, own]) => {
+      const eol = own.findLast((edit) => edit.kind === "text" && edit.eol);
+      return {
+        model,
+        edits: own.map((edit) => ({ range: monacoRange(edit.range), text: edit.kind === "snippet" ? plain(edit.snippet) : edit.text })),
+        eol: eol?.kind !== "text" ? undefined : eol.eol === "\r\n" ? monaco.editor.EndOfLineSequence.CRLF : monaco.editor.EndOfLineSequence.LF,
+        instead: () => editor?.getModel() === model && changeWithSnippets(editor, own),
+      };
+    }),
+    label,
+  );
 }
 
 /** Cells of notebooks. The places are those before any of the edits, so the last one is done first. */

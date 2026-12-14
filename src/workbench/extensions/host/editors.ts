@@ -7,6 +7,7 @@ import { until } from "../../../base/until";
 import { SnippetController2 } from "monaco-editor/editor/contrib/snippet/browser/snippetController2";
 import { DisposableStore } from "../../../base/event";
 import { applyModelOptions, monaco } from "../../../editor-core/monaco";
+import { changeLineEnds } from "../../../editor-core/textEdits";
 import { textFiles } from "../../../editor-core/textFiles";
 import type { HostRun } from "../../../extension-host/client/hostClient";
 import type { EditorData, EditorOptionsData, RangeData, SelectionData, TabGroupData, TabInputData, WindowServices } from "../../../extension-host/protocol/services";
@@ -279,7 +280,7 @@ export function editorServices(hostEditors: HostEditors): WindowServices["editor
       const { editor, model } = found;
       if (undoStopBefore) editor.pushUndoStop();
       if (edits.length) editor.executeEdits("extension", edits.map(({ range, text, forceMoveMarkers }) => ({ range: monacoRange(range), text, forceMoveMarkers })));
-      if (eol) model.pushEOL(eol === "\r\n" ? monaco.editor.EndOfLineSequence.CRLF : monaco.editor.EndOfLineSequence.LF);
+      if (eol) changeLineEnds(model, eol === "\r\n" ? monaco.editor.EndOfLineSequence.CRLF : monaco.editor.EndOfLineSequence.LF);
       if (undoStopAfter) editor.pushUndoStop();
       return true;
     },

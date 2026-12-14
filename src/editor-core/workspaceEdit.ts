@@ -1,16 +1,23 @@
-// The one way to change many files at once (ARC-4): search and replace
-// today, agents and extensions later. Edits go through each file's text
-// model, so they are undoable there; files with no unsaved changes before
-// are saved after, and the whole edit can be undone in one step.
+// The one way to change files from a program (ARC-4): agents, extensions,
+// Monaco's own refactorings, search and replace, and the settings. Edits go
+// through each file's text model, so they can be undone there and an open
+// editor shows them at once. `openForEdit` gives the text and `editTexts`
+// changes it. What differs is only what happens then: an extension's edit
+// stays unsaved, as in VS Code, and an agent's is saved and can be reviewed.
 
+import { StandaloneServices } from "monaco-editor/editor/standalone/browser/standaloneServices";
+import { MultiModelEditStackElement, SingleModelEditStackElement } from "monaco-editor/editor/common/model/editStack";
+import { IUndoRedoService } from "monaco-editor/platform/undoRedo/common/undoRedo";
 import { t } from "../base/l10n";
 import { basename } from "../base/paths";
-import { deletePath, isPlatformError, readFile, stat, writeTextFile } from "../platform/ipc";
+import { isPlatformError, readFile, stat } from "../platform/ipc";
 import type { FileText } from "../base/lines";
-import { decode, encodingFromBOM, sniff } from "./encoding";
+import { backups } from "./backups";
+import { decode, encode, encodingFromBOM, sniff } from "./encoding";
 import { monaco } from "./monaco";
+import { diskStore, resources } from "./resources";
 import { settings } from "./settings";
-import { minimalLineEdit } from "./textEdits";
+import { changeLineEnds, minimalLineEdit } from "./textEdits";
 import { textFiles } from "./textFiles";
 import { BinaryFileError, type TextFile } from "./textFile";
 
@@ -62,6 +69,43 @@ function retain(file: TextFile): void {
   }
 }
 
+/**
+ * The text of a file, to be changed: that of its editor, if it has one. It
+ * stays loaded, so that the edit can be undone later. One without a file yet
+ * has nothing to go back to and is for whoever shows it to keep.
+ */
+export async function openForEdit(uri: monaco.Uri): Promise<TextFile> {
+  const file = await textFiles.openResource(uri);
+  if (file.readonly.peek()) throw new Error(t("{0} is read-only.", file.name.peek()));
+  if (!file.isUntitled) retain(file);
+  return file;
+}
+
+/** What one text gets. */
+export interface TextChange {
+  model: monaco.editor.ITextModel;
+  edits: readonly TextEdit[];
+  eol?: monaco.editor.EndOfLineSequence;
+  /** Makes the edits in another way, as an editor does that has the user fill in a snippet. If it gives false, they are made as they are. */
+  instead?(): boolean;
+}
+
+const UNDO_CODE = "undoredo.workspaceEdit";
+
+/** Changes texts, all of them in one step to undo, and then line ends. `label` is what that step is called where the user is asked about it. */
+export function editTexts(changes: readonly TextChange[], label: string): void {
+  const models = changes.map(({ model }) => model);
+  models.forEach((model) => model.pushStackElement());
+  const together = models.length > 1 ? new MultiModelEditStackElement(label, UNDO_CODE, models.map((model) => new SingleModelEditStackElement(label, UNDO_CODE, model, null))) : undefined;
+  if (together) StandaloneServices.get(IUndoRedoService).pushElement(together);
+  for (const { model, edits, instead } of changes) {
+    if (!instead?.()) model.pushEditOperations([], edits.map(({ range, text }) => ({ range, text })), () => null);
+  }
+  together?.close();
+  models.forEach((model) => model.pushStackElement());
+  for (const { model, eol } of changes) if (eol !== undefined) changeLineEnds(model, eol);
+}
+
 export interface WorkspaceEditOptions {
   /** Save files that had no unsaved changes before. Default true. */
   saveIfNotDirty?: boolean;
@@ -76,27 +120,16 @@ export async function applyWorkspaceEdit(changes: readonly FileEdit[], options: 
     if (change.edits.length === 0) continue;
     let file: TextFile;
     try {
-      file = await textFiles.open(change.path);
+      file = await openForEdit(monaco.Uri.file(change.path));
     } catch (error) {
       failures.push({ path: change.path, error });
       continue;
     }
-    if (file.readonly.value) {
-      failures.push({ path: change.path, error: new Error(t("The file is read-only.")) });
-      continue;
-    }
-    retain(file);
     const wasDirty = file.dirty.value;
-    const model = file.model;
-    model.pushStackElement();
-    model.pushEditOperations(
-      [],
-      change.edits.map((e) => ({ range: e.range, text: e.text })),
-      () => null,
-    );
-    model.pushStackElement();
+    // Each file is a step of its own: one that has changed since does not keep the others from being undone.
+    editTexts([{ model: file.model, edits: change.edits }], "");
     edits += change.edits.length;
-    const entry: Applied = { file, version: model.getAlternativeVersionId(), saved: false };
+    const entry: Applied = { file, version: file.model.getAlternativeVersionId(), saved: false };
     applied.push(entry);
     if (saveIfNotDirty && !wasDirty) {
       try {
@@ -124,6 +157,12 @@ export async function applyWorkspaceEdit(changes: readonly FileEdit[], options: 
   };
 }
 
+/** Makes a file with a text, and the folders around it. */
+async function create(path: string, text: string): Promise<void> {
+  const uri = monaco.Uri.file(path);
+  await (await resources.tree(uri)).create(uri, new TextEncoder().encode(text), true);
+}
+
 /**
  * Writes `text` to `path`. A file open in an editor is changed through its
  * model, as one undoable edit, and saved; one with unsaved changes is
@@ -131,10 +170,7 @@ export async function applyWorkspaceEdit(changes: readonly FileEdit[], options: 
  */
 export async function writeFileThroughEditor(path: string, text: string): Promise<void> {
   const open = textFiles.get(path);
-  if (!open) {
-    await writeTextFile(path, text, { mkdirp: true });
-    return;
-  }
+  if (!open) return create(path, text);
   if (open.dirty.peek()) throw new Error(t("{0} has unsaved changes: save or revert it, then try again.", basename(path)));
   const model = open.model;
   const before = model.getValue(monaco.editor.EndOfLinePreference.LF);
@@ -174,7 +210,7 @@ export async function currentText(path: string): Promise<string> {
  */
 export async function replaceFileText(path: string, text: string): Promise<void> {
   // Nothing to edit in an empty new file; it only has to be there.
-  if ((await missing(path)) && text === "" && !textFiles.get(path)) return void (await writeTextFile(path, "", { mkdirp: true }));
+  if ((await missing(path)) && text === "" && !textFiles.get(path)) return create(path, "");
   const file = await textFiles.open(path, { allowMissing: true });
   const wasDirty = file.dirty.peek();
   const edit = minimalLineEdit(file.model.getLinesContent(), text.split(/\r\n|\r|\n/), file.model.getEOL());
@@ -245,7 +281,7 @@ export async function presentText(path: string): Promise<FileText> {
  */
 export async function setFileText(path: string, text: FileText, options: { crlf?: boolean } = {}): Promise<void> {
   if (text !== null) {
-    if (options.crlf && !textFiles.get(path) && (await missing(path))) return void (await writeTextFile(path, text.replace(/\n/g, "\r\n"), { mkdirp: true }));
+    if (options.crlf && !textFiles.get(path) && (await missing(path))) return create(path, text.replace(/\n/g, "\r\n"));
     const open = textFiles.get(path);
     if (!open?.dirty.peek() || open.orphaned.peek()) return replaceFileText(path, text);
     const edit = minimalLineEdit(open.model.getLinesContent(), text.split("\n"), open.model.getEOL());
@@ -254,8 +290,16 @@ export async function setFileText(path: string, text: FileText, options: { crlf?
     return;
   }
   if (await missing(path)) return;
-  await deletePath(path, true);
+  const uri = monaco.Uri.file(path);
+  await (await resources.tree(uri)).remove(uri, true);
   textFiles.diskChanged([{ kind: "deleted", path }]);
+}
+
+/** Writes the text of `file` to another path as well, which no editor has open. The file stays as it is, with its unsaved changes. */
+export async function saveCopy(file: TextFile, path: string): Promise<void> {
+  // Writing can end in the middle.
+  await backups.ensure(file);
+  await diskStore(path).write(await encode(file.model.getValue(), file.encoding.value, false), { create: true });
 }
 
 const missing = (path: string): Promise<boolean> =>

@@ -7,6 +7,7 @@ import type { Disposable } from "../base/event";
 import type { monaco } from "./monaco";
 import { insertFinalNewline, trimFinalNewlines, trimTrailingWhitespace, type TextEdit } from "./saveParticipants";
 import { settings } from "./settings";
+import { changeLineEnds } from "./textEdits";
 
 /** Saved by the user, some time after the last change, or because the user looks elsewhere. */
 export type SaveReason = "explicit" | "delay" | "focus";
@@ -51,7 +52,7 @@ export async function runSaveParticipants(
     if (model.getVersionId() !== version) continue;
     apply(model, edits);
     // 0 is "\n" and 1 is "\r\n" in Monaco.
-    if (eol && eol !== model.getEOL()) model.pushEOL(eol === "\n" ? 0 : 1);
+    if (eol && eol !== model.getEOL()) changeLineEnds(model, eol === "\n" ? 0 : 1);
   }
   if (get<boolean>("files.trimTrailingWhitespace")) {
     apply(model, trimTrailingWhitespace(model.getLinesContent(), keep));

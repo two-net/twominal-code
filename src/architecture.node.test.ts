@@ -139,3 +139,46 @@ describe("one way in for each kind of add-on (ARC-3)", () => {
     expect(using(program, /@agentclientprotocol\/sdk/).filter((name) => !name.startsWith("agent-host/protocol/"))).toEqual([]);
   });
 });
+
+/** The names that a file imports from the typed client. */
+const fromIpc = (text: string): string[] => [...text.matchAll(/import \{([^}]*)\} from "[^"]*platform\/ipc"/g)].flatMap(([, names]) => names!.split(",").map((name) => name.trim().split(" as ")[0]!));
+
+describe("one way to change files (ARC-4)", () => {
+  const WRITERS = new Set(["writeFile", "writeTextFile", "deletePath", "rename", "copy", "mkdir"]);
+  /** Who else may write, delete or move, and what. Agents are not among them, and neither are the edits of extensions. */
+  const ALLOWED: Readonly<Record<string, string>> = {
+    "editor-core/resources.ts": "this is the way",
+    "workbench/files/fileOperations.ts": "folders, and copies of files that are not read",
+    "workbench/scm/scmContribution.tsx": "untracked files go to the trash when the user discards them",
+    "workbench/extensions/host/customEditors.tsx": "Save As of a file that an extension only shows, such as a picture: it is copied",
+    "workbench/extensions/host/files.ts": "what an extension puts into the trash with workspace.fs, where no text is changed",
+    // Files of the app, which nobody edits while it writes them.
+    "workbench/accounts/access.ts": "accounts.json",
+    "workbench/config/configuration.ts": "settings files before there are editors",
+    "workbench/extensions/host/surroundings.ts": "machine-id",
+    "workbench/preferences/preferencesContribution.tsx": "settings files that are made, and their folder",
+    "workbench/window/workspaceCommands.ts": "workspace files that are made or replaced",
+    "workbench/workspace.ts": "the workspace file of the window",
+    "perf/access.ts": "what it measured",
+    "perf/crash.ts": "what it measured",
+    "perf/measure.ts": "what it measured",
+  };
+
+  it("goes through the editor core, also for agents and extensions", () => {
+    const writers = program.filter(({ text }) => fromIpc(text).some((name) => WRITERS.has(name))).map(({ name }) => name);
+    expect(writers.sort()).toEqual(Object.keys(ALLOWED).sort());
+    expect(program.filter(({ text }) => /import \* as \w+ from "[^"]*platform\/ipc"/.test(text)).map(({ name }) => name)).toEqual([]);
+  });
+
+  it("and so do the edits of a text, except where somebody types into it", () => {
+    expect(using(program, /\.pushEditOperations\(/).filter((name) => !name.startsWith("editor-core/"))).toEqual([
+      "workbench/notebook/notebookFind.ts", // in cells, which are no files
+      "workbench/notebook/notebookModel.ts",
+      "workbench/vim/controller.ts", // keys
+    ]);
+    // Anywhere else, undoing could garble the text (`changeLineEnds`).
+    expect(using(program, /\.pushEOL\(/)).toEqual(["editor-core/textEdits.ts", "editor-core/textFile.ts"]);
+    // Agents and extensions have the same two.
+    for (const name of ["agent-host/session.ts", "agent-host/review.ts", "workbench/extensions/host/edits.ts"]) expect(using(program, /from "[^"]*editor-core\/workspaceEdit"/)).toContain(name);
+  });
+});

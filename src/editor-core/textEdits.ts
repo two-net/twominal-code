@@ -2,6 +2,7 @@
 // differ, so reloading a file from disk keeps cursors and undo history where
 // the text did not change.
 
+import type { monaco } from "./monaco";
 import type { TextEdit } from "./saveParticipants";
 
 export function minimalLineEdit(oldLines: readonly string[], newLines: readonly string[], eol: string): TextEdit | undefined {
@@ -54,4 +55,15 @@ export function minimalLineEdit(oldLines: readonly string[], newLines: readonly 
     range: { startLineNumber: start + 1, startColumn: 1, endLineNumber: oldEnd + 1, endColumn: oldLines[oldEnd].length + 1 },
     text: replacement.join(eol),
   };
+}
+
+/**
+ * Gives a text other line ends, as a step of its own to undo. Monaco keeps
+ * edits by their offsets in the text. In one step with other line ends these
+ * are off by one for each line before, and undoing would garble the text.
+ */
+export function changeLineEnds(model: monaco.editor.ITextModel, eol: monaco.editor.EndOfLineSequence): void {
+  model.pushStackElement();
+  model.pushEOL(eol);
+  model.pushStackElement();
 }

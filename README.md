@@ -386,9 +386,39 @@ The default keys are VS Code's:
 | **⌘K ⌘I** | Show what a hover says about it, and go there. Escape goes back |
 | **⌥↑**, **⌥↓** in a list | Move the focus and keep the selection. **⇧⌘↩** adds the row to it |
 | **⇧⌘O** in a terminal | Choose a link in its output, and open it |
+| **⌥F5**, **⇧⌥F5** | Go to the next change of a file, or to the one before |
 | **⌘K ⇧⌘N** | Go to the notifications. **⌘⌫** clears one, Escape closes the list |
 
+Tab stops once in a list and once in a row of tabs; the arrow keys go on from there. If what has the focus goes away, such as a button that did its work or a side bar that you hide, the focus goes to what is nearby, or to the editor.
+
+Some commands have no key until you give them one. **Agents: Go to Next Entry of the Thread** and **Go to Previous Entry of the Thread** go through what an agent did. **Test: Show the Menu of the Test at Cursor** is what a click beside the test opens.
+
 Dividers move with **Increase Current View Size** and **Decrease Current View Size**, and with commands of the same kind for the width and the height. They act on what has the focus, and have no keys until you give them some.
+
+## With a screen reader
+
+On macOS and Windows the app notices that a screen reader runs. The editor and the terminal then keep their text ready for it, which costs them some speed. Linux does not say so: set `editor.accessibilitySupport` to `on` there, or use **Toggle Screen Reader Accessibility Mode**. `off` stops it from asking.
+
+- **What happens elsewhere is announced**: how much a search has found, the keys of a shortcut that you have begun, where and why a program stopped in the debugger, how tests ended, and what went into a commit. Agents are announced when they have finished and when they ask for something, with the command and the files it is about. What streams in is not read out.
+- **What is only drawn can be read as text.** **Open Accessible View** (**⌥F2**, on Linux **⇧⌥F2**) opens the output of a terminal, or what an agent proposes in a file, in an editor of its own.
+- **⌃⇧M** (on Windows and Linux **Ctrl+M**) lets Tab leave the editor, and again lets it indent. **F6** leaves the editor at any time.
+
+No state is shown by its colour alone. The setting `scm.diffDecorationsGutterPattern` says which of the bars beside changed lines are hatched.
+
+## Zoom and font sizes
+
+**Zoom In** (**⌘=**), **Zoom Out** (**⌘-**) and **Reset Zoom** make everything larger or smaller, in all windows. This is the setting `window.zoomLevel`, from -8 to 8. When there is little room, the side bars and the panel get narrower before the editor does.
+
+Parts also have a size of their own:
+
+| Setting | What it is for | Default |
+| --- | --- | --- |
+| `editor.fontSize` | The editor. **Increase Editor Font Size** and **Decrease Editor Font Size** change it until you close the window | `12` on macOS, `14` elsewhere |
+| `terminal.integrated.fontSize` | The terminal. **Terminal: Increase Font Size**, **Decrease Font Size** and **Reset Font Size** change it | `12` on macOS, `14` elsewhere |
+| `chat.fontSize`, `chat.editor.fontSize` | What agents write, and the code and commands in it | `13`, `12` |
+| `debug.console.fontSize` | The Debug Console | `13` |
+| `scm.inputFontSize` | The box for the commit message | `13` |
+| `notebook.markup.fontSize`, `notebook.output.fontSize` | Notebooks | the editor's |
 
 ## Vim mode
 
@@ -599,7 +629,29 @@ cargo test
 
 `npm run crash` ends the same build of the app, or parts of it, while it works, and looks at what is left (SRS 5.2): unsaved text, files that are being saved, the extension host, agents and the page of a window. It also starts the app without a network; your computer stays online. It takes a few minutes. `npm run crash -- typing` runs only what you name. It runs on macOS only so far.
 
+`npm run access` opens each view in the same build of the app, and checks what the keyboard and screen readers need (SRS 5.4): names, roles and contrast, with axe-core; whether Tab and the arrow keys lead everywhere and the focus shows; whether all is in sight at high zoom; and whether every text can be translated. It needs the screen for a few minutes. `npm run access -- keys` runs only the checks you name, and `--view=Search` only looks at one view. It runs on macOS only so far.
+
 [docs/architecture.md](docs/architecture.md) describes how the code is laid out.
+
+### Translate the interface
+
+The app is in English so far. A language is one file, with the English texts as its keys:
+
+```sh
+npm run l10n -- de      # makes src/locales/de.json, or brings it up to date
+npm run l10n            # says how far each language is
+```
+
+Write the translations into the file, and start the app again with `npm run tauri dev`. A text with nothing beside it stays English.
+
+- `{0}`, `{1}` stand for values, such as a name. They may change places.
+- A text with a number in it has one form for each that the language tells apart, such as `one`, `few` and `other`.
+- A few keys end with a slash and a context, such as `Read {0}/request`, where an English word has two meanings. The context is not part of the translation.
+- `›` stands between a category of settings and the one in it. Translate the first one the same everywhere, or it is there twice.
+
+The app takes the first language of the system that it has. `twominal.language` picks one; the setting appears once there is a choice. Set it to `pseudo` to see every text marked and longer than in English. What is not marked cannot be translated: names, code, what extensions and agents write, and messages from the system and from Git. The names of settings follow from their keys and stay English, too. Languages written from right to left are not supported.
+
+In the code, every text that people read is in `t("...")`, and `npm test` says if one is not. See [docs/architecture.md](docs/architecture.md#texts-and-languages).
 
 ## Build
 

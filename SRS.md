@@ -395,6 +395,16 @@ How each is checked. An agent is a program of its own that runs with the user's 
 | ACC-4 | Interface zoom and font sizes shall be adjustable. | S |
 | ACC-5 | The interface shall be ready for translation. English is the only language required for 1.0. | S |
 
+How each is checked. `npm run access` opens each view in the real app and looks at it in the ways named below. It runs on macOS only so far. How the interface sounds cannot be measured: for ACC-3, a person has to listen.
+
+| ID | Checked as | Met if |
+|---|---|---|
+| ACC-1 | `npm run access -- keys`: Tab and the arrow keys in each view, F6 around the window, and parts that close while they have the focus. `commandReach.test.tsx` starts the workbench and lists its commands. | Every control is reached, one can always see where the focus is, and it is never lost. The palette has every command, or the test has the reason why not |
+| ACC-2 | Tests for how each state is drawn and named: breakpoints, changes, coverage, Git, tests, problems, settings. | Each has a shape, a letter or a word besides its color |
+| ACC-3 | `npm run access -- dark light`: the rules of axe-core for names, roles and contrast, in each view and in both appearances. Tests for what a row says of itself and for what is announced. A person listens, with VoiceOver at least. | No rule is broken without a reason in the script, and the person finds their way |
+| ACC-4 | `npm run access -- zoom`: each view at zoom 3 and 5. Tests for the limits. | Nothing is out of sight that does not scroll, and the editor keeps its smallest size until the side bars are at theirs |
+| ACC-5 | `src/translated.node.test.ts` reads the source for texts that are not looked up. `npm run access -- texts` runs the app with every text marked, and longer than in English. | What is left is in a list with the reason, and no text is cut off without a sign |
+
 ### 5.5 Architecture
 
 "Simple architecture" is treated as a requirement that can be checked.

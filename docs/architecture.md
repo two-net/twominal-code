@@ -81,8 +81,29 @@ Whatever the mouse can do, the keyboard can (ACC-1). These parts see to it:
 - **Commands take what they are about** as an argument if a menu gives it, and otherwise look at the focus. `rowKind` says what the rows of a view are, gives a context key for them and finds the focused one. `focusedPaths()` has the files of the focused row in any view, and `editorOf(args)` the editor that a tab's menu means.
 - **Going to a view** is `focusIn` (`views/views.ts`). It takes what has `data-autofocus`, else the first thing in the content that can have the focus. Give that attribute to the box or list that people go to the view for.
 - **Monaco has commands too**, and of two with one name the last one counts. Its hover service adds `workbench.action.showHover` when it is first used, so `startHovers` uses it before it adds ours.
+- **The focus is never lost.** When what has it goes away, `ui/keepFocus.ts` gives it to what is nearby, or to the editor. A view that knows a better place moves it there itself, at once.
+- **Tab stops once in a list and once in a row of tabs.** `moveBetweenRows` (`ui/rowKeys.ts`) and `moveBetweenTabs` (`ui/tabStrip.ts`) do the rest. Spread `tabProps` and `tabContentProps` over tabs and what they show: they have the roles and tie the two together.
+- **Where the focus is has to show.** Do not write `outline: none` without another sign beside it.
 - **Dividers** are always a `Sash`. The commands for sizes move the one that is nearest to the focus.
 - **The palette takes the focus**, so it remembers the context keys about the focus from before, and asks with them which commands to list. It gives the focus back before it runs one. Some commands of Monaco, such as Paste, Undo and "Go to Definition", are no actions of an editor. `monacoCommands` in `menus.ts` finds them in Monaco's own palette menu, for the palette and for the Keyboard Shortcuts editor.
+
+## Screen readers and colours
+
+- **A row says itself what one sees of it**: its name, then its state, in `aria-label`. `stateText` in the test views and `spokenCell` in notebooks are examples. In a list that draws only some of its rows, each needs `placeOf` (which one of how many) and `rowId`, which is an id without spaces.
+- **What happens where the focus is not** goes through `announce` (`accessibility/announce.ts`), or `useAnnounced` for a text that a view shows. `about` names the thing, so that only its newest text is said. `urgent` is for what waits for the user. **What streams is not announced**; its end is.
+- **What is only drawn**, on a canvas or between lines, gets a `registerReadable`, so "Open Accessible View" can show it as text.
+- `screenReaderActive` says whether a screen reader runs, or is to be expected. Monaco and xterm follow it, so do not ask the system elsewhere.
+- **No state by colour alone** (ACC-2): a shape, a letter or a word goes with it. An icon that says something has an `aria-label`.
+
+`npm run access` looks at all of this in the real app (`src/perf/access.ts`). A new view belongs into its list.
+
+## Texts and languages
+
+- **Every text that people read is looked up**, with the English text as the key (`base/l10n.ts`): `t("Cannot open {0}: {1}", name, why)`, `plural(count, "1 file", "{0} files")`, `tParts` for elements inside a sentence, `list` for "a, b and c", and `tIn` with a context for a word that has two meanings. The text has to stand there as it is, for `npm run l10n` to find it.
+- **Write whole sentences.** Other languages have another order, so a sentence cannot be put together from a verb and an ending.
+- **Never compare a shown text with its English wording.** Tell things apart by an id. The buttons of a dialog are the exception, as the system answers with their label: compare with `t("Replace")`.
+- **English stays** what agents, protocols and logs have, what extension authors see, and names. `src/translated.node.test.ts` reads the source, fails for what is forgotten, and has the exceptions with their reasons.
+- **The texts are there before any module runs.** Rust picks the language (`src-tauri/src/l10n.rs`), builds the files of `src/locales/` in, and hands the texts over in `__TWOMINAL_START__`. So `t()` may be used for constants, and another language needs a new start. Rust's own texts are in `t!("...")` and in the same file.
 
 ## The clipboard and dropped files
 

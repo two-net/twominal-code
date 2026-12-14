@@ -1,0 +1,82 @@
+# Everything that has to pass, on each system that the app is for (SRS §5.6).
+name: Check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+env:
+  # A newer one may have more to say about the same code. Change it on purpose.
+  RUST: 1.100.0
+  # What Tauri needs on Linux, and shells for the tests.
+  LINUX_PACKAGES: libwebkit2gtk-4.1-dev librsvg2-dev libdbus-1-dev libssl-dev xdg-utils zsh fish
+
+jobs:
+  window:
+    name: Window (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-24.04, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run resources
+      - run: npm run check
+      # Also if the one before failed: both say something.
+      - run: npm test
+        if: ${{ !cancelled() }}
+
+  native:
+    name: Native (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-24.04, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: src-tauri
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - name: Packages (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends $LINUX_PACKAGES
+      - name: Rust
+        shell: bash
+        run: rustup toolchain install "$RUST" --profile minimal --component clippy,rustfmt && rustup default "$RUST"
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: src-tauri
+      # The app is built around the window and what comes with it.
+      - run: npm ci
+      - run: npm run resources
+      - run: npm run build
+      - run: cargo fmt --check
+      - run: cargo clippy --all-targets -- -D warnings
+        if: ${{ !cancelled() }}
+      - run: cargo test
+        if: ${{ !cancelled() }}

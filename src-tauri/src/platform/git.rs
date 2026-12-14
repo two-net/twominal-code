@@ -323,10 +323,8 @@ fn parse_refs(text: &str) -> Vec<GitRef> {
                     return None;
                 }
                 (RefKind::Remote, name)
-            } else if let Some(name) = full.strip_prefix("refs/tags/") {
-                (RefKind::Tag, name)
             } else {
-                return None;
+                (RefKind::Tag, full.strip_prefix("refs/tags/")?)
             };
             Some(GitRef {
                 name: name.to_owned(),

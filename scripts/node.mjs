@@ -61,7 +61,9 @@ const program = windows ? "node.exe" : "node";
 const inside = windows ? program : `bin/${program}`;
 const unpacked = mkdtempSync(join(cache, "node-"));
 try {
-  execFileSync("tar", ["-xf", archive, "-C", unpacked, `${folder}/${inside}`, `${folder}/LICENSE`], { stdio: "inherit" });
+  // Windows has one that knows zip files. The one of Git, which may be found before it, does not.
+  const tar = process.platform === "win32" ? join(process.env.SystemRoot ?? "C:\\Windows", "System32", "tar.exe") : "tar";
+  execFileSync(tar, ["-xf", archive, "-C", unpacked, `${folder}/${inside}`, `${folder}/LICENSE`], { stdio: "inherit" });
   const next = `${target}.next`;
   rmSync(next, { recursive: true, force: true });
   mkdirSync(next, { recursive: true });

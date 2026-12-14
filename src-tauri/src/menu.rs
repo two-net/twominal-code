@@ -208,7 +208,7 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
     };
     let separator = || PredefinedMenuItem::separator(app);
     // Those that the system knows have their English names already, with the keys of Windows in them.
-    let own = |label: String| Some(label).filter(|_| l10n::translated());
+    let own = |label: String| l10n::translated().then_some(label);
     let mode = app
         .try_state::<Appearance>()
         .map(|state| state.mode())

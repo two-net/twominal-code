@@ -12,7 +12,7 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "rolldown";
 
@@ -192,7 +192,9 @@ function packageFolder(from, path) {
 }
 
 function fetchSources() {
-  const git = (...args) => execFileSync("git", ["-C", cache, ...args], { stdio: ["ignore", "ignore", "inherit"] });
+  // Git for Windows would change the line ends, and refuse the longest paths.
+  const same = ["core.autocrlf=false", "core.eol=lf", "core.longpaths=true"].flatMap((setting) => ["-c", setting]);
+  const git = (...args) => execFileSync("git", ["-C", cache, ...same, ...args], { stdio: ["ignore", "ignore", "inherit"] });
   mkdirSync(cache, { recursive: true });
   if (!existsSync(join(cache, ".git"))) {
     git("init", "--quiet");
@@ -265,16 +267,20 @@ async function bundle(to, { name, parts = {}, pages = {}, files = {}, standIns =
   const from = join(source, name);
   const replaced = new Map(Object.entries(standIns).map(([module, by]) => [join(from, module), standIn(by)]));
   const changed = new Map(Object.entries(edits).map(([module, edit]) => [join(from, module), edit]));
+  const unused = new Set([...replaced.keys(), ...changed.keys()]);
   const replace = {
     name: "stand-ins",
     async resolveId(id, importer, options) {
       if (!replaced.size || !id.startsWith(".")) return undefined;
       const found = await this.resolve(id, importer, { ...options, skipSelf: true });
-      return found && replaced.get(found.id);
+      const by = found && replaced.get(normalize(found.id));
+      if (by) unused.delete(normalize(found.id));
+      return by;
     },
     transform(code, id) {
-      if (!changed.has(id)) return undefined;
-      const [what, by] = changed.get(id);
+      if (!changed.has(normalize(id))) return undefined;
+      const [what, by] = changed.get(normalize(id));
+      unused.delete(normalize(id));
       if (!what.test(code)) throw new Error(`${id} has nothing like ${what}.`);
       return { code: code.replace(what, by) };
     },
@@ -305,6 +311,7 @@ async function bundle(to, { name, parts = {}, pages = {}, files = {}, standIns =
     const alias = { ...STAND_INS, ...(name === "markdown-math" && { katex: packageFolder(from, "@vscode/markdown-it-katex/katex") }) };
     await make(file, entry, { platform: "browser", resolve: { alias, mainFields: ["browser", "module", "main"] } }, { format: "esm" });
   }
+  if (unused.size) throw new Error(`Nothing in ${name} uses ${[...unused].join(", ")}.`);
   for (const [file, what] of Object.entries(files)) {
     if (typeof what === "string") {
       cpSync(join(from, what), join(to, file));

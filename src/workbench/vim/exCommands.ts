@@ -1,6 +1,7 @@
 // Vim's commands for files, tabs and groups (SRS VIM-6). The engine brings
 // those that only edit: `:s`, `:g`, `:sort`, `:noh`, a line number.
 
+import { t } from "../../base/l10n";
 import { dirname, resolvePath } from "../../base/paths";
 import { backups } from "../../editor-core/backups";
 import { encode } from "../../editor-core/encoding";
@@ -25,7 +26,7 @@ interface Ex {
 
 type Run = (ex: Ex) => unknown;
 
-const UNSAVED = "E37: No write since last change (add ! to override)";
+const UNSAVED = t("E37: No write since last change (add ! to override)");
 
 const activeFile = (): TextFile | undefined => {
   const input = editors.activeInput;
@@ -46,7 +47,7 @@ function toPath(argument: string): string {
 async function write({ cm, force, argument }: Ex): Promise<boolean> {
   const file = activeFile();
   if (!file) {
-    say(cm, "E382: There is no file to write here");
+    say(cm, t("E382: There is no file to write here"));
     return false;
   }
   const target = argument ? toPath(argument) : file.path;
@@ -56,14 +57,14 @@ async function write({ cm, force, argument }: Ex): Promise<boolean> {
     return true;
   }
   if (!force && (await stat(target!).then(() => true, () => false))) {
-    say(cm, "E13: File exists (add ! to override)");
+    say(cm, t("E13: File exists (add ! to override)"));
     return false;
   }
   // A file without a name takes this one. Any other is only copied there.
   if (file.isUntitled) return (await saveTo(file, target!)) !== undefined;
   await backups.ensure(file);
   await writeFile(target!, await encode(file.model.getValue(), file.encoding.value, false), { mkdirp: true, sync: true });
-  say(cm, `"${argument}" written`);
+  say(cm, t('"{0}" written', argument));
   return true;
 }
 

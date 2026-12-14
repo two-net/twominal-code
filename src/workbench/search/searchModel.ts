@@ -393,8 +393,9 @@ class SearchModel {
     const count = this.matchCount.peek();
     if (!this.query.peek() || count === 0) return;
     const text = this.replaceText.peek();
-    const occurrences = [plural(count, "1 occurrence", "{0} occurrences"), plural(results.length, "1 file", "{0} files")] as const;
-    const question = text ? t("Replace {0} across {1} with '{2}'?", ...occurrences, text) : t("Replace {0} across {1}?", ...occurrences);
+    const occurrences = plural(count, "1 occurrence", "{0} occurrences");
+    const files = plural(results.length, "1 file", "{0} files");
+    const question = text ? t("Replace {0} across {1} with '{2}'?", occurrences, files, text) : t("Replace {0} across {1}?", occurrences, files);
     const answer = await message(question, { title: product.name, kind: "warning", buttons: { ok: t("Replace"), cancel: t("Cancel") } });
     if (answer !== t("Replace") && answer !== "Ok") return;
     const { edits, failures } = await this.fileEdits(results);
@@ -403,8 +404,9 @@ class SearchModel {
     this.generation++;
     this.results.value = [];
     this.query.value = undefined;
-    const replaced = [plural(done.edits, "1 occurrence", "{0} occurrences"), plural(done.files, "1 file", "{0} files")] as const;
-    this.replacedMessage.value = text ? t("Replaced {0} across {1} with '{2}'.", ...replaced, text) : t("Replaced {0} across {1}.", ...replaced);
+    const replaced = plural(done.edits, "1 occurrence", "{0} occurrences");
+    const within = plural(done.files, "1 file", "{0} files");
+    this.replacedMessage.value = text ? t("Replaced {0} across {1} with '{2}'.", replaced, within, text) : t("Replaced {0} across {1}.", replaced, within);
     this.report([...failures, ...done.failures.map((f) => `${basename(f.path)}: ${errorMessage(f.error)}`)]);
     notifications.info(this.replacedMessage.value, {
       actions: [

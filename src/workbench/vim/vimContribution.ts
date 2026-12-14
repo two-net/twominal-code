@@ -2,6 +2,7 @@
 // on and off, and what follows the mode outside the editors.
 
 import { effect } from "@preact/signals";
+import { t } from "../../base/l10n";
 import { isMac } from "../../base/os";
 import { setKeyRepeat } from "../../platform/ipc";
 import { registerCommand } from "../commands";
@@ -33,7 +34,7 @@ function follow(active: boolean): void {
     if (active === vimActive.peek()) (active ? enableVim : disableVim)();
   }).catch((err) => {
     mainLog.error(`Cannot turn Vim mode ${active ? "on" : "off"}: ${err?.stack ?? err}`);
-    if (active) notifications.error(`Vim mode could not start: ${err?.message ?? err}`);
+    if (active) notifications.error(t("Vim mode could not start: {0}", err?.message ?? err));
   });
 }
 let loaded = false;
@@ -42,7 +43,7 @@ let loaded = false;
 export const vimReady = (): Promise<void> => switching;
 
 export function startVim(): void {
-  registerCommand({ id: "twominal.vim.toggle", title: "Toggle Vim Mode", category: "Vim", run: toggleVim });
+  registerCommand({ id: "twominal.vim.toggle", title: t("Toggle Vim Mode"), category: "Vim", run: toggleVim });
   startListKeys();
   const activeKey = createContextKey("vim.active", false);
   effect(() => {

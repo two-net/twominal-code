@@ -158,8 +158,8 @@ export function startEditorHistory(): void {
     back.set(canBack.value);
     forward.set(canForward.value);
   });
-  registerCommand({ id: "workbench.action.navigateBack", title: t("Go Back"), category: "Go", run: () => go(-1) });
-  registerCommand({ id: "workbench.action.navigateForward", title: t("Go Forward"), category: "Go", run: () => go(1) });
+  registerCommand({ id: "workbench.action.navigateBack", title: t("Go Back"), category: t("Go"), run: () => go(-1) });
+  registerCommand({ id: "workbench.action.navigateForward", title: t("Go Forward"), category: t("Go"), run: () => go(1) });
   registerCommand({
     id: "workbench.action.clearEditorHistory",
     title: t("Clear Editor History"),

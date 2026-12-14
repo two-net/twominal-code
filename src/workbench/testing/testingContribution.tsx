@@ -2,7 +2,7 @@
 // and coverage, the commands with VS Code's ids and keys, and the settings.
 
 import { batch, effect, signal } from "@preact/signals";
-import { t } from "../../base/l10n";
+import { plural, t } from "../../base/l10n";
 import { monaco } from "../../editor-core/monaco";
 import type { ProfileKind } from "../../extension-host/protocol/tests";
 import { errorMessage } from "../../platform/ipc";
@@ -138,6 +138,13 @@ async function selectDefaults(): Promise<void> {
   });
   testsVersion.value++;
 }
+
+/** What the number on the icon counts, by its setting. */
+const BADGES: Record<string, (count: number) => string> = {
+  failed: (count) => plural(count, "1 failed test", "{0} failed tests"),
+  passed: (count) => plural(count, "1 passed test", "{0} passed tests"),
+  skipped: (count) => plural(count, "1 skipped test", "{0} skipped tests"),
+};
 
 // ---- Commands ----
 
@@ -291,7 +298,7 @@ export function startTesting(): void {
     available: has,
     render: () => <Panes container={CONTAINER} />,
     badge: () => badgeCount((void configuration.version.value, settingValue<string>("testing.countBadge", "failed"))),
-    badgeLabel: (count) => `${count} ${settingValue<string>("testing.countBadge", "failed")} ${count === 1 ? "test" : "tests"}`,
+    badgeLabel: (count) => (BADGES[settingValue<string>("testing.countBadge", "failed")] ?? BADGES.failed!)(count),
   });
   registerPane({ id: VIEW, container: CONTAINER, name: t("Test Explorer"), size: 3 });
   registerPane({ id: COVERAGE, container: CONTAINER, name: t("Test Coverage"), when: "testing.isTestCoverageOpen", size: 2 });

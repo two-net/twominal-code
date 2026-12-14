@@ -49,7 +49,7 @@ function isProse(text) {
   if (tokens.every((token) => /^([a-z][\w-]*|Xx)$/.test(token)) && tokens.filter((token) => token.includes("-")).length * 2 >= tokens.length) return false;
   // Selectors, styles, types and the like have signs that sentences do not.
   if (/[{};<>=\\^|]|::|\w\(\)|^[.#[@/:]|^--?\w|^\S+\/\S+$|^[\w-]+:\s*\d|px\b|^[a-z-]+\(/.test(words) && !/[.!?…]$/.test(words)) return false;
-  return /^\p{Lu}\p{Ll}+(?:…|\.\.\.|[.!?])?$/u.test(words) || /\p{L}{2,}[,:;)”"’']* ["“‘'(]?\p{L}+/u.test(words);
+  return /^\p{Lu}\p{Ll}+(?:…|\.\.\.|[.!?])?$/u.test(words) || /\p{L}{2,}[,:;)%”"’']* ["“‘'(]?\p{L}+/u.test(words);
 }
 
 // ---- The source of the page ----
@@ -128,7 +128,8 @@ export function look({ name, source }) {
               break;
             }
             if (HIDDEN_FIELDS.test(field)) return false;
-            if (SHOWN_FIELDS.test(field)) return isWord(text);
+            // "Go" is a language as well, but not here.
+            if (SHOWN_FIELDS.test(field)) return isWord(text) || (field === "category" && text === "Go");
           }
           shown ??= isProse(text);
           break;

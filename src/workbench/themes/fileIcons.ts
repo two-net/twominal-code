@@ -3,6 +3,7 @@
 
 import { computed, effect, signal, untracked } from "@preact/signals";
 import { toDisposable, type Disposable } from "../../base/event";
+import { t } from "../../base/l10n";
 import { languageFor, onDidChangeLanguages } from "../../editor-core/languages";
 import { errorMessage, readFile } from "../../platform/ipc";
 import { configuration } from "../config/configuration";
@@ -51,10 +52,10 @@ function registerSetting(): void {
         key: FILE_ICONS_SETTING,
         type: ["string", "null"],
         enum: [SHIPPED_FILE_ICONS, ...themes.map((theme) => theme.id), null],
-        enumLabels: ["Twominal", ...themes.map((theme) => theme.label), "None"],
+        enumLabels: ["Twominal", ...themes.map((theme) => theme.label), t("None")],
         default: SHIPPED_FILE_ICONS,
-        description: "The icons of files and folders.",
-        category: "Workbench › Appearance",
+        description: t("The icons of files and folders."),
+        category: t("Workbench › Appearance"),
       },
     ]),
   );

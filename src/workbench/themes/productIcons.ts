@@ -9,6 +9,7 @@ import { parse, type ParseError } from "jsonc-parser";
 import "monaco-editor/base/common/codicons";
 import { getCodiconFontCharacters } from "monaco-editor/base/common/codiconsUtil";
 import { toDisposable, type Disposable } from "../../base/event";
+import { t } from "../../base/l10n";
 import { errorMessage } from "../../platform/ipc";
 import { configuration } from "../config/configuration";
 import { registerSettings } from "../config/schema";
@@ -17,7 +18,7 @@ import { iconCharacter, iconFonts, type IconFont } from "./fileIconTheme";
 import { iconFontFamily } from "./iconFonts";
 
 export const PRODUCT_ICONS_SETTING = "workbench.productIconTheme";
-export const SHIPPED_PRODUCT_ICONS = "Default";
+export const SHIPPED_PRODUCT_ICONS = t("Default");
 
 /** A character of a font, or another icon's id. */
 export type IconLook = { character: string; font?: Pick<IconFont, "path" | "weight" | "style"> };
@@ -63,7 +64,7 @@ const isObject = (value: unknown): value is Record<string, unknown> => typeof va
 export function readProductIconTheme(known: { id: string; label: string }, text: string, path: string, inside: (path: string) => string | undefined): ProductIconTheme {
   const errors: ParseError[] = [];
   const json = parse(text, errors, { allowTrailingComma: true }) as unknown;
-  if (!isObject(json)) throw new Error(`${path} is not a product icon theme.`);
+  if (!isObject(json)) throw new Error(t("{0} is not a product icon theme.", path));
   const fonts = iconFonts(json.fonts, inside);
   const icons = Object.entries(isObject(json.iconDefinitions) ? json.iconDefinitions : {}).flatMap(([id, icon]): [string, IconLook][] => {
     if (!ICON_ID.test(id) || !isObject(icon) || typeof icon.fontCharacter !== "string") return [];
@@ -105,10 +106,10 @@ function registerSetting(): void {
         key: PRODUCT_ICONS_SETTING,
         type: "string",
         enum: [SHIPPED_PRODUCT_ICONS, ...themes.map((theme) => theme.id)],
-        enumLabels: ["Default", ...themes.map((theme) => theme.label)],
+        enumLabels: [t("Default"), ...themes.map((theme) => theme.label)],
         default: SHIPPED_PRODUCT_ICONS,
-        description: "The app's own icons.",
-        category: "Workbench › Appearance",
+        description: t("The app's own icons."),
+        category: t("Workbench › Appearance"),
       },
     ]),
   );

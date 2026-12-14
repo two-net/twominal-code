@@ -7,6 +7,7 @@
 
 import { computed, effect, signal, untracked, type ReadonlySignal } from "@preact/signals";
 import { toDisposable, type Disposable } from "../../base/event";
+import { t } from "../../base/l10n";
 import { uncover } from "../../base/motion";
 import { setEditorTheme } from "../../editor-core/monaco";
 import { appearanceSetMode, errorMessage, type AppearanceMode } from "../../platform/ipc";
@@ -61,15 +62,15 @@ export function registerColorTheme(theme: ColorTheme | (Pick<ColorTheme, "id" | 
 /** The settings list the installed themes, so this runs as an effect. */
 export function registerSlotSettings(): void {
   const themes = colorThemes.value;
-  const setting = (slot: Slot, name: string) => ({
+  const setting = (slot: Slot, description: string) => ({
     key: SLOT_SETTINGS[slot],
     type: "string" as const,
     enum: themes.filter((t) => slotOf(t) === slot).map((t) => t.id),
     default: SHIPPED[slot].id,
-    description: `The color theme used when the appearance is ${name}.`,
-    category: "Workbench › Appearance",
+    description,
+    category: t("Workbench › Appearance"),
   });
-  untracked(() => registerSettings([setting("dark", "dark"), setting("light", "light")]));
+  untracked(() => registerSettings([setting("dark", t("The color theme used when the appearance is dark.")), setting("light", t("The color theme used when the appearance is light."))]));
 }
 
 /** The theme a slot's setting names, if it is installed and made for that slot. */

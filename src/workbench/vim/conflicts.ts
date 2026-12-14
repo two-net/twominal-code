@@ -3,6 +3,7 @@
 // (SRS VIM-11). The setting stays as it is, so the built-in mode comes back
 // when the extension is disabled.
 
+import { t } from "../../base/l10n";
 import { notifications } from "../notifications/notifications";
 import { suspendedBy, vimWanted } from "./vimMode";
 
@@ -18,7 +19,7 @@ const VIM_EXTENSIONS: ReadonlySet<string> = new Set(["vscodevim.vim", "asvetliak
 export const isVimExtension = (id: string) => VIM_EXTENSIONS.has(id.toLowerCase());
 
 export function suspendedMessage(extension: { name: string }): string {
-  return `Built-in Vim mode is off because the extension ${extension.name} is enabled. It comes back when you disable the extension.`;
+  return t("Built-in Vim mode is off because the extension {0} is enabled. It comes back when you disable the extension.", extension.name);
 }
 
 /** The extension host calls this with everything that is enabled, at its start and on every change. */
@@ -30,5 +31,5 @@ export function enabledExtensionsChanged(extensions: readonly EnabledExtension[]
   // Someone who never turned it on has lost nothing.
   if (!vimWanted.peek()) return;
   if (found) notifications.info(suspendedMessage(found));
-  else notifications.info("Built-in Vim mode is on again.");
+  else notifications.info(t("Built-in Vim mode is on again."));
 }

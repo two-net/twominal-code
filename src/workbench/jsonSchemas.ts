@@ -42,7 +42,7 @@ export const onDidChangeSchemas = changeEmitter.event;
 async function read(path: string): Promise<unknown> {
   try {
     const text = await readTextFile(path);
-    if (text === undefined) throw new Error(t("it does not exist"));
+    if (text === undefined) throw new Error("it does not exist");
     return parse(text) as unknown;
   } catch (error) {
     mainLog.warn(`Cannot read the JSON schema ${path}: ${errorMessage(error)}`);

@@ -2,6 +2,7 @@
 // features chosen for each font (SRS FNT-2, FNT-6).
 
 import { effect } from "@preact/signals";
+import { t } from "../../base/l10n";
 import { CODE_FONT, cssFamily, featuresOf } from "../../editor-core/fontFeatures";
 import { fontFeatures, isFontAvailable } from "../../editor-core/fontProbe";
 import { codeFont, fontInUse, FONT_FEATURES_SETTING } from "../../editor-core/fonts";
@@ -18,32 +19,32 @@ registerSettings([
     type: "object",
     default: {},
     description:
-      'OpenType features to turn on or off for each font, for example `{ "Cascadia Code": { "ss01": true, "zero": true } }`. They apply wherever that font shows code: the editor, the terminal and other views. The Font Features command lists the ones a font has.',
+      t('OpenType features to turn on or off for each font, for example `{ "Cascadia Code": { "ss01": true, "zero": true } }`. They apply wherever that font shows code: the editor, the terminal and other views. The Font Features command lists the ones a font has.'),
     // A matter of taste, and the same in every window.
     scope: "application",
-    category: "Text Editor › Font",
+    category: t("Text Editor › Font"),
   },
 ]);
 
 const NAMES: Readonly<Record<string, string>> = {
-  zero: "Slashed Zero",
-  onum: "Old-Style Figures",
-  case: "Case-Sensitive Forms",
-  salt: "Stylistic Alternates",
-  dlig: "Discretionary Ligatures",
+  zero: t("Slashed Zero"),
+  onum: t("Old-Style Figures"),
+  case: t("Case-Sensitive Forms"),
+  salt: t("Stylistic Alternates"),
+  dlig: t("Discretionary Ligatures"),
 };
 
 /** What the numbered features of the app's own font do; a font does not say. */
 const CODE_FONT_NOTES: Readonly<Record<string, string>> = {
-  salt: "cursive italic",
-  ss01: "cursive italic",
-  ss19: "slashed zero",
+  salt: t("cursive italic"),
+  ss01: t("cursive italic"),
+  ss19: t("slashed zero"),
 };
 
 export function featureName(tag: string): string {
   const number = Number(tag.slice(2));
-  if (tag.startsWith("ss")) return `Stylistic Set ${number}`;
-  if (tag.startsWith("cv")) return `Character Variant ${number}`;
+  if (tag.startsWith("ss")) return t("Stylistic Set {0}", number);
+  if (tag.startsWith("cv")) return t("Character Variant {0}", number);
   return NAMES[tag] ?? tag;
 }
 
@@ -82,7 +83,7 @@ export function fontItems(fonts: readonly FontFamily[]): FontItem[] {
   const others = fonts.filter(({ name }) => name !== CODE_FONT);
   const group = (title: string, monospaced: boolean) =>
     others.filter((font) => font.monospaced === monospaced).map((font, i) => ({ ...item(font), separator: i === 0 ? title : undefined }));
-  return [{ ...item({ name: CODE_FONT }), description: "comes with Twominal Code" }, ...group("monospaced fonts", true), ...group("other fonts", false)];
+  return [{ ...item({ name: CODE_FONT }), description: t("comes with Twominal Code") }, ...group(t("monospaced fonts"), true), ...group(t("other fonts"), false)];
 }
 
 /** Chooses the font of the editor or the terminal, showing each one on the way. */
@@ -95,12 +96,12 @@ export async function selectFont(where: "editor" | "terminal"): Promise<void> {
     if (where === "terminal") {
       // Without a value it has the editor's, so its own default needs one.
       items[0]!.value = quoted(CODE_FONT);
-      items.unshift({ label: "The Editor's Font", description: fontInUse(editorFont), value: undefined });
+      items.unshift({ label: t("The Editor's Font"), description: fontInUse(editorFont), value: undefined });
     }
     const current = before || where === "editor" ? fontInUse(before || editorFont) : undefined;
     const usual = configuration.inspect(key).default;
     const chosen = await quickInput.pick(items, {
-      placeholder: `Select the Font of the ${where === "editor" ? "Editor" : "Terminal"} (Up/Down Keys to Preview)`,
+      placeholder: where === "editor" ? t("Select the Font of the Editor (Up/Down Keys to Preview)") : t("Select the Font of the Terminal (Up/Down Keys to Preview)"),
       keepOrder: true,
       activeItem: items.find((item) => item.label === current) ?? items[0],
       onActive: (item) => configuration.preview(key, item && (item.value ?? (where === "editor" ? usual : editorFont))),
@@ -109,7 +110,7 @@ export async function selectFont(where: "editor" | "terminal"): Promise<void> {
     const { workspace } = configuration.inspect(key);
     await configuration.update(key, workspace === undefined ? chosen.value : (chosen.value ?? usual), workspace === undefined ? "user" : "workspace");
   } catch (err) {
-    notifications.error(`Cannot choose a font: ${errorMessage(err)}`);
+    notifications.error(t("Cannot choose a font: {0}", errorMessage(err)));
   } finally {
     configuration.preview(key, undefined);
   }
@@ -125,18 +126,18 @@ function fontsInUse(): string[] {
 /** Lists a font's features; each choice shows at once, and the list stays until it is closed. */
 export async function selectFontFeatures(): Promise<void> {
   const fonts = fontsInUse();
-  const family = fonts.length > 1 ? (await quickInput.pick(fonts.map((label) => ({ label })), { placeholder: "Select Font" }))?.label : fonts[0];
+  const family = fonts.length > 1 ? (await quickInput.pick(fonts.map((label) => ({ label })), { placeholder: t("Select Font") }))?.label : fonts[0];
   if (!family) return;
   const tags = fontFeatures(family);
   if (tags.length === 0) {
-    notifications.info(`${family} has no features to choose from.`);
+    notifications.info(t("{0} has no features to choose from.", family));
     return;
   }
   let last: FeatureItem | undefined;
   for (;;) {
     const items = featureItems(family, tags, configuration.get(FONT_FEATURES_SETTING));
     const chosen = await quickInput.pick(items, {
-      placeholder: `Font Features of ${family} (Enter Turns One On or Off, Escape Closes)`,
+      placeholder: t("Font Features of {0} (Enter Turns One On or Off, Escape Closes)", family),
       matchOnDescription: true,
       keepOrder: true,
       activeItem: last,
@@ -146,7 +147,7 @@ export async function selectFontFeatures(): Promise<void> {
     try {
       await setFontFeature(family, chosen.tag, !chosen.on);
     } catch (err) {
-      notifications.error(`Cannot change ${FONT_FEATURES_SETTING}: ${errorMessage(err)}`);
+      notifications.error(t("Cannot change {0}: {1}", FONT_FEATURES_SETTING, errorMessage(err)));
       return;
     }
   }
@@ -161,7 +162,7 @@ export function startFonts(): void {
     style.setProperty("--tc-font-code", family);
     style.setProperty("--tc-code-features", features);
   });
-  registerCommand({ id: "twominal.font.selectFeatures", title: "Font Features", category: "Preferences", run: selectFontFeatures });
-  registerCommand({ id: "twominal.font.selectEditorFont", title: "Editor Font", category: "Preferences", run: () => selectFont("editor") });
-  registerCommand({ id: "twominal.font.selectTerminalFont", title: "Terminal Font", category: "Preferences", run: () => selectFont("terminal") });
+  registerCommand({ id: "twominal.font.selectFeatures", title: t("Font Features"), category: t("Preferences"), run: selectFontFeatures });
+  registerCommand({ id: "twominal.font.selectEditorFont", title: t("Editor Font"), category: t("Preferences"), run: () => selectFont("editor") });
+  registerCommand({ id: "twominal.font.selectTerminalFont", title: t("Terminal Font"), category: t("Preferences"), run: () => selectFont("terminal") });
 }

@@ -51,9 +51,9 @@ function rowOf({ value: node, expanded }: TreeNode<CoverageNode>): TreeRow {
     ),
     hover: () => 
       [
-        line((...counts) => t("{0} of {1} statements covered ({2})", ...counts), node.statements),
-        line((...counts) => t("{0} of {1} branches covered ({2})", ...counts), node.branches),
-        line((...counts) => t("{0} of {1} declarations covered ({2})", ...counts), node.declarations),
+        line((covered, all, part) => t("{0} of {1} statements covered ({2})", covered, all, part), node.statements),
+        line((covered, all, part) => t("{0} of {1} branches covered ({2})", covered, all, part), node.branches),
+        line((covered, all, part) => t("{0} of {1} declarations covered ({2})", covered, all, part), node.declarations),
       ]
         .filter(Boolean)
         .join("\n"),

@@ -237,7 +237,7 @@ const count = (tokens: number) => (tokens < 1000 ? String(tokens) : tokens < 1_0
 /** "27% context", or how many tokens if the agent does not say how many fit. */
 export function contextText({ used, size }: { used?: number; size?: number }): string {
   if (used === undefined) return "";
-  return size ? `${Math.round((used / size) * 100)}% context` : t("{0} tokens", count(used));
+  return size ? t("{0}% context", Math.round((used / size) * 100)) : t("{0} tokens", count(used));
 }
 
 /** "53k of 200k tokens (27%) · $0.05", as far as the agent reports it (ACP-16). */

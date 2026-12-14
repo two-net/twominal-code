@@ -8,6 +8,7 @@ import { CommandsRegistry } from "monaco-editor/platform/commands/common/command
 import { ICodeEditorService } from "monaco-editor/editor/browser/services/codeEditorService";
 import { ILanguageFeaturesService } from "monaco-editor/editor/common/services/languageFeatures";
 import { StandaloneServices } from "monaco-editor/editor/standalone/browser/standaloneServices";
+import { t } from "../../base/l10n";
 import { isMac } from "../../base/os";
 import { monaco } from "../../editor-core/monaco";
 import { settings } from "../../editor-core/settings";
@@ -535,7 +536,7 @@ function runCommands(cm: VimAdapter, commands: readonly MappedCommand[]): void {
   forgetCommand(cm);
   void jumping(async () => {
     for (const { command, args } of commands) await executeCommand(command, ...(args === undefined ? [] : [args]));
-  }).catch((err) => notifications.error(`Cannot run the command of a Vim mapping: ${err instanceof Error ? err.message : String(err)}`));
+  }).catch((err) => notifications.error(t("Cannot run the command of a Vim mapping: {0}", err instanceof Error ? err.message : String(err))));
 }
 
 // ---- All editors ----
@@ -597,7 +598,7 @@ function loadKeymap(): void {
   );
   Vim.setOption("insertModeEscKeysTimeout", configuration.get<number>(VIM_TIMEOUT) ?? 1000);
   const text = problems.join("\n");
-  if (text && text !== reported) notifications.warn(`Some Vim mappings in your settings are left out. ${problems.join(" ")}`);
+  if (text && text !== reported) notifications.warn(t("Some Vim mappings in your settings are left out. {0}", problems.join(" ")));
   reported = text;
 }
 

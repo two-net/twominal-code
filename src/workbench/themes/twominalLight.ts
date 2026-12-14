@@ -2,6 +2,7 @@
 // (branding/README.md). Syntax is VS Code's light palette, with the shades
 // that fall below 4.5:1 here made darker (SRS TH-5; see themes.test.ts).
 
+import { t } from "../../base/l10n";
 import type { ColorTheme } from "./colorTheme";
 import { syntaxColors } from "./syntax";
 
@@ -16,7 +17,7 @@ const BORDER = "#e0d8cb";
 
 export const twominalLight: ColorTheme = {
   id: "Twominal Light",
-  label: "Twominal Light",
+  label: t("Twominal Light"),
   type: "light",
   colors: {
     foreground: INK,

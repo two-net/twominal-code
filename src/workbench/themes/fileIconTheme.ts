@@ -2,6 +2,7 @@
 // file has in one (SRS EXT-5, EXT-11). No files and no page here.
 
 import { parse, type ParseError } from "jsonc-parser";
+import { t } from "../../base/l10n";
 import { dirname, resolvePath } from "../../base/paths";
 
 type Json = Record<string, unknown>;
@@ -79,7 +80,7 @@ export function iconFonts(value: unknown, inside: (path: string) => string | und
 export function readFileIconTheme(known: { id: string; label: string }, text: string, path: string, inside: (path: string) => string | undefined): FileIconTheme {
   const errors: ParseError[] = [];
   const json = parse(text, errors, { allowTrailingComma: true }) as unknown;
-  if (!isObject(json)) throw new Error(`${path} is not a file icon theme.`);
+  if (!isObject(json)) throw new Error(t("{0} is not a file icon theme.", path));
   const file = (relative: string) => inside(resolvePath(dirname(path), relative));
   const icons = new Map<string, FileIconDefinition>();
   for (const [id, icon] of Object.entries(isObject(json.iconDefinitions) ? json.iconDefinitions : {})) {

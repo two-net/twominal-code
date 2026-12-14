@@ -98,7 +98,7 @@ const host: TerminalHost = {
   },
   exited(instance, code) {
     if (code !== null && code !== 0 && instance.exitCode.peek() !== -1 && settingValue("terminal.integrated.showExitAlert", true)) {
-      const command = [instance.shell.peek() ?? instance.launch.shell ?? "shell", ...instance.args.map((a) => `'${a}'`)].join(" ");
+      const command = [instance.shell.peek() ?? instance.launch.shell ?? t("shell"), ...instance.args.map((a) => `'${a}'`)].join(" ");
       notifications.warn(instance.launch.pseudo ? t("The terminal process terminated with exit code: {0}.", code) : t('The terminal process "{0}" terminated with exit code: {1}.', command, code));
     }
     removeTerminal(instance, "process");

@@ -3,6 +3,7 @@
 
 import { parse, type ParseError } from "jsonc-parser";
 import { parseRawGrammar } from "vscode-textmate";
+import { t } from "../../base/l10n";
 import { dirname, resolvePath } from "../../base/paths";
 import type { TokenColor } from "../../editor-core/textmate";
 import { normalizeHex, type ColorTheme } from "./colorTheme";
@@ -39,7 +40,7 @@ const decode = (text: string, path: string): Json => {
   if (!/\.json[c]?$/i.test(path)) return parseRawGrammar(text, path) as unknown as Json;
   const errors: ParseError[] = [];
   const json = parse(text, errors, { allowTrailingComma: true }) as unknown;
-  if (!isObject(json)) throw new Error(`${path} is not a color theme.`);
+  if (!isObject(json)) throw new Error(t("{0} is not a color theme.", path));
   return json;
 };
 
@@ -67,7 +68,7 @@ function rules(value: unknown, parts: Parts): void {
 }
 
 async function readParts(path: string, read: (path: string) => Promise<string>, depth: number): Promise<Parts> {
-  if (depth > MAX_DEPTH) throw new Error(`${path} includes itself.`);
+  if (depth > MAX_DEPTH) throw new Error(t("{0} includes itself.", path));
   const json = decode(await read(path), path);
   const beside = (file: string) => resolvePath(dirname(path), file);
   const include = string(json.include);

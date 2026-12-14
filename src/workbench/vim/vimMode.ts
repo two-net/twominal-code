@@ -3,6 +3,7 @@
 // loaded only when it turns true.
 
 import { computed, signal } from "@preact/signals";
+import { t } from "../../base/l10n";
 import { configuration } from "../config/configuration";
 import { registerSettings } from "../config/schema";
 
@@ -19,26 +20,26 @@ registerSettings(
       key: VIM_ENABLED,
       type: "boolean" as const,
       default: false,
-      description: "Edit with Vim's modes and keys. Lists, the explorer and the palettes take Vim's keys for moving, too.",
+      description: t("Edit with Vim's modes and keys. Lists, the explorer and the palettes take Vim's keys for moving, too."),
     },
     {
       key: VIM_CLIPBOARD,
       type: "boolean" as const,
       default: false,
-      description: "Yank to and put from the system clipboard when no register is named. The `+` and `*` registers are the system clipboard either way.",
+      description: t("Yank to and put from the system clipboard when no register is named. The `+` and `*` registers are the system clipboard either way."),
     },
     {
       key: VIM_LEADER,
       type: "string" as const,
       default: "\\",
-      description: "The key that `<leader>` stands for in `twominal.vim.keymap`, e.g. `<Space>` or `,`.",
+      description: t("The key that `<leader>` stands for in `twominal.vim.keymap`, e.g. `<Space>` or `,`."),
     },
     {
       key: VIM_KEYMAP,
       type: "object" as const,
       default: {},
       description:
-        'Key mappings for each mode: `normal`, `visual`, `operatorPending` and `insert`. A key maps to the keys to press instead (`"<leader>w": ":w<CR>"`), to a command or a list of them (`{"command": "workbench.action.quickOpen"}`), or to `null` to take a default mapping away.',
+        t('Key mappings for each mode: `normal`, `visual`, `operatorPending` and `insert`. A key maps to the keys to press instead (`"<leader>w": ":w<CR>"`), to a command or a list of them (`{"command": "workbench.action.quickOpen"}`), or to `null` to take a default mapping away.'),
     },
     {
       key: VIM_TIMEOUT,
@@ -46,17 +47,17 @@ registerSettings(
       default: 1000,
       minimum: 0,
       maximum: 10_000,
-      description: "How many milliseconds to wait for the next key when the keys so far are a mapping and the start of a longer one.",
+      description: t("How many milliseconds to wait for the next key when the keys so far are a mapping and the start of a longer one."),
     },
     {
       key: VIM_HANDLE_KEYS,
       type: "object" as const,
       default: {},
-      description: 'Which Ctrl keys Vim mode takes. `{"<C-f>": false}` leaves Ctrl+F to the workbench, `true` gives a key to Vim.',
+      description: t('Which Ctrl keys Vim mode takes. `{"<C-f>": false}` leaves Ctrl+F to the workbench, `true` gives a key to Vim.'),
     },
     // A matter of the person. A workspace must not choose the commands that
     // keys run, so none of these can be set in workspace settings.
-  ].map((s) => ({ ...s, scope: "application" as const, category: "Text Editor › Vim" })),
+  ].map((s) => ({ ...s, scope: "application" as const, category: t("Text Editor › Vim") })),
 );
 
 /** The Vim extension that is enabled, whose place the built-in mode must not take (VIM-11). */

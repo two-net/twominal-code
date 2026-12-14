@@ -2,6 +2,7 @@
 // (branding/README.md). Syntax is VS Code's dark palette, with the shades
 // that fall below 4.5:1 here made lighter (SRS TH-5; see themes.test.ts).
 
+import { t } from "../../base/l10n";
 import type { ColorTheme } from "./colorTheme";
 import { syntaxColors } from "./syntax";
 
@@ -16,7 +17,7 @@ const BORDER = "#2b2547";
 
 export const twominalDark: ColorTheme = {
   id: "Twominal Dark",
-  label: "Twominal Dark",
+  label: t("Twominal Dark"),
   type: "dark",
   colors: {
     foreground: CREAM,

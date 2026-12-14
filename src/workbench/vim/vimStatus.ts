@@ -3,6 +3,7 @@
 // change in their width moves nothing else.
 
 import { effect } from "@preact/signals";
+import { t } from "../../base/l10n";
 import { Vim } from "../../editor-core/vim/engine";
 import { activeEditorTick } from "../editor/activeEditor";
 import { editors } from "../editor/editors";
@@ -11,6 +12,17 @@ import * as controller from "./controller";
 
 const MODE = "status.vim.mode";
 const KEYS = "status.vim.keys";
+
+/** The modes as Vim writes them. */
+const MODES: Record<string, string> = {
+  normal: t("NORMAL"),
+  insert: t("INSERT"),
+  replace: t("REPLACE"),
+  visual: t("VISUAL"),
+  "visual line": t("VISUAL LINE"),
+  "visual block": t("VISUAL BLOCK"),
+  operator: t("OPERATOR PENDING"),
+};
 
 function show(): void {
   void controller.statusTick.value;
@@ -24,16 +36,16 @@ function show(): void {
     return;
   }
   const { isRecording, latestRegister } = Vim.getVimGlobalState_().macroModeState;
-  const name = mode === "operator" ? "OPERATOR PENDING" : mode.toUpperCase();
+  const name = MODES[mode] ?? mode.toUpperCase();
   setStatusbarItem({
     id: MODE,
-    text: isRecording ? `${name} · recording @${latestRegister}` : name,
-    tooltip: "Vim Mode",
+    text: isRecording ? t("{0} · recording @{1}", name, latestRegister ?? "") : name,
+    tooltip: t("Vim Mode"),
     alignment: "left",
     priority: -100,
   });
   const keys = shown.pendingKeys;
-  if (keys) setStatusbarItem({ id: KEYS, text: keys, tooltip: "Keys of the Vim command so far", alignment: "left", priority: -101 });
+  if (keys) setStatusbarItem({ id: KEYS, text: keys, tooltip: t("Keys of the Vim command so far"), alignment: "left", priority: -101 });
   else removeStatusbarItem(KEYS);
 }
 

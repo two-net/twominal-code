@@ -53,8 +53,8 @@ export function startProblems(): void {
   }
   registerCommand({ id: "twominal.problems.clearFilters", title: t("Clear Filters"), category: t("Problems"), run: clearFilters });
   // F8 and ⇧F8: through every file's problems, as VS Code's "in Files" commands.
-  registerCommand({ id: "editor.action.marker.nextInFiles", title: t("Go to Next Problem in Files (Error, Warning, Info)"), category: "Go", run: () => goToProblem(true) });
-  registerCommand({ id: "editor.action.marker.prevInFiles", title: t("Go to Previous Problem in Files (Error, Warning, Info)"), category: "Go", run: () => goToProblem(false) });
+  registerCommand({ id: "editor.action.marker.nextInFiles", title: t("Go to Next Problem in Files (Error, Warning, Info)"), category: t("Go"), run: () => goToProblem(true) });
+  registerCommand({ id: "editor.action.marker.prevInFiles", title: t("Go to Previous Problem in Files (Error, Warning, Info)"), category: t("Go"), run: () => goToProblem(false) });
 
   effect(() => {
     const { errors, warnings, infos } = markerCounts.value;

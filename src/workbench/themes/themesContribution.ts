@@ -1,6 +1,7 @@
 // Settings and commands for the appearance (SRS TH-1, TH-2, TH-6, TH-7).
 
 import { effect } from "@preact/signals";
+import { t } from "../../base/l10n";
 import type { AppearanceMode } from "../../platform/ipc";
 import { executeCommand, registerCommand } from "../commands";
 import { registerSettings } from "../config/schema";
@@ -17,23 +18,23 @@ registerSettings([
     key: MODE_SETTING,
     type: "string",
     enum: ["system", "dark", "light"],
-    enumDescriptions: ["Follow the operating system's appearance.", "Always dark.", "Always light."],
+    enumDescriptions: [t("Follow the operating system's appearance."), t("Always dark."), t("Always light.")],
     default: "system",
-    description: "Whether the app is dark or light. Each appearance has its own color theme: `workbench.preferredDarkColorTheme` and `workbench.preferredLightColorTheme`.",
+    description: t("Whether the app is dark or light. Each appearance has its own color theme: `workbench.preferredDarkColorTheme` and `workbench.preferredLightColorTheme`."),
     // The menus, dialogs and every window share it, so a workspace cannot change it.
     scope: "application",
-    category: "Workbench › Appearance",
+    category: t("Workbench › Appearance"),
   },
 ]);
 effect(registerSlotSettings);
 
 const MODES: { mode: AppearanceMode; command: string; title: string }[] = [
-  { mode: "system", command: "twominal.appearance.useSystem", title: "Use System Appearance" },
-  { mode: "dark", command: "twominal.appearance.useDark", title: "Use Dark Appearance" },
-  { mode: "light", command: "twominal.appearance.useLight", title: "Use Light Appearance" },
+  { mode: "system", command: "twominal.appearance.useSystem", title: t("Use System Appearance") },
+  { mode: "dark", command: "twominal.appearance.useDark", title: t("Use Dark Appearance") },
+  { mode: "light", command: "twominal.appearance.useLight", title: t("Use Light Appearance") },
 ];
 
-const SLOT_NAMES: Readonly<Record<Slot, string>> = { dark: "Dark", light: "Light" };
+const SLOT_THEMES: Readonly<Record<Slot, string>> = { dark: t("dark themes"), light: t("light themes") };
 
 type ThemeItem = QuickPickItem & { theme: ThemeEntry };
 
@@ -44,7 +45,7 @@ export function themeItems(themes: readonly ThemeEntry[], current: Slot): ThemeI
     themes
       .filter((t) => slotOf(t) === slot)
       .sort((a, b) => a.label.localeCompare(b.label))
-      .map((theme, i) => ({ label: theme.label, separator: i === 0 ? `${SLOT_NAMES[slot].toLowerCase()} themes` : undefined, theme })),
+      .map((theme, i) => ({ label: theme.label, separator: i === 0 ? SLOT_THEMES[slot] : undefined, theme })),
   );
 }
 
@@ -53,7 +54,7 @@ export async function selectTheme(): Promise<void> {
   const items = themeItems(colorThemes.peek(), currentSlot.peek());
   const before = activeTheme.peek();
   const chosen = await quickInput.pick(items, {
-    placeholder: "Select Color Theme (Up/Down Keys to Preview)",
+    placeholder: t("Select Color Theme (Up/Down Keys to Preview)"),
     activeItem: items.find((i) => i.theme.id === before.id),
     onActive: (item) => (previewTheme.value = item?.theme),
   });
@@ -62,8 +63,13 @@ export async function selectTheme(): Promise<void> {
   const slot = slotOf(chosen.theme);
   if (slot === currentSlot.peek()) return;
   // It is saved, but the window goes back to the other appearance.
-  notifications.info(`${chosen.theme.label} is now the theme for the ${SLOT_NAMES[slot]} appearance.`, {
-    actions: [{ label: `Use ${SLOT_NAMES[slot]} Appearance`, run: () => executeCommand(`twominal.appearance.use${SLOT_NAMES[slot]}`) }],
+  const { label } = chosen.theme;
+  notifications.info(slot === "dark" ? t("{0} is now the theme for the Dark appearance.", label) : t("{0} is now the theme for the Light appearance.", label), {
+    actions: [
+      slot === "dark"
+        ? { label: t("Use Dark Appearance"), run: () => executeCommand("twominal.appearance.useDark") }
+        : { label: t("Use Light Appearance"), run: () => executeCommand("twominal.appearance.useLight") },
+    ],
   });
 }
 
@@ -89,8 +95,8 @@ const byLabel = <T extends { label: string }>(list: readonly T[]) => [...list].s
 const selectFileIcons = () =>
   selectIcons<string | null>({
     key: FILE_ICONS_SETTING,
-    placeholder: "Select File Icon Theme (Up/Down Keys to Preview)",
-    items: [{ id: SHIPPED_FILE_ICONS, label: "Twominal" }, ...byLabel(fileIconThemes.peek()), { id: null, label: "None" }],
+    placeholder: t("Select File Icon Theme (Up/Down Keys to Preview)"),
+    items: [{ id: SHIPPED_FILE_ICONS, label: "Twominal" }, ...byLabel(fileIconThemes.peek()), { id: null, label: t("None") }],
     current: chosenFileIcons.peek(),
     preview: (id) => (previewFileIcons.value = id === undefined ? undefined : { id }),
   });
@@ -98,8 +104,8 @@ const selectFileIcons = () =>
 const selectProductIcons = () =>
   selectIcons({
     key: PRODUCT_ICONS_SETTING,
-    placeholder: "Select Product Icon Theme (Up/Down Keys to Preview)",
-    items: [{ id: SHIPPED_PRODUCT_ICONS, label: "Default" }, ...byLabel(productIconThemes.peek())],
+    placeholder: t("Select Product Icon Theme (Up/Down Keys to Preview)"),
+    items: [{ id: SHIPPED_PRODUCT_ICONS, label: t("Default") }, ...byLabel(productIconThemes.peek())],
     current: chosenProductIcons.peek(),
     preview: (id) => (previewProductIcons.value = id),
   });
@@ -108,16 +114,16 @@ export function startThemes(): void {
   startThemeService();
   startFileIcons();
   startProductIcons();
-  const category = "Preferences";
+  const category = t("Preferences");
   for (const { mode, command, title } of MODES) {
     registerCommand({ id: command, title, category, run: () => setAppearanceMode(mode) });
   }
-  registerCommand({ id: "workbench.action.selectTheme", title: "Color Theme", category, run: selectTheme });
-  registerCommand({ id: "workbench.action.selectIconTheme", title: "File Icon Theme", category, run: selectFileIcons });
-  registerCommand({ id: "workbench.action.selectProductIconTheme", title: "Product Icon Theme", category, run: selectProductIcons });
+  registerCommand({ id: "workbench.action.selectTheme", title: t("Color Theme"), category, run: selectTheme });
+  registerCommand({ id: "workbench.action.selectIconTheme", title: t("File Icon Theme"), category, run: selectFileIcons });
+  registerCommand({ id: "workbench.action.selectProductIconTheme", title: t("Product Icon Theme"), category, run: selectProductIcons });
   registerCommand({
     id: "workbench.action.toggleLightDarkThemes",
-    title: "Toggle between Light/Dark Themes",
+    title: t("Toggle between Light/Dark Themes"),
     category,
     run: () => setAppearanceMode(currentSlot.peek() === "dark" ? "light" : "dark"),
   });

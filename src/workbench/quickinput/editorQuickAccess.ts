@@ -394,7 +394,7 @@ export function startEditorQuickAccess(): void {
   registerCommand({ id: "editor.action.quickOutline", title: t("Quick Outline"), f1: false, run: () => quickInput.show("@") });
   registerCommand({ id: "editor.action.gotoLine", title: t("Go to Line/Column..."), f1: false, run: () => quickInput.show(":") });
 
-  registerCommand({ id: "workbench.action.gotoLine", title: t("Go to Line/Column..."), category: "Go", run: () => quickInput.show(":") });
-  registerCommand({ id: "workbench.action.gotoSymbol", title: t("Go to Symbol in Editor..."), category: "Go", run: () => quickInput.show("@") });
-  registerCommand({ id: "workbench.action.showAllSymbols", title: t("Go to Symbol in Workspace..."), category: "Go", run: () => quickInput.show("#") });
+  registerCommand({ id: "workbench.action.gotoLine", title: t("Go to Line/Column..."), category: t("Go"), run: () => quickInput.show(":") });
+  registerCommand({ id: "workbench.action.gotoSymbol", title: t("Go to Symbol in Editor..."), category: t("Go"), run: () => quickInput.show("@") });
+  registerCommand({ id: "workbench.action.showAllSymbols", title: t("Go to Symbol in Workspace..."), category: t("Go"), run: () => quickInput.show("#") });
 }

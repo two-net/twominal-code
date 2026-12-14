@@ -6,6 +6,8 @@
 // matcher waits, as Vim does. Insert mode uses the engine's, which can take
 // back letters that were typed while a mapping was still possible.
 
+import { t } from "../../base/l10n";
+
 export const MAP_MODES = ["normal", "visual", "operatorPending", "insert"] as const;
 export type MapMode = (typeof MAP_MODES)[number];
 
@@ -105,14 +107,14 @@ export function readKeymap(defaults: KeymapSource, user: unknown, leader: string
   const problems: string[] = [];
   const maps: Record<MapMode, Map<string, Mapping>> = { normal: new Map(), visual: new Map(), operatorPending: new Map(), insert: new Map() };
   if (!parseKeys(leader, "")?.length) {
-    problems.push(`"${leader}" is not a key, so <leader> is \\.`);
+    problems.push(t("\"{0}\" is not a key, so <leader> is \\.", leader));
     leader = "\\";
   }
   const add = (mode: MapMode, entries: Record<string, unknown>, isDefault: boolean) => {
     for (const [text, value] of Object.entries(entries)) {
       const keys = parseKeys(text, leader);
       if (!keys?.length) {
-        problems.push(`${mode}: "${text}" is not a key or a sequence of keys.`);
+        problems.push(t('{0}: "{1}" is not a key or a sequence of keys.', mode, text));
         continue;
       }
       const id = keys.join("\0");
@@ -122,17 +124,17 @@ export function readKeymap(defaults: KeymapSource, user: unknown, leader: string
       }
       const action = readAction(value, leader);
       if (action) maps[mode].set(id, { keys, action, isDefault });
-      else problems.push(`${mode}: "${text}" must map to keys, a command, a list of commands or null.`);
+      else problems.push(t('{0}: "{1}" must map to keys, a command, a list of commands or null.', mode, text));
     }
   };
   for (const mode of MAP_MODES) if (defaults[mode]) add(mode, defaults[mode], true);
   if (isObject(user)) {
     for (const [mode, entries] of Object.entries(user)) {
-      if (!(MAP_MODES as readonly string[]).includes(mode)) problems.push(`"${mode}" is not a mode. The modes are ${MAP_MODES.join(", ")}.`);
-      else if (!isObject(entries)) problems.push(`"${mode}" must be an object of keys.`);
+      if (!(MAP_MODES as readonly string[]).includes(mode)) problems.push(t('"{0}" is not a mode. The modes are {1}.', mode, MAP_MODES.join(", ")));
+      else if (!isObject(entries)) problems.push(t('"{0}" must be an object of keys.', mode));
       else add(mode as MapMode, entries, false);
     }
-  } else if (user !== undefined && user !== null) problems.push("The keymap must be an object with a mode in each key.");
+  } else if (user !== undefined && user !== null) problems.push(t("The keymap must be an object with a mode in each key."));
   const list = (mode: MapMode) => [...maps[mode].values()];
   return { keymap: { normal: list("normal"), visual: list("visual"), operatorPending: list("operatorPending"), insert: list("insert") }, problems };
 }

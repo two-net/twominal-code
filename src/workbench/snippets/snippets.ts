@@ -6,6 +6,7 @@
 import { effect } from "@preact/signals";
 import { readText } from "@tauri-apps/plugin-clipboard-manager";
 import { toDisposable, type Disposable } from "../../base/event";
+import { t } from "../../base/l10n";
 import { join } from "../../base/paths";
 import { knownLanguages, languageName } from "../../editor-core/languages";
 import { monaco } from "../../editor-core/monaco";
@@ -98,7 +99,7 @@ function invalidate(): void {
   cache = undefined;
 }
 
-const sourceLabel = (s: Snippet) => s.extension ?? (s.source === "user" ? "User Snippets" : "Workspace Snippets");
+const sourceLabel = (s: Snippet) => s.extension ?? (s.source === "user" ? t("User Snippets") : t("Workspace Snippets"));
 
 function provider(): monaco.languages.CompletionItemProvider {
   return {
@@ -160,11 +161,11 @@ async function insertSnippet(args?: { snippet?: string; name?: string; langId?: 
   if (typeof args?.name === "string") {
     const found = snippets.find((s) => s.name === args.name);
     if (found) await insertIn(editor, found.body);
-    else notifications.warn(`There is no snippet named '${args.name}' for ${languageName(language)}.`);
+    else notifications.warn(t("There is no snippet named '{0}' for {1}.", args.name, languageName(language)));
     return;
   }
   if (snippets.length === 0) {
-    notifications.info(`There are no snippets for ${languageName(language)}. Use 'Snippets: Configure Snippets' to add some.`);
+    notifications.info(t("There are no snippets for {0}. Use 'Snippets: Configure Snippets' to add some.", languageName(language)));
     return;
   }
   const user = snippets.filter((s) => s.source === "user");
@@ -177,24 +178,36 @@ async function insertSnippet(args?: { snippet?: string; name?: string; langId?: 
     separator: i === 0 ? separator : undefined,
     snippet: s,
   });
-  const picked = await quickInput.pick([...user.map((s, i) => item(s, i, "User Snippets")), ...workspace.map((s, i) => item(s, i, "Workspace Snippets")), ...others.map((s, i) => item(s, i, "Extension Snippets"))], {
-    placeholder: "Select a snippet",
+  const picked = await quickInput.pick([...user.map((s, i) => item(s, i, t("User Snippets"))), ...workspace.map((s, i) => item(s, i, t("Workspace Snippets"))), ...others.map((s, i) => item(s, i, t("Extension Snippets")))], {
+    placeholder: t("Select a snippet"),
     matchOnDescription: true,
     keepOrder: true,
   });
   if (picked) await insertIn(editor, picked.snippet.body);
 }
 
-const COMMENT = `	// Each snippet has a name, a "prefix" that brings it up as you type, the
-	// "body" it inserts and an optional "description". In the body, $1, $2 are
-	// tab stops, $0 is where the cursor ends, and \${1:label} is a placeholder;
-	// placeholders with the same number change together.`;
+/** A comment of a snippet file, in lines that are not too long. */
+function comment(text: string): string {
+  const lines: string[] = [];
+  for (const word of text.split(" ")) {
+    const last = lines.at(-1);
+    if (last !== undefined && last.length + word.length < 73) lines[lines.length - 1] = `${last} ${word}`;
+    else lines.push(word);
+  }
+  return lines.map((line) => `\t// ${line}`).join("\n");
+}
+
+const COMMENT = comment(
+  t(
+    'Each snippet has a name, a "prefix" that brings it up as you type, the "body" it inserts and an optional "description". In the body, $1, $2 are tab stops, $0 is where the cursor ends, and ${1:label} is a placeholder; placeholders with the same number change together.',
+  ),
+);
 
 function languageTemplate(language: string): string {
   return `{
-	// Snippets for ${languageName(language)}.
+${comment(t("Snippets for {0}.", languageName(language)))}
 ${COMMENT}
-	// Example:
+${comment(t("Example:"))}
 	// "Print to console": {
 	// 	"prefix": "log",
 	// 	"body": [
@@ -209,10 +222,9 @@ ${COMMENT}
 
 function sharedTemplate(where: string): string {
   return `{
-	// Snippets for ${where}.
+${comment(where)}
 ${COMMENT}
-	// "scope" lists the language ids a snippet is for, comma-separated; without
-	// it, a snippet is offered in every language. Example:
+${comment(t('"scope" lists the language ids a snippet is for, comma-separated; without it, a snippet is offered in every language. Example:'))}
 	// "Print to console": {
 	// 	"scope": "javascript,typescript",
 	// 	"prefix": "log",
@@ -231,14 +243,14 @@ async function openOrCreate(path: string, template: string): Promise<void> {
     if ((await readTextFile(path)) === undefined) await writeFileThroughEditor(path, template);
     await editors.openFile(path, { preview: false });
   } catch (error) {
-    notifications.error(`Cannot create ${path}: ${errorMessage(error)}`);
+    notifications.error(t("Cannot create {0}: {1}", path, errorMessage(error)));
   }
 }
 
 async function askFileName(where: string): Promise<string | undefined> {
   const name = await quickInput.input({
-    prompt: `Type snippet file name (${where})`,
-    validate: (value) => (!value.trim() ? "Provide a file name" : /[\\/:*?"<>|]/.test(value) ? "The name has characters a file name cannot have" : undefined),
+    prompt: t("Type snippet file name ({0})", where),
+    validate: (value) => (!value.trim() ? t("Provide a file name") : /[\\/:*?"<>|]/.test(value) ? t("The name has characters a file name cannot have") : undefined),
   });
   return name?.trim().replace(/\.code-snippets$/, "");
 }
@@ -252,25 +264,25 @@ async function configureSnippets(): Promise<void> {
     const name = f.path.slice(f.path.lastIndexOf("/") + 1);
     return {
       label: name,
-      description: f.source === "user" ? (language ? `(${languageName(language)})` : "User Snippets") : `${f.folder} Workspace Snippets`,
-      separator: i === 0 ? "existing snippets" : undefined,
+      description: f.source === "user" ? (language ? `(${languageName(language)})` : t("User Snippets")) : t("{0} Workspace Snippets", f.folder ?? ""),
+      separator: i === 0 ? t("existing snippets") : undefined,
       run: () => editors.openFile(f.path, { preview: false }).then(() => undefined),
     };
   });
   const create: Item[] = [
     {
-      label: "New Global Snippets file...",
-      separator: "new snippets",
+      label: t("New Global Snippets file..."),
+      separator: t("new snippets"),
       run: async () => {
-        const name = await askFileName("global");
-        if (name) await openOrCreate(join(userSnippetsDir(), `${name}.code-snippets`), sharedTemplate("every language and workspace"));
+        const name = await askFileName(t("global"));
+        if (name) await openOrCreate(join(userSnippetsDir(), `${name}.code-snippets`), sharedTemplate(t("Snippets for every language and workspace.")));
       },
     },
     ...workspaceFolders.peek().map((folder) => ({
-      label: `New Snippets file for '${folder.name}'...`,
+      label: t("New Snippets file for '{0}'...", folder.name),
       run: async () => {
         const name = await askFileName(folder.name);
-        if (name) await openOrCreate(join(folder.path, ".vscode", `${name}.code-snippets`), sharedTemplate(`the '${folder.name}' folder`));
+        if (name) await openOrCreate(join(folder.path, ".vscode", `${name}.code-snippets`), sharedTemplate(t("Snippets for the '{0}' folder.", folder.name)));
       },
     })),
   ];
@@ -282,10 +294,10 @@ async function configureSnippets(): Promise<void> {
     .map((l, i) => ({
       label: l.name,
       description: `(${l.id})`,
-      separator: i === 0 ? "languages" : undefined,
+      separator: i === 0 ? t("languages") : undefined,
       run: () => openOrCreate(join(userSnippetsDir(), `${l.id}.json`), languageTemplate(l.id)),
     }));
-  const picked = await quickInput.pick([...existing, ...create, ...languages], { placeholder: "Select Snippets File or Create Snippets", matchOnDescription: true, keepOrder: true });
+  const picked = await quickInput.pick([...existing, ...create, ...languages], { placeholder: t("Select Snippets File or Create Snippets"), matchOnDescription: true, keepOrder: true });
   await picked?.run();
 }
 
@@ -296,15 +308,15 @@ export function startSnippets(): void {
       type: "string",
       default: "inline",
       enum: ["top", "bottom", "inline", "none"],
-      enumDescriptions: ["Show snippet suggestions on top of other suggestions.", "Show snippet suggestions below other suggestions.", "Show snippets suggestions with other suggestions.", "Do not show snippet suggestions."],
-      description: "Controls whether snippets are shown with other suggestions and how they are sorted.",
+      enumDescriptions: [t("Show snippet suggestions on top of other suggestions."), t("Show snippet suggestions below other suggestions."), t("Show snippets suggestions with other suggestions."), t("Do not show snippet suggestions.")],
+      description: t("Controls whether snippets are shown with other suggestions and how they are sorted."),
       scope: "language-overridable",
-      category: "Text Editor › Suggestions",
+      category: t("Text Editor › Suggestions"),
     },
   ]);
   monaco.languages.registerCompletionItemProvider("*", provider());
-  registerCommand({ id: "editor.action.insertSnippet", title: "Insert Snippet", category: "Snippets", run: (args?: { snippet?: string; name?: string; langId?: string }) => insertSnippet(args) });
-  registerCommand({ id: "workbench.action.openSnippets", title: "Configure Snippets", category: "Snippets", run: () => configureSnippets() });
+  registerCommand({ id: "editor.action.insertSnippet", title: t("Insert Snippet"), category: t("Snippets"), run: (args?: { snippet?: string; name?: string; langId?: string }) => insertSnippet(args) });
+  registerCommand({ id: "workbench.action.openSnippets", title: t("Configure Snippets"), category: t("Snippets"), run: () => configureSnippets() });
   onUserFilesChange((changes) => {
     if (changes.some((c) => c.path.startsWith(userSnippetsDir()))) invalidate();
   });

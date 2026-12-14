@@ -1,6 +1,7 @@
 // From a theme's colours to the workbench's: the CSS variables that
 // workbench.css uses, and the colours of editor decorations.
 
+import { list, t } from "../../base/l10n";
 import { slotOf, withAlpha, type ColorTheme } from "./colorTheme";
 import { contributedColors } from "./contributedColors";
 import { twominalDark } from "./twominalDark";
@@ -95,7 +96,7 @@ export function resolveColor(theme: ColorTheme, ...ids: readonly string[]): stri
   for (const colors of [theme.colors, shippedFor(theme).colors]) {
     for (const id of ids) if (colors[id]) return colors[id];
   }
-  throw new Error(`No theme has the colour ${ids.join(" or ")}.`);
+  throw new Error(t("No theme has the colour {0}.", list(ids, "disjunction")));
 }
 
 /** Every colour that the theme, an extension, or else the shipped theme has, for what an extension names. */

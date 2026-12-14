@@ -8,6 +8,7 @@
 
 import { parse } from "jsonc-parser";
 import type { ToolServer } from "../../agent-host/protocol/types";
+import { list, t } from "../../base/l10n";
 import type { InputConfig } from "../tasks/taskConfig";
 
 /** A server as it is in the file, its variables not replaced. */
@@ -61,7 +62,7 @@ export function parseServers(text: string): ServersFile {
 export function describeServer({ server }: ServerConfig): string {
   if (server.type !== "stdio") {
     const headers = Object.keys(server.headers);
-    return `${server.url}${headers.length ? ` (sends ${headers.join(", ")})` : ""}`;
+    return headers.length ? `${server.url} ${t("(sends {0})", headers.join(", "))}` : server.url;
   }
   const variables = Object.entries(server.env).map(([name, value]) => `${name}=${value}`);
   return [...variables, server.command, ...server.args].map((part) => (/\s/.test(part) ? JSON.stringify(part) : part)).join(" ");
@@ -95,7 +96,7 @@ export async function collectServers(folder: string, workspaceFile: string, host
     const text = await host.read(path);
     if (text === undefined) continue;
     const file = parseServers(text);
-    for (const name of file.invalid) skipped.push(`The tool server “${name}” in ${path} has neither a command nor a URL.`);
+    for (const name of file.invalid) skipped.push(t("The tool server “{0}” in {1} has neither a command nor a URL.", name, path));
     if (!file.servers.length) continue;
     if (!own) {
       const mark = await fingerprint(file);
@@ -105,7 +106,7 @@ export async function collectServers(folder: string, workspaceFile: string, host
         host.decisions.set(path, decision);
       }
       if (!decision.allowed) {
-        skipped.push(`The workspace's tool servers (${file.servers.map((s) => s.name).join(", ")}) are not used, because you did not allow them.`);
+        skipped.push(t("The workspace's tool servers ({0}) are not used, because you did not allow them.", file.servers.map((s) => s.name).join(", ")));
         continue;
       }
     }
@@ -113,14 +114,14 @@ export async function collectServers(folder: string, workspaceFile: string, host
       try {
         const resolved = await host.resolve(server, file.inputs, own ? undefined : folder);
         if (!resolved) {
-          skipped.push(`The tool server “${name}” is not used, because a value it needs was not given.`);
+          skipped.push(t("The tool server “{0}” is not used, because a value it needs was not given.", name));
           continue;
         }
         // A workspace's server goes before the user's of the same name.
         servers.set(name, resolved);
-        if (ignored.length) skipped.push(`The tool server “${name}” is used without its ${ignored.map((key) => `"${key}"`).join(" and ")}, which agents cannot be told.`);
+        if (ignored.length) skipped.push(t("The tool server “{0}” is used without its {1}, which agents cannot be told.", name, list(ignored.map((key) => `"${key}"`))));
       } catch (error) {
-        skipped.push(`The tool server “${name}” is not used: ${error instanceof Error ? error.message : String(error)}`);
+        skipped.push(t("The tool server “{0}” is not used: {1}", name, error instanceof Error ? error.message : String(error)));
       }
     }
   }

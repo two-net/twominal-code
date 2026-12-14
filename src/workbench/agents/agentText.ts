@@ -4,6 +4,7 @@
 import { linesDiffComputers } from "monaco-editor/editor/common/diff/linesDiffComputers";
 import type { SessionStatus } from "../../agent-host/session";
 import type { Sender } from "../../agent-host/transcript";
+import { t } from "../../base/l10n";
 
 export interface DiffLine {
   type: "same" | "added" | "removed" | "gap";
@@ -48,7 +49,7 @@ export function diffLines(oldText: string | null, newText: string): DiffLine[] {
   }
   if (changes.length && at < before.length) result.push({ type: "gap", text: "" });
   // Only line ends differ, or the last one.
-  if (!changes.length && oldText !== newText) result.push({ type: "gap", text: "Only line endings change." });
+  if (!changes.length && oldText !== newText) result.push({ type: "gap", text: t("Only line endings change.") });
   return result;
 }
 
@@ -121,21 +122,21 @@ export function fileOfLink(href: string): { path: string; line?: number } | unde
 
 /** Each state has a shape and words of its own, and a movement while something goes on (SRS ANI-3, ACC-2). */
 export const STATUS: Record<SessionStatus, { icon: string; label: string }> = {
-  starting: { icon: "sync", label: "Starting" },
-  busy: { icon: "loading", label: "Working" },
-  permission: { icon: "question", label: "Needs your permission" },
-  waiting: { icon: "watch", label: "Waiting for another lane" },
-  idle: { icon: "circle-outline", label: "Waiting for you" },
-  error: { icon: "error", label: "Stopped by a problem" },
-  stopped: { icon: "circle-slash", label: "Not running" },
+  starting: { icon: "sync", label: t("Starting") },
+  busy: { icon: "loading", label: t("Working") },
+  permission: { icon: "question", label: t("Needs your permission") },
+  waiting: { icon: "watch", label: t("Waiting for another lane") },
+  idle: { icon: "circle-outline", label: t("Waiting for you") },
+  error: { icon: "error", label: t("Stopped by a problem") },
+  stopped: { icon: "circle-slash", label: t("Not running") },
 };
 
 /** What a message is that the user did not write (SRS HAR-8 to HAR-10). */
 export function senderText({ lane, kind, review }: Sender): string {
-  if (kind === "handoff") return "For a handoff";
-  if (kind === "failure") return `${lane} could not ${review ? "review" : "answer"}`;
-  if (kind === "answer") return `${review ? "Findings" : "Answer"} from ${lane}`;
-  return review ? `Review for ${lane}` : `From ${lane}`;
+  if (kind === "handoff") return t("For a handoff");
+  if (kind === "failure") return review ? t("{0} could not review", lane) : t("{0} could not answer", lane);
+  if (kind === "answer") return review ? t("Findings from {0}", lane) : t("Answer from {0}", lane);
+  return review ? t("Review for {0}", lane) : t("From {0}", lane);
 }
 
 /** "0:07", "12:05" or "1:02:03": how long something takes. */
@@ -149,10 +150,10 @@ export function duration(milliseconds: number): string {
 /** "3 min ago", for the list of threads. */
 export function ago(time: number, now = Date.now()): string {
   const minutes = Math.floor((now - time) / 60_000);
-  if (minutes < 1) return "now";
-  if (minutes < 60) return `${minutes} min ago`;
+  if (minutes < 1) return t("now");
+  if (minutes < 60) return t("{0} min ago", minutes);
   const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours} h ago`;
+  if (hours < 24) return t("{0} h ago", hours);
   const days = Math.floor(hours / 24);
-  return days < 7 ? `${days} d ago` : new Date(time).toLocaleDateString();
+  return days < 7 ? t("{0} d ago", days) : new Date(time).toLocaleDateString();
 }

@@ -5,6 +5,7 @@
 import { handoffText, type Handoff } from "../../../agent-host/handoffs";
 import type { OpenChanges } from "../../../agent-host/laneReview";
 import type { AgentSession } from "../../../agent-host/session";
+import { plural, t } from "../../../base/l10n";
 import { errorMessage } from "../../../platform/ipc";
 import { notifications } from "../../notifications/notifications";
 import { quickInput, type QuickPickItem } from "../../quickinput/quickinput";
@@ -19,7 +20,7 @@ interface TargetItem extends QuickPickItem {
 }
 
 const laneItem = (thread: AgentSession): TargetItem => ({
-  label: agentHost().harness.laneOf(thread)?.name ?? (thread.title.peek() || "New Thread"),
+  label: agentHost().harness.laneOf(thread)?.name ?? (thread.title.peek() || t("New Thread")),
   description: `${thread.agentName} · ${STATUS[thread.status.peek()].label}`,
   icon: STATUS[thread.status.peek()].icon,
   thread: () => thread,
@@ -28,7 +29,7 @@ const laneItem = (thread: AgentSession): TargetItem => ({
 /** A lane that there is, or a new one of any agent. `folder` is where a new one works. */
 async function pickTarget(threads: readonly AgentSession[], folder: string, placeholder: string): Promise<AgentSession | undefined> {
   const { catalog } = agentHost();
-  const fresh = catalog.ready.peek().map((entry, index): TargetItem => ({ ...agentItem(entry), ...(index === 0 ? { separator: "New lane" } : {}), thread: () => agentHost().create(entry.id, folder) }));
+  const fresh = catalog.ready.peek().map((entry, index): TargetItem => ({ ...agentItem(entry), ...(index === 0 ? { separator: t("New lane") } : {}), thread: () => agentHost().create(entry.id, folder) }));
   const items = [...threads.map(laneItem), ...fresh];
   if (!items.length) return undefined;
   return (await quickInput.pick(items, { placeholder, matchOnDescription: true, keepOrder: true }))?.thread();
@@ -41,7 +42,7 @@ export async function reviewLane(asker: AgentSession): Promise<void> {
   const host = agentHost();
   const lane = host.harness.laneOf(asker);
   if (!lane) return;
-  if (["starting", "busy", "permission", "waiting"].includes(asker.status.peek())) return void notifications.info(`${lane.name} is not done yet. What it changed can be reviewed when it is.`);
+  if (["starting", "busy", "permission", "waiting"].includes(asker.status.peek())) return void notifications.info(t("{0} is not done yet. What it changed can be reviewed when it is.", lane.name));
   let changes: OpenChanges;
   try {
     changes = await host.openChanges(asker);
@@ -50,7 +51,7 @@ export async function reviewLane(asker: AgentSession): Promise<void> {
   }
   const count = changes.files + changes.left.length;
   const others = host.harness.lanes.peek().flatMap((other) => (other === lane ? [] : [other.thread]));
-  const reviewer = await pickTarget(others, asker.home, `Who reviews the ${count === 1 ? "file" : `${count} files`} that ${lane.name} changed?`);
+  const reviewer = await pickTarget(others, asker.home, plural(count, "Who reviews the file that {1} changed?", "Who reviews the {0} files that {1} changed?", lane.name));
   if (!reviewer) return;
   if (!host.harness.laneOf(reviewer)) host.harness.add(reviewer);
   // What is found comes here.
@@ -65,25 +66,25 @@ export async function reviewLane(asker: AgentSession): Promise<void> {
 // ---- Handoff ----
 
 export async function saveHandoff(thread: AgentSession): Promise<void> {
-  if (!thread.transcript.items.length) return void notifications.info("Nothing was said in this thread yet, so there is nothing to hand over.");
+  if (!thread.transcript.items.length) return void notifications.info(t("Nothing was said in this thread yet, so there is nothing to hand over."));
   try {
     const handoff = await agentHost().handoffs.save(thread);
     if (!handoff) return;
-    notifications.info(`Handoff saved: “${handoff.title}”`, {
+    notifications.info(t("Handoff saved: “{0}”", handoff.title), {
       actions: [
-        { label: "Resume…", run: () => void resumeFrom(handoff) },
-        { label: "Open", run: () => void openPath(handoff.path) },
+        { label: t("Resume…"), run: () => void resumeFrom(handoff) },
+        { label: t("Open"), run: () => void openPath(handoff.path) },
       ],
     });
   } catch (error) {
-    notifications.warn(`No handoff was saved. ${errorMessage(error)}`);
+    notifications.warn(t("No handoff was saved. {0}", errorMessage(error)));
   }
 }
 
 async function pickHandoff(placeholder: string): Promise<Handoff | undefined> {
   const list = await agentHost().handoffs.list();
   if (!list.length) {
-    notifications.info("There is no handoff yet. “Save Handoff” in the menu of a lane or a thread makes one.");
+    notifications.info(t("There is no handoff yet. “Save Handoff” in the menu of a lane or a thread makes one."));
     return undefined;
   }
   const items = list.map((handoff) => ({
@@ -98,10 +99,10 @@ async function pickHandoff(placeholder: string): Promise<Handoff | undefined> {
 
 export async function resumeFromHandoff(): Promise<void> {
   try {
-    const handoff = await pickHandoff("Select the handoff to go on from");
+    const handoff = await pickHandoff(t("Select the handoff to go on from"));
     if (handoff) await resumeFrom(handoff);
   } catch (error) {
-    notifications.error(`Cannot read the handoffs: ${errorMessage(error)}`);
+    notifications.error(t("Cannot read the handoffs: {0}", errorMessage(error)));
   }
 }
 
@@ -113,11 +114,11 @@ async function resumeFrom(handoff: Handoff): Promise<void> {
   const threads = [...new Set([...(current ? [current] : []), ...harness.lanes.peek().map((lane) => lane.thread)])];
   const folder = current?.home ?? (await chooseFolder());
   if (folder === undefined) return;
-  const thread = await pickTarget(threads, folder, `Who goes on from “${handoff.title}”?`);
+  const thread = await pickTarget(threads, folder, t("Who goes on from “{0}”?", handoff.title));
   if (!thread) return;
-  attach(thread, [{ kind: "text", from: "handoff", name: `Handoff: ${handoff.title}`, text: handoffText(handoff) }]);
+  attach(thread, [{ kind: "text", from: "handoff", name: t("Handoff: {0}", handoff.title), text: handoffText(handoff) }]);
   const draft = draftOf(thread);
-  if (!draft.peek().trim()) draft.value = "Go on from this handoff.";
+  if (!draft.peek().trim()) draft.value = t("Go on from this handoff.");
   if (harness.laneOf(thread)) {
     harness.activate(thread);
     openHarness();
@@ -132,9 +133,9 @@ async function resumeFrom(handoff: Handoff): Promise<void> {
 
 export async function deleteHandoff(): Promise<void> {
   try {
-    const handoff = await pickHandoff("Select the handoff to delete");
+    const handoff = await pickHandoff(t("Select the handoff to delete"));
     if (handoff && (await confirm(`Delete the handoff “${handoff.title}”?\n\nThis cannot be undone.`, "Delete"))) await agentHost().handoffs.delete(handoff);
   } catch (error) {
-    notifications.error(`Cannot delete the handoff: ${errorMessage(error)}`);
+    notifications.error(t("Cannot delete the handoff: {0}", errorMessage(error)));
   }
 }

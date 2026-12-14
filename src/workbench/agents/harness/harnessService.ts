@@ -5,6 +5,7 @@
 import { computed, effect, signal } from "@preact/signals";
 import type { KeptLane, Lane } from "../../../agent-host/harness";
 import type { AgentSession } from "../../../agent-host/session";
+import { t } from "../../../base/l10n";
 import { errorMessage } from "../../../platform/ipc";
 import { editors, type CustomInput } from "../../editor/editors";
 import { notifications } from "../../notifications/notifications";
@@ -60,7 +61,7 @@ export function reveal(thread: AgentSession, focus = true): void {
 // ---- Lanes ----
 
 function load(thread: AgentSession): void {
-  void thread.load().catch((error) => notifications.error(`Cannot read the thread: ${errorMessage(error)}`));
+  void thread.load().catch((error) => notifications.error(t("Cannot read the thread: {0}", errorMessage(error))));
 }
 
 /** Any thread can be a lane (HAR-7). It is the same one: what it does is seen in both places. */
@@ -93,16 +94,16 @@ export async function pickLane(): Promise<void> {
   const items: LaneItem[] = [
     ...ready.map((entry) => ({ ...agentItem(entry), run: () => addLane(entry.id) })),
     ...others.map((thread, index) => ({
-      label: thread.title.peek() || "New Thread",
+      label: thread.title.peek() || t("New Thread"),
       description: `${thread.agentName} · ${ago(thread.updated.peek())}`,
       icon: STATUS[thread.status.peek()].icon,
-      ...(index === 0 ? { separator: "Threads" } : {}),
+      ...(index === 0 ? { separator: t("Threads") } : {}),
       run: () => openAsLane(thread),
     })),
-    { label: "Manage Agents…", icon: "gear", separator: "", run: openAgentsPage },
+    { label: t("Manage Agents…"), icon: "gear", separator: "", run: openAgentsPage },
   ];
   if (!ready.length && !others.length) return openAgentsPage();
-  const picked = await quickInput.pick(items, { placeholder: "Add a lane: a new one of an agent, or a thread that there is", matchOnDescription: true, keepOrder: true });
+  const picked = await quickInput.pick(items, { placeholder: t("Add a lane: a new one of an agent, or a thread that there is"), matchOnDescription: true, keepOrder: true });
   await picked?.run();
 }
 
@@ -144,7 +145,7 @@ export function nextWaiting(): void {
     const lane = others().find(({ thread }) => thread.status.peek() === status);
     if (lane) return goTo(lane);
   }
-  notifications.info("No other lane waits for you.");
+  notifications.info(t("No other lane waits for you."));
 }
 
 // ---- Last time ----

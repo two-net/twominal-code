@@ -3,6 +3,7 @@
 
 import { useEffect, useState } from "preact/hooks";
 import type { AgentSession } from "../../agent-host/session";
+import { t } from "../../base/l10n";
 import { executeCommand } from "../commands";
 import { Codicon } from "../ui/labels";
 import { moveBetweenRows } from "../ui/rowKeys";
@@ -26,10 +27,10 @@ export function AgentsActions() {
   const thread = shownThread.value;
   return (
     <>
-      {thread && <Action icon="list-unordered" title="Show All Threads" run={() => showThread(undefined)} />}
-      <Action icon="add" title="New Thread" run={() => void newThread()} />
-      <Action icon="layout" title="Open the Harness: Several Agents Side by Side" run={openHarness} />
-      <Action icon="settings-gear" title="Manage Agents" run={openAgentsPage} />
+      {thread && <Action icon="list-unordered" title={t("Show All Threads")} run={() => showThread(undefined)} />}
+      <Action icon="add" title={t("New Thread")} run={() => void newThread()} />
+      <Action icon="layout" title={t("Open the Harness: Several Agents Side by Side")} run={openHarness} />
+      <Action icon="settings-gear" title={t("Manage Agents")} run={openAgentsPage} />
     </>
   );
 }
@@ -64,26 +65,26 @@ function ThreadList({ threads }: { threads: readonly AgentSession[] }) {
       <div class="view-empty">
         {folder ? (
           <>
-            <p>{ready ? "Agents work in this folder and ask before they change something." : "Use Claude, Gemini, GPT, Grok and other agents here, with your own accounts."}</p>
+            <p>{ready ? t("Agents work in this folder and ask before they change something.") : t("Use Claude, Gemini, GPT, Grok and other agents here, with your own accounts.")}</p>
             <p>
               <button class="button" data-autofocus onClick={() => (ready ? void newThread() : openAgentsPage())}>
-                {ready ? "New Thread" : "Choose an Agent"}
+                {ready ? t("New Thread") : t("Choose an Agent")}
               </button>
             </p>
             {ready && (
               <p>
                 <button class="link-button" onClick={() => void resumeFromAgent()}>
-                  Resume a session from an agent…
+                  {t("Resume a session from an agent…")}
                 </button>
               </p>
             )}
           </>
         ) : (
           <>
-            <p>An agent works in a folder. Open one to begin.</p>
+            <p>{t("An agent works in a folder. Open one to begin.")}</p>
             <p>
               <button class="button" data-autofocus onClick={() => void executeCommand("workbench.action.files.openFolder")}>
-                Open Folder
+                {t("Open Folder")}
               </button>
             </p>
           </>
@@ -92,7 +93,7 @@ function ThreadList({ threads }: { threads: readonly AgentSession[] }) {
     );
   }
   return (
-    <div class="agent-threads" role="list" aria-label="Threads" data-vim-keys onKeyDown={(e) => moveBetweenRows(e, ".agent-thread-row")}>
+    <div class="agent-threads" role="list" aria-label={t("Threads")} data-vim-keys onKeyDown={(e) => moveBetweenRows(e, ".agent-thread-row")}>
       {threads.map((thread, index) => (
         <ThreadRow key={thread.id} thread={thread} first={index === 0} />
       ))}
@@ -102,7 +103,7 @@ function ThreadList({ threads }: { threads: readonly AgentSession[] }) {
 
 function ThreadRow({ thread, first }: { thread: AgentSession; first: boolean }) {
   const status = thread.status.value;
-  const title = thread.title.value || "New Thread";
+  const title = thread.title.value || t("New Thread");
   const menu = () => threadMenu(thread, "view", true);
   return (
     <div role="listitem">
@@ -145,7 +146,7 @@ function ThreadView({ thread }: { thread: AgentSession }) {
   const status = thread.status.value;
   const pending = thread.pending.value;
   const problem = thread.problem.value;
-  const title = thread.title.value || "New Thread";
+  const title = thread.title.value || t("New Thread");
   // Where it works is chosen before the first message.
   const begun = hasBegun(thread);
   const { over, ...drop } = useDrop(thread, "view");
@@ -155,7 +156,7 @@ function ThreadView({ thread }: { thread: AgentSession }) {
         <StatusIcon status={status} />
         <div class="agent-thread-text">
           <div class="agent-thread-title">
-            <button class="agent-thread-switch" title={`${title} (switch to another thread)`} aria-label={`${title}, switch to another thread`} aria-haspopup="dialog" onClick={() => void switchThread()}>
+            <button class="agent-thread-switch" title={t("{0} (switch to another thread)", title)} aria-label={t("{0}, switch to another thread", title)} aria-haspopup="dialog" onClick={() => void switchThread()}>
               <span>{title}</span>
               <Codicon name="chevron-down" />
             </button>
@@ -168,14 +169,14 @@ function ThreadView({ thread }: { thread: AgentSession }) {
         </div>
         <button
           class={`action-button${following.value ? " checked" : ""}`}
-          title={following.value ? "Stop following the agent" : "Follow the agent: the editor goes where it works"}
-          aria-label="Follow the Agent in the Editor"
+          title={following.value ? t("Stop following the agent") : t("Follow the agent: the editor goes where it works")}
+          aria-label={t("Follow the Agent in the Editor")}
           aria-pressed={following.value}
           onClick={toggleFollow}
         >
           <Codicon name="target" />
         </button>
-        <Action icon="ellipsis" title="More Actions for This Thread" run={() => threadMenu(thread, "view")} />
+        <Action icon="ellipsis" title={t("More Actions for This Thread")} run={() => threadMenu(thread, "view")} />
       </header>
       <PlanView thread={thread} />
       {thread.loaded.value && !begun && <PlaceChoice thread={thread} />}

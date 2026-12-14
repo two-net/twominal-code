@@ -9,7 +9,7 @@ import type { Problem } from "../../agent-host/problems";
 import type { AgentSession, SessionStatus } from "../../agent-host/session";
 import { PERMISSION_MODES } from "../../agent-host/permissions";
 import type { PermissionMode } from "../../agent-host/transcript";
-import { number } from "../../base/l10n";
+import { number, t } from "../../base/l10n";
 import { findLanguage } from "../../editor-core/languages";
 import { monaco } from "../../editor-core/monaco";
 import { useNetwork } from "../network";
@@ -46,8 +46,7 @@ export function OfflineNote({ waits = false, brief = false, class: name = "", ba
     <div class={`agent-note agent-note-warning agent-offline ${name}`} role="status">
       <Codicon name="debug-disconnect" />
       <span>
-        You are offline. Agents cannot reach their models until the network is back.
-        {!brief && " Editing, terminals, Git and installed extensions go on working."} {children}
+        {t("You are offline. Agents cannot reach their models until the network is back.")} {!brief && t("Editing, terminals, Git and installed extensions go on working.")} {children}
       </span>
     </div>
   );
@@ -57,7 +56,7 @@ export function OfflineNote({ waits = false, brief = false, class: name = "", ba
 export function OfflineReason({ problem }: { problem: Problem }) {
   const offline = useNetwork();
   const unrelated = problem.kind === "node" || problem.kind === "update" || problem.kind === "cannotResume";
-  return offline && !unrelated ? <p>You are offline, which may be the reason.</p> : null;
+  return offline && !unrelated ? <p>{t("You are offline, which may be the reason.")}</p> : null;
 }
 
 export const works = (thread: AgentSession) => thread.status.value === "busy" || thread.status.value === "starting";
@@ -80,7 +79,7 @@ export function ExactText({ text }: { text: string }) {
         typeof part === "string" ? (
           part
         ) : (
-          <span key={index} class="agent-hidden-character" title="A character that does not show">
+          <span key={index} class="agent-hidden-character" title={t("A character that does not show")}>
             {part.code}
           </span>
         ),
@@ -108,7 +107,7 @@ export function ToolTitle({ text, thread }: { text: string; thread: AgentSession
 
 const DIFF_LINES = 200;
 const SIGNS = { same: " ", added: "+", removed: "−", gap: "" } as const;
-const SPOKEN = { same: "", added: "Added", removed: "Removed", gap: "" } as const;
+const SPOKEN = { same: "", added: t("Added"), removed: t("Removed"), gap: "" } as const;
 
 /** Before a line: what becomes of it, as a sign that is read out in words. */
 export function DiffSign({ type }: { type: "same" | "added" | "removed" | "gap" }) {
@@ -126,12 +125,12 @@ export function DiffPreview({ label, oldText, newText }: { label: string; oldTex
   const [all, setAll] = useState(false);
   const shown = all ? lines : lines.slice(0, DIFF_LINES);
   return (
-    <div class="agent-diff" role="group" aria-label={`Changes to ${label}: ${added} added, ${removed} removed`}>
+    <div class="agent-diff" role="group" aria-label={t("Changes to {0}: {1} added, {2} removed", label, added, removed)}>
       <div class="agent-diff-title">
         <span class="agent-path">
           <ExactText text={label} />
         </span>
-        {oldText === null && <span class="agent-diff-new">New file</span>}
+        {oldText === null && <span class="agent-diff-new">{t("New file")}</span>}
         <span class="agent-diff-added" aria-hidden="true">
           +{added}
         </span>
@@ -139,7 +138,7 @@ export function DiffPreview({ label, oldText, newText }: { label: string; oldTex
           −{removed}
         </span>
       </div>
-      <div class="agent-diff-lines" role="group" aria-label={`Lines of ${label}`} tabIndex={0}>
+      <div class="agent-diff-lines" role="group" aria-label={t("Lines of {0}", label)} tabIndex={0}>
         {shown.map(({ type, text }, index) => (
           <div key={index} class={`agent-diff-line agent-diff-${type}`}>
             {type === "gap" ? (
@@ -154,11 +153,11 @@ export function DiffPreview({ label, oldText, newText }: { label: string; oldTex
             )}
           </div>
         ))}
-        {!lines.length && <div class="agent-diff-line agent-diff-gap">Nothing changes.</div>}
+        {!lines.length && <div class="agent-diff-line agent-diff-gap">{t("Nothing changes.")}</div>}
       </div>
       {shown.length < lines.length && (
         <button class="link-button" onClick={() => setAll(true)}>
-          Show {lines.length - shown.length} more lines
+          {t("Show {0} more lines", lines.length - shown.length)}
         </button>
       )}
     </div>
@@ -173,7 +172,7 @@ function codeBlock(language: string, text: string, colour: boolean): HTMLElement
   code.textContent = text;
   const copy = document.createElement("button");
   copy.className = "action-button agent-code-copy";
-  copy.title = "Copy";
+  copy.title = t("Copy");
   copy.setAttribute("aria-label", "Copy code");
   copy.innerHTML = '<span class="codicon codicon-copy" aria-hidden="true"></span>';
   copy.addEventListener("click", () => void writeText(text));
@@ -238,13 +237,13 @@ const count = (tokens: number) => (tokens < 1000 ? String(tokens) : tokens < 1_0
 /** "27% context", or how many tokens if the agent does not say how many fit. */
 export function contextText({ used, size }: { used?: number; size?: number }): string {
   if (used === undefined) return "";
-  return size ? `${Math.round((used / size) * 100)}% context` : `${count(used)} tokens`;
+  return size ? `${Math.round((used / size) * 100)}% context` : t("{0} tokens", count(used));
 }
 
 /** "53k of 200k tokens (27%) · $0.05", as far as the agent reports it (ACP-16). */
 export function usageText(usage: { used?: number; size?: number; cost?: { amount: number; currency: string } }): string {
   const parts: string[] = [];
-  if (usage.used !== undefined) parts.push(usage.size ? `${count(usage.used)} of ${count(usage.size)} tokens (${Math.round((usage.used / usage.size) * 100)}%)` : `${count(usage.used)} tokens`);
+  if (usage.used !== undefined) parts.push(usage.size ? t("{0} of {1} tokens ({2}%)", count(usage.used), count(usage.size), Math.round((usage.used / usage.size) * 100)) : t("{0} tokens", count(usage.used)));
   if (usage.cost) {
     const { amount, currency } = usage.cost;
     try {

@@ -5,34 +5,33 @@
 import { useComputed } from "@preact/signals";
 import { useState } from "preact/hooks";
 import type { AgentSession } from "../../../agent-host/session";
+import { plural, t } from "../../../base/l10n";
 import { Codicon } from "../../ui/labels";
 import { openPath } from "../agentsService";
 import { ExactText } from "../parts";
 import { Counts } from "./ReviewPage";
 import { acceptAll, countFile, countTurnFile, openReview, redoTurn, rejectAll, total, undoTurn } from "./reviewService";
 
-const files = (count: number) => (count === 1 ? "1 file" : `${count} files`);
-
 export function ChangesBar({ thread }: { thread: AgentSession }) {
   const open = thread.transcript.changes.files.value;
   if (!open.length) return null;
   return (
-    <div class="agent-changes" role="group" aria-label="Changes to review">
-      <button class="agent-disclosure" title="Review the changes" onClick={() => openReview(thread)}>
+    <div class="agent-changes" role="group" aria-label={t("Changes to review")}>
+      <button class="agent-disclosure" title={t("Review the changes")} onClick={() => openReview(thread)}>
         <Codicon name="diff-multiple" />
         <span class="agent-tool-title">
-          {files(open.length)} changed <Counts {...total(open.map(countFile))} />
+          {plural(open.length, "1 file changed", "{0} files changed")} <Counts {...total(open.map(countFile))} />
         </span>
       </button>
       <span class="agent-changes-actions">
         <button class="link-button" onClick={() => openReview(thread)}>
-          Review
+          {t("Review")}
         </button>
         <button class="link-button" onClick={() => void acceptAll(thread)}>
-          Accept All
+          {t("Accept All")}
         </button>
         <button class="link-button" onClick={() => void rejectAll(thread)}>
-          Reject All
+          {t("Reject All")}
         </button>
       </span>
     </div>
@@ -56,14 +55,13 @@ export function TurnChangesView({ turn, thread }: { turn: string; thread: AgentS
         <button class="agent-disclosure" aria-expanded={open} onClick={() => setOpen(!open)}>
           <Codicon name={open ? "chevron-down" : "chevron-right"} />
           <span class="agent-tool-title">
-            {undone ? "Undone: " : "Changed "}
-            {files(changes.files.length)} <Counts {...total(changes.files.map(countTurnFile))} />
+            {undone ? plural(changes.files.length, "Undone: 1 file", "Undone: {0} files") : plural(changes.files.length, "Changed 1 file", "Changed {0} files")} <Counts {...total(changes.files.map(countTurnFile))} />
           </span>
         </button>
         {!thread.isGone(turn) && (
-          <button class="link-button" title={undone ? "Put back what this turn changed" : "Take back everything this turn changed, also what you accepted"} onClick={() => void (undone ? redoTurn : undoTurn)(thread, turn)}>
+          <button class="link-button" title={undone ? t("Put back what this turn changed") : t("Take back everything this turn changed, also what you accepted")} onClick={() => void (undone ? redoTurn : undoTurn)(thread, turn)}>
             <Codicon name={undone ? "redo" : "discard"} />
-            {undone ? "Redo Turn" : "Undo Turn"}
+            {undone ? t("Redo Turn") : t("Undo Turn")}
           </button>
         )}
       </div>
@@ -77,7 +75,7 @@ export function TurnChangesView({ turn, thread }: { turn: string; thread: AgentS
               {!file.opaque && <Counts {...countTurnFile(file)} />}
             </li>
           ))}
-          {changes.files.length > SHOWN_FILES && <li>and {changes.files.length - SHOWN_FILES} more</li>}
+          {changes.files.length > SHOWN_FILES && <li>{t("and {0} more", changes.files.length - SHOWN_FILES)}</li>}
         </ul>
       )}
     </div>

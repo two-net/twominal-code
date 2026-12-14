@@ -6,6 +6,7 @@ import { effect, signal, untracked, type ReadonlySignal } from "@preact/signals"
 import { render } from "preact";
 import { openChanges, type ChangedFile } from "../../../agent-host/changes";
 import type { AgentSession } from "../../../agent-host/session";
+import { plural, t } from "../../../base/l10n";
 import type { Hunk } from "../../../base/lines";
 import { monaco } from "../../../editor-core/monaco";
 import { basename } from "../../../base/paths";
@@ -114,8 +115,8 @@ export class FileReview {
       element.addEventListener("click", run);
       row.append(element);
     };
-    button("Accept", withKey("Accept this change", "twominal.agents.acceptChange"), () => void accept(this.thread, this.path, hunk));
-    button("Reject", withKey("Reject this change", "twominal.agents.rejectChange"), () => void reject(this.thread, this.path, hunk));
+    button(t("Accept"), withKey(t("Accept this change"), "twominal.agents.acceptChange"), () => void accept(this.thread, this.path, hunk));
+    button(t("Reject"), withKey(t("Reject this change"), "twominal.agents.rejectChange"), () => void reject(this.thread, this.path, hunk));
     return row;
   }
 
@@ -163,21 +164,21 @@ function ReviewBar({ review, hunks, at }: { review: FileReview; hunks: ReadonlyS
   );
   if (!count) return null;
   return (
-    <div class="agent-review-bar-content" role="toolbar" aria-label={`Changes by ${review.thread.agentName}`}>
+    <div class="agent-review-bar-content" role="toolbar" aria-label={t("Changes by {0}", review.thread.agentName)}>
       <span class="agent-review-count">
-        {at.value + 1} of {count}
+        {t("{0} of {1}", at.value + 1, count)}
       </span>
-      {icon("arrow-up", "Previous Change", "twominal.agents.previousChange", () => review.go(-1))}
-      {icon("arrow-down", "Next Change", "twominal.agents.nextChange", () => review.go(1))}
-      <button class="button" title={withKey("Accept all changes in this file", "twominal.agents.acceptFile")} onClick={() => void accept(review.thread, review.path)}>
-        Accept File
+      {icon("arrow-up", t("Previous Change"), "twominal.agents.previousChange", () => review.go(-1))}
+      {icon("arrow-down", t("Next Change"), "twominal.agents.nextChange", () => review.go(1))}
+      <button class="button" title={withKey(t("Accept all changes in this file"), "twominal.agents.acceptFile")} onClick={() => void accept(review.thread, review.path)}>
+        {t("Accept File")}
       </button>
-      <button class="button secondary" title={withKey("Reject all changes in this file", "twominal.agents.rejectFile")} onClick={() => void reject(review.thread, review.path)}>
-        Reject File
+      <button class="button secondary" title={withKey(t("Reject all changes in this file"), "twominal.agents.rejectFile")} onClick={() => void reject(review.thread, review.path)}>
+        {t("Reject File")}
       </button>
       {others > 0 && (
-        <button class="button secondary" title={`Review all changes: ${others} more ${others === 1 ? "file" : "files"}`} onClick={() => openReview(review.thread, review.path)}>
-          Review All
+        <button class="button secondary" title={plural(others, "Review all changes: 1 more file", "Review all changes: {0} more files")} onClick={() => openReview(review.thread, review.path)}>
+          {t("Review All")}
         </button>
       )}
     </div>
@@ -199,7 +200,7 @@ export function startEditorReview(): void {
   trackActiveEditor();
   registerReadable(() => {
     const review = activeReview();
-    return review?.hunks.length ? { name: `Changes in ${basename(review.path)}`, text: changesAsText(review.hunks, lineOf) } : undefined;
+    return review?.hunks.length ? { name: t("Changes in {0}", basename(review.path)), text: changesAsText(review.hunks, lineOf) } : undefined;
   });
   const sync = () => {
     const groups = editors.groups.peek();

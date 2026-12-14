@@ -3,7 +3,7 @@
 // there is one of it, so that there is one box (HAR-3).
 
 import { useLayoutEffect, useRef } from "preact/hooks";
-import { list } from "../../../base/l10n";
+import { list, t, tParts } from "../../../base/l10n";
 import { executeCommand } from "../../commands";
 import { repositoryFor } from "../../scm/scmService";
 import { Codicon } from "../../ui/labels";
@@ -35,12 +35,12 @@ export function HarnessPage() {
               ))}
             </div>
             <div class="harness-side">
-              <Action icon="add" title="Add a Lane" run={() => void pickLane()} />
+              <Action icon="add" title={t("Add a Lane")} run={() => void pickLane()} />
             </div>
           </div>
           <div class="harness-composer">
             <div class="harness-to" aria-live="polite">
-              To <b>{active.name}</b>
+              {tParts("To {0}", <b>{active.name}</b>)}
             </div>
             <Composer thread={active.thread} place="harness" name={active.name} />
           </div>
@@ -61,13 +61,13 @@ function SharingBar() {
   return (
     <div class="harness-note" role="status">
       <Codicon name="warning" />
-      <span>{others(sharing, sharing[0].thread) && `${list(sharing.map((lane) => lane.name))} work in the same files and can undo what the other did.`}</span>
+      <span>{others(sharing, sharing[0].thread) && t("{0} work in the same files and can undo what the other did.", list(sharing.map((lane) => lane.name)))}</span>
       {free && (
         <button class="link-button" onClick={() => void useNewWorktree(free.thread)}>
-          Give {free.name} a Worktree…
+          {t("Give {0} a Worktree…", free.name)}
         </button>
       )}
-      <Action icon="close" title="Do Not Say This Again for These Lanes" run={dismissSharing} />
+      <Action icon="close" title={t("Do Not Say This Again for These Lanes")} run={dismissSharing} />
     </div>
   );
 }
@@ -88,21 +88,21 @@ function EmptyHarness() {
   if (!workspaceFolders.value.length) {
     return (
       <div ref={page} class="harness-empty">
-        <h1>Harness</h1>
-        <p>Agents work in a folder. Open one to begin.</p>
+        <h1>{t("Harness")}</h1>
+        <p>{t("Agents work in a folder. Open one to begin.")}</p>
         <button class="button" data-autofocus onClick={() => void executeCommand("workbench.action.files.openFolder")}>
-          Open Folder
+          {t("Open Folder")}
         </button>
       </div>
     );
   }
   return (
     <div ref={page} class="harness-empty">
-      <h1>Harness</h1>
-      <p>Let several agents work on this project side by side. Each has a lane of its own, and you write to one at a time.</p>
+      <h1>{t("Harness")}</h1>
+      <p>{t("Let several agents work on this project side by side. Each has a lane of its own, and you write to one at a time.")}</p>
       {canBringBack && (
         <button class="button" data-autofocus onClick={bringBack}>
-          Bring Back {list(last.map((lane) => lane.name))}
+          {t("Bring Back {0}", list(last.map((lane) => lane.name)))}
         </button>
       )}
       {ready.map((entry, index) => (
@@ -112,12 +112,12 @@ function EmptyHarness() {
       ))}
       {!ready.length && (
         <button class="button" data-autofocus={!last.length || undefined} onClick={openAgentsPage}>
-          Choose an Agent
+          {t("Choose an Agent")}
         </button>
       )}
       {threads.value.length > 0 && (
         <button class="link-button" onClick={() => void pickLane()}>
-          Open a thread as a lane…
+          {t("Open a thread as a lane…")}
         </button>
       )}
     </div>

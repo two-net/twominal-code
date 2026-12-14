@@ -7,6 +7,7 @@ import { signal, type Signal } from "@preact/signals";
 import type { ContentPart } from "../../agent-host/protocol/types";
 import type { AgentSession } from "../../agent-host/session";
 import { fuzzyMatch } from "../../base/filters";
+import { t } from "../../base/l10n";
 import { basename, dirname, join } from "../../base/paths";
 import { monaco } from "../../editor-core/monaco";
 import { textFiles } from "../../editor-core/textFiles";
@@ -193,15 +194,15 @@ export async function droppedAttachments(files: readonly File[]): Promise<Attach
   for (const file of files) {
     try {
       if (isPicture(file)) {
-        items.push({ kind: "image", name: file.name || "Picture", ...(await picture(file)) });
+        items.push({ kind: "image", name: file.name || t("Picture"), ...(await picture(file)) });
         continue;
       }
-      if (file.size > TEXT_LIMIT) throw new Error("it is larger than 1 MB. Copy it into the project to let the agent read it.");
+      if (file.size > TEXT_LIMIT) throw new Error(t("it is larger than 1 MB. Copy it into the project to let the agent read it."));
       const bytes = new Uint8Array(await file.arrayBuffer());
-      if (bytes.includes(0)) throw new Error("it is neither text nor a picture.");
+      if (bytes.includes(0)) throw new Error(t("it is neither text nor a picture."));
       items.push({ kind: "text", from: "file", name: file.name, text: new TextDecoder().decode(bytes) });
     } catch (error) {
-      notifications.warn(`Cannot add ${file.name || "the picture"}: ${errorMessage(error)}`);
+      notifications.warn(file.name ? t("Cannot add {0}: {1}", file.name, errorMessage(error)) : t("Cannot add the picture: {0}", errorMessage(error)));
     }
   }
   return items;
@@ -233,9 +234,9 @@ export async function findMentions(query: string): Promise<Mention[]> {
     if (match) found.push({ mention, score: match.score + weight });
   };
   const selection = selectionAttachment();
-  if (selection) add({ attachment: selection, label: "Selection", description: labelOf(selection), icon: "selection" }, "selection");
+  if (selection) add({ attachment: selection, label: t("Selection"), description: labelOf(selection), icon: "selection" }, "selection");
   const terminal = terminalAttachment();
-  if (terminal) add({ attachment: terminal, label: "Terminal", description: activeTerminal.peek()?.hasSelection.peek() ? "What is selected in it" : "Its last output", icon: "terminal" }, "terminal");
+  if (terminal) add({ attachment: terminal, label: t("Terminal"), description: activeTerminal.peek()?.hasSelection.peek() ? t("What is selected in it") : t("Its last output"), icon: "terminal" }, "terminal");
 
   if (!query) {
     const open = editors.groups.peek().flatMap((group) => group.mru.map((entry) => inputPath(entry.input)));

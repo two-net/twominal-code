@@ -4,6 +4,7 @@
 
 import { computed, effect, signal, untracked } from "@preact/signals";
 import type { AgentSession } from "../../agent-host/session";
+import { t } from "../../base/l10n";
 import { os } from "../../base/os";
 import { textFiles } from "../../editor-core/textFiles";
 import { stat } from "../../platform/ipc";
@@ -125,8 +126,8 @@ export function startFollowing(): void {
     if (now) {
       setStatusbarItem({
         id: STATUS_ID,
-        text: `$(target) Following ${shownThread.value!.agentName}`,
-        tooltip: "The editor goes where the agent works, until you scroll, click or type in it. Click to stop.",
+        text: t("$(target) Following {0}", shownThread.value!.agentName),
+        tooltip: t("The editor goes where the agent works, until you scroll, click or type in it. Click to stop."),
         command: "twominal.agents.toggleFollow",
         alignment: "left",
         priority: 10,

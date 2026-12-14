@@ -4,6 +4,7 @@
 
 import { signal } from "@preact/signals";
 import type { AgentSession } from "../../agent-host/session";
+import { t } from "../../base/l10n";
 import type { FollowupData } from "../../extension-host/protocol/ai";
 import { errorMessage } from "../../platform/ipc";
 import { notifications } from "../notifications/notifications";
@@ -38,10 +39,10 @@ export async function chooseAnswerAction(thread: AgentSession): Promise<void> {
   const items = [
     ...buttons.map(({ title, tooltip, run }) => ({ label: title, description: tooltip, run })),
     ...followups.map((one) => ({ label: one.label ?? one.prompt, description: one.label && one.prompt, icon: "sparkle", run: () => void follow(thread, one) })),
-    ...(rate ? [{ label: "This Helped", icon: "thumbsup", run: () => say(rate, true) }, { label: "This Did Not Help", icon: "thumbsdown", run: () => say(rate, false) }] : []),
+    ...(rate ? [{ label: t("This Helped"), icon: "thumbsup", run: () => say(rate, true) }, { label: t("This Did Not Help"), icon: "thumbsdown", run: () => say(rate, false) }] : []),
   ];
-  if (!items.length) return void notifications.info("Nothing is offered for the last answer.");
-  (await quickInput.pick(items, { placeholder: "What to do with the answer", keepOrder: true }))?.run();
+  if (!items.length) return void notifications.info(t("Nothing is offered for the last answer."));
+  (await quickInput.pick(items, { placeholder: t("What to do with the answer"), keepOrder: true }))?.run();
 }
 
 export function AnswerBar({ thread }: { thread: AgentSession }) {
@@ -49,7 +50,7 @@ export function AnswerBar({ thread }: { thread: AgentSession }) {
   const { buttons, followups, rate } = extras;
   if (!buttons.length && !followups.length && !rate) return null;
   return (
-    <div class="agent-answer" role="group" aria-label="About this answer">
+    <div class="agent-answer" role="group" aria-label={t("About this answer")}>
       {buttons.map(({ title, tooltip, run }, index) => (
         <button key={`b${index}`} class="button secondary" title={tooltip} onClick={run}>
           {title}
@@ -81,8 +82,8 @@ function Rating({ rate }: { rate: Rate }) {
   );
   return (
     <span class="agent-rating">
-      {button(true, "thumbsup", "This Helped")}
-      {button(false, "thumbsdown", "This Did Not Help")}
+      {button(true, "thumbsup", t("This Helped"))}
+      {button(false, "thumbsdown", t("This Did Not Help"))}
     </span>
   );
 }

@@ -4,7 +4,7 @@
 
 import { computed, signal, type ReadonlySignal } from "@preact/signals";
 import { Emitter } from "../base/event";
-import { t } from "../base/l10n";
+import { t, tIn } from "../base/l10n";
 import { hunksOf } from "../base/lines";
 import { basename, isEqualOrParent, join, relative } from "../base/paths";
 import { currentText, presentText, replaceFileText } from "../editor-core/workspaceEdit";
@@ -1191,7 +1191,7 @@ export class AgentSession {
         const [target] = await resolveTargets([path], this.boundary());
         if (!target) throw new Error("The path is empty.");
         if (target.outside && !this.wasApproved(target)) {
-          const operation: Operation = { kind: "read", title: t("Read {0}", basename(target.file)), targets: [target] };
+          const operation: Operation = { kind: "read", title: tIn("request", "Read {0}", basename(target.file)), targets: [target] };
           await this.demand(operation, [], new AbortController().signal);
         }
         void this.wentTo([{ path, ...(line === undefined ? {} : { line }) }]);

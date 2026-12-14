@@ -7,6 +7,7 @@ import { computed, signal, type Signal } from "@preact/signals";
 import type { AgentConnection, AgentRequests, ConfigOption, ContentPart, OpenedSession, SessionEvent, ToolContent } from "../../agent-host/protocol/types";
 import type { AgentSession, OwnAgent } from "../../agent-host/session";
 import type { Item } from "../../agent-host/transcript";
+import { t } from "../../base/l10n";
 import { basename } from "../../base/paths";
 import { monaco } from "../../editor-core/monaco";
 import type { HostRun } from "../../extension-host/client/hostClient";
@@ -76,7 +77,7 @@ function referenceOf(part: ContentPart): ReferenceData[] {
   const place = uri.with({ fragment: "" });
   if (!lines) return [{ id: "vscode.file", value: place, description: basename(uri.path) }];
   const [from, to] = [Number(lines[1]), Number(lines[2] ?? lines[1])];
-  return [{ id: "vscode.selection", value: { uri: place, range: [from - 1, 0, to, 0] }, description: `Lines ${from} to ${to} of ${basename(uri.path)}` }];
+  return [{ id: "vscode.selection", value: { uri: place, range: [from - 1, 0, to, 0] }, description: t("Lines {0} to {1} of {2}", from, to, basename(uri.path)) }];
 }
 
 export function questionIn(parts: readonly ContentPart[], commands: readonly { name: string }[]): ChatQuestion {
@@ -163,7 +164,7 @@ class ParticipantConnection implements AgentConnection {
     if (!models.length) return [];
     if (!models.some((one) => modelKey(one) === this.model)) this.model = modelKey(models[0]!);
     const values = models.map((one) => ({ value: modelKey(one), name: one.name, ...(one.detail ? { description: one.detail } : {}) }));
-    return [{ id: "model", name: "Model", description: "The language model that the extension may ask", category: "model", type: "select", value: this.model!, values }];
+    return [{ id: "model", name: t("Model"), description: t("The language model that the extension may ask"), category: "model", type: "select", value: this.model!, values }];
   }
   async setOption(_session: string, _option: ConfigOption, value: string | boolean): Promise<void> {
     this.model = String(value);
@@ -224,7 +225,7 @@ class ParticipantConnection implements AgentConnection {
   }
   private finish(event: SessionEvent): void {
     this.endStep();
-    if (this.sources.length) this.say(`\n\nUsed: ${[...new Set(this.sources)].join(", ")}`);
+    if (this.sources.length) this.say(`\n\n${t("Used: {0}", [...new Set(this.sources)].join(", "))}`);
     this.sources = [];
     this.emit(event);
   }
@@ -264,7 +265,7 @@ class ParticipantConnection implements AgentConnection {
     const content: ToolContent[] = confirm ? [{ type: "content", part: { type: "text", text: [confirm.title, confirm.message].filter(Boolean).join("\n\n") } }] : [];
     this.emit({ type: "tool", patch: { id, title: message || tool?.title || name, kind: "other", status: confirm ? "pending" : "in_progress", rawInput: input, content } });
     if (!confirm) return true;
-    const answer = await this.requests.permission({ sessionId: this.sessionId, tool: { id }, options: [{ id: "yes", name: "Allow", kind: "allow_once" }, { id: "no", name: "Reject", kind: "reject_once" }] }, stop);
+    const answer = await this.requests.permission({ sessionId: this.sessionId, tool: { id }, options: [{ id: "yes", name: t("Allow"), kind: "allow_once" }, { id: "no", name: t("Reject"), kind: "reject_once" }] }, stop);
     this.emit({ type: "tool", patch: { id, status: answer === "yes" ? "in_progress" : "cancelled" } });
     return answer === "yes";
   }
@@ -300,7 +301,7 @@ export function ownAgentOf(thread: AgentSession): OwnAgent | undefined {
   if (!isParticipant(thread.agentId)) return undefined;
   return async (requests, onEvent) => {
     const participant = find(thread.agentId);
-    if (!participant) throw new Error(`The extension that answers as ${thread.agentName} is not installed, or is off.`);
+    if (!participant) throw new Error(t("The extension that answers as {0} is not installed, or is off.", thread.agentName));
     await readyHost();
     const connection = new ParticipantConnection(participant, thread, requests, onEvent);
     return { connection, close: () => connection.close() };

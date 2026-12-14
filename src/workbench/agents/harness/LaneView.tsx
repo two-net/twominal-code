@@ -4,7 +4,7 @@
 import { useLayoutEffect, useRef } from "preact/hooks";
 import type { Lane } from "../../../agent-host/harness";
 import type { AgentSession } from "../../../agent-host/session";
-import { list } from "../../../base/l10n";
+import { list, plural, t } from "../../../base/l10n";
 import { Codicon } from "../../ui/labels";
 import { agentHost } from "../agentsService";
 import { duration, STATUS } from "../agentText";
@@ -63,9 +63,9 @@ export function LaneView({ lane: { name, thread }, active }: { lane: Lane; activ
             <WorktreeBadge thread={thread} />
           </div>
         </div>
-        {shares && <Codicon name="files" class="harness-lane-shares" title={`Works in the same files as ${others(sharing, thread)}`} aria-label={`Works in the same files as ${others(sharing, thread)}`} />}
-        <Action icon="ellipsis" title={`More Actions for ${name}`} run={() => threadMenu(thread, "harness")} />
-        <Action icon="close" title={`Close ${name}. Its thread stays in the Agents view.`} run={() => closeLane(thread)} />
+        {shares && <Codicon name="files" class="harness-lane-shares" title={t("Works in the same files as {0}", others(sharing, thread))} aria-label={t("Works in the same files as {0}", others(sharing, thread))} />}
+        <Action icon="ellipsis" title={t("More Actions for {0}", name)} run={() => threadMenu(thread, "harness")} />
+        <Action icon="close" title={t("Close {0}. Its thread stays in the Agents view.", name)} run={() => closeLane(thread)} />
         <Figures thread={thread} />
       </header>
       <PlanView thread={thread} />
@@ -93,11 +93,11 @@ function Figures({ thread }: { thread: AgentSession }) {
   const end = runs ? Date.now() : figures?.end;
   const usage = thread.usage.value;
   const context = contextText(usage);
-  const turn = figures && end !== undefined && `${duration(end - figures.start)} · ${figures.calls} tool ${figures.calls === 1 ? "call" : "calls"}`;
+  const turn = figures && end !== undefined && plural(figures.calls, "{1} · {0} tool call", "{1} · {0} tool calls", duration(end - figures.start));
   if (!turn && !context) return null;
   return (
     <div class="harness-figures">
-      {turn && <span title={runs ? "Time and tool calls of this turn" : "Time and tool calls of the last turn"}>{turn}</span>}
+      {turn && <span title={runs ? t("Time and tool calls of this turn") : t("Time and tool calls of the last turn")}>{turn}</span>}
       {context && (
         <span title={usageText(usage)}>
           {turn && " · "}

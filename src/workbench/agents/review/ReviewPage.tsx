@@ -6,6 +6,7 @@ import { effect, signal, useSignalEffect } from "@preact/signals";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { openChanges, type ChangedFile } from "../../../agent-host/changes";
 import type { AgentSession } from "../../../agent-host/session";
+import { plural, t } from "../../../base/l10n";
 import { linesOf, type FileText, type Hunk } from "../../../base/lines";
 import { basename, dirname } from "../../../base/paths";
 import { textFiles } from "../../../editor-core/textFiles";
@@ -34,8 +35,8 @@ export function ReviewPage() {
     return (
       <div class="agent-review">
         <div class="view-empty" tabIndex={-1} data-autofocus>
-          <p>There are no changes to review.</p>
-          <p>What an agent changes is listed here until you accept or reject it.</p>
+          <p>{t("There are no changes to review.")}</p>
+          <p>{t("What an agent changes is listed here until you accept or reject it.")}</p>
         </div>
       </div>
     );
@@ -47,10 +48,10 @@ export function ReviewPage() {
       <header class="agent-review-header">
         <div class="agent-review-summary">
           <h1>
-            {files.length === 1 ? "1 file" : `${files.length} files`} changed <Counts added={added} removed={removed} />
+            {plural(files.length, "1 file changed", "{0} files changed")} <Counts added={added} removed={removed} />
           </h1>
           {others.length > 1 ? (
-            <select aria-label="Thread" value={thread.id} onChange={(e) => openReview(others.find(({ id }) => id === e.currentTarget.value) ?? thread)}>
+            <select aria-label={t("Thread")} value={thread.id} onChange={(e) => openReview(others.find(({ id }) => id === e.currentTarget.value) ?? thread)}>
               {others.map((other) => (
                 <option key={other.id} value={other.id}>
                   {nameOf(other)}
@@ -62,10 +63,10 @@ export function ReviewPage() {
           )}
         </div>
         <button class="button" onClick={() => void acceptAll(thread)}>
-          Accept All
+          {t("Accept All")}
         </button>
         <button class="button secondary" onClick={() => void rejectAll(thread)}>
-          Reject All
+          {t("Reject All")}
         </button>
       </header>
       <FileList key={thread.id} thread={thread} files={files} />
@@ -73,7 +74,7 @@ export function ReviewPage() {
   );
 }
 
-const nameOf = (thread: AgentSession) => `${thread.title.value || "New Thread"} · ${thread.agentName}`;
+const nameOf = (thread: AgentSession) => `${thread.title.value || t("New Thread")} · ${thread.agentName}`;
 
 export function Counts({ added, removed }: { added: number; removed: number }) {
   return (
@@ -110,7 +111,7 @@ function FileList({ thread, files }: { thread: AgentSession; files: readonly Cha
       class="agent-review-files"
       ref={list}
       role="tree"
-      aria-label="Changed files"
+      aria-label={t("Changed files")}
       data-vim-keys
       onKeyDown={(e) => moveBetweenRows(e, ".agent-review-row")}
       onFocusIn={(e) => (row.current = rows().indexOf((e.target as HTMLElement).closest(".agent-review-row") as HTMLElement))}
@@ -167,7 +168,7 @@ function FileRow({ thread, file, first, open, changed }: { thread: AgentSession;
   const counts = countFile(file);
   const shown = thread.shortPath(path);
   const name = basename(path);
-  const kind = opaque ? "" : file.base === null ? "New file" : file.last === null ? "Deleted" : "";
+  const kind = opaque ? "" : file.base === null ? t("New file") : file.last === null ? t("Deleted") : "";
   const toggle = () => (choices.value = { ...choices.peek(), [path]: !open });
   const hunks = open && current.text !== undefined ? openChanges(file, current.text).hunks : [];
   const lines = hunks.length ? linesOf(current.text!) : [];
@@ -180,7 +181,7 @@ function FileRow({ thread, file, first, open, changed }: { thread: AgentSession;
         role="treeitem"
         aria-level={1}
         aria-expanded={open}
-        aria-label={`${shown}${kind && `, ${kind}`}, ${opaque ? "content not shown" : spokenCounts(counts)}`}
+        aria-label={`${shown}${kind && `, ${kind}`}, ${opaque ? t("content not shown") : spokenCounts(counts)}`}
         tabIndex={0}
         data-autofocus={first || undefined}
         data-path={path}
@@ -209,12 +210,12 @@ function FileRow({ thread, file, first, open, changed }: { thread: AgentSession;
         {kind && <span class="agent-diff-new">{kind}</span>}
         {!opaque && <Counts {...counts} />}
         <span class="agent-review-row-actions">
-          <RowButton text="Open" label={`Open ${shown}`} run={() => openChange(thread, path)} disabled={file.last === null} />
-          <RowButton text="Accept" label={`Accept ${shown}`} run={() => accept(thread, path)} />
-          <RowButton text="Reject" label={`Reject ${shown}`} run={() => reject(thread, path)} disabled={opaque} />
+          <RowButton text={t("Open")} label={t("Open {0}", shown)} run={() => openChange(thread, path)} disabled={file.last === null} />
+          <RowButton text={t("Accept")} label={t("Accept {0}", shown)} run={() => accept(thread, path)} />
+          <RowButton text={t("Reject")} label={t("Reject {0}", shown)} run={() => reject(thread, path)} disabled={opaque} />
         </span>
       </div>
-      {open && opaque && <p class="agent-review-note">What was in this file before was not kept, because it is large or not text. It can be accepted, but not put back.</p>}
+      {open && opaque && <p class="agent-review-note">{t("What was in this file before was not kept, because it is large or not text. It can be accepted, but not put back.")}</p>}
       {open && current.error && <p class="agent-review-note">{current.error}</p>}
       {open && hunks.length > 0 && (
         <div role="group">
@@ -285,9 +286,9 @@ function HunkRow({ thread, path, hunk, lines, number, count }: { thread: AgentSe
       }}
     >
       <div class="agent-review-hunk-actions">
-        <span class="agent-review-line">Line {hunk.modifiedStart + 1}</span>
-        <RowButton text="Accept" label={`Accept change ${number}`} run={() => accept(thread, path, hunk)} />
-        <RowButton text="Reject" label={`Reject change ${number}`} run={() => reject(thread, path, hunk)} />
+        <span class="agent-review-line">{t("Line {0}", hunk.modifiedStart + 1)}</span>
+        <RowButton text={t("Accept")} label={t("Accept change {0}", number)} run={() => accept(thread, path, hunk)} />
+        <RowButton text={t("Reject")} label={t("Reject change {0}", number)} run={() => reject(thread, path, hunk)} />
       </div>
       <div class="agent-review-code">
         {shown.map(({ type, text }, index) => (
@@ -301,7 +302,7 @@ function HunkRow({ thread, path, hunk, lines, number, count }: { thread: AgentSe
       </div>
       {shown.length < drawn.length && (
         <button class="link-button" onClick={() => setAll(true)}>
-          Show {drawn.length - shown.length} more lines
+          {t("Show {0} more lines", drawn.length - shown.length)}
         </button>
       )}
     </div>

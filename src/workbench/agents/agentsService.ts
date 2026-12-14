@@ -12,6 +12,7 @@ import type { AgentSession } from "../../agent-host/session";
 import { SIDE_RECORD } from "../../agent-host/sideRecord";
 import type { RunInTerminal } from "../../agent-host/terminals";
 import { exists } from "../../agent-host/worktrees";
+import { plural, t } from "../../base/l10n";
 import { os } from "../../base/os";
 import { basename, join, resolvePath } from "../../base/paths";
 import { errorMessage, isPlatformError, loginEnv, readTextFile, terminalDefaultShell, terminalKill, terminalSpawn, terminalWhich } from "../../platform/ipc";
@@ -82,7 +83,7 @@ const runInTerminal: RunInTerminal = async ({ command, args, cwd, env }, on) => 
 async function signInTerminal(title: string, program: { command: string; args: string[]; env: Record<string, string>; cwd: string }): Promise<number | null> {
   const terminal = await createTerminal({
     // In Restricted Mode not where a folder's own settings could be followed: signing in needs no folder (SEC-2).
-    launch: { shell: program.command, args: program.args, env: program.env, cwd: (!workspaceTrusted.peek() && product.paths.homeDir) || program.cwd, title, icon: "account", waitOnExit: (code) => (code === 0 ? false : "The sign-in did not finish. Press any key to close this terminal.") },
+    launch: { shell: program.command, args: program.args, env: program.env, cwd: (!workspaceTrusted.peek() && product.paths.homeDir) || program.cwd, title, icon: "account", waitOnExit: (code) => (code === 0 ? false : t("The sign-in did not finish. Press any key to close this terminal.")) },
   });
   return new Promise((resolve) => {
     const stop = terminal.onExit((code) => {
@@ -111,8 +112,8 @@ type Approvals = Record<string, { fingerprint: string; allowed: boolean }>;
 
 const askAboutServers = (file: string, servers: readonly ServerConfig[]) =>
   confirm(
-    `This workspace has tool servers for agents, in ${file}:\n\n${servers.map((server) => `${server.name}: ${describeServer(server)}`).join("\n\n")}\n\nAn agent starts these programs with your rights, without asking again. Allow them only if you trust this workspace.`,
-    "Allow",
+    t("This workspace has tool servers for agents, in {0}:\n\n{1}\n\nAn agent starts these programs with your rights, without asking again. Allow them only if you trust this workspace.", file, servers.map((server) => `${server.name}: ${describeServer(server)}`).join("\n\n")),
+    t("Allow"),
   );
 
 /** `place` is where the agent works, if that is not the folder itself: what the server is given has to be there too. */
@@ -188,7 +189,7 @@ export async function openSideRecord(): Promise<void> {
   await agentHost().services.sideRecord.flush();
   const { workspaceId, paths } = product;
   const path = workspaceId && join(paths.dataDir, "workspaceStorage", workspaceId, "agents", `${SIDE_RECORD}.jsonl`);
-  if (!path || !(await exists(path))) return void notifications.info("Nothing is recorded in this workspace: no agent did anything for inline assist or for an extension.");
+  if (!path || !(await exists(path))) return void notifications.info(t("Nothing is recorded in this workspace: no agent did anything for inline assist or for an extension."));
   await editors.openFile(path, { preview: false });
 }
 
@@ -210,7 +211,7 @@ export const waitingCount = computed(() => agentHost().threads.value.filter((thr
 export function showThread(thread: AgentSession | undefined, focus = true): void {
   shownId.value = thread?.id;
   surface.value = "view";
-  if (thread) void thread.load().catch((error) => notifications.error(`Cannot read the thread: ${errorMessage(error)}`));
+  if (thread) void thread.load().catch((error) => notifications.error(t("Cannot read the thread: {0}", errorMessage(error))));
   openViewContainer(AGENTS_VIEW_ID, focus);
 }
 
@@ -224,9 +225,9 @@ export async function switchThread(): Promise<void> {
   const items = threads.map((thread) => {
     const { icon, label } = STATUS[thread.status.peek()];
     const state = thread.status.peek() === "stopped" ? "" : ` · ${label}`;
-    return { label: thread.title.peek() || "New Thread", description: `${thread.agentName}${state} · ${ago(thread.updated.peek())}${thread === shown ? " · shown" : ""}`, icon, thread: thread as AgentSession | undefined };
+    return { label: thread.title.peek() || t("New Thread"), description: `${thread.agentName}${state} · ${ago(thread.updated.peek())}${thread === shown ? ` · ${t("shown")}` : ""}`, icon, thread: thread as AgentSession | undefined };
   });
-  const picked = await quickInput.pick([...items, { label: "New Thread…", icon: "add", separator: "", thread: undefined }], { placeholder: "Switch to a thread", matchOnDescription: true, keepOrder: true });
+  const picked = await quickInput.pick([...items, { label: t("New Thread…"), icon: "add", separator: "", thread: undefined }], { placeholder: t("Switch to a thread"), matchOnDescription: true, keepOrder: true });
   if (!picked) return;
   if (picked.thread) showThread(picked.thread);
   else await newThread();
@@ -243,10 +244,10 @@ export function stepThread(step: 1 | -1): void {
 export async function chooseFolder(): Promise<string | undefined> {
   const folders = workspaceFolders.peek();
   if (!folders.length) {
-    notifications.info("Open a folder first: an agent works in a folder.");
+    notifications.info(t("Open a folder first: an agent works in a folder."));
     return undefined;
   }
-  return folders.length === 1 ? folders[0].path : (await pickWorkspaceFolder("Select the folder the agent works in"))?.path;
+  return folders.length === 1 ? folders[0].path : (await pickWorkspaceFolder(t("Select the folder the agent works in")))?.path;
 }
 
 interface AgentItem extends QuickPickItem {
@@ -254,11 +255,11 @@ interface AgentItem extends QuickPickItem {
 }
 
 /** An agent that can be started, as a choice. */
-export const agentItem = (entry: AgentEntry): AgentItem => ({ label: entry.name, description: entry.installed?.version ?? "Custom", icon: entry.profile ? "sparkle" : "hubot", id: entry.id });
+export const agentItem = (entry: AgentEntry): AgentItem => ({ label: entry.name, description: entry.installed?.version ?? t("Custom"), icon: entry.profile ? "sparkle" : "hubot", id: entry.id });
 
 /** The chat participants of extensions, as choices beside the agents. */
 const participantItems = (): AgentItem[] =>
-  participants.peek().map(({ id, title, description, from }, index) => ({ label: title, description: from, detail: description || undefined, icon: "comment-discussion", id: agentOfParticipant(id), ...(index === 0 ? { separator: "From extensions" } : {}) }));
+  participants.peek().map(({ id, title, description, from }, index) => ({ label: title, description: from, detail: description || undefined, icon: "comment-discussion", id: agentOfParticipant(id), ...(index === 0 ? { separator: t("From extensions") } : {}) }));
 
 /** Lets the user choose an agent that can be started. Undefined if they do not, or go to the page instead. */
 async function chooseAgent(placeholder: string, canSkip: boolean, others: readonly AgentItem[] = []): Promise<string | undefined> {
@@ -270,7 +271,7 @@ async function chooseAgent(placeholder: string, canSkip: boolean, others: readon
   }
   if (canSkip && ready.length === 1 && !others.length) return ready[0].id;
   const items: AgentItem[] = [...ready.map(agentItem), ...others];
-  items.push({ label: "Manage Agents…", icon: "gear", separator: "" });
+  items.push({ label: t("Manage Agents…"), icon: "gear", separator: "" });
   const picked = await quickInput.pick(items, { placeholder, keepOrder: true });
   if (picked && picked.id === undefined) openAgentsPage();
   return picked?.id;
@@ -279,7 +280,7 @@ async function chooseAgent(placeholder: string, canSkip: boolean, others: readon
 export async function newThread(agentId?: string): Promise<AgentSession | undefined> {
   const folder = await chooseFolder();
   if (!folder) return undefined;
-  const id = agentId ?? (await chooseAgent("Select an agent for the new thread", true, participantItems()));
+  const id = agentId ?? (await chooseAgent(t("Select an agent for the new thread"), true, participantItems()));
   if (!id) return undefined;
   const thread = agentHost().create(id, folder);
   showThread(thread);
@@ -292,7 +293,7 @@ export async function newThread(agentId?: string): Promise<AgentSession | undefi
 export async function resumeFromAgent(): Promise<void> {
   const folder = await chooseFolder();
   if (!folder) return;
-  const id = await chooseAgent("Select the agent whose session to resume", true);
+  const id = await chooseAgent(t("Select the agent whose session to resume"), true);
   if (!id) return;
   const host = agentHost();
   const name = host.catalog.entry(id)?.name ?? id;
@@ -300,17 +301,17 @@ export async function resumeFromAgent(): Promise<void> {
   let failed = false;
   const picked = await quickInput.pick(
     loading.then(
-      (sessions) => (sessions ?? []).map((session) => ({ label: session.title || "Untitled", description: session.updatedAt ? new Date(session.updatedAt).toLocaleString() : undefined, session })),
+      (sessions) => (sessions ?? []).map((session) => ({ label: session.title || t("Untitled"), description: session.updatedAt ? new Date(session.updatedAt).toLocaleString() : undefined, session })),
       (error: unknown) => {
         failed = true;
         notifications.error(errorMessage(error));
         return [];
       },
     ),
-    { placeholder: `Sessions of ${name} in ${basename(folder)}`, matchOnDescription: true, keepOrder: true },
+    { placeholder: t("Sessions of {0} in {1}", name, basename(folder)), matchOnDescription: true, keepOrder: true },
   );
   if (!picked) {
-    if (!failed && !(await loading)?.length) notifications.info(`${name} has no sessions to resume in this folder.`);
+    if (!failed && !(await loading)?.length) notifications.info(t("{0} has no sessions to resume in this folder.", name));
     return;
   }
   const thread = host.create(id, folder, picked.session);
@@ -324,7 +325,7 @@ export function closeThread(thread: AgentSession): void {
 }
 
 export async function renameThread(thread: AgentSession): Promise<void> {
-  const title = await quickInput.input({ prompt: "Name of the thread", value: thread.title.peek() });
+  const title = await quickInput.input({ prompt: t("Name of the thread"), value: thread.title.peek() });
   if (title?.trim()) thread.setTitle(title.trim());
 }
 
@@ -343,7 +344,7 @@ export async function openPath(path: string, line?: number): Promise<void> {
     const group = groupForFiles();
     await editors.openFile(path, { preview: true, ...(group ? { group } : {}), ...(selection ? { selection } : {}) });
   } catch (error) {
-    notifications.error(`Cannot open ${path}: ${errorMessage(error)}`);
+    notifications.error(t("Cannot open {0}: {1}", path, errorMessage(error)));
   }
 }
 
@@ -383,7 +384,7 @@ export async function installAgent(id: string): Promise<void> {
   const name = catalog.entry(id)?.name ?? id;
   const log = (line: string) => output(name).appendLine(line);
   setInstallError(id, undefined);
-  announce(`Installing ${name}`, { about: "agents" });
+  announce(t("Installing {0}", name), { about: "agents" });
   try {
     try {
       await catalog.install(id, false, log);
@@ -392,7 +393,7 @@ export async function installAgent(id: string): Promise<void> {
       if (!(await confirm(`${sentence(errorMessage(error))} So ${product.name} cannot verify that what ${name} consists of is what its publishers released.\n\nInstall it anyway?`, "Install Anyway"))) return;
       await catalog.install(id, true, log);
     }
-    announce(`Installed ${name}`, { about: "agents" });
+    announce(t("Installed {0}", name), { about: "agents" });
   } catch (error) {
     setInstallError(id, installProblem(error));
   }
@@ -402,13 +403,14 @@ export async function removeAgent(id: string): Promise<void> {
   const host = agentHost();
   const name = host.catalog.entry(id)?.name ?? id;
   const running = host.threads.peek().filter((thread) => thread.agentId === id && !["stopped", "error"].includes(thread.status.peek()));
-  const text = `Remove ${name}?${running.length ? ` ${running.length === 1 ? "The thread that uses it" : `The ${running.length} threads that use it`} will be stopped.` : ""}\n\nYour threads stay readable. The agent's own settings and sign-in are not touched.`;
+  const stops = running.length ? ` ${plural(running.length, "The thread that uses it will be stopped.", "The {0} threads that use it will be stopped.")}` : "";
+  const text = `${t("Remove {0}?", name)}${stops}\n\n${t("Your threads stay readable. The agent's own settings and sign-in are not touched.")}`;
   if (!(await confirm(text, "Remove"))) return;
   for (const thread of running) thread.stop();
   setInstallError(id, undefined);
   try {
     await host.catalog.remove(id);
-    announce(`Removed ${name}`, { about: "agents" });
+    announce(t("Removed {0}", name), { about: "agents" });
   } catch (error) {
     setInstallError(id, installProblem(error));
   }
@@ -424,42 +426,42 @@ export async function chooseToInstall(): Promise<void> {
     if (setting?.command !== undefined || !registry?.source || (installed && !update)) return [];
     return [{ label: name, description: update ? `${installed?.version} → ${update}` : registry.version, detail: entry.description, id }];
   });
-  if (!items.length) return void notifications.info("There is no agent to install or update.");
-  const picked = await quickInput.pick(items, { placeholder: "Choose an agent to install or update" });
+  if (!items.length) return void notifications.info(t("There is no agent to install or update."));
+  const picked = await quickInput.pick(items, { placeholder: t("Choose an agent to install or update") });
   if (picked) await installAgent(picked.id);
 }
 
 export async function chooseToRemove(): Promise<void> {
   const items = agentHost().catalog.entries.peek().flatMap((entry) => {
     const custom = entry.setting?.command !== undefined;
-    return custom || entry.installed ? [{ label: entry.name, description: custom ? "Custom" : entry.installed!.version, id: entry.id, custom }] : [];
+    return custom || entry.installed ? [{ label: entry.name, description: custom ? t("Custom") : entry.installed!.version, id: entry.id, custom }] : [];
   });
-  if (!items.length) return void notifications.info("No agent is installed.");
-  const picked = await quickInput.pick(items, { placeholder: "Choose an agent to remove" });
+  if (!items.length) return void notifications.info(t("No agent is installed."));
+  const picked = await quickInput.pick(items, { placeholder: t("Choose an agent to remove") });
   if (picked) await (picked.custom ? removeCustomAgent(picked.id) : removeAgent(picked.id));
 }
 
 export async function chooseMethod(name: string, methods: readonly AuthMethod[]): Promise<AuthMethod | undefined> {
   if (methods.length < 2) return methods[0];
-  const items = methods.map((method) => ({ label: method.name, detail: method.description, description: method.type === "terminal" ? "In the terminal" : undefined, icon: method.type === "terminal" ? "terminal" : "account", method }));
-  return (await quickInput.pick(items, { placeholder: `How to sign in to ${name}`, keepOrder: true }))?.method;
+  const items = methods.map((method) => ({ label: method.name, detail: method.description, description: method.type === "terminal" ? t("In the terminal") : undefined, icon: method.type === "terminal" ? "terminal" : "account", method }));
+  return (await quickInput.pick(items, { placeholder: t("How to sign in to {0}", name), keepOrder: true }))?.method;
 }
 
 /** Signs in to an agent without a thread. */
 export async function signInToAgent(agentId?: string): Promise<void> {
-  const id = agentId ?? (await chooseAgent("Select the agent to sign in to", false));
+  const id = agentId ?? (await chooseAgent(t("Select the agent to sign in to"), false));
   if (!id) return;
   const host = agentHost();
   const name = host.catalog.entry(id)?.name ?? id;
   const folder = workspaceFolders.peek()[0]?.path ?? product.paths.homeDir ?? product.paths.dataDir;
-  const done = notifications.status(`Starting ${name}…`);
+  const done = notifications.status(t("Starting {0}…", name));
   try {
     const signedIn = await host.signIn(id, folder, (methods) => {
       done();
-      if (!methods.length) throw new Error(`${name} offers no way to sign in from here. Use its own command.`);
+      if (!methods.length) throw new Error(t("{0} offers no way to sign in from here. Use its own command.", name));
       return chooseMethod(name, methods);
     });
-    if (signedIn) notifications.info(`${name} is signed in.`);
+    if (signedIn) notifications.info(t("{0} is signed in.", name));
   } catch (error) {
     notifications.error(errorMessage(error));
   } finally {
@@ -470,13 +472,13 @@ export async function signInToAgent(agentId?: string): Promise<void> {
 /** Adds an agent that is not in the registry to the user's settings. */
 export async function addCustomAgent(): Promise<void> {
   const servers = settingValue<Record<string, unknown>>(SERVERS_SETTING, {});
-  const name = (await quickInput.input({ title: "Add Custom Agent (1/2)", prompt: "Its name", validate: (value) => (value.trim() ? undefined : "Enter a name.") }))?.trim();
+  const name = (await quickInput.input({ title: t("Add Custom Agent (1/2)"), prompt: t("Its name"), validate: (value) => (value.trim() ? undefined : t("Enter a name.")) }))?.trim();
   if (!name) return;
   const line = await quickInput.input({
-    title: "Add Custom Agent (2/2)",
-    prompt: "The command that starts it as an ACP agent on standard input and output",
+    title: t("Add Custom Agent (2/2)"),
+    prompt: t("The command that starts it as an ACP agent on standard input and output"),
     placeholder: "my-agent --acp",
-    validate: (value) => (splitCommandLine(value).length ? undefined : "Enter a command."),
+    validate: (value) => (splitCommandLine(value).length ? undefined : t("Enter a command.")),
   });
   if (line === undefined) return;
   const [command, ...args] = splitCommandLine(line);
@@ -486,11 +488,11 @@ export async function addCustomAgent(): Promise<void> {
   for (let i = 2; taken.has(id); i++) id = `${base}-${i}`;
   await configuration
     .update(SERVERS_SETTING, { ...servers, [id]: { name, command, args } }, "user")
-    .catch((error) => notifications.error(`Cannot change your settings: ${errorMessage(error)}`));
+    .catch((error) => notifications.error(t("Cannot change your settings: {0}", errorMessage(error))));
 }
 
 export async function removeCustomAgent(id: string): Promise<void> {
   const { [id]: entry, ...rest } = settingValue<Record<string, { name?: string }>>(SERVERS_SETTING, {});
   if (!entry || !(await confirm(`Remove ${entry.name ?? id} from your settings?`, "Remove"))) return;
-  await configuration.update(SERVERS_SETTING, rest, "user").catch((error) => notifications.error(`Cannot change your settings: ${errorMessage(error)}`));
+  await configuration.update(SERVERS_SETTING, rest, "user").catch((error) => notifications.error(t("Cannot change your settings: {0}", errorMessage(error))));
 }

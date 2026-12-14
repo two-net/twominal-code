@@ -5,6 +5,7 @@
 import { computed, signal } from "@preact/signals";
 import type { ExtensionTool, ExtensionTools } from "../../agent-host/extensionTools";
 import type { ToolServer } from "../../agent-host/protocol/types";
+import { t } from "../../base/l10n";
 import { os } from "../../base/os";
 import type { HostRun } from "../../extension-host/client/hostClient";
 import type { ServerData, ServersData } from "../../extension-host/protocol/ai";
@@ -38,7 +39,7 @@ export function setAiHost(run: typeof hostRun, name: typeof nameOf): void {
 }
 export async function readyHost(): Promise<HostRun> {
   const run = await hostRun();
-  if (!run) throw new Error("Extensions do not run now.");
+  if (!run) throw new Error(t("Extensions do not run now."));
   return run;
 }
 const aiHost = async () => (await readyHost()).host.ai;
@@ -65,10 +66,10 @@ export const extensionTools: ExtensionTools = {
 /** Lets the user say which tools of extensions agents are offered. */
 export async function chooseTools(): Promise<void> {
   const tools = contributedTools.peek();
-  if (!tools.length) return void notifications.info("No extension that is on has tools for agents.");
+  if (!tools.length) return void notifications.info(t("No extension that is on has tools for agents."));
   const off = isOn() ? turnedOff() : tools.map(({ name }) => name);
   const items = tools.map(({ name, title, from, about, description }) => ({ label: title, description: `${name} · ${from}`, detail: about ?? description.split("\n", 1)[0], name }));
-  const chosen = await quickInput.pickMany(items, { title: "Tools of Extensions for Agents", placeholder: "The tools that agents are offered", matchOnDescription: true, checked: items.filter(({ name }) => !off.includes(name)) });
+  const chosen = await quickInput.pickMany(items, { title: t("Tools of Extensions for Agents"), placeholder: t("The tools that agents are offered"), matchOnDescription: true, checked: items.filter(({ name }) => !off.includes(name)) });
   if (!chosen) return;
   const now = new Set(chosen.map(({ name }) => name));
   // What was turned off and is not there now stays so.
@@ -95,7 +96,7 @@ export function serverFor(data: ServerData, name: string, place: string, windows
   if (data.type === "http") return { server: { type: "http", name, url: data.url, headers: data.headers } };
   const { command, args, env, cwd } = data;
   if (cwd === undefined || cwd === place) return { server: { type: "stdio", name, command, args, env } };
-  if (windows) return { server: { type: "stdio", name, command, args, env }, ignored: `The tool server “${data.label}” does not run in ${cwd}, where its extension wants it, because agents cannot be told that.` };
+  if (windows) return { server: { type: "stdio", name, command, args, env }, ignored: t("The tool server “{0}” does not run in {1}, where its extension wants it, because agents cannot be told that.", data.label, cwd) };
   return { server: { type: "stdio", name, command: "/bin/sh", args: ["-c", 'cd "$0" && exec "$@"', cwd, command, ...args], env } };
 }
 
@@ -108,7 +109,7 @@ export async function extensionServers(place: string, taken: Iterable<string>): 
   try {
     found = await (await aiHost()).toolServers(tokenOf(AbortSignal.timeout(SERVERS_LIMIT)));
   } catch (error) {
-    return { servers, skipped: [`The tool servers of extensions are not used: ${errorMessage(error)}`] };
+    return { servers, skipped: [t("The tool servers of extensions are not used: {0}", errorMessage(error))] };
   }
   const names = new Set(taken);
   for (const { extension, servers: own } of found) {

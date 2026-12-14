@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { AgentSession } from "../../agent-host/session";
 import { wordsOf, type QueuedPrompt } from "../../agent-host/promptQueue";
+import { t } from "../../base/l10n";
 import { isMac } from "../../base/os";
 import { Codicon } from "../ui/labels";
 import { senderText } from "./agentText";
@@ -37,13 +38,13 @@ export function QueueView({ thread, back }: { thread: AgentSession; /** Puts the
     });
 
   return (
-    <section class="agent-queue" data-thread={thread.id} aria-label={`What ${thread.agentName} is told next`}>
+    <section class="agent-queue" data-thread={thread.id} aria-label={t("What {0} is told next", thread.agentName)}>
       <div class="agent-queue-head">
         <Codicon name={paused ? "debug-pause" : "list-ordered"} />
-        <span role="status">{paused ? `${items.length} waiting. The last turn did not end by itself.` : `${items.length} waiting for this turn to end`}</span>
+        <span role="status">{paused ? t("{0} waiting. The last turn did not end by itself.", items.length) : t("{0} waiting for this turn to end", items.length)}</span>
         {paused && (
           <button class="link-button" onClick={() => thread.resumeQueue()}>
-            Send Now
+            {t("Send Now")}
           </button>
         )}
       </div>
@@ -85,8 +86,8 @@ function Row({ item, edit, remove, move }: { item: QueuedPrompt; edit: () => voi
   const words = wordsOf(item.parts);
   const along = item.parts.filter((part) => part.type !== "text").length;
   const offered = item.state === "offered";
-  const state = offered ? "Being told to the agent" : item.from ? senderText(item.from) : "";
-  const text = [words, along ? `${along} added` : ""].filter(Boolean).join(" · ");
+  const state = offered ? t("Being told to the agent") : item.from ? senderText(item.from) : "";
+  const text = [words, along ? t("{0} added", along) : ""].filter(Boolean).join(" · ");
   return (
     <div role="listitem">
       <div
@@ -94,7 +95,7 @@ function Row({ item, edit, remove, move }: { item: QueuedPrompt; edit: () => voi
         role="button"
         tabIndex={0}
         aria-label={[state, text].filter(Boolean).join(": ")}
-        aria-description={item.from || offered ? "Delete removes it" : "Enter changes it, Delete removes it, Alt and an arrow key move it"}
+        aria-description={item.from || offered ? t("Delete removes it") : t("Enter changes it, Delete removes it, Alt and an arrow key move it")}
         title={words}
         onDblClick={edit}
         onKeyDown={(e) => {
@@ -113,11 +114,11 @@ function Row({ item, edit, remove, move }: { item: QueuedPrompt; edit: () => voi
           <ExactText text={text} />
         </span>
         {!item.from && !offered && (
-          <button class="action-button" tabIndex={-1} title="Change (Enter)" aria-label="Change" onClick={edit}>
+          <button class="action-button" tabIndex={-1} title={t("Change (Enter)")} aria-label={t("Change")} onClick={edit}>
             <Codicon name="edit" />
           </button>
         )}
-        <button class="action-button" tabIndex={-1} title="Remove (Delete)" aria-label="Remove" onClick={remove}>
+        <button class="action-button" tabIndex={-1} title={t("Remove (Delete)")} aria-label={t("Remove")} onClick={remove}>
           <Codicon name="close" />
         </button>
       </div>
@@ -139,8 +140,8 @@ function Editor({ item, done, leave }: { item: QueuedPrompt; done: (words?: stri
       <textarea
         ref={input}
         rows={3}
-        aria-label="Change what waits"
-        aria-description="Enter keeps the change, Escape discards it"
+        aria-label={t("Change what waits")}
+        aria-description={t("Enter keeps the change, Escape discards it")}
         defaultValue={wordsOf(item.parts)}
         onKeyDown={(e) => {
           if (e.isComposing) return;
@@ -152,7 +153,7 @@ function Editor({ item, done, leave }: { item: QueuedPrompt; done: (words?: stri
         }}
       />
       <button class="button" onClick={() => done(input.current!.value)}>
-        Keep
+        {t("Keep")}
       </button>
     </div>
   );

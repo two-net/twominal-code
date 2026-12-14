@@ -3,6 +3,7 @@
 // an agent's changes the editor has the text after them (SRS AP-4), and for
 // inline assist the text before (AP-8).
 
+import { plural } from "../../../base/l10n";
 import type { Hunk } from "../../../base/lines";
 import { monaco } from "../../../editor-core/monaco";
 
@@ -128,7 +129,7 @@ export class InlineDiff {
     if (rest) {
       const more = document.createElement("div");
       more.className = "inline-diff-more";
-      more.textContent = `… ${rest} more ${rest === 1 ? "line" : "lines"}`;
+      more.textContent = plural(rest, "… {0} more line", "… {0} more lines");
       domNode.append(more);
     }
     const language = this.editor.getModel()?.getLanguageId();

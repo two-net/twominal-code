@@ -4,6 +4,7 @@
 // with thousands of them (SRS PERF-3, PERF-5).
 
 import { useComputed } from "@preact/signals";
+import type { ComponentChildren, VNode } from "preact";
 import { useLayoutEffect, useReducer, useRef, useState } from "preact/hooks";
 import { object } from "../../agent-host/protocol/read";
 import type { ContentPart, ToolCall, ToolContent, ToolKind, ToolStatus } from "../../agent-host/protocol/types";
@@ -11,6 +12,7 @@ import type { AgentSession } from "../../agent-host/session";
 import type { AccessEntry, Entry, Item, PermissionEntry, Sender, ToolEntry, TurnEntry } from "../../agent-host/transcript";
 import { PERMISSION_MODES } from "../../agent-host/permissions";
 import { asksFor } from "../../agent-host/extensionTools";
+import { t, tParts } from "../../base/l10n";
 import { Codicon } from "../ui/labels";
 import { fileOfLink, senderText } from "./agentText";
 import { openLink, openPath } from "./agentsService";
@@ -192,7 +194,7 @@ export function TranscriptView({ thread }: { thread: AgentSession }) {
       ref={list}
       // Not a log, which would be read out while it streams in. What matters of it is announced: see notify.ts.
       role="region"
-      aria-label="Transcript"
+      aria-label={t("Transcript")}
       tabIndex={0}
       data-vim-keys
       onWheel={acted}
@@ -223,7 +225,7 @@ export function TranscriptView({ thread }: { thread: AgentSession }) {
       <div class="agent-entries">
         {from > 0 && (
           <button class="link-button agent-earlier" onClick={earlier}>
-            Show {Math.min(PAGE, from)} of {from} earlier entries
+            {t("Show {0} of {1} earlier entries", Math.min(PAGE, from), from)}
           </button>
         )}
         {transcript.items.slice(from, to).map((item, index) => (
@@ -246,21 +248,21 @@ function ItemView({ item, index, thread }: { item: Item; index: number; thread: 
 function nameOf(entry: Entry, thread: AgentSession): string {
   switch (entry.type) {
     case "user":
-      return entry.from ? senderText(entry.from) : entry.steered ? "You, said while it worked" : "You";
+      return entry.from ? senderText(entry.from) : entry.steered ? t("You, said while it worked") : t("You");
     case "agent":
       return thread.agentName;
     case "thought":
-      return "Thought";
+      return t("Thought");
     case "tool":
       return `${(entry.call.title || entry.call.kind).replaceAll("`", "")}, ${TOOL_STATUS[entry.call.status].label}`;
     case "permission":
       return DECISIONS[entry.decision].label;
     case "access":
-      return "Access to the workspace";
+      return t("Access to the workspace");
     case "notice":
-      return { info: "Note", warning: "Warning", error: "Error" }[entry.level];
+      return { info: t("Note"), warning: t("Warning"), error: t("Error") }[entry.level];
     case "turn":
-      return "End of the turn";
+      return t("End of the turn");
   }
 }
 
@@ -270,7 +272,7 @@ function EntryView({ item, index, thread }: { item: Item; index: number; thread:
     case "user":
       return (
         <div class={`agent-entry agent-user${entry.from ? " agent-from-lane" : ""}`}>
-          {entry.steered && <div class="agent-label">Said while it worked</div>}
+          {entry.steered && <div class="agent-label">{t("Said while it worked")}</div>}
           {entry.from && <FromLane from={entry.from} />}
           <Parts parts={entry.parts} thread={thread} plain={!entry.from} />
         </div>
@@ -301,13 +303,13 @@ function EntryView({ item, index, thread }: { item: Item; index: number; thread:
 function FromLane({ from }: { from: Sender }) {
   const { lane, kind, mode, review } = from;
   const limit = kind !== "handoff" && mode !== "bypass" ? PERMISSION_MODES.find(({ id }) => id === mode) : undefined;
-  const why = review ? "A review changes nothing without asking you." : kind === undefined ? `This turn may not do more than ${lane} may.` : "This turn may not do more than the one in which it asked.";
+  const why = review ? t("A review changes nothing without asking you.") : kind === undefined ? t("This turn may not do more than {0} may.", lane) : t("This turn may not do more than the one in which it asked.");
   return (
     <div class="agent-label">
       <Codicon name={kind === "failure" ? "warning" : kind === "answer" ? "reply" : kind === "handoff" ? "note" : "comment-discussion"} />
       <span>
         {senderText(from)}
-        {limit && <span title={`${why} ${limit.label}: ${limit.description}.`}> · at most “{limit.label}”</span>}
+        {limit && <span title={`${why} ${limit.label}: ${limit.description}.`}> {t("· at most “{0}”", limit.label)}</span>}
       </span>
     </div>
   );
@@ -341,7 +343,7 @@ function Thought({ item, parts, index, thread }: { item: Item; parts: ContentPar
     <div class="agent-entry agent-thought">
       <button class="agent-disclosure" aria-expanded={open} onClick={() => setOpen(!open)}>
         <Codicon name={open ? "chevron-down" : "chevron-right"} />
-        {streaming ? "Thinking…" : "Thought"}
+        {streaming ? t("Thinking…") : t("Thought")}
       </button>
       {open && <Parts parts={parts} thread={thread} streaming={streaming} />}
     </div>
@@ -363,9 +365,9 @@ function Parts({ parts, thread, streaming = false, plain = false }: { parts: rea
             );
           case "image":
             // Only kinds that cannot carry a script.
-            return /^image\/(png|jpe?g|gif|webp)$/.test(part.mimeType) ? <img key={index} class="agent-image" src={`data:${part.mimeType};base64,${part.data}`} alt="Picture from the agent" /> : <span key={index}>[{part.mimeType}]</span>;
+            return /^image\/(png|jpe?g|gif|webp)$/.test(part.mimeType) ? <img key={index} class="agent-image" src={`data:${part.mimeType};base64,${part.data}`} alt={t("Picture from the agent")} /> : <span key={index}>[{part.mimeType}]</span>;
           case "audio":
-            return <span key={index}>[Sound: {part.mimeType}]</span>;
+            return <span key={index}>{t("[Sound: {0}]", part.mimeType)}</span>;
           case "link":
             return (
               <button key={index} class="link-button" title={part.uri} onClick={() => void openLink(part.uri, thread)}>
@@ -426,11 +428,11 @@ export const KIND_ICONS: Record<ToolKind, string> = {
 };
 
 const TOOL_STATUS: Record<ToolStatus, { icon: string; label: string }> = {
-  pending: { icon: "circle-outline", label: "Not started" },
-  in_progress: { icon: "loading", label: "Running" },
-  completed: { icon: "check", label: "Done" },
-  failed: { icon: "error", label: "Failed" },
-  cancelled: { icon: "circle-slash", label: "Cancelled" },
+  pending: { icon: "circle-outline", label: t("Not started") },
+  in_progress: { icon: "loading", label: t("Running") },
+  completed: { icon: "check", label: t("Done") },
+  failed: { icon: "error", label: t("Failed") },
+  cancelled: { icon: "circle-slash", label: t("Cancelled") },
 };
 
 function ToolView({ item, entry, thread }: { item: Item; entry: ToolEntry; thread: AgentSession }) {
@@ -459,21 +461,21 @@ function ToolView({ item, entry, thread }: { item: Item; entry: ToolEntry; threa
               <ExactText text={`${thread.shortPath(path)}${line === undefined ? "" : `:${line}`}`} />
             </button>
           ))}
-          {call.locations.length > 8 && <span>and {call.locations.length - 8} more</span>}
+          {call.locations.length > 8 && <span>{t("and {0} more", call.locations.length - 8)}</span>}
         </div>
       )}
       {strayed && (
         <div class="agent-note agent-note-warning" role="note">
           <Codicon name="warning" />
           <span>
-            This reached outside the workspace, and {thread.agentName} had not asked: <ExactText text={strayed.join(", ")} />
+            {tParts("This reached outside the workspace, and {0} had not asked: {1}", thread.agentName, <ExactText text={strayed.join(", ")} />)}
           </span>
         </div>
       )}
       {unasked && (
         <div class="agent-note agent-note-warning" role="note">
           <Codicon name="warning" />
-          <span>{thread.agentName} did this without asking. Its own settings may allow it.</span>
+          <span>{t("{0} did this without asking. Its own settings may allow it.", thread.agentName)}</span>
         </div>
       )}
       {open && <ToolDetails call={call} thread={thread} asked={choice !== undefined} />}
@@ -491,8 +493,8 @@ function ToolDetails({ call, thread, asked }: { call: ToolCall; thread: AgentSes
     <div class="agent-tool-details">
       <ToolContentView content={call.content} thread={thread} />
       {output && <TerminalOutput id={call.id} thread={thread} />}
-      {asked && call.rawInput !== undefined && <Raw label="Input" value={call.rawInput} />}
-      {call.rawOutput !== undefined && !call.content.length && <Raw label="Output" value={call.rawOutput} />}
+      {asked && call.rawInput !== undefined && <Raw label={t("Input")} value={call.rawInput} />}
+      {call.rawOutput !== undefined && !call.content.length && <Raw label={t("Output")} value={call.rawOutput} />}
     </div>
   );
 }
@@ -519,7 +521,7 @@ const RAW_LIMIT = 20_000;
 /** What a tool gets. Plain values by their names, as text with lines is hard to read in JSON. */
 export function ToolInput({ input }: { input: unknown }) {
   const given = Object.entries(object(input) ?? {});
-  if (!given.length || given.some(([, value]) => typeof value === "object" && value !== null)) return <Raw label="Input" value={input} />;
+  if (!given.length || given.some(([, value]) => typeof value === "object" && value !== null)) return <Raw label={t("Input")} value={input} />;
   return (
     <>
       {given.map(([name, value]) => (
@@ -547,46 +549,47 @@ function TerminalOutput({ id, thread }: { id: string; thread: AgentSession }) {
   // A command that runs, or the record of one that ran.
   const running = thread.terminal(id);
   const record = running ? { output: running.output.value, exit: running.exit.value } : thread.transcript.terminal(id);
-  if (!record) return <div class="agent-label">{thread.status.value === "busy" ? "No output yet" : "The output was not kept."}</div>;
+  if (!record) return <div class="agent-label">{thread.status.value === "busy" ? t("No output yet") : t("The output was not kept.")}</div>;
   const { output, exit } = record;
   return (
     <>
-      <pre class="agent-output" role="region" aria-label="Output" tabIndex={0}>
-        {output.slice(-RAW_LIMIT) || (exit ? "No output" : "")}
+      <pre class="agent-output" role="region" aria-label={t("Output")} tabIndex={0}>
+        {output.slice(-RAW_LIMIT) || (exit ? t("No output") : "")}
       </pre>
-      {exit && (exit.signal || exit.code !== null) && <div class="agent-label">{exit.signal ? `Ended by ${exit.signal}` : `Exit code ${exit.code}`}</div>}
+      {exit && (exit.signal || exit.code !== null) && <div class="agent-label">{exit.signal ? t("Ended by {0}", exit.signal) : t("Exit code {0}", exit.code!)}</div>}
     </>
   );
 }
 
 const DECISIONS: Record<PermissionEntry["decision"], { icon: string; label: string }> = {
-  allowed: { icon: "pass", label: "Allowed" },
-  rejected: { icon: "circle-slash", label: "Rejected" },
-  cancelled: { icon: "circle-slash", label: "Cancelled" },
+  allowed: { icon: "pass", label: t("Allowed") },
+  rejected: { icon: "circle-slash", label: t("Rejected") },
+  cancelled: { icon: "circle-slash", label: t("Cancelled") },
 };
 
 function PermissionLine({ entry, thread }: { entry: PermissionEntry; thread: AgentSession }) {
   const { icon, label } = DECISIONS[entry.decision];
   const mode = PERMISSION_MODES.find((m) => m.id === entry.mode)?.label;
-  const by = entry.by === "mode" ? ` by ${mode}` : entry.by === "turn" ? " for this turn" : "";
+  const said = entry.option || (entry.by === "mode" && mode ? t("{0} by {1}", label, mode) : entry.by === "turn" ? t("{0} for this turn", label) : label);
   const what = entry.command ?? entry.paths.map((path) => thread.shortPath(path)).join(", ");
   return (
     <div class={`agent-entry agent-record agent-record-${entry.decision}`}>
       <Codicon name={icon} />
       <span>
-        {entry.option ? `${entry.option}: ` : `${label}${by}: `}
+        {said}: 
         <ExactText text={what || entry.title} />
-        {entry.outside.length > 0 && <strong> (outside the workspace)</strong>}
+        {entry.outside.length > 0 && <strong> {t("(outside the workspace)")}</strong>}
       </span>
     </div>
   );
 }
 
-const ACCESS: Record<AccessEntry["access"], { icon: string; did: string; could: string }> = {
-  read: { icon: "eye", did: "Read", could: "read" },
-  write: { icon: "edit", did: "Wrote", could: "write" },
-  terminal: { icon: "terminal", did: "Ran", could: "run" },
-  tool: { icon: "tools", did: "Used", could: "use" },
+/** What it was about comes in the place of {0}. */
+const ACCESS: Record<AccessEntry["access"], { icon: string; did: (what: VNode) => ComponentChildren; failed: (what: VNode, why: string) => ComponentChildren }> = {
+  read: { icon: "eye", did: (what) => tParts("Read {0}", what), failed: (what, why) => tParts("Could not read {0}: {1}", what, why) },
+  write: { icon: "edit", did: (what) => tParts("Wrote {0}", what), failed: (what, why) => tParts("Could not write {0}: {1}", what, why) },
+  terminal: { icon: "terminal", did: (what) => tParts("Ran {0}", what), failed: (what, why) => tParts("Could not run {0}: {1}", what, why) },
+  tool: { icon: "tools", did: (what) => tParts("Used {0}", what), failed: (what, why) => tParts("Could not use {0}: {1}", what, why) },
 };
 const INPUT_LIMIT = 300;
 
@@ -607,27 +610,23 @@ function coveredByCall(entry: AccessEntry, index: number, thread: AgentSession):
 
 function AccessLine({ entry, thread }: { entry: AccessEntry; thread: AgentSession }) {
   const { access, target, absent, error } = entry;
-  const { icon, did, could } = ACCESS[access];
+  const { icon, did, failed } = ACCESS[access];
   const input = entry.input ? JSON.stringify(entry.input) : "";
+  const what = <ExactText text={access === "read" || access === "write" ? thread.shortPath(target) : input ? `${target} ${input.slice(0, INPUT_LIMIT)}${input.length > INPUT_LIMIT ? "…" : ""}` : target} />;
   return (
     <div class="agent-entry agent-record">
       <Codicon name={error ? "error" : icon} />
-      <span>
-        {error ? `Could not ${could} ` : absent ? "Looked for " : `${did} `}
-        <ExactText text={access === "read" || access === "write" ? thread.shortPath(target) : input ? `${target} ${input.slice(0, INPUT_LIMIT)}${input.length > INPUT_LIMIT ? "…" : ""}` : target} />
-        {absent && ", which is not there"}
-        {error && `: ${error}`}
-      </span>
+      <span>{error ? failed(what, error) : absent ? tParts("Looked for {0}, which is not there", what) : did(what)}</span>
     </div>
   );
 }
 
 const STOPS: Partial<Record<TurnEntry["stopReason"], string>> = {
-  cancelled: "You stopped this turn.",
-  max_tokens: "Stopped: the answer reached the limit of tokens. Send a message to go on.",
-  max_turn_requests: "Stopped: the turn reached the agent's limit of requests. Send a message to go on.",
-  refusal: "The agent refused to go on.",
-  error: "The turn ended with a problem.",
+  cancelled: t("You stopped this turn."),
+  max_tokens: t("Stopped: the answer reached the limit of tokens. Send a message to go on."),
+  max_turn_requests: t("Stopped: the turn reached the agent's limit of requests. Send a message to go on."),
+  refusal: t("The agent refused to go on."),
+  error: t("The turn ended with a problem."),
 };
 
 function TurnLine({ entry, thread }: { entry: TurnEntry; thread: AgentSession }) {

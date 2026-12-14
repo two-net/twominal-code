@@ -4,6 +4,7 @@
 // is asked here before one starts.
 
 import { effect, untracked } from "@preact/signals";
+import { t } from "../../base/l10n";
 import { product } from "../product";
 import { workspaceMemento } from "../session/session";
 import { workspaceTrusted } from "../trust/trust";
@@ -19,8 +20,8 @@ export function allowUntrusted(id: string, name: string): Promise<boolean> {
   const asked = questions.get(id);
   if (asked) return asked;
   const question = confirm(
-    `Start ${name} in a folder that you do not trust?\n\nA folder can bring settings for agents along: programs to run, tools, and rules that let the agent act without asking. ${name} may follow them, and ${product.name} knows no way to keep it from that. Start it only if you know what is in this folder.`,
-    "Start Anyway",
+    t("Start {0} in a folder that you do not trust?\n\nA folder can bring settings for agents along: programs to run, tools, and rules that let the agent act without asking. {0} may follow them, and {1} knows no way to keep it from that. Start it only if you know what is in this folder.", name, product.name),
+    t("Start Anyway"),
   )
     .then((yes) => {
       if (yes) workspaceMemento.set(ALLOWED, [...allowed(), id]);

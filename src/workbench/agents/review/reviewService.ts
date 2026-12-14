@@ -7,6 +7,7 @@ import type { ChangedFile, FileStep } from "../../../agent-host/changes";
 import { openChanges } from "../../../agent-host/changes";
 import { countLines, type Left, type TurnResult } from "../../../agent-host/review";
 import type { AgentSession } from "../../../agent-host/session";
+import { plural, t } from "../../../base/l10n";
 import type { Hunk } from "../../../base/lines";
 import { basename } from "../../../base/paths";
 import { presentText } from "../../../editor-core/workspaceEdit";
@@ -57,12 +58,10 @@ export const countTurnFile = (file: { steps: readonly Pick<FileStep, "before" | 
 
 // ---- Accepting and rejecting ----
 
-const files = (count: number) => (count === 1 ? "1 file" : `${count} files`);
-
 function tellLeft(what: string, left: readonly Left[]): void {
   if (!left.length) return;
   const shown = left.slice(0, 5).map(({ path, reason }) => `${basename(path)}: ${reason}`);
-  notifications.warn(`${what} ${files(left.length)} left as ${left.length === 1 ? "it is" : "they are"}. ${shown.join(" ")}${left.length > shown.length ? " …" : ""}`);
+  notifications.warn(`${what} ${plural(left.length, "1 file left as it is.", "{0} files left as they are.")} ${shown.join(" ")}${left.length > shown.length ? " …" : ""}`);
 }
 
 async function attempt(work: Promise<unknown>): Promise<void> {
@@ -85,21 +84,20 @@ export function rejectAll(thread: AgentSession): Promise<void> {
   return attempt(
     thread.review.rejectAll().then(({ steps, left }) => {
       if (steps.length) tellRejected(thread, steps);
-      tellLeft("Not everything was rejected.", left);
+      tellLeft(t("Not everything was rejected."), left);
     }),
   );
 }
 
 function tellRejected(thread: AgentSession, steps: readonly FileStep[]): void {
-  const what = steps.length === 1 ? `the changes in ${basename(steps[0].path)}` : `the changes in ${files(steps.length)}`;
-  notifications.info(`Rejected ${what}.`, {
-    actions: [{ label: "Undo", run: () => attempt(thread.review.restore(steps).then(({ left }) => tellLeft("Not everything was brought back.", left))) }],
+  notifications.info(steps.length === 1 ? t("Rejected the changes in {0}.", basename(steps[0].path)) : plural(steps.length, "Rejected the changes in 1 file.", "Rejected the changes in {0} files."), {
+    actions: [{ label: t("Undo"), run: () => attempt(thread.review.restore(steps).then(({ left }) => tellLeft(t("Not everything was brought back."), left))) }],
   });
 }
 
 const tellTurn = (what: string, { left }: TurnResult) => tellLeft(what, left);
-export const undoTurn = (thread: AgentSession, turn: string): Promise<void> => attempt(thread.review.undoTurn(turn).then((result) => tellTurn("The turn was not undone everywhere.", result)));
-export const redoTurn = (thread: AgentSession, turn: string): Promise<void> => attempt(thread.review.redoTurn(turn).then((result) => tellTurn("The turn was not done again everywhere.", result)));
+export const undoTurn = (thread: AgentSession, turn: string): Promise<void> => attempt(thread.review.undoTurn(turn).then((result) => tellTurn(t("The turn was not undone everywhere."), result)));
+export const redoTurn = (thread: AgentSession, turn: string): Promise<void> => attempt(thread.review.redoTurn(turn).then((result) => tellTurn(t("The turn was not done again everywhere."), result)));
 
 /** The last turn that changed something and is not undone, or the last one that is. */
 export function lastTurn(thread: AgentSession, undone: boolean): string | undefined {
@@ -155,7 +153,7 @@ export async function openChange(thread: AgentSession, path: string, which: "fir
   const group = groupForFiles();
   await editors
     .openFile(path, { preview: true, preserveFocus, ...(group ? { group } : {}), ...(line === undefined ? {} : { selection: { startLineNumber: line, startColumn: 1, endLineNumber: line, endColumn: 1 } }) })
-    .catch((error: unknown) => notifications.error(`Cannot open ${basename(path)}: ${errorMessage(error)}`));
+    .catch((error: unknown) => notifications.error(t("Cannot open {0}: {1}", basename(path), errorMessage(error))));
 }
 
 /** The changed file after `path`, or before it; the list goes round. */

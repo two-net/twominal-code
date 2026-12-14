@@ -4,6 +4,7 @@
 import { useId, useLayoutEffect, useRef } from "preact/hooks";
 import type { AgentSession, PendingRequest } from "../../agent-host/session";
 import type { ToolKind } from "../../agent-host/protocol/types";
+import { t } from "../../base/l10n";
 import { announce } from "../accessibility/announce";
 import { Codicon } from "../ui/labels";
 import { agentHost } from "./agentsService";
@@ -11,17 +12,17 @@ import { ago, revealHidden } from "./agentText";
 import { ExactText, ToolTitle } from "./parts";
 import { KIND_ICONS, ToolContentView, ToolInput } from "./TranscriptView";
 
-const WANTS: Record<ToolKind, string> = {
-  read: "wants to read a file",
-  edit: "wants to change a file",
-  delete: "wants to delete a file",
-  move: "wants to move a file",
-  search: "wants to search",
-  execute: "wants to run a command",
-  think: "asks",
-  fetch: "wants to use the web",
-  switch_mode: "asks how to go on",
-  other: "wants to use a tool",
+const WANTS: Record<ToolKind, (agent: string) => string> = {
+  read: (agent) => t("{0} wants to read a file", agent),
+  edit: (agent) => t("{0} wants to change a file", agent),
+  delete: (agent) => t("{0} wants to delete a file", agent),
+  move: (agent) => t("{0} wants to move a file", agent),
+  search: (agent) => t("{0} wants to search", agent),
+  execute: (agent) => t("{0} wants to run a command", agent),
+  think: (agent) => t("{0} asks", agent),
+  fetch: (agent) => t("{0} wants to use the web", agent),
+  switch_mode: (agent) => t("{0} asks how to go on", agent),
+  other: (agent) => t("{0} wants to use a tool", agent),
 };
 
 /**
@@ -53,6 +54,8 @@ export function focusCard(thread: AgentSession): void {
   if (request) cardOf(thread, request)?.querySelector<HTMLElement>(".agent-permission-actions button")?.focus();
 }
 
+const whenOf = (time: number | undefined) => (time === undefined ? t("in the turn that still runs") : Date.now() - time < 60_000 ? t("a moment ago") : ago(time));
+
 /** Nothing is hidden from those who hear it either. */
 const revealedText = (text: string) => revealHidden(text).map((part) => (typeof part === "string" ? part : part.code)).join("");
 
@@ -82,12 +85,12 @@ export function PermissionCard({ request, thread, waiting, back }: { request: Pe
   const named = targets.filter((target) => target.outside || target.guarded || !(diffs.includes(target.path) || target.file === thread.folder));
   const outside = targets.some((target) => target.outside);
   const guarded = !outside && targets.some((target) => target.guarded);
-  const wants = `${thread.agentName} ${WANTS[kind]}`;
+  const wants = WANTS[kind](thread.agentName);
   const body = useId();
   useLayoutEffect(() => {
     // All that the answer depends on. What a diff shows is in the card, to be read there.
     const what = command ?? [title?.replaceAll("`", ""), ...named.map((target) => (target.outside ? target.real : thread.shortPath(target.file))), ...diffs.map((path) => thread.shortPath(path))].filter(Boolean).join(", ");
-    announce([`${wants}: ${revealedText(what)}`, outside && "This reaches outside the workspace", guarded && "This file can make programs run on your computer, or change what agents may do"].filter(Boolean).join(". "), { urgent: true });
+    announce([`${wants}: ${revealedText(what)}`, outside && t("This reaches outside the workspace"), guarded && t("This file can make programs run on your computer, or change what agents may do")].filter(Boolean).join(". "), { urgent: true });
   }, []);
   return (
     <section ref={card} class={`agent-permission${outside ? " agent-permission-outside" : ""}`} aria-label={wants} aria-describedby={body} data-permission={keyOf(thread, request)} data-since={since.current}>
@@ -95,10 +98,10 @@ export function PermissionCard({ request, thread, waiting, back }: { request: Pe
         <h3>
           <Codicon name={KIND_ICONS[kind]} />
           <span>{wants}</span>
-          {waiting > 1 && <span class="agent-permission-more">and {waiting - 1} more</span>}
+          {waiting > 1 && <span class="agent-permission-more">{t("and {0} more", waiting - 1)}</span>}
         </h3>
       </div>
-      <div class="agent-permission-body" id={body} role="group" aria-label="What it is about" tabIndex={0}>
+      <div class="agent-permission-body" id={body} role="group" aria-label={t("What it is about")} tabIndex={0}>
         {command === undefined ? (
           title && (
             <div class="agent-permission-title">
@@ -113,20 +116,20 @@ export function PermissionCard({ request, thread, waiting, back }: { request: Pe
         {outside && (
           <div class="agent-note agent-note-warning">
             <Codicon name="warning" />
-            <span>This reaches outside the workspace.</span>
+            <span>{t("This reaches outside the workspace.")}</span>
           </div>
         )}
         {guarded && (
           <div class="agent-note agent-note-warning">
             <Codicon name="warning" />
-            <span>This file can make programs run on your computer, or change what agents may do.</span>
+            <span>{t("This file can make programs run on your computer, or change what agents may do.")}</span>
           </div>
         )}
         {other && (
           <div class="agent-note agent-note-warning">
             <Codicon name="git-compare" />
             <span>
-              {other.lane} changed {targets.length > 1 ? "one of these files" : "this file"} {other.time === undefined ? "in the turn that still runs" : ago(other.time).replace("now", "a moment ago")}.
+              {targets.length > 1 ? t("{0} changed one of these files {1}.", other.lane, whenOf(other.time)) : t("{0} changed this file {1}.", other.lane, whenOf(other.time))}
             </span>
           </div>
         )}
@@ -147,7 +150,7 @@ export function PermissionCard({ request, thread, waiting, back }: { request: Pe
         {request.turnLabel !== undefined && (
           <>
             <button class="button" data-answer="once" aria-describedby={body} onClick={onClick({ type: "once" })}>
-              Allow Once
+              {t("Allow Once")}
             </button>
             <button class="button secondary" data-answer="turn" onClick={onClick({ type: "turn" })}>
               {request.turnLabel}
@@ -163,14 +166,14 @@ export function PermissionCard({ request, thread, waiting, back }: { request: Pe
           ))}
         {(request.canReject || !more.some((option) => option.kind.startsWith("reject"))) && (
           <button class="button secondary" data-answer="reject" onClick={onClick({ type: "reject" })}>
-            Reject
+            {t("Reject")}
           </button>
         )}
       </div>
       {request.turnLabel !== undefined && more.length > 0 && (
         <details class="agent-more-options">
-          <summary>More options of {thread.agentName}</summary>
-          <p>The agent itself keeps these choices. Some last longer than this thread.</p>
+          <summary>{t("More options of {0}", thread.agentName)}</summary>
+          <p>{t("The agent itself keeps these choices. Some last longer than this thread.")}</p>
           {more.map((option) => (
             <button key={option.id} class="button secondary" onClick={onClick({ type: "option", id: option.id })}>
               {option.name}

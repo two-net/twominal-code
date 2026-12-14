@@ -1,6 +1,7 @@
 // The page, the commands and the context keys of the Harness.
 
 import { h } from "preact";
+import { t } from "../../../base/l10n";
 import { registerCommand } from "../../commands";
 import { AgentSession } from "../../../agent-host/session";
 import { createContextKey } from "../../context";
@@ -14,7 +15,7 @@ import { reviewLane } from "./laneWork";
 import { HarnessPage } from "./HarnessPage";
 import { bringBack, closeLane, goToLane, laneElement, lastLanes, nextWaiting, openHarness, pickLane, setHarnessPage, startHarness, stepLane } from "./harnessService";
 
-const pageInput = (): CustomInput => ({ kind: "custom", id: HARNESS_PAGE_ID, title: "Harness", icon: "layout", single: true, render: () => h(HarnessPage, {}) });
+const pageInput = (): CustomInput => ({ kind: "custom", id: HARNESS_PAGE_ID, title: t("Harness"), icon: "layout", single: true, render: () => h(HarnessPage, {}) });
 
 const transcript = (): HTMLElement | null | undefined => {
   const active = agentHost().harness.active.peek();
@@ -22,60 +23,60 @@ const transcript = (): HTMLElement | null | undefined => {
 };
 
 function registerCommands(): void {
-  const command = (id: string, title: string, run: (arg?: unknown) => unknown, precondition?: string) => registerCommand({ id: `twominal.harness.${id}`, title, category: "Harness", run, ...(precondition ? { precondition } : {}) });
+  const command = (id: string, title: string, run: (arg?: unknown) => unknown, precondition?: string) => registerCommand({ id: `twominal.harness.${id}`, title, category: t("Harness"), run, ...(precondition ? { precondition } : {}) });
   const lanes = "twominal.harness.hasLanes";
   /** The lane that its menu gives, or the active one. */
   const onLane = (run: (thread: AgentSession) => unknown) => (given?: unknown) => {
     const thread = given instanceof AgentSession ? given : agentHost().harness.active.peek()?.thread;
     return thread && run(thread);
   };
-  command("open", "Open the Harness", openHarness);
-  command("bringBack", "Bring Back the Last Lanes", () => {
+  command("open", t("Open the Harness"), openHarness);
+  command("bringBack", t("Bring Back the Last Lanes"), () => {
     openHarness();
     if (lastLanes().length) bringBack();
-    else notifications.info("There are no lanes to bring back.");
+    else notifications.info(t("There are no lanes to bring back."));
   });
-  command("addLane", "Add a Lane...", () => {
+  command("addLane", t("Add a Lane..."), () => {
     openHarness();
     return pickLane();
   });
   command(
     "closeLane",
-    "Close the Lane",
+    t("Close the Lane"),
     onLane(closeLane),
     lanes,
   );
   command(
     "review",
-    "Let Another Lane Review the Changes...",
+    t("Let Another Lane Review the Changes..."),
     onLane(reviewLane),
     lanes,
   );
-  command("nextLane", "Next Lane", () => stepLane(1), lanes);
-  command("previousLane", "Previous Lane", () => stepLane(-1), lanes);
-  registerCommand({ id: "twominal.harness.goToLane", title: "Go to Lane by Number...", category: "Harness", precondition: lanes, run: async (number: unknown) => {
-    const given = number ?? (await quickInput.input({ prompt: "The number of the lane, from the left", validate: (text) => (/^[1-9]\d*$/.test(text) ? undefined : "Enter a number from 1") }));
+  command("nextLane", t("Next Lane"), () => stepLane(1), lanes);
+  command("previousLane", t("Previous Lane"), () => stepLane(-1), lanes);
+  registerCommand({ id: "twominal.harness.goToLane", title: t("Go to Lane by Number..."), category: t("Harness"), precondition: lanes, run: async (number: unknown) => {
+    const given = number ?? (await quickInput.input({ prompt: t("The number of the lane, from the left"), validate: (text) => (/^[1-9]\d*$/.test(text) ? undefined : t("Enter a number from 1")) }));
     if (given !== undefined) goToLane(Number(given));
   } });
-  command("nextWaiting", "Go to the Next Lane That Waits for You", nextWaiting, lanes);
+  command("nextWaiting", t("Go to the Next Lane That Waits for You"), nextWaiting, lanes);
   command(
     "moveLaneLeft",
-    "Move the Lane Left",
+    t("Move the Lane Left"),
     onLane((thread) => agentHost().harness.move(thread, -1)),
     lanes,
   );
   command(
     "moveLaneRight",
-    "Move the Lane Right",
+    t("Move the Lane Right"),
     onLane((thread) => agentHost().harness.move(thread, 1)),
     lanes,
   );
-  command("focusTranscript", "Go to the Transcript", () => transcript()?.focus(), lanes);
-  command("focusMessage", "Go to the Message Box", () => focusComposer("harness"), lanes);
+  command("focusTranscript", t("Go to the Transcript"), () => transcript()?.focus(), lanes);
+  command("focusMessage", t("Go to the Message Box"), () => focusComposer("harness"), lanes);
   registerCommand({
     id: "twominal.harness.scroll",
-    title: "Scroll the Transcript",
-    category: "Harness",
+    title: t("Scroll the Transcript"),
+    category: t("Harness"),
     f1: false,
     run: (to: unknown) => {
       const element = transcript();

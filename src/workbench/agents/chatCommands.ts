@@ -4,6 +4,7 @@
 // is only written into the box: the user sends it.
 
 import type { AgentSession } from "../../agent-host/session";
+import { t } from "../../base/l10n";
 import { errorMessage } from "../../platform/ipc";
 import { registerCommand } from "../commands";
 import { notifications } from "../notifications/notifications";
@@ -44,8 +45,8 @@ function write(thread: AgentSession | undefined, text: string): void {
 }
 
 export function registerChatCommands(): void {
-  const command = (id: string, title: string, run: (arg?: unknown) => unknown) => registerCommand({ id, title, category: "Agents", f1: false, run });
-  command("workbench.action.chat.open", "Open Chat", openChat);
-  command("workbench.action.chat.newChat", "New Chat", () => newThread());
-  command("workbench.panel.chat.view.copilot.focus", "Focus on the Chat", () => openThreads());
+  const command = (id: string, title: string, run: (arg?: unknown) => unknown) => registerCommand({ id, title, category: t("Agents"), f1: false, run });
+  command("workbench.action.chat.open", t("Open Chat"), openChat);
+  command("workbench.action.chat.newChat", t("New Chat"), () => newThread());
+  command("workbench.panel.chat.view.copilot.focus", t("Focus on the Chat"), () => openThreads());
 }

@@ -6,6 +6,7 @@ import { useEffect, useState } from "preact/hooks";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { uncheckedReason, type AgentEntry } from "../../agent-host/catalog";
 import { PROFILES } from "../../agent-host/profiles";
+import { t } from "../../base/l10n";
 import { errorMessage } from "../../platform/ipc";
 import { executeCommand } from "../commands";
 import { notifications } from "../notifications/notifications";
@@ -19,7 +20,7 @@ import { OfflineNote } from "./parts";
 export const loadRegistry = (refresh: boolean) =>
   agentHost()
     .catalog.loadRegistry(refresh)
-    .catch((error) => notifications.error(`Cannot read the registry of agents: ${errorMessage(error)}`));
+    .catch((error) => notifications.error(t("Cannot read the registry of agents: {0}", errorMessage(error))));
 
 export function AgentsPage() {
   const { catalog } = agentHost();
@@ -33,22 +34,21 @@ export function AgentsPage() {
   const others = entries.filter((entry) => !entry.profile && !entry.setting?.command && matches(entry)).sort((a, b) => Number(b.ready) - Number(a.ready) || a.name.localeCompare(b.name));
   const error = catalog.offline.value;
   const fetchedAt = catalog.fetchedAt.value;
-  const age = fetchedAt ? `This is the list of ${new Date(fetchedAt).toLocaleString()}.` : "Installed agents are still listed.";
+  const age = fetchedAt ? t("This is the list of {0}.", new Date(fetchedAt).toLocaleString()) : t("Installed agents are still listed.");
   const offline = useNetwork();
   return (
     <div class="agents-page">
       <div class="agents-page-content">
-        <h1>Agents</h1>
+        <h1>{t("Agents")}</h1>
         <p class="agents-page-intro">
-          Agents are programs by other companies. They run on this computer with your rights, and you use them with your own accounts: {product.name} never sees your credentials. It asks before an agent changes files or runs commands, but an agent could also act
-          without asking.
+          {t("Agents are programs by other companies. They run on this computer with your rights, and you use them with your own accounts: {0} never sees your credentials. It asks before an agent changes files or runs commands, but an agent could also act without asking.", product.name)}
         </p>
         <OfflineNote back={() => catalog.offline.peek() && loadRegistry(false)}>{error && age}</OfflineNote>
         {error && !offline && (
           <div class="agent-note agent-note-warning" role="status">
             <Codicon name="warning" />
             <span>
-              The list of agents could not be updated: {error}. {age}
+              {t("The list of agents could not be updated: {0}. {1}", error, age)}
             </span>
           </div>
         )}
@@ -56,20 +56,20 @@ export function AgentsPage() {
           {profiles.flatMap(({ profile, entries: own }) => own.filter((entry, index) => index === 0 || entry.ready).map((entry) => <AgentCard key={entry.id} entry={entry} title={own.length > 1 && entry.name !== profile.name ? `${profile.name}: ${entry.name}` : profile.name} />))}
         </div>
         <div class="agents-page-bar">
-          <h2>More agents</h2>
-          <input class="input" type="search" placeholder="Search agents" aria-label="Search agents" value={query} onInput={(e) => setQuery(e.currentTarget.value)} />
+          <h2>{t("More agents")}</h2>
+          <input class="input" type="search" placeholder={t("Search agents")} aria-label={t("Search agents")} value={query} onInput={(e) => setQuery(e.currentTarget.value)} />
           <button class="button secondary" onClick={() => void addCustomAgent()}>
-            Add Custom Agent…
+            {t("Add Custom Agent…")}
           </button>
           <button class="button secondary" disabled={catalog.loading.value} onClick={() => void loadRegistry(true)}>
-            {catalog.loading.value ? "Refreshing…" : "Refresh"}
+            {catalog.loading.value ? t("Refreshing…") : t("Refresh")}
           </button>
         </div>
         <div class="agents-list">
           {[...custom, ...others].map((entry) => (
             <AgentCard key={entry.id} entry={entry} title={entry.name} />
           ))}
-          {!custom.length && !others.length && <p class="agents-page-intro">{catalog.loading.value ? "Reading the registry…" : query ? "No agent matches." : "There are no more agents in the registry."}</p>}
+          {!custom.length && !others.length && <p class="agents-page-intro">{catalog.loading.value ? t("Reading the registry…") : query ? t("No agent matches.") : t("There are no more agents in the registry.")}</p>}
         </div>
       </div>
     </div>
@@ -89,7 +89,7 @@ function AgentCard({ entry, title }: { entry: AgentEntry; title: string }) {
   const state = agentHost().catalog.installing.value.get(id);
   const error = installErrors.value.get(id);
   const custom = setting?.command !== undefined;
-  const version = custom ? "Custom" : installed ? `Version ${installed.version}${update ? `, ${update} is available` : ""}` : registry ? `Version ${registry.version}, not installed` : "Not installed";
+  const version = custom ? t("Custom") : installed ? (update ? t("Version {0}, {1} is available", installed.version, update) : t("Version {0}", installed.version)) : registry ? t("Version {0}, not installed", registry.version) : t("Not installed");
   const website = registry?.website ?? registry?.repository;
   const open = workspaceFolders.value.length > 0;
   const unchecked = !custom && (!installed || update) ? uncheckedReason(registry?.source) : undefined;
@@ -105,7 +105,7 @@ function AgentCard({ entry, title }: { entry: AgentEntry; title: string }) {
           {website && (
             <>
               {" · "}
-              <Link url={website}>Website</Link>
+              <Link url={website}>{t("Website")}</Link>
             </>
           )}
         </p>
@@ -118,7 +118,7 @@ function AgentCard({ entry, title }: { entry: AgentEntry; title: string }) {
         {state && (
           <div class="agents-progress">
             <span>{state.text}</span>
-            <progress max={1} value={state.progress} aria-label={`Installing ${title}`} />
+            <progress max={1} value={state.progress} aria-label={t("Installing {0}", title)} />
           </div>
         )}
         {error && (
@@ -133,30 +133,30 @@ function AgentCard({ entry, title }: { entry: AgentEntry; title: string }) {
       <div class="agents-card-actions">
         {!state && !custom && !installed && registry?.source && (
           <button class="button" onClick={() => void installAgent(id)}>
-            Install
+            {t("Install")}
           </button>
         )}
-        {!state && !custom && !installed && registry && !registry.source && <span class="agents-card-detail">Not available for this computer</span>}
+        {!state && !custom && !installed && registry && !registry.source && <span class="agents-card-detail">{t("Not available for this computer")}</span>}
         {!state && update && (
           <button class="button" onClick={() => void installAgent(id)}>
-            Update
+            {t("Update")}
           </button>
         )}
         {!state && entry.ready && (
           <>
-            <button class={`button${update ? " secondary" : ""}`} disabled={!open} title={open ? undefined : "Open a folder first"} onClick={() => void newThread(id)}>
-              New Thread
+            <button class={`button${update ? " secondary" : ""}`} disabled={!open} title={open ? undefined : t("Open a folder first")} onClick={() => void newThread(id)}>
+              {t("New Thread")}
             </button>
             <button class="button secondary" onClick={() => void signInToAgent(id)}>
-              Sign In…
+              {t("Sign In…")}
             </button>
             {custom && (
               <button class="button secondary" onClick={() => void executeCommand("workbench.action.openSettingsJson", { key: SERVERS_SETTING })}>
-                Edit…
+                {t("Edit…")}
               </button>
             )}
             <button class="button secondary" onClick={() => void (custom ? removeCustomAgent(id) : removeAgent(id))}>
-              Remove…
+              {t("Remove…")}
             </button>
           </>
         )}

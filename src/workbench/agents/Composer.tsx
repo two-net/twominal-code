@@ -8,6 +8,7 @@ import type { AgentSession } from "../../agent-host/session";
 import type { AgentCommand, ConfigOption, OptionValue } from "../../agent-host/protocol/types";
 import { PERMISSION_MODES } from "../../agent-host/permissions";
 import type { PermissionMode } from "../../agent-host/transcript";
+import { t, tParts } from "../../base/l10n";
 import { isMac } from "../../base/os";
 import { errorMessage } from "../../platform/ipc";
 import { notifications } from "../notifications/notifications";
@@ -160,12 +161,12 @@ export function Composer({ thread, place = "view", name = thread.agentName }: { 
     attachments.value = [...along, ...attachments.peek()];
     if (!draft.peek()) draft.value = sent;
   };
-  const sendLabel = !working ? { icon: "send", label: "Send", title: "Send (Enter)" } : steers ? { icon: "newline", label: "Say It in the Running Turn", title: `Say it in the running turn (Enter). ${isMac() ? "Option" : "Alt"}+Enter lets it wait for the next.` } : { icon: "add", label: "Add to the Queue", title: "Send when this turn is done (Enter)" };
+  const sendLabel = !working ? { icon: "send", label: t("Send"), title: t("Send (Enter)") } : steers ? { icon: "newline", label: t("Say It in the Running Turn"), title: t("Say it in the running turn (Enter). {0} lets it wait for the next.", isMac() ? t("Option+Enter") : t("Alt+Enter")) } : { icon: "add", label: t("Add to the Queue"), title: t("Send when this turn is done (Enter)") };
 
   const usage = usageText(thread.usage.value);
   return (
     <div class="agent-composer">
-      {suggestions.length > 0 && <Suggestions id={`${id}-list`} list={suggestions} active={active} label={mention ? "What to add" : "Commands of the agent"} />}
+      {suggestions.length > 0 && <Suggestions id={`${id}-list`} list={suggestions} active={active} label={mention ? t("What to add") : t("Commands of the agent")} />}
       {hint && (
         <div class="agent-label" id={`${id}-hint`}>
           /{named} <i>{hint}</i>
@@ -177,13 +178,13 @@ export function Composer({ thread, place = "view", name = thread.agentName }: { 
           ref={input}
           rows={2}
           data-autofocus
-          aria-label={`Message to ${name}`}
+          aria-label={t("Message to {0}", name)}
           aria-autocomplete="list"
           aria-haspopup="listbox"
           aria-controls={suggestions.length ? `${id}-list` : undefined}
           aria-describedby={hint ? `${id}-hint` : undefined}
           aria-activedescendant={suggestions.length ? `${id}-list-${active}` : undefined}
-          placeholder={`Ask ${name}, @ to add context${thread.commands.value.length ? ", / for commands" : ""}`}
+          placeholder={thread.commands.value.length ? t("Ask {0}, @ to add context, / for commands", name) : t("Ask {0}, @ to add context", name)}
           value={text}
           onInput={(e) => change(e.currentTarget.value)}
           onSelect={(e) => setCursor(e.currentTarget.selectionStart)}
@@ -234,7 +235,7 @@ export function Composer({ thread, place = "view", name = thread.agentName }: { 
           }}
         />
         {working && (
-          <button class="action-button agent-send" title="Stop" aria-label="Stop" onClick={() => thread.cancel()}>
+          <button class="action-button agent-send" title={t("Stop")} aria-label={t("Stop")} onClick={() => thread.cancel()}>
             <Codicon name="debug-stop" />
           </button>
         )}
@@ -243,7 +244,7 @@ export function Composer({ thread, place = "view", name = thread.agentName }: { 
         </button>
       </div>
       <div class="agent-options">
-        <button class="action-button" title="Add files, selections, symbols, terminal output or pictures (@)" aria-label="Add Context" onClick={add}>
+        <button class="action-button" title={t("Add files, selections, symbols, terminal output or pictures (@)")} aria-label={t("Add Context")} onClick={add}>
           <Codicon name="mention" />
         </button>
         <ModePicker thread={thread} />
@@ -251,7 +252,7 @@ export function Composer({ thread, place = "view", name = thread.agentName }: { 
           <OptionPicker key={option.id} option={option} thread={thread} />
         ))}
         {usage && (
-          <span class="agent-usage" title="As the agent reports it">
+          <span class="agent-usage" title={t("As the agent reports it")}>
             {usage}
           </span>
         )}
@@ -260,13 +261,8 @@ export function Composer({ thread, place = "view", name = thread.agentName }: { 
         <div class="agent-note">
           <Codicon name="info" />
           <span>
-            {thread.agentName} decides itself what it asks for, so it may act in the workspace without a question here.
-            {thread.askSetting !== undefined && (
-              <>
-                {" "}
-                Its own setting <code>{thread.askSetting}</code> says when it asks.
-              </>
-            )}
+            {t("{0} decides itself what it asks for, so it may act in the workspace without a question here.", thread.agentName)}
+            {thread.askSetting !== undefined && <> {tParts("Its own setting {0} says when it asks.", <code>{thread.askSetting}</code>)}</>}
           </span>
         </div>
       )}
@@ -303,7 +299,7 @@ function Suggestions({ id, list, active, label }: { id: string; list: readonly S
 function Chips({ list, back }: { list: Signal<readonly Attachment[]>; back: () => void }) {
   if (!list.value.length) return null;
   return (
-    <div class="agent-chips" role="list" aria-label="Added to the message">
+    <div class="agent-chips" role="list" aria-label={t("Added to the message")}>
       {list.value.map((item) => {
         const label = labelOf(item);
         const open = item.kind === "file" ? () => openPath(item.path) : item.kind === "part" ? () => openPath(item.path, item.lines.start) : undefined;
@@ -319,8 +315,8 @@ function Chips({ list, back }: { list: Signal<readonly Attachment[]>; back: () =
             )}
             <button
               class="action-button"
-              title="Remove"
-              aria-label={`Remove ${label}`}
+              title={t("Remove")}
+              aria-label={t("Remove {0}", label)}
               onClick={() => {
                 list.value = list.peek().filter((other) => other !== item);
                 back();
@@ -347,10 +343,10 @@ function ModePicker({ thread }: { thread: AgentSession }) {
   return (
     <label class={`agent-option agent-mode agent-mode-${mode}`} title={PERMISSION_MODES.find((m) => m.id === mode)!.description}>
       <Codicon name={MODE_ICONS[mode]} />
-      <select class="agent-select" aria-label="Permission mode" value={mode} onChange={(e) => thread.setMode(e.currentTarget.value as PermissionMode)}>
+      <select class="agent-select" aria-label={t("Permission mode")} value={mode} onChange={(e) => thread.setMode(e.currentTarget.value as PermissionMode)}>
         {PERMISSION_MODES.map(({ id, label, description }) => (
           <option key={id} value={id} title={description} disabled={id === "bypass" && !workspaceTrusted.value}>
-            {id === "bypass" && !workspaceTrusted.value ? `${label} (only in a trusted folder)` : label}
+            {id === "bypass" && !workspaceTrusted.value ? t("{0} (only in a trusted folder)", label) : label}
           </option>
         ))}
       </select>
@@ -364,7 +360,7 @@ function OptionPicker({ option, thread }: { option: ConfigOption; thread: AgentS
     try {
       await thread.setOption(option, value);
     } catch (error) {
-      notifications.error(`${thread.agentName} did not change “${option.name}”: ${errorMessage(error)}`);
+      notifications.error(t("{0} did not change “{1}”: {2}", thread.agentName, option.name, errorMessage(error)));
     }
     // What the agent says counts, not what was clicked.
     if (select.current && option.type === "select") select.current.value = currentValue(thread, option);

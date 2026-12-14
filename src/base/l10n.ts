@@ -86,15 +86,15 @@ export const tIn = (context: string, text: string, ...values: readonly Value[]):
 export const plural = (count: number, one: string, many: string, ...values: readonly Value[]): string => fill(textOf(many, count === 1 ? one : many, count), [count, ...values]);
 
 /** A text with elements in it: `tParts("See {0}.", <a>…</a>)`. */
-export function tParts<T>(text: string, ...values: readonly T[]): (string | T)[] {
-  const out: (string | T)[] = [];
+export function tParts<T extends readonly unknown[]>(text: string, ...values: T): (string | T[number])[] {
+  const out: (string | T[number])[] = [];
   let last = 0;
   const found = textOf(text, text);
   for (const match of found.matchAll(PLACE)) {
     const at = Number(match[1]);
     if (at >= values.length) continue;
     if (match.index > last) out.push(found.slice(last, match.index));
-    out.push(values[at]!);
+    out.push(values[at]);
     last = match.index + match[0].length;
   }
   if (last < found.length) out.push(found.slice(last));

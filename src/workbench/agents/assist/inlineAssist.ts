@@ -5,6 +5,7 @@
 import { signal } from "@preact/signals";
 import type { AssistSession } from "../../../agent-host/assist";
 import type { Part } from "../../../agent-host/assistText";
+import { t } from "../../../base/l10n";
 import { hunksOf, merge3, type Hunk } from "../../../base/lines";
 import { basename, dirname, isEqualOrParent } from "../../../base/paths";
 import { monaco } from "../../../editor-core/monaco";
@@ -118,7 +119,7 @@ export class InlineAssist {
   private part(): Part {
     const file = textFiles.files.peek().find((one) => one.model === this.model);
     const path = file?.path;
-    return { ...(path === undefined ? {} : { path }), uri: this.model.uri.toString(), name: path === undefined ? (file?.name.peek() ?? "Untitled") : basename(path), language: this.model.getLanguageId(), text: textOf(this.model), ...this.lines.peek() };
+    return { ...(path === undefined ? {} : { path }), uri: this.model.uri.toString(), name: path === undefined ? (file?.name.peek() ?? t("Untitled")) : basename(path), language: this.model.getLanguageId(), text: textOf(this.model), ...this.lines.peek() };
   }
 
   /** Asks the agent for what is written, or for something else than it proposed. */
@@ -165,7 +166,7 @@ export class InlineAssist {
     before.close();
     this.session.value = agentHost().assist(id, this.folder);
     void this.session.value.start();
-    void configuration.update(ASSIST_AGENT_SETTING, id).catch((error) => notifications.error(`Cannot keep the choice: ${errorMessage(error)}`));
+    void configuration.update(ASSIST_AGENT_SETTING, id).catch((error) => notifications.error(t("Cannot keep the choice: {0}", errorMessage(error))));
   }
 
   /** The text with the proposal in it. What the user typed since stays. */
@@ -244,17 +245,17 @@ function folderFor(path: string | undefined): string | undefined {
 export async function startInlineAssist(): Promise<void> {
   const editor = editors.activeCodeEditor();
   const model = editor?.getModel();
-  if (!editor || !model) return void notifications.info("Open a file first: inline assist changes the text at the cursor.");
+  if (!editor || !model) return void notifications.info(t("Open a file first: inline assist changes the text at the cursor."));
   const there = assists.peek().get(model);
   if (there) return void (there.focus.value = true);
-  if (editor.getOption(monaco.editor.EditorOption.readOnly)) return void notifications.info("This text cannot be changed.");
+  if (editor.getOption(monaco.editor.EditorOption.readOnly)) return void notifications.info(t("This text cannot be changed."));
   const agent = agentToUse();
   if (agent === undefined) {
     openAgentsPage();
-    return void notifications.info("Install an agent first: it does the work of inline assist.");
+    return void notifications.info(t("Install an agent first: it does the work of inline assist."));
   }
   const folder = folderFor(textFiles.files.peek().find((file) => file.model === model)?.path);
-  if (folder === undefined) return void notifications.info("Open a folder first: an agent works in a folder.");
+  if (folder === undefined) return void notifications.info(t("Open a folder first: an agent works in a folder."));
   const selection = editor.getSelection() ?? new monaco.Selection(1, 1, 1, 1);
   const lines = linesOfSelection(selection);
   const assist = new InlineAssist(model, lines, folder, agent);

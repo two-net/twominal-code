@@ -5,6 +5,7 @@ import { effect } from "@preact/signals";
 import { render } from "preact";
 import { useEffect, useRef } from "preact/hooks";
 import type { Problem } from "../../../agent-host/problems";
+import { plural, t, tParts } from "../../../base/l10n";
 import { basename } from "../../../base/paths";
 import { monaco } from "../../../editor-core/monaco";
 import { registerReadable } from "../../accessibility/readable";
@@ -29,7 +30,7 @@ const withKey = (title: string, command: string) => {
 /** What the box is at, in words. */
 export function stateOf(assist: InlineAssist): string {
   const session = assist.session.value!;
-  if (assist.busy.value) return session.status.value === "starting" ? `Starting ${session.agentName}…` : `${session.activity.value || "Thinking"}…`;
+  if (assist.busy.value) return session.status.value === "starting" ? t("Starting {0}…", session.agentName) : `${session.activity.value || t("Thinking")}…`;
   if (!assist.proposal.value) return "";
   const hunks = assist.hunks.value;
   const left = assist.leftOut.value;
@@ -37,8 +38,8 @@ export function stateOf(assist: InlineAssist): string {
   // The agent may have tried an edit of its own, which went further.
   const beyond = hunks.some((hunk) => hunk.originalStart + 1 < start || hunk.originalStart + hunk.originalLength > end);
   return [
-    hunks.length ? `${hunks.length} ${hunks.length === 1 ? "change" : "changes"}${beyond ? ", also outside the marked lines" : ""}` : "The proposal changes nothing",
-    ...(left ? [`${left} left out, where you changed the text`] : []),
+    !hunks.length ? t("The proposal changes nothing") : beyond ? plural(hunks.length, "1 change, also outside the marked lines", "{0} changes, also outside the marked lines") : plural(hunks.length, "1 change", "{0} changes"),
+    ...(left ? [t("{0} left out, where you changed the text", left)] : []),
   ].join("; ");
 }
 
@@ -49,11 +50,11 @@ export function AssistBox({ assist, editor }: { assist: InlineAssist; editor: mo
   const text = assist.text.value;
   const proposed = !busy && assist.hunks.value.length > 0;
   const { start, end } = assist.lines.value;
-  const place = start === end ? `line ${start}` : `lines ${start} to ${end}`;
+  const place = start === end ? t("line {0}", start) : t("lines {0} to {1}", start, end);
   const agents = agentHost().catalog.ready.value;
   const state = stateOf(assist);
   // The proposal itself is only drawn, between the lines.
-  useAnnounced(proposed ? `${state}. ${withKey("Open Accessible View to read it", "editor.action.accessibleView")}` : state, "inline assist");
+  useAnnounced(proposed ? `${state}. ${withKey(t("Open Accessible View to read it"), "editor.action.accessibleView")}` : state, "inline assist");
   useAnnounced(busy ? undefined : assist.said.value, "inline assist answer");
   const changed = session.changed.value;
   const rows = Math.min(8, text.split("\n").length);
@@ -72,13 +73,13 @@ export function AssistBox({ assist, editor }: { assist: InlineAssist; editor: mo
   }, [wanted]);
 
   return (
-    <div class="inline-assist-box" role="group" aria-label={`Inline assist for ${place}`}>
+    <div class="inline-assist-box" role="group" aria-label={t("Inline assist for {0}", place)}>
       <div class="agent-input">
         <textarea
           ref={input}
           rows={rows}
-          aria-label={`What to change in ${place}`}
-          placeholder={assist.asked.value ? `Anything else? Last: ${assist.asked.value.split("\n", 1)[0]}` : `Say what ${session.agentName} is to change in ${place}`}
+          aria-label={t("What to change in {0}", place)}
+          placeholder={assist.asked.value ? t("Anything else? Last: {0}", assist.asked.value.split("\n", 1)[0]) : t("Say what {0} is to change in {1}", session.agentName, place)}
           value={text}
           onInput={(e) => (assist.text.value = e.currentTarget.value)}
           onKeyDown={(e) => {
@@ -94,17 +95,17 @@ export function AssistBox({ assist, editor }: { assist: InlineAssist; editor: mo
           }}
         />
         {busy ? (
-          <button class="action-button agent-send" title={withKey("Stop", "twominal.inlineAssist.discard")} aria-label="Stop" onClick={() => (assist.stop(), back())}>
+          <button class="action-button agent-send" title={withKey(t("Stop"), "twominal.inlineAssist.discard")} aria-label={t("Stop")} onClick={() => (assist.stop(), back())}>
             <Codicon name="debug-stop" />
           </button>
         ) : (
-          <button class="action-button agent-send" title="Ask (Enter)" aria-label="Ask" disabled={!text.trim()} onClick={() => void assist.send()}>
+          <button class="action-button agent-send" title={t("Ask (Enter)")} aria-label={t("Ask")} disabled={!text.trim()} onClick={() => void assist.send()}>
             <Codicon name="send" />
           </button>
         )}
       </div>
       {assist.said.value && !busy && (
-        <div class="inline-assist-said agent-plain" tabIndex={0} aria-label={`${session.agentName} says`}>
+        <div class="inline-assist-said agent-plain" tabIndex={0} aria-label={t("{0} says", session.agentName)}>
           <ExactText text={assist.said.value} />
         </div>
       )}
@@ -114,16 +115,16 @@ export function AssistBox({ assist, editor }: { assist: InlineAssist; editor: mo
         <div class="agent-note" role="alert">
           <Codicon name="warning" />
           <span title={changed.join("\n")}>
-            {session.agentName} changed files itself, without asking: <ExactText text={changed.map((path) => basename(path)).join(", ")} />
+            {tParts("{0} changed files itself, without asking: {1}", session.agentName, <ExactText text={changed.map((path) => basename(path)).join(", ")} />)}
           </span>
         </div>
       )}
       <div class="inline-assist-row">
-        <label class="agent-option" title="The agent that does it">
+        <label class="agent-option" title={t("The agent that does it")}>
           <Codicon name="sparkle" />
           <select
             class="agent-select"
-            aria-label="Agent"
+            aria-label={t("Agent")}
             value={session.agentId}
             onChange={(e) => {
               assist.useAgent(e.currentTarget.value);
@@ -145,18 +146,18 @@ export function AssistBox({ assist, editor }: { assist: InlineAssist; editor: mo
           </span>
         </span>
         {proposed && (
-          <button class="button" title={withKey("Put the proposal into the file", "twominal.inlineAssist.accept")} onClick={() => assist.accept(editor)}>
-            Accept
+          <button class="button" title={withKey(t("Put the proposal into the file"), "twominal.inlineAssist.accept")} onClick={() => assist.accept(editor)}>
+            {t("Accept")}
           </button>
         )}
-        <button class="button secondary" title={withKey(proposed ? "Leave the file as it is" : "Close", "twominal.inlineAssist.discard")} onClick={() => discard(assist)}>
-          {proposed ? "Reject" : "Close"}
+        <button class="button secondary" title={withKey(proposed ? t("Leave the file as it is") : t("Close"), "twominal.inlineAssist.discard")} onClick={() => discard(assist)}>
+          {proposed ? t("Reject") : t("Close")}
         </button>
       </div>
       {session.decidesItself.value && (
         <div class="agent-note">
           <Codicon name="info" />
-          <span>{session.agentName} decides itself what it asks for, so it might change a file directly.</span>
+          <span>{t("{0} decides itself what it asks for, so it might change a file directly.", session.agentName)}</span>
         </div>
       )}
     </div>
@@ -179,17 +180,17 @@ function AssistProblem({ assist, problem, back }: { assist: InlineAssist; proble
         <div class="agent-problem-actions">
           {problem.kind === "signIn" && (
             <button class="button" onClick={() => void signInToAgent(session.agentId).then(again)}>
-              Sign In
+              {t("Sign In")}
             </button>
           )}
           {(problem.kind === "install" || problem.kind === "update" || problem.kind === "node") && (
             <button class="button" onClick={openAgentsPage}>
-              Open Agents Page
+              {t("Open Agents Page")}
             </button>
           )}
           {session.status.value === "error" && (
             <button class="button secondary" onClick={again}>
-              Try Again
+              {t("Try Again")}
             </button>
           )}
         </div>
@@ -254,7 +255,7 @@ export function startAssistViews(): void {
   registerReadable(() => {
     const active = activeAssist();
     const hunks = active && !active.assist.busy.peek() ? active.assist.hunks.peek() : [];
-    return hunks.length ? { name: "Proposal", text: changesAsText(hunks, (hunk) => hunk.originalStart + 1) } : undefined;
+    return hunks.length ? { name: t("Proposal"), text: changesAsText(hunks, (hunk) => hunk.originalStart + 1) } : undefined;
   });
   const sync = () => {
     const groups = editors.groups.peek();

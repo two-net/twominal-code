@@ -5,6 +5,7 @@
 import { effect, untracked } from "@preact/signals";
 import type { AgentSession, SessionStatus } from "../../agent-host/session";
 import type { TurnEntry } from "../../agent-host/transcript";
+import { t } from "../../base/l10n";
 import { announce } from "../accessibility/announce";
 import { settingValue } from "../config/settingValue";
 import { notifications } from "../notifications/notifications";
@@ -31,9 +32,9 @@ export function newsOf(before: SessionStatus | undefined, now: SessionStatus, st
 }
 
 const HEADLINE: Record<News, (agent: string) => string> = {
-  permission: (agent) => `${agent} needs your permission`,
-  finished: (agent) => `${agent} has finished`,
-  failed: (agent) => `${agent} has a problem`,
+  permission: (agent) => t("{0} needs your permission", agent),
+  finished: (agent) => t("{0} has finished", agent),
+  failed: (agent) => t("{0} has a problem", agent),
 };
 
 function lastTurn(thread: AgentSession): TurnEntry | undefined {
@@ -79,10 +80,10 @@ export function startNotifying(): void {
     if (news !== "permission" && untracked(() => inView(thread))) announce([headline, news === "finished" && answerOf(thread)].filter(Boolean).join(". "));
     const wanted = settingValue<string>(NOTIFICATIONS_SETTING, "all");
     if (wanted === "off") return;
-    const title = thread.title.peek() || "New Thread";
+    const title = thread.title.peek() || t("New Thread");
     if (!untracked(() => inView(thread))) {
       close(thread.id);
-      const id = notifications.notify(news === "finished" ? "info" : "warning", `${headline}: “${title}”`, { actions: [{ label: "Show", run: () => reveal(thread) }] });
+      const id = notifications.notify(news === "finished" ? "info" : "warning", `${headline}: “${title}”`, { actions: [{ label: t("Show"), run: () => reveal(thread) }] });
       toasts.set(thread.id, { id, news });
     }
     if (wanted !== "all") return;

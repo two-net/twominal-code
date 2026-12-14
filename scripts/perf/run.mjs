@@ -9,37 +9,24 @@
 //   npm run perf -- --settings '{"editor.cursorBlinking": "solid"}' idle   to find out what a setting costs
 //   npm run perf -- --docs             writes the result into docs/performance.md
 //
-// It builds the app as it is released, but under another name and with folders
-// of its own, so it touches neither your settings nor the app you use. In this
-// build the page can do by itself what a user does (src/perf/).
+// It builds the app under another name and with folders of its own (app.mjs).
 //
 // While it runs, the window has to stay in front: the system draws a covered
 // one less often. Leave the computer alone, and plugged in.
 
-import { execFileSync, spawn, spawnSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { cpus, homedir, release, totalmem } from "node:os";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { cpus, release, totalmem } from "node:os";
+import { join } from "node:path";
+import { binary, build, cache, clear, data, end, fresh as freshApp, isWebKit, logs, open, ours, processes, root, sleep, storageId } from "./app.mjs";
 import { makeExtensions, makeProject, transcript } from "./data.mjs";
 import { BY_HAND, report } from "./report.mjs";
 
-const here = dirname(fileURLToPath(import.meta.url));
-const root = join(here, "../..");
-const cache = join(root, "node_modules/.cache/twominal/perf");
 const resultsFile = join(cache, "results.json");
-const config = JSON.parse(readFileSync(join(here, "tauri.json"), "utf8"));
-const app = join(root, `src-tauri/target/release/bundle/macos/${config.productName}.app`);
-const binary = join(app, "Contents/MacOS/twominal-code");
-/** Where that app keeps its files. Nothing but this run uses them. */
-const library = (folder) => join(homedir(), "Library", folder, config.identifier);
-const data = library("Application Support");
 const THREAD = "perf-long";
 const ITEMS = 10_000;
 const EXTENSIONS = 20;
 const STARTS = 10;
-
-if (process.platform !== "darwin") throw new Error("This runs on macOS only so far (https://github.com/two-net/twominal-code/issues/18).");
 
 const args = process.argv.slice(2);
 const option = (name) => {
@@ -56,51 +43,18 @@ const wanted = args.length ? args : ALL;
 const unknown = wanted.filter((name) => !ALL.includes(name));
 if (unknown.length) throw new Error(`There is no scenario ${unknown.join(", ")}. There are ${ALL.join(", ")}.`);
 
-const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
-
 // ---- The app ----
-
-/** Processes that run now: number, parent, processor time in seconds, and program. */
-function processes() {
-  const seconds = (time) => time.split(":").reduce((sum, part) => sum * 60 + Number(part), 0);
-  return execFileSync("ps", ["-axo", "pid=,ppid=,time=,comm="], { encoding: "utf8", maxBuffer: 2 ** 26 })
-    .split("\n")
-    .flatMap((line) => {
-      const [, pid, parent, time, program] = /^\s*(\d+)\s+(\d+)\s+([\d:.]+)\s+(.*)$/.exec(line) ?? [];
-      return pid ? [{ pid: Number(pid), parent: Number(parent), time: seconds(time), program }] : [];
-    });
-}
-const ours = () => processes().filter(({ program }) => program === binary);
-const isWebKit = ({ program }) => /\/com\.apple\.WebKit\.[A-Za-z.]+$/.test(program);
-
-/** Ends the app this run has started. */
-async function end() {
-  for (const signal of ["SIGTERM", "SIGKILL"]) {
-    for (const { pid } of ours()) {
-      try {
-        process.kill(pid, signal);
-      } catch {
-        // It has just ended.
-      }
-    }
-    for (let i = 0; i < 50 && ours().length; i++) await sleep(100);
-  }
-  // What it started ends after it.
-  await sleep(500);
-}
 
 /** Starts the app with a scenario, and gives what the page found out. `stays` gets the app while it runs. */
 async function launch(scenario, stays, limit = 480_000) {
   if (ours().length) await end();
   const result = join(cache, "result.json");
   for (const file of [result, `${result}.rest`]) rmSync(file, { force: true });
-  writeFileSync(join(project, "perf.json"), JSON.stringify({ scenario, result, thread: THREAD }));
-  const before = new Set(processes().filter(isWebKit).map(({ pid }) => pid));
   const launchedAt = Date.now();
-  execFileSync("/usr/bin/open", ["-n", app, "--args", project]);
+  const before = open(project, { scenario, result, thread: THREAD });
   try {
     while (!existsSync(result)) {
-      if (Date.now() - launchedAt > limit) throw new Error(`"${scenario}" gave no result within ${limit / 1000} seconds. See ${library("Logs")}.`);
+      if (Date.now() - launchedAt > limit) throw new Error(`"${scenario}" gave no result within ${limit / 1000} seconds. See ${logs}.`);
       await sleep(100);
     }
     await sleep(100);
@@ -117,21 +71,8 @@ async function launch(scenario, stays, limit = 480_000) {
 /** The app as somebody has it who has worked with this project before. */
 async function fresh({ extensions = false, thread = false } = {}) {
   await end();
-  for (const folder of ["Application Support", "Logs", "Caches", "WebKit"]) rmSync(library(folder), { recursive: true, force: true });
   project = makeProject(cache);
-  mkdirSync(join(data, "User"), { recursive: true });
-  const settings = {
-    "extensions.autoCheckUpdates": false,
-    "extensions.ignoreRecommendations": true,
-    "twominal.appearance.mode": "dark",
-    "twominal.motion.level": "full",
-    "editor.smoothScrolling": false,
-    "twominal.agents.servers": { scripted: { name: "Scripted", command: process.execPath, args: [join(root, "src/agent-host/testing/scriptedAgent.mjs")], askMode: "ask" } },
-    ...ownSettings,
-  };
-  writeFileSync(join(data, "User/settings.json"), JSON.stringify(settings, null, 2));
-  writeFileSync(join(data, "state.json"), JSON.stringify({ firstRunCompleted: true }));
-  writeFileSync(join(data, "trust.json"), JSON.stringify({ folders: [project] }));
+  await freshApp(project, ownSettings);
   if (extensions) cpSync(await makeExtensions(cache, EXTENSIONS), join(data, "extensions"), { recursive: true });
   if (thread) {
     const folder = join(data, "workspaceStorage", storageId(project), "agents");
@@ -142,13 +83,6 @@ async function fresh({ extensions = false, thread = false } = {}) {
   }
 }
 let project;
-
-/** As `workspace_id` in src-tauri/src/platform/session.rs. */
-function storageId(path) {
-  let hash = 0xcbf29ce484222325n;
-  for (const byte of Buffer.from(path)) hash = BigInt.asUintN(64, (hash ^ BigInt(byte)) * 0x100000001b3n);
-  return hash.toString(16).padStart(16, "0");
-}
 
 // ---- The scenarios ----
 
@@ -174,7 +108,7 @@ async function starts(extensions) {
   }
   return result;
 }
-const startLines = () => [...readFileSync(join(library("Logs"), "main.log"), "utf8").matchAll(/started (\d+ ms after launch.*)/g)].map(([, text]) => text);
+const startLines = () => [...readFileSync(join(logs, "main.log"), "utf8").matchAll(/started (\d+ ms after launch.*)/g)].map(([, text]) => text);
 
 const REST = 30;
 const IDLE = 60;
@@ -220,13 +154,7 @@ const RUN = {
 
 // ---- All of it ----
 
-mkdirSync(cache, { recursive: true });
-if (!noBuild) {
-  console.log("Building the app...");
-  const built = spawnSync("npx", ["tauri", "build", "--bundles", "app", "--config", join(here, "tauri.json")], { cwd: root, stdio: "inherit", env: { ...process.env, VITE_PERF: "1" } });
-  if (built.status !== 0) process.exit(1);
-}
-if (!existsSync(binary)) throw new Error(`There is no app in ${app}. Run this without --no-build.`);
+build(noBuild);
 
 const power = execFileSync("pmset", ["-g", "batt"], { encoding: "utf8" });
 if (!power.includes("AC Power")) console.warn("This computer runs on its battery, which can make it slower.");
@@ -259,7 +187,7 @@ try {
 } finally {
   awake.kill();
   await end();
-  for (const folder of ["Application Support", "Caches", "WebKit"]) rmSync(library(folder), { recursive: true, force: true });
+  clear(["Application Support", "Caches", "WebKit"]);
 }
 // What was measured before stays for the scenarios that were left out.
 const known = existsSync(resultsFile) ? JSON.parse(readFileSync(resultsFile, "utf8")) : {};

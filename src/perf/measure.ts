@@ -15,6 +15,7 @@ import { saveFile } from "../workbench/editor/editorActions";
 import { editors } from "../workbench/editor/editors";
 import { createTerminal } from "../workbench/terminal/terminalService";
 import { workspaceFolder } from "../workbench/workspace";
+import { crash } from "./crash";
 import { blocks, during, moving, painted, sleep, type, until, type Frames } from "./frames";
 
 interface Task {
@@ -261,6 +262,7 @@ export async function measure(started: Started): Promise<void> {
   const text = folder && (await readTextFile(`${folder}/perf.json`));
   if (!text) return;
   const task = JSON.parse(text) as Task;
+  if (task.scenario.startsWith("crash-")) return crash(task, open);
   const say = (result: object) => writeFile(task.result, new TextEncoder().encode(JSON.stringify({ started, ...result })));
   try {
     // A window that is covered, or a computer that saves power, draws less often.

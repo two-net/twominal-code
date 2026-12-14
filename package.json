@@ -12,7 +12,8 @@
     "test": "vitest run",
     "tauri": "tauri",
     "compat": "node scripts/compat/run.mjs",
-    "perf": "node scripts/perf/run.mjs"
+    "perf": "node scripts/perf/run.mjs",
+    "crash": "node scripts/crash/run.mjs"
   },
   "dependencies": {
     "@preact/signals": "^2.12.0",

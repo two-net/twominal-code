@@ -71,6 +71,12 @@ export function startExtensions(): void {
       scope: "application",
       category: "Features › Extensions",
     },
+    // Known, so that a file from VS Code says what becomes of them. See host/telemetrySettings.ts.
+    ...[
+      { key: "telemetry.telemetryLevel", type: "string", default: "off" } as const,
+      { key: "telemetry.enableTelemetry", type: "boolean", default: false } as const,
+      { key: "telemetry.enableCrashReporter", type: "boolean", default: false } as const,
+    ].map((setting) => ({ ...setting, hidden: true, description: "Twominal Code has no telemetry. It tells extensions that it is off, whatever is set here.", category: "Features › Extensions" })),
   ]);
   setExtensionPage((id) => <ExtensionPage id={id} />);
   registerViewContainer({

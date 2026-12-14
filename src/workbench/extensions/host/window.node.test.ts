@@ -290,6 +290,11 @@ describe("the rest", () => {
     await ext(`vscode.workspace.onDidChangeConfiguration((e) => e.affectsConfiguration("my") && seen.push(vscode.workspace.getConfiguration("my").get("level"))); await vscode.workspace.getConfiguration("my").update("level", 4); await vscode.workspace.getConfiguration().update("my.level", 5, true);`);
     expect(await ext("return seen.splice(0)")).toEqual([4]);
     expect(JSON.parse(await readFile(path(".vscode/settings.json"), "utf8"))).toEqual({ "my.level": 4 });
+    // No telemetry, also if somebody turned it on (SEC-3).
+    await configuration.update("telemetry.telemetryLevel", "all", "user");
+    await configuration.update("my.level", 4, "workspace");
+    expect(await ext(`const t = vscode.workspace.getConfiguration("telemetry"); return [t.get("telemetryLevel"), t.get("enableTelemetry"), t.inspect("telemetryLevel").globalValue ?? null, vscode.env.isTelemetryEnabled]`)).toEqual(["off", false, null, false]);
+    await configuration.update("telemetry.telemetryLevel", undefined, "user");
     expect(await ext(`const i = vscode.workspace.getConfiguration("my").inspect("level"); await vscode.workspace.getConfiguration("my").update("level", undefined); return [i.globalValue, i.workspaceValue, vscode.workspace.getConfiguration("my").get("level")]`)).toEqual([5, 4, 5]);
   });
 

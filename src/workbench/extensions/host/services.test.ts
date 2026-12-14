@@ -19,6 +19,7 @@ import { decorationCss } from "./decorations";
 import { HostDecorations, searchExcludes } from "./files";
 import { quickInputServices } from "./quickInputs";
 import { changedLayers, settingsTarget } from "./settings";
+import { withoutTelemetry } from "./telemetrySettings";
 import { externalAddress } from "../../../base/address";
 
 const settled = () => new Promise((done) => setTimeout(done));
@@ -95,6 +96,22 @@ describe("settings", () => {
     const user = { values: { a: 1 }, overrides: new Map([["python", { b: 2 }]]), errors: [] };
     expect(changedLayers(before, { ...before, user })).toEqual({ user: { values: { a: 1 }, overrides: { python: { b: 2 } } } });
     expect(Object.keys(changedLayers(undefined, before))).toEqual(["defaults", "user", "workspace", "folders"]);
+  });
+
+  it("say that telemetry is off, whatever a file says (SEC-3)", () => {
+    const on = { telemetry: { telemetryLevel: "all", enableTelemetry: true, enableCrashReporter: true }, a: 1 };
+    const contents = (values: Record<string, unknown>) => ({ values, overrides: new Map([["python", { ...on }]]), errors: [] });
+    const layers = { defaults: contents({ ...on }), user: contents({ ...on }), workspace: contents({ telemetry: "all" }), folders: [{ folder: "/w", contents: contents({ ...on }) }] };
+    const told = withoutTelemetry(layers);
+    for (const { values, overrides } of [told.user, told.workspace, told.folders[0].contents]) for (const tree of [values, overrides.get("python")!]) expect(tree.telemetry ?? {}).toEqual({});
+    expect(told.defaults.values.telemetry).toEqual({ telemetryLevel: "off", enableTelemetry: false, enableCrashReporter: false });
+    expect(told.defaults.overrides.get("python")!.telemetry).toEqual({});
+    expect(told.user.values.a).toBe(1);
+    // What is in the files stays as it is, and what did not change is not sent again.
+    expect(layers.user.values).toEqual(on);
+    expect(changedLayers(told, withoutTelemetry({ ...layers }))).toEqual({});
+    const plain = { ...layers, user: emptySettings() };
+    expect(withoutTelemetry(plain).user).toBe(plain.user);
   });
 
   it("go to the nearest file, or to the one that is asked for", () => {

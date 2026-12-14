@@ -89,6 +89,13 @@ function removeFromTree(tree: ValueTree, key: string): void {
   }
 }
 
+/** A copy without some settings. */
+export function withoutKeys(tree: ValueTree, keys: readonly string[]): ValueTree {
+  const copy = clone(tree);
+  for (const key of keys) removeFromTree(copy, key);
+  return copy;
+}
+
 /** Reads the value at a dotted key. */
 export function getFromTree(tree: ValueTree, key: string): unknown {
   let node: unknown = tree;

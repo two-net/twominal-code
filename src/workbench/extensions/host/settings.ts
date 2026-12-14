@@ -11,6 +11,7 @@ import { allSettings, isUserOnly, settingSchema, typesOf } from "../../config/sc
 import { activeTheme, chooseTheme, colorThemes } from "../../themes/themeService";
 import { folderOf, workbenchState, workspaceData } from "../../workspace";
 import { isInFile, ofFolders, updateInFile, withFiles } from "./fileSettings";
+import { withoutTelemetry } from "./telemetrySettings";
 
 const dataOf = ({ values, overrides }: SettingsContents): SettingsData => ({ values, overrides: Object.fromEntries(overrides) });
 
@@ -45,7 +46,7 @@ async function setTheme(name: unknown): Promise<void> {
 export function followSettings({ host, store }: HostRun): void {
   let sent: SettingsLayers | undefined;
   const send = () => {
-    const now = withFiles(withTheme(configuration.layers, activeTheme.peek().id));
+    const now = withFiles(withTheme(withoutTelemetry(configuration.layers), activeTheme.peek().id));
     const changed = changedLayers(sent, now);
     if (changed.defaults) changed.objects = allSettings().flatMap((setting) => (typesOf(setting).includes("object") ? setting.key : []));
     sent = now;

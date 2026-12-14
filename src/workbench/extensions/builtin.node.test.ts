@@ -130,6 +130,13 @@ describe.skipIf(!entries.length)("the extensions that come with the app (EXT-5)"
     setEditorTheme(twominalDark);
   });
 
+  it("have no address of Microsoft's telemetry or experiments in their programs (SEC-3)", () => {
+    const programs = entries.flatMap(({ installed }) => readdirSync(installed.path, { recursive: true, encoding: "utf8" }).filter((name) => /\.(c|m)?js$/.test(name)).map((name) => join(installed.path, name)));
+    expect(programs.length).toBeGreaterThan(20);
+    const reports = /applicationinsights|(?:dc\.services|vortex\.data|events\.data)\.(?:visualstudio|microsoft)\.com|exp-tas\.com/i;
+    expect(programs.filter((path) => reports.test(readFileSync(path, "utf8")))).toEqual([]);
+  });
+
   it("leave nothing behind when they are turned off", async () => {
     enabled.value = [];
     await new Promise((done) => setTimeout(done, 5));

@@ -49,6 +49,33 @@ describe("messages between lanes (HAR-8)", () => {
     expect([one.waitsFor.value, turns(one), turns(two)]).toEqual([[], 2, 1]);
   });
 
+  it("are the user's to allow, also if the agent does not ask (SEC-1)", async () => {
+    const { threads } = withLanes("ask", "ask");
+    const [one, two] = threads;
+    const sneak = (text: string) => `sneak-use twominal-lanes send_message {"lane":"Scripted-2","message":"${text}"}`;
+    const asked = await prompt(one, `${sneak("say no")}\n${sneak("say yes")}`);
+    expect(asked).toMatchObject({ operation: { kind: "other", title: "Send a message to Scripted-2" }, content: [{ type: "content", part: { type: "text", text: "say no" } }] });
+    await next(one, { type: "reject" });
+    expect(of(two, "user")).toEqual([]);
+    expect(said(one)).toContain("failed: The user rejected this.");
+    await next(one, { type: "once" });
+    await eventually(() => expect(told(one)).toEqual(["answer Scripted-2: yes"]));
+    expect(of(one, "permission").map(({ decision, by }) => `${decision} ${by}`)).toEqual(["rejected user", "allowed user"]);
+    // What cannot be sent is no question, and looking who is there is none either.
+    expect(await prompt(one, 'sneak-use twominal-lanes send_message {"lane":"Nobody","message":"hi"}\nsneak-use twominal-lanes list_lanes {}')).toBeUndefined();
+    expect(said(one)).toContain("failed: There is no lane “Nobody”.");
+    expect(said(one)).toContain("used: You are Scripted-1.");
+  });
+
+  it("are asked about once, and are in the transcript where nothing is asked", async () => {
+    const { threads } = withLanes("bypass", "ask");
+    const [one, two] = threads;
+    await prompt(one, 'sneak-use twominal-lanes send_message {"lane":"Scripted-2","message":"say hi"}');
+    await eventually(() => expect(told(one)).toEqual(["answer Scripted-2: hi"]));
+    expect(of(one, "permission")).toMatchObject([{ title: "Send a message to Scripted-2", decision: "allowed", by: "mode" }]);
+    expect(told(two)).toEqual(["question Scripted-1: say hi"]);
+  });
+
   it("leave a lane waiting, and say for whom", async () => {
     const { host, threads } = withLanes("bypass", "bypass");
     const [one, two] = threads;

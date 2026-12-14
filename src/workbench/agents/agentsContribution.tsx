@@ -146,7 +146,7 @@ async function chooseOption(thread: AgentSession): Promise<void> {
 }
 
 function registerCommands(): void {
-  const command = (id: string, title: string, run: (arg?: unknown) => unknown, precondition?: string) => registerCommand({ id: `twominal.agents.${id}`, title, category: CATEGORY, run, ...(precondition ? { precondition } : {}) });
+  const command = (id: string, title: string, run: (arg?: unknown) => unknown, precondition?: string, userOnly = false) => registerCommand({ id: `twominal.agents.${id}`, title, category: CATEGORY, run, ...(precondition ? { precondition } : {}), ...(userOnly ? { userOnly } : {}) });
   // In the list of threads, the one of the focused row.
   const thread = "twominal.agents.threadShown || twominal.agents.threadFocused";
   const worktree = "twominal.agents.inWorktree || twominal.agents.threadFocused";
@@ -194,8 +194,8 @@ function registerCommands(): void {
   command("mergeWorktree", "Merge Worktree Back...", onThread(mergeWorktree), worktree);
   command("discardWorktree", "Discard Worktree...", onThread(discardWorktree), worktree);
   command("focusPermission", "Go to the Permission Request", focusPermission, "twominal.agents.permissionWaits");
-  command("allowOnce", "Allow Once", () => answer("once"), "twominal.agents.permissionWaits");
-  command("allowForTurn", "Allow for This Turn", () => answer("turn"), "twominal.agents.permissionWaits");
+  command("allowOnce", "Allow Once", () => answer("once"), "twominal.agents.permissionWaits", true);
+  command("allowForTurn", "Allow for This Turn", () => answer("turn"), "twominal.agents.permissionWaits", true);
   command("reject", "Reject", () => answer("reject"), "twominal.agents.permissionWaits");
   command(
     "setMode",
@@ -212,6 +212,7 @@ function registerCommands(): void {
       if (picked) thread?.setMode(picked.mode);
     },
     "twominal.agents.threadShown",
+    true,
   );
   command("setOption", "Choose Model, Effort and Other Options...", () => currentThread.peek() && chooseOption(currentThread.peek()!), "twominal.agents.threadShown");
 }

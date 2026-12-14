@@ -9,7 +9,7 @@ import { renderMarkdown } from "monaco-editor/base/browser/markdownRenderer";
 import { StandaloneServices } from "monaco-editor/editor/standalone/browser/standaloneServices";
 import { IHoverService } from "monaco-editor/platform/hover/browser/hover";
 import { monaco } from "../../editor-core/monaco";
-import { executeCommand, registerCommand } from "../commands";
+import { executeCommand, followCommandLink, registerCommand } from "../commands";
 import { findLanguage } from "../../editor-core/languages";
 import { commandOfLink } from "../views/paneRegistry";
 import { focusedRow } from "./rowKeys";
@@ -110,7 +110,7 @@ export function followLink(target: string, isTrusted: monaco.IMarkdownString["is
   const command = commandOfLink(target);
   if (!command) return void executeCommand("vscode.open", target);
   const allowed = isTrusted === true || (typeof isTrusted === "object" && isTrusted.enabledCommands.includes(command.id));
-  if (allowed) void executeCommand(command.id, ...command.args);
+  if (allowed) followCommandLink(command);
 }
 
 function codeBlock(language: string, text: string): HTMLElement {

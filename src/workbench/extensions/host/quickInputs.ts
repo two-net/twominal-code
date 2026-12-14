@@ -110,6 +110,7 @@ export function quickInputServices({ host, store }: HostRun): WindowServices["qu
     const look = signal(lookOf(id, first));
     const session: QuickInputSession = {
       kind: first.kind,
+      ofExtension: true,
       value: signal(first.value ?? ""),
       items: signal([]),
       active: signal(-1),

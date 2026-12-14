@@ -23,7 +23,7 @@ import { markedPaths, PROBLEMS_VIEW_ID, setMarkers } from "../markers/markers";
 import { notifications } from "../notifications/notifications";
 import { activeOutputChannel, getOutputChannel } from "../output/output";
 import { quickInput, type QuickPickItem } from "../quickinput/quickinput";
-import { commandService } from "../services";
+import { runForOthers } from "../commands";
 import { workspaceMemento } from "../session/session";
 import type { PseudoProgram, TerminalInstance, TerminalLaunch } from "../terminal/terminalInstance";
 import { formatTerminalMessage } from "../terminal/terminalModel";
@@ -244,7 +244,7 @@ function contextFor(folder: TaskFolder | undefined, inputs: readonly InputConfig
     defaultBuildTask: build?.label,
     config: (key, folder) => configuration.get(key, folder ? { resource: folder } : undefined),
     input: (id) => askInput(id, inputs),
-    command: async (id, value) => commandService().executeCommand(id, value),
+    command: async (id, value) => runForOthers(id, value),
   };
 }
 
@@ -263,7 +263,7 @@ async function askInput(id: string, inputs: readonly InputConfig[]): Promise<str
     case "command": {
       if (!input.command) throw new VariableError(`Input '${id}' has no command.`);
       try {
-        const value = await commandService().executeCommand(input.command, input.args);
+        const value = await runForOthers(input.command, input.args);
         return value === undefined ? undefined : String(value);
       } catch (error) {
         throw new VariableError(`Input '${id}' could not run the command ${input.command}: ${errorMessage(error)}`);

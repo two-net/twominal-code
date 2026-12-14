@@ -42,6 +42,8 @@ export interface Boundary {
 // Names that make a file guarded, wherever in the workspace it is.
 const GUARDED_FOLDERS = new Set([
   ".git", ".vscode", ".twominal", ".claude", ".codex", ".gemini", ".antigravity", ".grok", ".agents", ".cursor", ".zed", ".idea", ".husky", ".githooks", ".ssh", ".github",
+  // Where this app keeps its settings and what the user trusts, if the workspace is around it.
+  "com.twominal.code",
 ]);
 const GUARDED_FILES = new Set([
   ".mcp.json", "mcp.json", ".envrc", ".gitconfig", ".npmrc", ".bashrc", ".bash_profile", ".profile", ".zshrc", ".zshenv", ".zprofile", ".zlogin",

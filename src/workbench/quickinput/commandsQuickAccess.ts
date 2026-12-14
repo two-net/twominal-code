@@ -8,6 +8,7 @@ import { monacoPaletteCommands, paletteCommands } from "../menus";
 import {
   acceptQuickInput,
   contextBeforeQuickInput,
+  currentQuickInput,
   hideQuickInput,
   quickAccessProviders,
   quickInput,
@@ -150,8 +151,8 @@ export function startCommandsQuickAccess(): void {
   });
   registerCommand({ id: "workbench.action.clearCommandHistory", title: "Clear Command History", run: clearRecentCommands });
   registerCommand({ id: "workbench.action.closeQuickOpen", title: "Close Quick Open", f1: false, run: () => hideQuickInput() });
-  // For key bindings, and for extensions that steer their own lists.
-  registerCommand({ id: "workbench.action.acceptSelectedQuickOpenItem", title: "Accept Selected Quick Open Item", f1: false, run: () => acceptQuickInput() });
+  // For key bindings, and for extensions that steer their own lists. In the palette they would run what only the user may.
+  registerCommand({ id: "workbench.action.acceptSelectedQuickOpenItem", title: "Accept Selected Quick Open Item", f1: false, userOnly: () => !currentQuickInput.peek()?.ofExtension, run: () => acceptQuickInput() });
   registerCommand({ id: "workbench.action.quickOpenSelectNext", title: "Select Next in Quick Open", f1: false, run: () => quickInput.navigate(1) });
   registerCommand({ id: "workbench.action.quickOpenSelectPrevious", title: "Select Previous in Quick Open", f1: false, run: () => quickInput.navigate(-1) });
   registerCommand({ id: "workbench.action.quickPickManyToggle", title: "Toggle Selection in Quick Pick", f1: false, run: () => toggleItem() });

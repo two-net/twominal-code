@@ -24,6 +24,8 @@ export interface CommandDescriptor {
   f1?: boolean;
   /** A `when` clause; while false the palette hides the command. */
   precondition?: string;
+  /** Only the user runs it, not an extension, a task or a link: an agent can have a hand in all of those, and must not answer for the user (SEC-1). */
+  userOnly?: boolean | (() => boolean);
   run: (...args: any[]) => unknown;
 }
 
@@ -51,6 +53,18 @@ export function getCommand(id: string): CommandDescriptor | undefined {
 
 export function commandLabel(command: CommandDescriptor): string {
   return command.category ? `${command.category}: ${command.title}` : command.title;
+}
+
+/** Runs a command for an extension, a task or a link. Rejects if only the user may. */
+export async function runForOthers<T = unknown>(id: string, ...args: unknown[]): Promise<T | undefined> {
+  const userOnly = descriptors.get(id)?.userOnly;
+  if (typeof userOnly === "function" ? userOnly() : userOnly) throw new Error(`Only you can run the command '${id}', with a key, a button or the command palette.`);
+  return commandService().executeCommand<T>(id, ...args);
+}
+
+/** Follows a link that runs a command, and reports failures as notifications. */
+export function followCommandLink({ id, args }: { id: string; args: unknown[] }): void {
+  runForOthers(id, ...args).catch((error: unknown) => notifications.error(errorMessage(error)));
 }
 
 /** Runs a command and reports failures as notifications. */

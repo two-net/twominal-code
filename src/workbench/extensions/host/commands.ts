@@ -6,7 +6,8 @@ import { DisposableStore, type Disposable } from "../../../base/event";
 import type { ExtensionEntry } from "../../../extension-host/client/catalog";
 import type { HostRun } from "../../../extension-host/client/hostClient";
 import type { WindowServices } from "../../../extension-host/protocol/services";
-import { commandService, contextKeyService } from "../../services";
+import { runForOthers } from "../../commands";
+import { contextKeyService } from "../../services";
 import { awaitedCommands, declaredCommands, type CommandRunner } from "../commandPoints";
 import { objects } from "../contributions";
 
@@ -39,7 +40,7 @@ export function commandServices({ host, store }: HostRun): WindowServices["comma
       registered.get(id)?.dispose();
       registered.delete(id);
     },
-    run: (id, args) => commandService().executeCommand(id, ...args),
+    run: (id, args) => runForOthers(id, ...args),
     all: async () => [...CommandsRegistry.getCommands().keys()],
   };
 }

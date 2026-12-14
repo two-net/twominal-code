@@ -75,6 +75,8 @@ export interface QuickInputSession {
   onActiveChange(item: QuickPickItem | undefined): void;
   onAccept(item: QuickPickItem | undefined, options: { sideways: boolean }): void;
   onHide(): void;
+  /** An extension opened it, and may also accept it. */
+  ofExtension?: true;
   /** For quick access: the prefix of the provider showing. */
   accessPrefix?: () => string | undefined;
 }

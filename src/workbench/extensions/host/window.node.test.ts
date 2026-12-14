@@ -13,15 +13,18 @@ import { makeExtension, writeFiles } from "../../../extension-host/node/testFile
 import { launchHost } from "../../../extension-host/node/testHost.node";
 import { monaco } from "../../../editor-core/monaco";
 import { textFiles } from "../../../editor-core/textFiles";
+import { executeCommand, registerCommand } from "../../commands";
 import { configuration } from "../../config/configuration";
 import { fileDecoration } from "../../decorations/decorations";
 import { editors } from "../../editor/editors";
 import { moveFile } from "../../files/fileOperations";
 import { notificationList, statusMessage } from "../../notifications/notifications";
 import { outputChannels } from "../../output/output";
-import { currentQuickInput } from "../../quickinput/quickinput";
+import { startCommandsQuickAccess } from "../../quickinput/commandsQuickAccess";
+import { currentQuickInput, quickInput } from "../../quickinput/quickinput";
 import { statusbarItems } from "../../statusbar/statusbar";
 import { activeTheme, registerColorTheme } from "../../themes/themeService";
+import { followLink } from "../../ui/hover";
 
 let home: string;
 let folder: string;
@@ -222,6 +225,28 @@ describe("what the user sees and answers", () => {
     session.onAccept(session.items.peek()[0], { sideways: false });
     expect(await pick).toEqual({ label: "Two", n: 2 });
     expect(currentQuickInput.peek()).toBeUndefined();
+  });
+
+  it("are never answered by an extension for them (SEC-1)", async () => {
+    const run = vi.fn();
+    const command = registerCommand({ id: "test.allow", title: "Allow It", userOnly: true, run });
+    startCommandsQuickAccess();
+    const tries = (id: string) => ext("return vscode.commands.executeCommand(args.id).then(() => 'ran', (error) => error.message)", { id });
+    expect(await tries("test.allow")).toContain("Only you can run the command 'test.allow'");
+    followLink("command:test.allow", true);
+    // Nor by way of the palette.
+    quickInput.show(">Allow It");
+    await vi.waitFor(() => expect(currentQuickInput.peek()?.items.peek()[0]?.label).toBe("Allow It"));
+    expect(await tries("workbench.action.acceptSelectedQuickOpenItem")).toContain("Only you can run");
+    expect(run).not.toHaveBeenCalled();
+    // The user can, and an extension its own list.
+    await executeCommand("workbench.action.acceptSelectedQuickOpenItem");
+    await vi.waitFor(() => expect(run).toHaveBeenCalledTimes(1));
+    const pick = ext(`return vscode.window.showQuickPick(["One"])`);
+    await vi.waitFor(() => expect(currentQuickInput.peek()?.items.peek()).toHaveLength(1));
+    expect(await tries("workbench.action.acceptSelectedQuickOpenItem")).toBe("ran");
+    expect(await pick).toBe("One");
+    command.dispose();
   });
 
   it("are boxes to type in, with what is wrong about it", async () => {

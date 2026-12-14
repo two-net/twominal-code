@@ -8,7 +8,7 @@
 import { effect, signal, untracked, type ReadonlySignal } from "@preact/signals";
 import type { Disposable } from "../base/event";
 import { errorMessage } from "../platform/ipc";
-import type { Harness } from "./harness";
+import type { Harness, Lane } from "./harness";
 import type { QueuedPrompt } from "./promptQueue";
 import type { ContentPart } from "./protocol/types";
 import type { AgentSession, TurnEndEvent, TurnEvent } from "./session";
@@ -77,8 +77,8 @@ export class LaneMessages {
 
   // ---- Asking ----
 
-  /** Sends a message for a lane's agent, and says what happens now. Throws if it cannot be sent, with a reason for the agent. */
-  send(asker: AgentSession, name: string, message: string): string {
+  /** From which lane to which a message would go. Throws if it cannot be sent, with a reason for the agent. */
+  check(asker: AgentSession, name: string, message: string): { from: Lane; to: Lane; budget: Budget } {
     const from = this.harness.laneOf(asker);
     if (!from) throw new Error("This thread is no lane of the Harness any more, so it cannot send messages to lanes.");
     const others = this.harness.lanes.peek().filter((lane) => lane !== from);
@@ -90,6 +90,12 @@ export class LaneMessages {
     if (this.waitsThrough(to.thread, asker)) throw new Error(`${to.name} waits for your answer, so it cannot take a message. What you say at the end of this turn goes to it.`);
     const budget = this.budgets.get(asker.id) ?? { left: MESSAGE_LIMIT };
     if (budget.left <= 0) throw new Error(`Lanes may send each other ${MESSAGE_LIMIT} messages for one prompt of the user, and they have. End your turn and tell the user how things stand.`);
+    return { from, to, budget };
+  }
+
+  /** Sends a message for a lane's agent, and says what happens now. Throws as `check` does. */
+  send(asker: AgentSession, name: string, message: string): string {
+    const { from, to, budget } = this.check(asker, name, message);
     budget.left--;
     // A lane that has to ask the user cannot get around it through one that need not.
     this.ask(asker, to.thread, to.name, { thread: asker.id, lane: from.name, mode: asker.rights.peek() }, asker.limit.peek(), budget, [{ type: "text", text: message }]);

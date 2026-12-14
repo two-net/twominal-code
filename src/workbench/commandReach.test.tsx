@@ -80,6 +80,15 @@ it("has every command in the palette, or a reason why not", () => {
   expect(known.filter((one) => !hidden.some(({ id }) => matches(id)(one)))).toEqual([]);
 });
 
+it("leaves what answers for the user to the user (SEC-1)", () => {
+  expect(titledCommands().flatMap(({ id, userOnly }) => (userOnly ? [id] : [])).sort()).toEqual([
+    "twominal.agents.allowForTurn",
+    "twominal.agents.allowOnce",
+    "twominal.agents.setMode",
+    "workbench.action.acceptSelectedQuickOpenItem",
+  ]);
+});
+
 it("calls no two of them the same", () => {
   const labels = new Map<string, string[]>();
   const add = (id: string, label: string) => labels.set(label, [...(labels.get(label) ?? []), id]);

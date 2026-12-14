@@ -98,7 +98,7 @@ describe("what an operation touches", () => {
     expect(await real("a", { ...boundary, realPaths: () => Promise.reject(new Error("no")) })).toMatchObject({ outside: true });
   });
 
-  it.each([".git/config", "sub/.git/hooks/x", ".VSCode/settings.json", ".mcp.json", ".claude/settings.json", "x.code-workspace", ".github/workflows/ci.yml"])("guards %s", async (path) => {
+  it.each([".git/config", "sub/.git/hooks/x", ".VSCode/settings.json", ".mcp.json", ".claude/settings.json", "x.code-workspace", ".github/workflows/ci.yml", "Library/Application Support/com.twominal.code/User/settings.json"])("guards %s", async (path) => {
     expect((await resolveTargets([path], boundary))[0].guarded).toBe(true);
   });
 

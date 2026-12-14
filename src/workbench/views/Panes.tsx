@@ -5,7 +5,7 @@ import type { Signal } from "@preact/signals";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import type { ComponentChildren } from "preact";
 import { useLayoutEffect, useRef } from "preact/hooks";
-import { executeCommand } from "../commands";
+import { followCommandLink } from "../commands";
 import { Sash } from "../layout/Sash";
 import { holds, menusVersion } from "../menus";
 import { showContextMenu } from "../ui/contextMenu";
@@ -26,7 +26,7 @@ export interface OwnPane {
 
 function follow(target: string): void {
   const command = commandOfLink(target);
-  if (command) void executeCommand(command.id, ...command.args);
+  if (command) followCommandLink(command);
   else if (/^https?:/i.test(target)) void openUrl(target);
 }
 

@@ -60,7 +60,7 @@ export class LaneTools {
       title: "Lanes of Twominal Code",
       version: this.version,
       list: () => (this.harness.laneOf(thread) ? TOOLS : []),
-      call: (name, input) => [{ type: "text", text: name === "list_lanes" ? this.list(thread) : this.send(thread, input) }],
+      call: async (name, input, signal) => [{ type: "text", text: name === "list_lanes" ? this.list(thread) : await this.send(thread, name, input, signal) }],
     });
     let was: boolean | undefined;
     const stop = effect(() => {
@@ -77,9 +77,16 @@ export class LaneTools {
     };
   }
 
-  private send(thread: AgentSession, { lane, message }: Record<string, unknown>): string {
+  /** Another agent acts on it, so the user decides, also if this one did not ask (SEC-1). */
+  private send(thread: AgentSession, tool: string, input: Record<string, unknown>, signal: AbortSignal): Promise<string> {
+    const { lane, message } = input;
     if (typeof lane !== "string" || typeof message !== "string") throw new Error("This needs the name of a lane and a message.");
-    return this.messages.send(thread, lane, message);
+    // What cannot be sent is not worth a question.
+    const { to } = this.messages.check(thread, lane, message);
+    return thread.useTool(tool, input, signal, {
+      request: () => ({ title: `Send a message to ${to.name}`, targets: [], text: message }),
+      use: () => this.messages.send(thread, lane, message),
+    });
   }
 
   private list(thread: AgentSession): string {

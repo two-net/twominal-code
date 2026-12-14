@@ -74,6 +74,12 @@ export interface AgentServices {
   ownAgentName?(agentId: string): string | undefined;
 }
 
+/** How an agent uses a tool of this app: what to ask the user, if the agent did not, and then what to do. */
+export interface OwnToolUse<T> {
+  request(signal: AbortSignal): Promise<{ title: string; targets: Target[]; text: string }> | { title: string; targets: Target[]; text: string };
+  use(signal: AbortSignal): Promise<T> | T;
+}
+
 /** Opens the conversation with it. */
 export type OwnAgent = (requests: AgentRequests, onEvent: (sessionId: string, event: SessionEvent) => void) => Promise<{ connection: AgentConnection; close(): void }>;
 
@@ -1248,11 +1254,33 @@ export class AgentSession {
     if (!extensionTools?.tools.peek().length) return undefined;
     return serveExtensionTools(extensionTools, version, (tool, input, signal) => {
       if (this.run !== run) throw new Error("The session has ended.");
-      return this.useTool(extensionTools, tool, input, signal);
+      return this.useExtensionTool(extensionTools, tool, input, signal);
     });
   }
 
-  private async useTool(tools: ExtensionTools, { name, title, from }: ExtensionTool, input: object, signal: AbortSignal): Promise<ToolAnswer> {
+  private useExtensionTool(tools: ExtensionTools, { name, title, from }: ExtensionTool, input: object, signal: AbortSignal): Promise<ToolAnswer> {
+    return this.useTool(name, input, signal, {
+      request: async (stopped) => {
+        const { confirm, message } = await tools.preview(name, input, stopped);
+        const words = confirm ? [confirm.title, confirm.message] : [message];
+        const { targets } = await operationOf({ id: "", title, kind: "other", status: "pending", content: [], locations: [], rawInput: input }, this.boundary());
+        return { title: `${title} (${from})`, targets, text: words.filter(Boolean).join("\n\n") };
+      },
+      use: async (stopped) => {
+        this.acted = true;
+        // It may change files.
+        await this.recorder.ready();
+        return tools.use(name, input, stopped);
+      },
+    });
+  }
+
+  /**
+   * Has the agent use a tool that this app has for it. Most agents ask before
+   * they do; for one that did not ask about this very use, this does, with
+   * what `request` says (SEC-1).
+   */
+  async useTool<T>(name: string, input: object, signal: AbortSignal, { request, use }: OwnToolUse<T>): Promise<T> {
     const running = new AbortController();
     const stop = () => running.abort();
     if (signal.aborted) stop();
@@ -1263,16 +1291,10 @@ export class AgentSession {
       if (asked >= 0) {
         this.allowedTools.splice(asked, 1);
       } else {
-        const { confirm, message } = await tools.preview(name, input, running.signal);
-        const words = confirm ? [confirm.title, confirm.message] : [message];
-        const { targets } = await operationOf({ id: "", title, kind: "other", status: "pending", content: [], locations: [], rawInput: input }, this.boundary());
-        const text = words.filter(Boolean).join("\n\n");
-        await this.demand({ kind: "other", title: `${title} (${from})`, targets, input }, text ? [{ type: "content", part: { type: "text", text } }] : [], running.signal);
+        const { title, targets, text } = await request(running.signal);
+        await this.demand({ kind: "other", title, targets, input }, text ? [{ type: "content", part: { type: "text", text } }] : [], running.signal);
       }
-      this.acted = true;
-      // It may change files.
-      await this.recorder.ready();
-      return await tools.use(name, input, running.signal);
+      return await use(running.signal);
     } finally {
       this.toolRuns.delete(running);
       signal.removeEventListener("abort", stop);

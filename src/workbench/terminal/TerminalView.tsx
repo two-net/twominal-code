@@ -144,6 +144,7 @@ function TerminalTabs() {
             ref={terminalRows.row(instance)}
             role="listitem"
             tabIndex={0}
+            aria-current={instance === active}
             class={`terminal-tab${instance === active ? " active" : ""}`}
             title={instance.title.value}
             onClick={() => {

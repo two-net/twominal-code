@@ -82,7 +82,7 @@ registerSettings([
   {
     key: "workbench.editor.decorations.badges",
     type: "boolean",
-    default: false,
+    default: true,
     description: "Controls whether editor file decorations should use badges.",
     category: "Workbench › Editor Management",
   },

@@ -241,6 +241,7 @@ function SettingItem({ setting, target, language }: { setting: SettingSchema; ta
           <span class="setting-category">{category}: </span>
           <span class="setting-name">{title}</span>
         </span>
+        {isSet && <span class="setting-note setting-modified">Modified</span>}
         {setting.requiresRestart && <span class="setting-note">Requires restart</span>}
         {setting.deprecated && <span class="setting-note">Deprecated</span>}
         {elsewhere.length > 0 && <span class="setting-note">{isSet ? "Also modified in" : "Modified in"}: {elsewhere.join(", ")}</span>}

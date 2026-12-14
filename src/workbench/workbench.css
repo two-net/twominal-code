@@ -650,6 +650,12 @@ body.sash-dragging-horizontal * {
   text-decoration: underline;
 }
 
+/* Within a text, a link is told by more than its colour. Markdown links have no address of their own. */
+a[data-href],
+:is(p, .view-empty, .problems-empty, .setting-description, .setting-checkbox, .setting-enum-description, .agent-note) .link-button {
+  text-decoration: underline;
+}
+
 .input,
 .select {
   font: inherit;
@@ -1481,13 +1487,18 @@ kbd {
   color: var(--wb-fg);
 }
 
-.editor-group.active .tab.active::before {
+.tab.active::before {
   content: "";
   position: absolute;
   inset: 0 0 auto 0;
+  height: 1px;
+  background: var(--wb-fg-muted);
+  transform-origin: left;
+}
+
+.editor-group.active .tab.active::before {
   height: 2px;
   background: var(--wb-accent);
-  transform-origin: left;
 }
 
 .tab.preview .tab-label {
@@ -3442,6 +3453,7 @@ button:is(.notebook-diff-same, .notebook-diff-part):hover {
 
 .terminal-tab.active {
   background: var(--wb-list-inactive);
+  box-shadow: inset 2px 0 var(--wb-accent);
 }
 
 .terminal-view:focus-within .terminal-tab.active {
@@ -3833,6 +3845,21 @@ button:is(.notebook-diff-same, .notebook-diff-part):hover {
 
 .monaco-editor .dirty-diff-modified {
   border-left-color: var(--wb-gutter-modified);
+}
+
+/* Stripes, so that changed lines are told from new ones without the colours. */
+.monaco-editor .dirty-diff-pattern {
+  border-left-style: none;
+  background-image: linear-gradient(-45deg, var(--dirty-diff-stripe) 25%, transparent 25% 50%, var(--dirty-diff-stripe) 50% 75%, transparent 75%);
+  background-size: 4px 4px;
+}
+
+.monaco-editor .dirty-diff-pattern.dirty-diff-added {
+  --dirty-diff-stripe: var(--wb-gutter-added);
+}
+
+.monaco-editor .dirty-diff-pattern.dirty-diff-modified {
+  --dirty-diff-stripe: var(--wb-gutter-modified);
 }
 
 .monaco-editor .dirty-diff-added,
@@ -4564,6 +4591,11 @@ body.debugging .statusbar {
   color: var(--wb-debug-breakpoint-disabled);
 }
 
+/* The font has the same signs for what is on and what is off. Those that are off are cut through. */
+:is(.debug-bp-icon, .debug-glyph).debug-disabled:not(.debug-top-stack-frame, .debug-focused-stack-frame) {
+  mask-image: linear-gradient(135deg, #000 0 43%, transparent 43% 57%, #000 57%);
+}
+
 .debug-bp-dir {
   flex: 1 1 auto;
   overflow: hidden;
@@ -4621,8 +4653,11 @@ body.debugging .statusbar {
   color: var(--wb-debug-stackframe);
 }
 
+/* Where a caller is, not where the program stopped: the same arrow, but hollow. */
 .monaco-editor .debug-glyph.debug-focused-stack-frame {
   color: var(--wb-debug-stackframe-focused);
+  -webkit-text-fill-color: transparent;
+  -webkit-text-stroke: 1px var(--wb-debug-stackframe-focused);
 }
 
 /* A breakpoint on the stopped line: Monaco joins both glyphs into one element,
@@ -4637,12 +4672,15 @@ body.debugging .statusbar {
   align-items: center;
   justify-content: center;
   color: var(--wb-debug-breakpoint);
+  -webkit-text-fill-color: currentcolor;
+  -webkit-text-stroke: 0;
 }
 
 .monaco-editor .debug-glyph[class*="codicon-debug-breakpoint"].debug-disabled.debug-top-stack-frame::after,
 .monaco-editor .debug-glyph[class*="codicon-debug-breakpoint"].debug-unverified.debug-top-stack-frame::after,
 .monaco-editor .debug-glyph[class*="codicon-debug-breakpoint"].debug-disabled.debug-focused-stack-frame::after,
 .monaco-editor .debug-glyph[class*="codicon-debug-breakpoint"].debug-unverified.debug-focused-stack-frame::after {
+  content: "\ec07";
   color: var(--wb-debug-breakpoint-disabled);
 }
 
@@ -5073,8 +5111,9 @@ body.debugging .statusbar {
   background: repeating-linear-gradient(45deg, var(--wb-test-passed) 0 3px, var(--wb-test-failed) 3px 6px);
 }
 
+/* A broken line, as what ran has a whole one. */
 .monaco-editor .testing-coverage-uncovered {
-  background: var(--wb-test-failed);
+  background: repeating-linear-gradient(var(--wb-test-failed) 0 3px, transparent 3px 6px);
 }
 
 .monaco-editor .testing-line-uncovered {
@@ -5190,6 +5229,10 @@ body.repl-nowrap .repl-text {
   flex: none;
   width: 16px;
   color: var(--wb-fg-muted);
+}
+
+.repl-error-marker {
+  color: var(--wb-error);
 }
 
 .repl-input {

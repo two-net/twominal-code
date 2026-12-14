@@ -126,6 +126,20 @@ function registerScmSettings(): void {
       description: "Controls the visibility of the Source Control diff decorator in the gutter.",
       category: "Features › SCM",
     },
+    {
+      key: "scm.diffDecorationsGutterPattern",
+      type: "object",
+      default: { added: false, modified: true },
+      json: {
+        properties: {
+          added: { type: "boolean", description: "Use pattern for the diff decorations in gutter for added lines." },
+          modified: { type: "boolean", description: "Use pattern for the diff decorations in gutter for modified lines." },
+        },
+        additionalProperties: false,
+      },
+      description: "Controls whether a pattern is used for the diff decorations in gutter. It tells added lines from modified ones without their colours.",
+      category: "Features › SCM",
+    },
   ]);
 }
 

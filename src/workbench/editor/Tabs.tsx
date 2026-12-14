@@ -50,13 +50,14 @@ function descriptions(entries: readonly EditorEntry[]): Map<EditorEntry, string>
   return result;
 }
 
-function tabTooltip(entry: EditorEntry): string {
+function tabTooltip(entry: EditorEntry, state?: string): string {
   const path = inputPath(entry.input);
   const file = inputFile(entry.input);
   let text = path ? tildify(path) : inputName(entry.input);
   if (file?.orphaned.value) text += " • Deleted";
   else if (file?.readonly.value) text += " • Read-only";
   if (isDirty(entry.input)) text += " • Unsaved";
+  if (state) text += ` • ${state}`;
   return text;
 }
 
@@ -188,7 +189,7 @@ export function Tabs({ group }: { group: EditorGroup }) {
           // Git colours on file tabs (workbench.editor.decorations.*), not on diffs.
           const decoration = path && (entry.input.kind === "text" || entry.input.kind === "custom") ? fileDecoration(path) : undefined;
           const decoColor = decoration?.color && settingValue("workbench.editor.decorations.colors", true) ? decoration.color : undefined;
-          const decoLetter = decoration?.letter && settingValue("workbench.editor.decorations.badges", false) ? decoration.letter : undefined;
+          const decoLetter = decoration?.letter && settingValue("workbench.editor.decorations.badges", true) ? decoration.letter : undefined;
           const icon =
             entry.input.kind === "diff" ? "diff" : entry.input.kind === "image" ? "file-media" : entry.input.kind === "custom" ? entry.input.icon : { path: path ?? name };
           return (
@@ -198,7 +199,7 @@ export function Tabs({ group }: { group: EditorGroup }) {
               role="tab"
               tabIndex={entry === active ? 0 : -1}
               aria-selected={entry === active}
-              title={tabTooltip(entry)}
+              title={tabTooltip(entry, decoration?.tooltip)}
               draggable
               onMouseDown={(e) => {
                 if (e.button === 1) e.preventDefault();

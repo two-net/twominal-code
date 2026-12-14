@@ -170,12 +170,13 @@ class TrackedFile {
   }
 }
 
-function decoration(change: DirtyChange, mode: string): monaco.editor.IModelDeltaDecoration {
+export function decoration(change: DirtyChange, mode: string): monaco.editor.IModelDeltaDecoration {
   const line = Math.max(1, change.startLine);
   const gutter = mode === "all" || mode === "gutter";
   const overview = mode === "all" || mode === "overview";
   const minimap = mode === "all" || mode === "minimap";
-  const className = change.kind === "deleted" ? (change.startLine === 0 ? "dirty-diff-deleted top" : "dirty-diff-deleted") : `dirty-diff-${change.kind}`;
+  const pattern = settingValue<Partial<Record<string, boolean>>>("scm.diffDecorationsGutterPattern", { modified: true })[change.kind];
+  const className = change.kind === "deleted" ? (change.startLine === 0 ? "dirty-diff-deleted top" : "dirty-diff-deleted") : `dirty-diff-${change.kind}${pattern ? " dirty-diff-pattern" : ""}`;
   return {
     range: new monaco.Range(line, 1, Math.max(line, change.endLine), 1),
     options: {

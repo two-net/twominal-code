@@ -29,7 +29,9 @@ function Item({ item }: { item: ReplItem }) {
   return (
     <div class={className} style={indent}>
       {item.kind === "input" && <Codicon name="chevron-right" class="repl-marker" />}
-      {(item.kind === "result" || item.kind === "error") && <Codicon name="chevron-left" class="repl-marker" />}
+      {item.kind === "output" && item.category === "stderr" && <Codicon name="error" class="repl-marker repl-error-marker" aria-label="Error output" />}
+      {item.kind === "result" && <Codicon name="chevron-left" class="repl-marker" />}
+      {item.kind === "error" && <Codicon name="error" class="repl-marker repl-error-marker" aria-label="Error" />}
       <span class="repl-text">{item.text}</span>
     </div>
   );

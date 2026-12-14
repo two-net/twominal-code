@@ -71,6 +71,7 @@ function frameDecorations(model: monaco.editor.ITextModel): monaco.editor.IModel
   const top = thread.frames.peek()[0];
   const isHere = (one: typeof top) => !!one && sourceUri(thread.session, one.source)?.toString() === model.uri.toString();
   const out: monaco.editor.IModelDeltaDecoration[] = [];
+  // Monaco's font has the same arrow for both. The one of a caller is hollow.
   const add = (line: number, kind: "top" | "focused") => {
     const l = Math.min(Math.max(1, line), model.getLineCount());
     out.push({

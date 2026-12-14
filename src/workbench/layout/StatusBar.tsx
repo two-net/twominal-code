@@ -8,7 +8,14 @@ import { Codicon } from "../ui/labels";
 import { notificationCenterVisible } from "../notifications/NotificationToasts";
 
 function Item({ item }: { item: StatusbarItem }) {
-  const content = <IconLabel text={item.text} />;
+  // Not by its colour alone.
+  const sign = (item.kind === "warning" || item.kind === "error") && !item.text.includes("$(") ? item.kind : undefined;
+  const content = (
+    <>
+      {sign && <Codicon name={sign} />}
+      <IconLabel text={item.text} />
+    </>
+  );
   const cls = `statusbar-item${item.kind && item.kind !== "standard" ? ` ${item.kind}` : ""}`;
   const color = typeof item.color === "object" ? themeColor(item.color.id) : item.color;
   const style = color ? { color } : undefined;

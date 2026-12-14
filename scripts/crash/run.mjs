@@ -60,7 +60,15 @@ async function answer() {
 /** How many times the page has done it. It writes this while it is read here. */
 const count = () => Number(/^(\d+) $/.exec(read(progress))?.[1] ?? 0);
 const backupFolder = () => join(data, "backups", storageId(project));
-const hasBackup = () => existsSync(backupFolder()) && readdirSync(backupFolder()).some((name) => /^[0-9a-f]{16}$/.test(name));
+/** The app may take the folder away while it is looked at: there is none then. */
+function hasBackup() {
+  try {
+    return readdirSync(backupFolder()).some((name) => /^[0-9a-f]{16}$/.test(name));
+  } catch (error) {
+    if (error.code === "ENOENT") return false;
+    throw error;
+  }
+}
 /** What the page finds after a start. */
 async function look(how) {
   await launch("look", how);

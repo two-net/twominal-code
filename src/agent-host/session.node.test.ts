@@ -82,6 +82,87 @@ describe("a session", () => {
   });
 });
 
+describe("a workspace that is not trusted (SEC-2)", () => {
+  /** As if there were a way to keep the scripted agent from what the folder sets up. */
+  async function kept(host: ReturnType<typeof newHost>) {
+    const plan = await host.catalog.launchPlan("scripted");
+    return vi.spyOn(host.catalog, "launchPlan").mockImplementation(async (_id, untrusted) => (untrusted ? { ...plan, meta: { only: "user" } } : plan));
+  }
+
+  it("starts in Ask, has no Bypass, and tells the agent to leave the folder's settings alone", async () => {
+    play.trusted = false;
+    const host = newHost();
+    const launchPlan = await kept(host);
+    const thread = host.create("scripted", work);
+    thread.setMode("bypass");
+    expect(thread.mode.value).toBe("ask");
+    await prompt(thread, "setup");
+    expect(said(thread)).toBe('setup: {"only":"user"}\n');
+    expect(launchPlan).toHaveBeenLastCalledWith("scripted", [work]);
+    expect(play.asked).toEqual([]);
+    // Also when it goes on with an earlier session.
+    await thread.restart();
+    await prompt(thread, "setup");
+    expect(said(thread)).toBe('setup: {"only":"user"}\n'.repeat(2));
+    // And where nobody is there to be asked.
+    const session = host.assist("scripted", work);
+    await session.ask({ path: join(work, "a.txt"), uri: "file:///a.txt", name: "a.txt", language: "", text: "", start: 1, end: 1 }, "setup");
+    expect(session.status.value).toBe("idle");
+    expect(launchPlan).toHaveBeenLastCalledWith("scripted", [work]);
+    session.close();
+  });
+
+  it("tells it nothing in a trusted one", async () => {
+    const host = newHost();
+    await kept(host);
+    const thread = host.create("scripted", work);
+    await prompt(thread, "setup");
+    expect(said(thread)).toBe("setup: null\n");
+  });
+
+  it("asks before it starts an agent that may follow the folder, however it starts", async () => {
+    Object.assign(play, { trusted: false, startUntrusted: false });
+    const host = newHost();
+    const thread = host.create("scripted", work);
+    await thread.start();
+    expect(thread.problem.value?.message).toBe("Scripted was not started, because this workspace is not trusted.");
+    const session = host.assist("scripted", work);
+    await session.start();
+    expect(session.problem.value?.message).toContain("was not started");
+    const nobody = new AbortController().signal;
+    await expect(host.models.ask({ id: "scripted", name: "Scripted" }, work, { messages: [{ from: "user", parts: [{ type: "text", text: "say hi" }] }], tools: [] }, () => undefined, nobody)).rejects.toThrow("was not started");
+    await expect(host.listSessions("scripted", work)).rejects.toThrow("was not started");
+    await expect(host.signIn("scripted", work, async () => undefined)).rejects.toThrow("was not started");
+    expect(play.asked).toEqual(Array(5).fill("scripted"));
+    expect(processes.size).toBe(0);
+    play.startUntrusted = true;
+    await thread.start();
+    expect(thread.status.value).toBe("idle");
+  });
+
+  it("ends the agents when the trust ends, and what was allowed", async () => {
+    const host = newHost();
+    const [one, two] = [host.create("scripted", work), host.create("scripted", work)];
+    one.setMode("bypass");
+    two.setMode("acceptEdits");
+    const session = host.assist("scripted", work);
+    await Promise.all([prompt(one, "say hello"), session.start()]);
+    expect(processes.size).toBe(2);
+    play.trusted = false;
+    host.trustEnded();
+    expect([one.mode.value, two.mode.value]).toEqual(["ask", "ask"]);
+    expect(of(one, "notice").at(-1)).toMatchObject({ level: "warning", text: expect.stringContaining("not trusted any more") });
+    expect(entries(two)).toEqual([]);
+    expect(session.problem.value?.message).toContain("not trusted any more");
+    await vi.waitFor(() => expect(processes.size).toBe(0));
+    // It goes on, as one that started there.
+    await prompt(one, "say again");
+    expect(said(one)).toBe("helloagain");
+    expect(play.asked).toEqual(["scripted"]);
+    session.close();
+  });
+});
+
 describe("permissions", () => {
   it("shows an edit with its diff, and writes it when allowed", async () => {
     const thread = newHost().create("scripted", work);

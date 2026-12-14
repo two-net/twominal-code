@@ -72,6 +72,41 @@ describe("the catalog", () => {
     expect(await catalog.launchPlan("antigravity-acp")).toMatchObject({ args: ["acp"], askModes: ["default", "plan"], setting: "toolPermission" });
   });
 
+  it("keeps an agent from what a folder that is not trusted sets up for it (SEC-2)", async () => {
+    const folder = ["/work/app"];
+    const claude = await catalog.launchPlan("claude-acp", folder);
+    expect(claude.meta).toEqual({ claudeCode: { options: { settingSources: ["user"] } } });
+    expect(claude.heedsFolder).toBeUndefined();
+    // Whatever the user says there about this folder, and not what they say about anything else.
+    catalog.setSettings({ "codex-acp": { env: { CODEX_CONFIG: JSON.stringify({ model: "m", "projects./work.trust_level": "trusted", projects: { "/work/app": { trust_level: "trusted" } } }) } } });
+    const codex = await catalog.launchPlan("codex-acp", folder);
+    expect(JSON.parse(codex.env.CODEX_CONFIG)).toEqual({
+      model: "m",
+      projects: { "/work/app": { trust_level: "trusted" } },
+      "projects./work/app.trust_level": "untrusted",
+      "projects./work.trust_level": "untrusted",
+      "projects./.trust_level": "untrusted",
+    });
+    expect(codex.heedsFolder).toBeUndefined();
+    ipc.agentsInstalled.mockResolvedValue([installed("gemini", "1", { command: "/usr/bin/node", args: ["/a/gemini.js", "--acp"], env: {} })]);
+    await catalog.loadInstalled();
+    catalog.setSettings({ gemini: { env: { GEMINI_CLI_TRUST_WORKSPACE: "true" } } });
+    expect(await catalog.launchPlan("gemini", folder)).toMatchObject({ env: { GEMINI_CLI_TRUST_WORKSPACE: "false" } });
+  });
+
+  it("knows which agents it cannot keep from that", async () => {
+    catalog.setSettings({ mine: { command: "/bin/mine" }, "claude-acp": { command: "/bin/other" } });
+    for (const id of ["mine", "grok-build", "claude-acp"]) expect((await catalog.launchPlan(id, ["/work"])).heedsFolder, id).toBe(true);
+  });
+
+  it("changes nothing in a folder that is trusted", async () => {
+    catalog.setSettings({ mine: { command: "/bin/mine" } });
+    for (const id of ["mine", "grok-build", "claude-acp", "codex-acp"]) {
+      const plan = await catalog.launchPlan(id);
+      expect([plan.meta, plan.heedsFolder, plan.env.CODEX_CONFIG], id).toEqual([undefined, undefined, undefined]);
+    }
+  });
+
   it("says what to install", async () => {
     await expect(catalog.launchPlan("gemini")).rejects.toMatchObject({ problem: { kind: "install", advice: "Install it on the Agents page." } });
     await expect(catalog.launchPlan("gone")).rejects.toMatchObject({ problem: { kind: "install" } });

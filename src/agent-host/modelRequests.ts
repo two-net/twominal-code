@@ -179,7 +179,9 @@ class ModelAgent {
   }
 
   private async start(): Promise<void> {
-    this.plan = await this.services.launchPlan(this.agent.id);
+    this.plan = await this.services.launchPlan(this.agent.id, this.folder);
+    // Ended while the user was asked, or with the workspace's trust.
+    if (this.run.stopping) throw new RequestStopped();
     this.run.connection = await openConnection(
       this.run,
       this.plan,
@@ -250,7 +252,7 @@ class ModelAgent {
         conversation.server = await serveTools({ name: REQUEST_SERVER, title: "Tools of the program that asks", version: this.services.version, list: () => tools, call: (name, input, signal) => conversation.call(name, input, signal) });
       }
       // Without the user's tool servers: they would take time to start, and are refused anyway.
-      const { sessionId, options } = await connection.newSession({ cwd: this.folder, additionalDirectories: this.services.roots().filter((root) => root !== this.folder), toolServers: conversation.server ? [conversation.server.server] : [] });
+      const { sessionId, options } = await connection.newSession({ cwd: this.folder, additionalDirectories: this.services.roots().filter((root) => root !== this.folder), toolServers: conversation.server ? [conversation.server.server] : [], ...(this.plan?.meta ? { meta: this.plan.meta } : {}) });
       conversation.sessionId = sessionId;
       await this.holdAskMode(conversation, options);
       connection.prompt(sessionId, promptOf(question, connection.capabilities.images));

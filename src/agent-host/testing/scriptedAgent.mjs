@@ -12,7 +12,7 @@
 // read PATH · run COMMAND · sneak-run COMMAND · told COMMAND (that it ran itself) ·
 // touched PATH · changed PATH TEXT (both without asking) · replace PATH OLD=>NEW ·
 // edit PATH TEXT · delete PATH · move PATH TO (these three ask, and then use tools of its own) · plan · usage · choose · mode NAME · context (tells what went along) · heard (tells the whole message) · vendor · flood COUNT · stream SECONDS (an answer as it comes from a model) · wait MILLISECONDS · deaf · crash ·
-// lanes · tell LANE TEXT (these two use the lane tools of the app, and ask) · tools (names those it has) ·
+// setup (tells what its session was opened with beside the protocol) · lanes · tell LANE TEXT (these two use the lane tools of the app, and ask) · tools (names those it has) ·
 // use SERVER TOOL JSON (asks, and then uses a tool of a server of the app) · sneak-use SERVER TOOL JSON · offered SERVER (names its tools) ·
 // play FILE (does the steps in a file of the workspace; one digit alone
 // plays the file of that name)
@@ -274,6 +274,9 @@ async function turn(session, text, client) {
           ])}\n`,
         );
         await done(toolCallId);
+        break;
+      case "setup":
+        await say(`setup: ${JSON.stringify(session.setup?._meta ?? null)}\n`);
         break;
       case "mode":
         session.mode = rest;

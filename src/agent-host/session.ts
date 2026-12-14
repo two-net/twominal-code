@@ -48,13 +48,16 @@ export interface AgentServices {
   home?: string;
   /** The workspace's folders. */
   roots(): readonly string[];
-  launchPlan(agentId: string): Promise<LaunchPlan>;
+  /** How to start an agent in a folder. Rejects if the user does not want it started there. */
+  launchPlan(agentId: string, cwd: string): Promise<LaunchPlan>;
   /** The version an agent can be updated to, if it is not the newest. */
   updateOf(agentId: string): string | undefined;
   /** The user's tool (MCP) servers for a workspace folder. `place` is where the agent works: the folder, or the same folder in a worktree. `skipped` says which are left out, and why. */
   toolServers(folder: string, place: string): Promise<{ servers: ToolServer[]; skipped: string[] }>;
-  /** Whether Bypass may be chosen here: only in a trusted workspace (SEC-2). */
-  bypassAllowed(): boolean;
+  /** Whether the user trusts the workspace. Only then may Bypass be chosen, and may agents follow what its folders set up for them (SEC-2). */
+  trusted(): boolean;
+  /** Asks whether an agent may start in a workspace that is not trusted although it may follow what its folders set up for it. */
+  allowUntrusted(agentId: string, name: string): Promise<boolean>;
   /** The Git program, for finding what commands change. Undefined if there is none or the user does not want it used. */
   git(): Promise<string | undefined>;
   runInTerminal: RunInTerminal;
@@ -398,7 +401,7 @@ export class AgentSession {
       if (run.stopping) close();
       return connection;
     }
-    const plan = await this.services.launchPlan(this.agentId);
+    const plan = await this.services.launchPlan(this.agentId, this.folder);
     this.plan = plan;
     if (this.run !== run) return undefined;
     return openConnection(run, plan, this.folder, this.services, this.agentName, this.requests(run), onEvent, (code, signal) => this.onExit(run, code, signal));
@@ -443,6 +446,7 @@ export class AgentSession {
       cwd: this.folder,
       additionalDirectories: this.roots().filter((root) => root !== this.folder),
       toolServers,
+      ...(this.plan?.meta ? { meta: this.plan.meta } : {}),
     };
     // An agent does not keep a session in which nothing was said.
     const begun = this.meta.imported || this.transcript.items.some((item) => item.entry.peek().type === "user");
@@ -491,6 +495,17 @@ export class AgentSession {
     this.leaves.fire({ inTurn: wasBusy });
     if (wasBusy) this.turnEnded("cancelled");
     this.lookAgain();
+  }
+
+  /**
+   * The workspace is not trusted any more. What was allowed here ends, and so
+   * does the agent: it was started with what the folder sets up for it (SEC-2).
+   */
+  trustEnded(): void {
+    this.setMode("ask");
+    if (!this.run) return;
+    this.stop();
+    this.transcript.notice("warning", `This workspace is not trusted any more, so ${this.agentName} was stopped. With your next message it starts again, in Restricted Mode.`);
   }
 
   async restart(): Promise<void> {
@@ -995,7 +1010,7 @@ export class AgentSession {
   // ---- Permissions ----
 
   setMode(mode: PermissionMode): void {
-    if (mode === this.mode.peek() || (mode === "bypass" && !this.services.bypassAllowed())) return;
+    if (mode === this.mode.peek() || (mode === "bypass" && !this.services.trusted())) return;
     this.mode.value = mode;
     const label = PERMISSION_MODES.find((m) => m.id === mode)?.label ?? mode;
     if (this.transcript.items.length) this.transcript.notice("info", `Permission mode: ${label}`);

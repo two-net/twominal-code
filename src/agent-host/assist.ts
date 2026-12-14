@@ -12,7 +12,7 @@ import { answerIn, promptFor, withDiff, withPart, type Part } from "./assistText
 import type { LaunchPlan } from "./catalog";
 import { changesFiles, operationOf, resolveTargets, type Boundary, type Operation } from "./operations";
 import { choicesOf } from "./permissions";
-import { endedProblem, problemOf, type Problem } from "./problems";
+import { endedProblem, ProblemError, problemOf, type Problem } from "./problems";
 import { askingMode } from "./profiles";
 import type { AgentRequests, ConfigOption, SessionEvent, StopReason } from "./protocol/types";
 import { onlyReads, readInside } from "./readOnly";
@@ -88,13 +88,13 @@ export class AssistSession {
     this.modeResets = 0;
     this.transcript = new Transcript();
     try {
-      this.plan = await this.services.launchPlan(this.agentId);
+      this.plan = await this.services.launchPlan(this.agentId, this.folder);
       if (this.run !== run) return;
       const connection = await openConnection(run, this.plan, this.folder, this.services, this.agentName, this.answers(run), (id, event) => this.onEvent(run, id, event), (code, signal) => this.onExit(run, code, signal));
       if (this.run !== run) return;
       run.connection = connection;
       // Without the user's tool servers: they would take time to start, and are refused anyway.
-      const opened = await connection.newSession({ cwd: this.folder, additionalDirectories: this.services.roots().filter((root) => root !== this.folder), toolServers: [] });
+      const opened = await connection.newSession({ cwd: this.folder, additionalDirectories: this.services.roots().filter((root) => root !== this.folder), toolServers: [], ...(this.plan.meta ? { meta: this.plan.meta } : {}) });
       if (this.run !== run) return;
       run.sessionId = opened.sessionId;
       run.opened = true;
@@ -209,6 +209,11 @@ export class AssistSession {
       this.end(run);
       this.status.value = "stopped";
     }, CANCEL_LIMIT);
+  }
+
+  /** The workspace is not trusted any more: the agent goes, and starts anew with the next request (SEC-2). */
+  trustEnded(): void {
+    if (this.run) this.fail(this.run, new ProblemError({ kind: "failed", message: `This workspace is not trusted any more, so ${this.agentName} was stopped.`, advice: "Ask again to start it in Restricted Mode." }));
   }
 
   /** Ends the agent: the user is done. */

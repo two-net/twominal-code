@@ -129,7 +129,7 @@ export async function withAgent<T>(
     releaseTerminal: no,
   };
   try {
-    const plan = await services.launchPlan(agent.id);
+    const plan = await services.launchPlan(agent.id, cwd);
     const connection = await openConnection(run, plan, cwd, services, agent.name, requests, () => undefined, () => undefined);
     return await work(connection, plan);
   } finally {

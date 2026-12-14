@@ -49,6 +49,10 @@ export interface LaunchPlan {
   asks: boolean;
   /** Its own setting that can let it act without asking all the same. */
   setting?: string;
+  /** To send along when a session is opened. */
+  meta?: Readonly<Record<string, unknown>>;
+  /** It may follow what an untrusted folder sets up for it, and there is no known way to keep it from that. */
+  heedsFolder?: true;
 }
 
 export function readSettings(value: unknown): Record<string, AgentSetting> {
@@ -187,7 +191,8 @@ export class Catalog {
     await this.loadInstalled();
   }
 
-  async launchPlan(id: string): Promise<LaunchPlan> {
+  /** `untrusted` are the folders it works in, if the user does not trust them (SEC-2). */
+  async launchPlan(id: string, untrusted?: readonly string[]): Promise<LaunchPlan> {
     const entry = this.entry(id);
     const setting = entry?.setting;
     const env: Record<string, string> = {};
@@ -195,7 +200,7 @@ export class Catalog {
     const args = await Promise.all((setting?.args ?? []).map((arg) => this.resolve(arg)));
     const askMode = setting?.askMode;
     if (setting?.command) {
-      return { command: await this.resolve(setting.command), args, env, askModes: askMode ? [askMode] : [], asks: false };
+      return { command: await this.resolve(setting.command), args, env, askModes: askMode ? [askMode] : [], asks: false, ...(untrusted ? { heedsFolder: true } : {}) };
     }
     const name = entry?.name ?? id;
     if (!entry?.installed) {
@@ -210,14 +215,18 @@ export class Catalog {
       );
     }
     const asking = ASKING[id];
+    // The user's variables win, also over the ones that make it ask.
+    const usual = { ...launch.env, ...asking?.env, ...env };
+    const apart = untrusted && asking?.untrusted?.(untrusted, usual);
     return {
       command: launch.command,
       args: [...insertArgs(launch, asking?.args ?? []), ...args],
-      // The user's variables win, also over the ones that make it ask.
-      env: { ...launch.env, ...asking?.env, ...env },
+      env: { ...usual, ...apart?.env },
       askModes: askMode ? [askMode] : (asking?.modes ?? []),
       asks: asking?.args !== undefined || asking?.env !== undefined,
       ...(asking?.setting === undefined ? {} : { setting: asking.setting }),
+      ...(apart?.meta ? { meta: apart.meta } : {}),
+      ...(untrusted && !apart ? { heedsFolder: true } : {}),
     };
   }
 }

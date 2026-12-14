@@ -31,7 +31,7 @@ import { AgentsPage, loadRegistry } from "./AgentsPage";
 import { chooseAnswerAction } from "./AnswerBar";
 import { acceptAssist, discardAssist, startAssistViews } from "./assist/AssistBox";
 import { ASSIST_AGENT_SETTING, startInlineAssist } from "./assist/inlineAssist";
-import { addCustomAgent, agentHost, AGENTS_VIEW_ID, agentsLocation, chooseToInstall, chooseToRemove, confirm, currentThread, forgetToolServers, LOCATION_SETTING, newThread, openAgentsPage, renameThread, resumeFromAgent, SERVERS_SETTING, setAgentsPage, showThread, signInToAgent, stepThread, surface, switchThread, waitingCount } from "./agentsService";
+import { addCustomAgent, agentHost, AGENTS_VIEW_ID, agentsLocation, chooseToInstall, chooseToRemove, confirm, currentThread, forgetApprovals, LOCATION_SETTING, newThread, openAgentsPage, renameThread, resumeFromAgent, SERVERS_SETTING, setAgentsPage, showThread, signInToAgent, stepThread, surface, switchThread, waitingCount } from "./agentsService";
 import { registerChatCommands } from "./chatCommands";
 import { focusComposer } from "./Composer";
 import { activeFileAttachment, attach, pathAttachments, selectionAttachment, terminalAttachment, type Attachment } from "./context";
@@ -46,6 +46,7 @@ import { activeReview, startEditorReview } from "./review/editorReview";
 import { ReviewPage } from "./review/ReviewPage";
 import { hasBegun, togglePlan } from "./ThreadParts";
 import { onThread } from "./threadRows";
+import { followTrust } from "./untrusted";
 import { deleteThread, discardWorktree, mergeWorktree, openWorktreeTerminal, useNewWorktree, watchWorktrees } from "./worktree";
 import { repositoryFor } from "../scm/scmService";
 import { accept, acceptAll, lastTurn, openChange, openReview, pageFocus, redoTurn, reject, rejectAll, REVIEW_PAGE_ID, setReviewPage, threadsWithChanges, undoTurn } from "./review/reviewService";
@@ -167,7 +168,7 @@ function registerCommands(): void {
   command("signIn", "Sign In to an Agent...", () => signInToAgent());
   command("addCustom", "Add Custom Agent...", addCustomAgent);
   command("chooseTools", "Choose the Tools of Extensions...", chooseTools);
-  command("resetToolServers", "Ask Again About This Workspace's Tool Servers", forgetToolServers);
+  command("resetToolServers", "Ask Again About This Workspace's Tool Servers", forgetApprovals);
   command("toggleFollow", "Follow the Agent in the Editor", toggleFollow, "twominal.agents.threadShown");
   command("stop", "Stop the Turn or the Wait", () => currentThread.peek() && agentHost().halt(currentThread.peek()!), "twominal.agents.threadShown");
   command("deleteThread", "Delete Thread...", onThread(deleteThread), thread);
@@ -331,11 +332,7 @@ export function startAgents(): void {
     if (e.keys.some((key) => key === SERVERS_SETTING || key.startsWith(`${SERVERS_SETTING}.`))) readSettings();
   });
 
-  // Bypass ends with the trust that allowed it (SEC-2).
-  effect(() => {
-    if (workspaceTrusted.value) return;
-    for (const thread of agentHost().threads.value) if (thread.mode.value === "bypass") thread.setMode("ask");
-  });
+  followTrust(() => agentHost().trustEnded());
 
   const shown = createContextKey("twominal.agents.threadShown", false);
   const waits = createContextKey("twominal.agents.permissionWaits", false);

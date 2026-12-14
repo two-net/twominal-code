@@ -6,14 +6,14 @@ import { computed, signal } from "@preact/signals";
 import { agentKillWindow, transcriptDelete, transcriptList } from "../platform/ipc";
 import { withAgent } from "./agentProcess";
 import { AssistSession } from "./assist";
-import { Catalog } from "./catalog";
+import { Catalog, type LaunchPlan } from "./catalog";
 import { Handoffs } from "./handoffs";
 import { Harness } from "./harness";
 import { LaneMessages } from "./laneMessages";
 import { openChanges, reviewRequest, type OpenChanges } from "./laneReview";
 import { LaneTools } from "./laneTools";
 import { ModelRequests } from "./modelRequests";
-import { problemOf } from "./problems";
+import { ProblemError, problemOf } from "./problems";
 import { KnownTexts } from "./recorder";
 import type { AgentConnection, AgentStoredSession, AuthMethod } from "./protocol/types";
 import { AgentSession, type AgentServices, type ThreadMeta } from "./session";
@@ -44,7 +44,7 @@ export class AgentHost {
     this.services = {
       ...services,
       laneServer: (thread) => tools.serve(thread),
-      launchPlan: (id) => this.catalog.launchPlan(id),
+      launchPlan: (id, cwd) => this.launchPlan(id, cwd),
       updateOf: (id) => this.catalog.entry(id)?.update,
     };
     this.models = new ModelRequests(this.services);
@@ -140,6 +140,28 @@ export class AgentHost {
       });
       return code === 0;
     });
+  }
+
+  /** Every agent that starts comes by here: threads, inline assist, what extensions ask, signing in and lists of sessions (SEC-2). */
+  private async launchPlan(id: string, cwd: string): Promise<LaunchPlan> {
+    const { trusted, roots, allowUntrusted } = this.services;
+    if (trusted()) return this.catalog.launchPlan(id);
+    const plan = await this.catalog.launchPlan(id, [...new Set([cwd, ...roots()])]);
+    if (plan.heedsFolder && !(await allowUntrusted(id, this.name(id)))) {
+      throw new ProblemError({
+        kind: "failed",
+        message: `${this.name(id)} was not started, because this workspace is not trusted.`,
+        advice: "Trust the workspace, or try again and choose to start it anyway.",
+      });
+    }
+    return plan;
+  }
+
+  /** The workspace is not trusted any more. What runs was started while it was (SEC-2). */
+  trustEnded(): void {
+    for (const session of this.assists) session.trustEnded();
+    this.models.stop();
+    for (const thread of this.all.peek()) thread.trustEnded();
   }
 
   private name(agentId: string): string {

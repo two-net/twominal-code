@@ -28,7 +28,8 @@ export let base: string;
 export let work: string;
 export let outside: string;
 /** What a test may change. */
-export const play = { useGit: true, signInCode: 0, signInProgram: undefined as { command: string; args: string[] } | undefined };
+const usual = { useGit: true, signInCode: 0, signInProgram: undefined as { command: string; args: string[] } | undefined, trusted: true, startUntrusted: true };
+export const play = { ...usual, /** The agents that the user was asked about before they started. */ asked: [] as string[] };
 
 export function eachTestAnew(): void {
   beforeEach(() => {
@@ -40,7 +41,7 @@ export function eachTestAnew(): void {
     stored.clear();
     handoffs.clear();
     committed.clear();
-    Object.assign(play, { useGit: true, signInCode: 0, signInProgram: undefined });
+    Object.assign(play, usual, { asked: [] });
   });
   afterEach(() => {
     for (const child of processes.values()) child.kill();

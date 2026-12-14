@@ -179,6 +179,8 @@ export interface SessionSetup {
   cwd: string;
   additionalDirectories: string[];
   toolServers: ToolServer[];
+  /** What is for this agent alone, by names that it made up (see `profiles.ts`). */
+  meta?: Readonly<Record<string, unknown>>;
 }
 
 export interface OpenedSession {

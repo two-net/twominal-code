@@ -288,6 +288,7 @@ export function connectV1(
     cwd: value.cwd,
     mcpServers: value.toolServers.filter((s) => s.type === "stdio" || (s.type === "http" ? can.httpServers : can.sseServers)).map(toolServer),
     ...(can.additionalDirectories && value.additionalDirectories.length ? { additionalDirectories: value.additionalDirectories } : {}),
+    ...(value.meta ? { _meta: { ...value.meta } } : {}),
   });
 
   const update = (sessionId: string, change: Json): SessionEvent | undefined => {

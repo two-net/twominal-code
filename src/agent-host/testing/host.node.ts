@@ -24,7 +24,8 @@ export function newHost(env: Record<string, string> = {}, askMode: string | null
       ],
       skipped: [],
     }),
-    bypassAllowed: () => true,
+    trusted: () => play.trusted,
+    allowUntrusted: async (id) => (play.asked.push(id), play.startUntrusted),
     git: async () => (play.useGit ? "git" : undefined),
     runInTerminal: async ({ command, args, cwd, env: more }, on) => {
       const child = spawn([command, ...args].join(" "), { cwd, env: { ...process.env, ...more }, shell: true });

@@ -3,7 +3,6 @@
 // with it. The view is in AgentsView.tsx, the page in AgentsPage.tsx.
 
 import { computed, effect, signal } from "@preact/signals";
-import { message } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { AgentHost } from "../../agent-host/agentHost";
 import type { AgentEntry } from "../../agent-host/catalog";
@@ -35,6 +34,10 @@ import { collectServers, describeServer, type ServerConfig } from "./toolServers
 import { ago, fileOfLink, splitCommandLine, STATUS } from "./agentText";
 import { extensionServers, extensionTools } from "./extensionAi";
 import { agentOfParticipant, ownAgentOf, participantName, participants } from "./participants";
+import { confirm } from "./confirm";
+import { allowUntrusted, forgetUntrusted } from "./untrusted";
+
+export { confirm };
 
 export const AGENTS_VIEW_ID = "workbench.view.agents";
 export const SERVERS_SETTING = "twominal.agents.servers";
@@ -47,12 +50,6 @@ export const agentsLocation = computed<ViewLocation>(() => {
   const value = settingValue<string>(LOCATION_SETTING, "secondarySideBar");
   return value === "sideBar" || value === "panel" ? value : "secondarySideBar";
 });
-
-/** Asks in a dialog; true for `ok`. */
-export async function confirm(text: string, ok: string, kind: "info" | "warning" = "warning"): Promise<boolean> {
-  const answer = await message(text, { title: product.name, kind, buttons: { ok, cancel: "Cancel" } });
-  return answer === ok || answer === "Ok";
-}
 
 // ---- What the agent host needs ----
 
@@ -81,7 +78,8 @@ const runInTerminal: RunInTerminal = async ({ command, args, cwd, env }, on) => 
 
 async function signInTerminal(title: string, program: { command: string; args: string[]; env: Record<string, string>; cwd: string }): Promise<number | null> {
   const terminal = await createTerminal({
-    launch: { shell: program.command, args: program.args, env: program.env, cwd: program.cwd, title, icon: "account", waitOnExit: (code) => (code === 0 ? false : "The sign-in did not finish. Press any key to close this terminal.") },
+    // In Restricted Mode not where a folder's own settings could be followed: signing in needs no folder (SEC-2).
+    launch: { shell: program.command, args: program.args, env: program.env, cwd: (!workspaceTrusted.peek() && product.paths.homeDir) || program.cwd, title, icon: "account", waitOnExit: (code) => (code === 0 ? false : "The sign-in did not finish. Press any key to close this terminal.") },
   });
   return new Promise((resolve) => {
     const stop = terminal.onExit((code) => {
@@ -143,9 +141,10 @@ const toolServers = async (folder: string, place: string) => {
   return { servers: [...servers, ...more.servers], skipped: [...skipped, ...more.skipped] };
 };
 
-/** Asks again about the workspace's tool servers with the next agent that starts. */
-export function forgetToolServers(): void {
+/** Asks again about the workspace's tool servers, and about agents in Restricted Mode, with the next agent that starts. */
+export function forgetApprovals(): void {
   workspaceMemento.set(APPROVALS, undefined);
+  forgetUntrusted();
 }
 
 // `product` is filled in before the first use.
@@ -164,7 +163,8 @@ function createHost(): AgentHost {
     extensionTools,
     ownAgent: ownAgentOf,
     ownAgentName: participantName,
-    bypassAllowed: () => workspaceTrusted.peek(),
+    trusted: () => workspaceTrusted.peek(),
+    allowUntrusted,
     git: gitProgram,
     runInTerminal,
     signInTerminal,

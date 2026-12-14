@@ -11,7 +11,7 @@ import { resources, type Store, type Version } from "../../editor-core/resources
 import type { SaveReason } from "../../editor-core/saveFlow";
 import type { HostNotebooks, NotebookContent, Output } from "../../extension-host/protocol/notebooks";
 import { errorMessage, isPlatformError } from "../../platform/ipc";
-import { NewerOnDiskError, type DocumentBackup, type OtherDocument } from "../editor/documents";
+import { NewerOnDiskError, otherDocuments, type DocumentBackup, type OtherDocument } from "../editor/documents";
 import { mainLog } from "../output/output";
 import { NotebookModel } from "./notebookModel";
 
@@ -134,6 +134,8 @@ export class Notebook extends NotebookModel implements OtherDocument {
     // The host has every change that was made until now.
     const state = this.state;
     const bytes = await host.write(this.resource);
+    // Writing can end in the middle.
+    await otherDocuments.ensure(this);
     try {
       const create = this.orphaned.peek();
       this.version = await (await this.store()).write(bytes, { expect: overwrite || create ? undefined : this.version, create });

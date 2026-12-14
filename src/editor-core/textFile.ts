@@ -34,7 +34,23 @@ export class BinaryFileError extends Error {
 
 const UNTITLED_SCHEME = "untitled";
 
+/** What a backup has of a file besides its text. Those of earlier versions of the app have nothing of it. */
+export interface KeptState {
+  /** The file on the disk that the changes were made to; null if there was none. */
+  version?: Version | null;
+  encoding?: string;
+  bom?: boolean;
+  eol?: string;
+}
+/** No file has this version, so a file that is there now is another one. */
+const NO_FILE: Version = { mtime: 0, size: 0 };
+
+const eolSequence = (eol: string) => (eol === "\r\n" ? monaco.editor.EndOfLineSequence.CRLF : monaco.editor.EndOfLineSequence.LF);
+
 export class TextFile {
+  /** Has the text in a backup before the file is written, which can end in the middle (SRS REL-1). Does not fail. */
+  static keepSafe: (file: TextFile) => Promise<void> = async () => undefined;
+
   readonly model: monaco.editor.ITextModel;
   /** The file's path on the disk. Untitled files have none, and neither do those that extensions provide. */
   readonly path: string | undefined;
@@ -142,6 +158,53 @@ export class TextFile {
     return file;
   }
 
+  /** A file that cannot be read now, with the text that a backup has. It can still be saved, or read again later. */
+  static restored(uri: monaco.Uri, text: string, store: Store, kept: KeptState): TextFile {
+    const path = uri.scheme === "file" ? uri.fsPath : uri.path;
+    const model = monaco.editor.createModel(text, languageFor(path, text.slice(0, 200).split(/\r?\n/, 1)[0]), uri);
+    const file = new TextFile(model, basename(path), store);
+    file.guess = model.getLanguageId();
+    file.encoding.value = kept.encoding ?? settings().get<string>("files.encoding", { resource: path }) ?? "utf8";
+    file.bom = !!kept.bom;
+    file.version = kept.version === null ? NO_FILE : kept.version;
+    if (kept.eol) model.setEOL(eolSequence(kept.eol));
+    file.savedVersionId = -1;
+    file.updateDirty();
+    applyModelOptions(model, path);
+    return file;
+  }
+
+  /** What a backup needs to have, besides the text, to bring the file back with `restore`. */
+  get kept(): KeptState {
+    return { version: this.version ?? null, encoding: this.encoding.peek(), bom: this.bom, eol: this.model.getEOL() };
+  }
+
+  /**
+   * Gives it the text of a backup, as a change that can be undone. If the
+   * file on the disk is not the one any more that the text was made from,
+   * saving says so.
+   */
+  restore(text: string, kept: KeptState): void {
+    const { model } = this;
+    model.pushStackElement();
+    if (kept.eol && kept.eol !== model.getEOL()) model.pushEOL(eolSequence(kept.eol));
+    if (model.getValue() !== text) model.pushEditOperations([], [{ range: model.getFullModelRange(), text }], () => null);
+    model.pushStackElement();
+    if (kept.encoding && (kept.encoding !== this.encoding.peek() || !!kept.bom !== this.bom)) {
+      this.encoding.value = kept.encoding;
+      this.bom = !!kept.bom;
+      this.savedVersionId = -1;
+    }
+    this.updateDirty();
+    if (!this.store || !this.dirty.peek() || kept.version === undefined) return;
+    if (this.isNew && kept.version) {
+      // It was there, and was deleted since.
+      this.isNew = false;
+      this.orphaned.value = true;
+    }
+    this.version = kept.version ?? NO_FILE;
+  }
+
   /** There are other languages now. A language that the user chose stays. */
   guessAgain(): void {
     if (this.isUntitled || this.model.getLanguageId() !== this.guess) return;
@@ -152,7 +215,7 @@ export class TextFile {
   private setDefaultEOL(): void {
     const eol = settings().get<string>("files.eol", { resource: this.path, language: this.model.getLanguageId() });
     const crlf = eol === "\r\n" || (eol !== "\n" && isWindows());
-    this.model.setEOL(crlf ? monaco.editor.EndOfLineSequence.CRLF : monaco.editor.EndOfLineSequence.LF);
+    this.model.setEOL(eolSequence(crlf ? "\r\n" : "\n"));
   }
 
   private updateDirty(): void {
@@ -197,10 +260,13 @@ export class TextFile {
     reason: SaveReason,
     options: { overwrite?: boolean; skipParticipants?: boolean; cursorLines?: number[] },
   ): Promise<void> {
+    // Meanwhile the text may be formatted and the like.
+    const safe = this.dirty.peek() ? TextFile.keepSafe(this) : undefined;
     if (!options.skipParticipants) await runSaveParticipants(this.model, this.path, reason, options.cursorLines ?? []);
     if (!this.isBehind && !options.overwrite) return this.saveEmitter.fire(reason);
     const versionId = this.model.getAlternativeVersionId();
     const bytes = await encode(this.model.getValue(), this.encoding.value, this.bom);
+    await (safe ?? TextFile.keepSafe(this));
     try {
       const create = this.orphaned.value || this.isNew;
       this.version = await store.write(bytes, { expect: options.overwrite || create ? undefined : this.version, create });

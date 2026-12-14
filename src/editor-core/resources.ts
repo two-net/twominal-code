@@ -110,6 +110,15 @@ class Resources {
     };
   }
 
+  /** The same without looking for a provider before it is needed. */
+  storeLater(uri: monaco.Uri): Store {
+    return {
+      read: async () => (await this.store(uri)).read(),
+      stat: async () => (await this.store(uri)).stat(),
+      write: async (bytes, options) => (await this.store(uri)).write(bytes, options),
+    };
+  }
+
   /** Throws if files with this scheme cannot be made, moved and deleted. */
   async tree(uri: monaco.Uri): Promise<FileTree> {
     if (uri.scheme === "file") return diskTree;

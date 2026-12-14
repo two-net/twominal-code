@@ -2,6 +2,7 @@
 // files, saving (with conflicts and Save As), reverting and comparing.
 
 import { message, save as saveDialog } from "@tauri-apps/plugin-dialog";
+import { backups } from "../../editor-core/backups";
 import { monaco } from "../../editor-core/monaco";
 import { textFiles } from "../../editor-core/textFiles";
 import { SaveConflictError, type TextFile } from "../../editor-core/textFile";
@@ -149,6 +150,8 @@ export async function saveTo(file: TextFile, target: string): Promise<TextFile |
       open.model.setValue(file.model.getValue());
       await open.save({ overwrite: true });
     } else {
+      // Writing can end in the middle.
+      await backups.ensure(file);
       await writeFile(target, await encode(file.model.getValue(), file.encoding.value, false), { mkdirp: true, sync: true });
     }
     const saved = open ?? (await textFiles.open(target));

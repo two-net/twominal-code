@@ -8,9 +8,9 @@ import { isEqualOrParent, join, relative } from "../base/paths";
 import { isPlatformError, type FileChange } from "../platform/ipc";
 import { onDidChangeLanguages } from "./languages";
 import { monaco } from "./monaco";
-import { resources } from "./resources";
+import { diskStore, resources } from "./resources";
 import { settings } from "./settings";
-import { TextFile } from "./textFile";
+import { TextFile, type KeptState } from "./textFile";
 import type { SaveReason } from "./saveFlow";
 
 export interface SaveFailure {
@@ -103,6 +103,20 @@ class TextFiles {
     const file = TextFile.untitled(name, text, language);
     this.add(file);
     return file;
+  }
+
+  /** Any other file with the text that a backup has, also if the file itself cannot be read now. It must not be open. */
+  async restore(uri: monaco.Uri, text: string, kept: KeptState): Promise<TextFile> {
+    const onDisk = uri.scheme === "file";
+    // An extension that provides it does not run yet.
+    const file = onDisk ? await this.open(uri.fsPath, { allowMissing: true, forceText: true }).catch(() => undefined) : undefined;
+    if (file) {
+      file.restore(text, kept);
+      return file;
+    }
+    const restored = TextFile.restored(uri, text, onDisk ? diskStore(uri.fsPath) : resources.storeLater(uri), kept);
+    this.add(restored);
+    return restored;
   }
 
   private add(file: TextFile): void {

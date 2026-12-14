@@ -322,6 +322,78 @@ describe("an editor with documents of its own", () => {
     expect(stores).toEqual([]);
   });
 
+  /** A host that was killed had no time to delete the copies that it did not need any more. */
+  const sweep = async () => {
+    const data = join(home, "data");
+    for (const path of await readdir(data, { recursive: true })) if (/backups\/./.test(path)) await rm(join(data, path), { force: true });
+  };
+
+  it("has what was in the last backup after its host was killed, and says that the rest is lost (REL-2)", async () => {
+    await open();
+    await edit("one.bytes", "1");
+    await isKept();
+    // Nothing of this is in a backup when the host ends.
+    await edit("one.bytes", "2");
+    notificationList.value = [];
+    const before = opened.host();
+    await before!.dispose();
+    await vi.waitFor(() => expect(opened.host()).not.toBe(before), settled);
+    await vi.waitFor(() => ext(""), settled);
+    await shows("one.bytes");
+    expect([await value("one.bytes"), tabs()]).toEqual(["1", [["one.bytes* box.bytes"]]]);
+    const said = notificationList.value.map(({ message }) => message);
+    expect(said).toContain("The last changes to one.bytes were lost, as the extension host ended.");
+    expect(said.filter((text) => text.includes("has been started again"))).toHaveLength(1);
+
+    // With all of it in a backup, nothing is lost.
+    await edit("one.bytes", "3");
+    await otherDocuments.flush();
+    notificationList.value = [];
+    await opened.host()!.dispose();
+    await vi.waitFor(async () => expect(await value("one.bytes")).toBe("3"), settled);
+    expect(notificationList.value.filter(({ message }) => message.includes("were lost"))).toEqual([]);
+    await restartExtensions();
+    await sweep();
+  });
+
+  it("is there with its changes when a host that crashed too often is started by the user (REL-2)", async () => {
+    await editors.openFile(at("two.box"), { preview: false });
+    await shows("two.box");
+    await open();
+    await edit("one.bytes", "1");
+    await isKept();
+    for (let i = 0; i < 3; i++) {
+      await vi.waitFor(() => ext(""), settled);
+      await opened.host()!.dispose();
+    }
+    await vi.waitFor(() => expect(opened.extensionHost.state.value).toBe("failed"), settled);
+    expect(opened.extensionHost.run).toBeUndefined();
+    // The window and its texts do not need it.
+    const file = textFiles.get(at("two.box"))!;
+    file.model.applyEdits([{ range: new monaco.Range(1, 1, 1, 1), text: "this " }]);
+    await saveFile(file);
+    expect(await onDisk("two.box")).toBe("this two");
+    await tabsAre(["two.box box.text", "one.bytes* box.bytes"]);
+    await restartExtensions();
+    await vi.waitFor(() => ext(""), settled);
+    await shows("one.bytes");
+    expect(await value("one.bytes")).toBe("1");
+    await sweep();
+  });
+
+  it("is kept for the time when its extension is there again", async () => {
+    const key = "custom:gone.editor:file:///x/picture.gone";
+    const editor = { type: "customEditor", data: { type: "gone.editor", extension: "gone.gone", resource: "file:///x/picture.gone", text: false } };
+    world.backups.set(key, { key, meta: { document: { id: "x", editor } }, content: "" });
+    notificationList.value = [];
+    await restoreEditors(undefined);
+    const [notice] = notificationList.value;
+    expect(notice!.message).toContain("The unsaved changes to picture.gone are kept");
+    expect(world.backups.has(key)).toBe(true);
+    await notice!.actions[0]!.run();
+    expect(world.backups.has(key)).toBe(false);
+  });
+
   it("is back with its changes after the app ended", async () => {
     const entry = await open();
     await edit("one.bytes", "1");

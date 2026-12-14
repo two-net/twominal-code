@@ -194,6 +194,22 @@ describe("the file of a notebook", () => {
     await vi.waitFor(async () => expect(await seen()).toContainEqual(["closed", "two.tnb"]), settled);
   });
 
+  it("is in a backup until its file is written (REL-1)", async () => {
+    const notebook = await open("two.tnb");
+    const { fs_write, backup_write, backup_delete } = world.handlers;
+    const steps: string[] = [];
+    const noted = (name: string, run: typeof fs_write) => (call: never) => (steps.push(name), run!(call));
+    Object.assign(world.handlers, { fs_write: noted("write", fs_write), backup_write: noted("back up", backup_write), backup_delete: noted("delete backup", backup_delete) });
+    const before = notebook.cells.peek()[0]!.model.getValue();
+    for (const text of ["saved", before]) {
+      type(notebook, 0, text);
+      await notebook.save();
+      await otherDocuments.flush();
+    }
+    Object.assign(world.handlers, { fs_write, backup_write, backup_delete });
+    expect(steps).toEqual(["back up", "write", "delete backup", "back up", "write", "delete backup"]);
+  });
+
   it("has what is not saved kept safe, and comes back with it", async () => {
     const notebook = await open("two.tnb");
     type(notebook, 0, "not saved");

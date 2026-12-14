@@ -1,19 +1,28 @@
 // Hot exit (SRS WB-16, REL-1): every unsaved editor is backed up about a
-// second after each change, so its text survives a quit, a crash or a power
-// cut. A backup goes when the file is saved, reverted or closed without
-// saving; the next start of the workspace brings the rest back as unsaved
-// editors.
+// second after a change, and a few seconds after it at most while the user
+// goes on typing. So its text survives a quit, a crash or a power cut. A
+// backup goes when the file is saved, reverted or closed without saving; the
+// next start of the workspace brings the rest back as unsaved editors.
+//
+// Saving writes a file in place, which can end in the middle. So the backup
+// has the text before that begins, and goes only when all of it is on the disk.
 
 import { effect } from "@preact/signals";
-import { backupDelete, backupHead, backupList, backupWrite, errorMessage } from "../platform/ipc";
+import { ChangeTimers } from "../base/changeTimers";
+import { backupHead, backupList, errorMessage } from "../platform/ipc";
+import { BackupFiles } from "./backupFiles";
+import { monaco } from "./monaco";
 import { textBytes } from "./textBytes";
-import type { TextFile } from "./textFile";
+import { TextFile, type KeptState } from "./textFile";
 import { textFiles } from "./textFiles";
 
-const BACKUP_DELAY = 1000;
+/** How long after the last change there is a backup, in milliseconds. */
+export const BACKUP_DELAY = 1000;
+/** The same after the first change that is in none. So this much can be lost. */
+export const BACKUP_LIMIT = 5000;
 
-export interface BackupMeta {
-  /** The file's path; none for an untitled file. */
+export interface BackupMeta extends KeptState {
+  /** The file's path; none for an untitled file, or one that an extension provides. */
   path?: string;
   /** An untitled file's name, e.g. "Untitled-1". */
   untitled?: string;
@@ -25,116 +34,98 @@ export interface BackupMeta {
 const keyOf = (file: TextFile) => file.resource.toString();
 
 class Backups {
-  private readonly tracked = new Map<TextFile, { key: string; dispose: () => void }>();
-  private readonly timers = new Map<TextFile, ReturnType<typeof setTimeout>>();
-  /** Keys with a backup on disk. */
-  private readonly onDisk = new Set<string>();
-  /** The last one of each key, as they are made one after the other. */
-  private readonly writes = new Map<string, Promise<void>>();
-  private log: (message: string) => void = console.error;
+  readonly files = new BackupFiles();
+  private readonly tracked = new Map<TextFile, () => void>();
+  private readonly timers = new ChangeTimers<TextFile>(BACKUP_DELAY, BACKUP_LIMIT, (file) => void this.write(file));
+  /** Which version of its text the backup of a file has. */
+  private readonly versions = new Map<TextFile, number>();
   /** What `restore` found of documents that are no text, by their keys. Their editors take them from here. */
   readonly others = new Map<string, { document: unknown; content: string }>();
 
-  start(log: (message: string) => void): void {
-    this.log = log;
+  /** `onFailing`: what is not saved is not safe either. It is called once, until that works again. */
+  start({ log, onFailing }: { log: (message: string) => void; onFailing: (reason: string) => void }): void {
+    this.files.log = log;
+    this.files.onFailing = onFailing;
+    TextFile.keepSafe = (file) => this.ensure(file);
     effect(() => {
       const files = new Set(textFiles.files.value);
       for (const file of files) if (!this.tracked.has(file)) this.track(file);
-      for (const [file, entry] of [...this.tracked]) {
+      for (const [file, dispose] of [...this.tracked]) {
         if (files.has(file)) continue;
         // Closed: saved, or its changes were dropped.
-        entry.dispose();
+        dispose();
         this.tracked.delete(file);
-        this.cancel(file);
-        this.delete(entry.key);
+        void this.forget(file);
       }
     });
   }
 
   private track(file: TextFile): void {
-    const key = keyOf(file);
-    const content = file.model.onDidChangeContent(() => this.schedule(file));
+    const content = file.model.onDidChangeContent(() => file.dirty.peek() && this.timers.changed(file));
     const dirty = effect(() => {
-      if (file.dirty.value) this.schedule(file);
-      else {
-        this.cancel(file);
-        this.delete(key);
-      }
+      void file.encoding.value;
+      if (file.dirty.value) this.timers.changed(file);
+      else void this.forget(file);
     });
-    this.tracked.set(file, {
-      key,
-      dispose: () => {
-        content.dispose();
-        dirty();
-      },
+    const saved = file.onDidSave(() => {
+      if (!file.dirty.peek()) return;
+      // It was changed while it was written. The backup is one of the file as it was before.
+      this.versions.delete(file);
+      this.timers.changed(file);
+    });
+    this.tracked.set(file, () => {
+      content.dispose();
+      dirty();
+      saved.dispose();
     });
   }
 
-  private schedule(file: TextFile): void {
-    if (!file.dirty.peek()) return;
-    clearTimeout(this.timers.get(file));
-    this.timers.set(
-      file,
-      setTimeout(() => {
-        this.timers.delete(file);
-        this.write(file);
-      }, BACKUP_DELAY),
-    );
+  private forget(file: TextFile): Promise<void> {
+    this.timers.cancel(file);
+    this.versions.delete(file);
+    return this.files.remove(keyOf(file));
   }
 
-  private cancel(file: TextFile): void {
-    clearTimeout(this.timers.get(file));
-    this.timers.delete(file);
+  private wanted(file: TextFile): boolean {
+    return file.dirty.peek() && this.tracked.has(file);
   }
 
-  private write(file: TextFile): Promise<void> {
-    const wanted = () => file.dirty.peek() && this.tracked.has(file);
-    if (!wanted()) return Promise.resolve();
+  private async write(file: TextFile): Promise<void> {
+    if (!this.wanted(file)) return;
+    this.timers.cancel(file);
     const key = keyOf(file);
+    const version = file.model.getVersionId();
     const meta: BackupMeta = {
       path: file.path,
       untitled: file.isUntitled ? file.resource.path : undefined,
       language: file.model.getLanguageId(),
+      ...file.kept,
     };
     // The text as it is now, also if the last one is still being written.
     const backup = textBytes(file.model, backupHead(key, meta));
-    const write = Promise.all([backup, this.writes.get(key)])
-      .then(async ([bytes]) => {
-        if (!wanted()) return;
-        await backupWrite(bytes);
-        this.onDisk.add(key);
-        // It was saved or closed in the meantime.
-        if (!wanted()) this.delete(key);
-      })
-      .catch((err) => this.log(`Cannot back up ${key}: ${errorMessage(err)}`))
-      .finally(() => this.writes.get(key) === write && this.writes.delete(key));
-    this.writes.set(key, write);
-    return write;
+    backup.catch(() => undefined);
+    const result = await this.files.write(key, async () => (this.wanted(file) ? backup : undefined));
+    if (!this.wanted(file)) return;
+    if (result === "written") this.versions.set(file, version);
+    else if (result === "failed") this.timers.changed(file, BACKUP_LIMIT);
   }
 
-  private delete(key: string): void {
-    if (!this.onDisk.delete(key)) return;
-    void backupDelete(key).catch((err) => this.log(`Cannot delete the backup of ${key}: ${errorMessage(err)}`));
+  /** Has the text as it is now in a backup. It does not fail: without one, a save is still better than none. */
+  async ensure(file: TextFile): Promise<void> {
+    if (!this.wanted(file)) return;
+    await this.files.done(keyOf(file));
+    if (this.wanted(file) && this.versions.get(file) !== file.model.getVersionId()) await this.write(file);
   }
 
   /** Writes every pending backup now (before the window closes or the app quits). */
   async flush(): Promise<void> {
-    const pending = [...this.timers.keys()];
-    for (const file of pending) this.cancel(file);
-    for (const file of pending) void this.write(file);
-    await Promise.all(this.writes.values());
+    this.timers.flush();
+    await this.files.allDone();
   }
 
   /** Drops the backups of files whose changes the user chose not to save. */
   async discard(files: readonly TextFile[]): Promise<void> {
-    for (const file of files) {
-      this.cancel(file);
-      const key = keyOf(file);
-      // One that is being written would come back.
-      await this.writes.get(key);
-      this.onDisk.add(key);
-      this.delete(key);
-    }
+    await Promise.all(files.map((file) => this.forget(file)));
   }
 
   /**
@@ -148,30 +139,29 @@ class Backups {
     try {
       backups = await backupList<BackupMeta>();
     } catch (err) {
-      this.log(`Cannot read the backups: ${errorMessage(err)}`);
+      this.files.log(`Cannot read the backups: ${errorMessage(err)}`);
     }
-    for (const backup of backups) {
+    for (const { key, meta, content } of backups) {
+      if (meta.document !== undefined) {
+        this.others.set(key, { document: meta.document, content });
+        continue;
+      }
       try {
         let file: TextFile;
-        if (backup.meta.document !== undefined) {
-          this.others.set(backup.key, { document: backup.meta.document, content: backup.content });
+        if (meta.untitled !== undefined) {
+          file = textFiles.restoreUntitled(meta.untitled, content, meta.language);
+          file.restore(content, meta);
+        } else file = await textFiles.restore(meta.path === undefined ? monaco.Uri.parse(key) : monaco.Uri.file(meta.path), content, meta);
+        this.files.found(key);
+        if (file.dirty.peek() || file.isUntitled) {
+          restored.set(key, file);
           continue;
         }
-        if (backup.meta.untitled) {
-          file = textFiles.restoreUntitled(backup.meta.untitled, backup.content, backup.meta.language);
-        } else if (backup.meta.path) {
-          file = await textFiles.open(backup.meta.path, { allowMissing: true });
-          if (file.model.getValue() !== backup.content) {
-            const model = file.model;
-            model.pushStackElement();
-            model.pushEditOperations([], [{ range: model.getFullModelRange(), text: backup.content }], () => null);
-            model.pushStackElement();
-          }
-        } else continue;
-        this.onDisk.add(backup.key);
-        restored.set(backup.key, file);
+        // The file has all of it: the app ended between saving and this.
+        textFiles.drop(file);
+        await this.files.remove(key);
       } catch (err) {
-        this.log(`Cannot restore the backup of ${backup.key}: ${errorMessage(err)}`);
+        this.files.log(`Cannot restore the backup of ${key}: ${errorMessage(err)}`);
       }
     }
     return restored;

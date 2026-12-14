@@ -22,6 +22,7 @@ import { confirmSave } from "../editor/editorActions";
 import { editors, type SerializedEditors } from "../editor/editors";
 import { explorer } from "../explorer/explorer";
 import { layout } from "../layout/layout";
+import { notifications } from "../notifications/notifications";
 import { mainLog } from "../output/output";
 import { product } from "../product";
 import { searchModel } from "../search/searchModel";
@@ -177,6 +178,10 @@ export async function restoreEditors(state: WorkspaceState | undefined): Promise
   await editors.restore(state?.editors, unsaved);
   // After a crash the layout may not know yet what was changed last.
   for (const { editor } of otherDocuments.left) await editors.openSaved(editor).catch((error) => mainLog.warn(`Cannot open what was not saved: ${errorMessage(error)}`));
+  // These stay for a time when their extension is there again.
+  for (const { key, name } of otherDocuments.left) {
+    notifications.warn(`The unsaved changes to ${name} are kept, but the extension that can show them is not there or is disabled.`, { sticky: true, actions: [{ label: "Discard Changes", run: () => otherDocuments.dropLeft(key) }] });
+  }
   if (state?.explorer?.expanded.length) void explorer.restoreExpanded(state.explorer.expanded).catch(() => undefined);
 }
 
@@ -286,7 +291,7 @@ async function beforeClose(): Promise<boolean> {
   const actions = await askParticipants("close");
   if (!actions) return false;
   const dirty = unsaved.peek();
-  if (dirty.length > 0 && hotExit() !== "onExitAndWindowClose") {
+  if (dirty.length > 0 && (hotExit() !== "onExitAndWindowClose" || backups.files.failing)) {
     if (!(await confirmSave(dirty))) return false;
     // Don't Save: the changes, and so their backups, go.
     await discardUnsaved();
@@ -309,13 +314,13 @@ export async function confirmLeaveWorkspace(): Promise<boolean> {
   return true;
 }
 
-/** The app is quitting: save, and with hot exit off, ask about unsaved files. */
+/** The app is quitting: save, and ask about unsaved files if they would not be there next time. */
 async function beforeQuit(): Promise<boolean> {
   await flushSession();
   const actions = await askParticipants("quit");
   if (!actions) return false;
   const dirty = unsaved.peek();
-  if (dirty.length > 0 && hotExit() === "off") {
+  if (dirty.length > 0 && (hotExit() === "off" || backups.files.failing)) {
     if (!(await confirmSave(dirty))) return false;
     await discardUnsaved();
   }
@@ -324,7 +329,10 @@ async function beforeQuit(): Promise<boolean> {
 }
 
 export function startSession(): void {
-  backups.start((message) => mainLog.error(message));
+  backups.start({
+    log: (message) => mainLog.error(message),
+    onFailing: (reason) => notifications.warn(`Unsaved changes are not safe now: there is no backup of them (${reason}). Save your files to keep them.`, { sticky: true }),
+  });
   // Save a moment after anything worth keeping changes.
   let first = true;
   effect(() => {

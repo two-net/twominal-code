@@ -152,9 +152,16 @@ class HostDocument implements OtherDocument {
     if (way === "undo" ? canUndo : canRedo) await this.opening?.run.host.customEditors[way](this.type, this.resource);
   }
 
-  async backup(): Promise<DocumentBackup> {
+  async backup(): Promise<DocumentBackup | undefined> {
     const { run } = await this.host();
-    const id = (this.backupId = await run.host.customEditors.backup(this.type, this.resource));
+    let id: string;
+    try {
+      id = this.backupId = await run.host.customEditors.backup(this.type, this.resource);
+    } catch (error) {
+      // The host ended meanwhile, and `orphan` says what that means.
+      if (this.opening?.run !== run) return undefined;
+      throw error;
+    }
     const { type, extension, resource } = this;
     return { id, editor: { type: EDITOR_TYPE, data: { type, extension, resource: resource.toString(), text: false, state: undefined } satisfies SavedEditor } };
   }
@@ -166,7 +173,8 @@ class HostDocument implements OtherDocument {
   /** The host ended, and with it all that was not in a backup. */
   private orphan(): void {
     this.opening = undefined;
-    if (this.dirty.peek() && this.backupId === undefined) notifications.warn(`The last changes to ${this.name.peek()} were lost, as the extension host ended.`);
+    const behind = otherDocuments.lost(this);
+    if (this.dirty.peek() && (behind || this.backupId === undefined)) notifications.warn(`The last changes to ${this.name.peek()} were lost, as the extension host ended.`);
     this.state.value = { ...NOTHING_DONE, dirty: this.backupId !== undefined };
   }
   static orphanAll(): void {
@@ -344,7 +352,7 @@ class CustomEditorInput extends PageInput {
     } else if (document instanceof HostDocument && document.dirty.peek() && !saved) {
       // Another of its editors may have moved before.
       if (!HostDocument.get(next.id)) {
-        next.holdDocument((await document.backup()).id);
+        next.holdDocument((await document.backup())?.id);
         this.hasMoved = true;
       } else next.holdDocument();
     }

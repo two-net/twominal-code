@@ -6,6 +6,7 @@
 import { mkdtemp, readdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { h, render } from "preact";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { installedIn, RUNNER, startTestWindow, world, type TestWindow } from "./testWindow.node";
 import { makeExtension, writeFiles } from "../../../extension-host/node/testFiles.node";
@@ -24,6 +25,7 @@ import { notificationList } from "../../notifications/notifications";
 import { currentQuickInput } from "../../quickinput/quickinput";
 import { restoreEditors } from "../../session/session";
 import { restartExtensions } from "./hostService";
+import { RestartNote } from "./RunningExtensions";
 
 vi.mock("@tauri-apps/api/menu", () => ({ Menu: { new: async () => ({ popup: async () => undefined, close: async () => undefined }) } }));
 
@@ -374,8 +376,14 @@ describe("an editor with documents of its own", () => {
     await saveFile(file);
     expect(await onDisk("two.box")).toBe("this two");
     await tabsAre(["two.box box.text", "one.bytes* box.bytes"]);
-    await restartExtensions();
+    // Also where no notification says it any more.
+    const note = document.createElement("div");
+    render(h(RestartNote, {}), note);
+    expect(note.textContent).toContain("Extensions have stopped");
+    note.querySelector("button")!.click();
     await vi.waitFor(() => ext(""), settled);
+    await vi.waitFor(() => expect(note.textContent).toBe(""), settled);
+    render(null, note);
     await shows("one.bytes");
     expect(await value("one.bytes")).toBe("1");
     await sweep();

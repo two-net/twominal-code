@@ -89,5 +89,6 @@ windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_UI_Wind
 codegen-units = 1
 lto = true
 opt-level = 3
-panic = "abort"
+# A panic ends its thread, not the app with all its windows.
+panic = "unwind"
 strip = true

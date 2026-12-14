@@ -415,6 +415,13 @@ impl Quit {
     pub fn set_exiting(&self) {
         self.lock().exiting = true;
     }
+
+    /// The page of a window ended, so it does not answer any more.
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    pub fn page_ended(&self, label: &str) {
+        self.lock().waiting.remove(label);
+        self.changed.notify_all();
+    }
 }
 
 /// Asks every window to save its state and backups (and, with hot exit off,

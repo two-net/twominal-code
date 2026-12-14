@@ -34,6 +34,8 @@ export interface WindowContext {
   filesToOpen: string[];
   /** Every extension is disabled (SRS EXT-14). */
   safeMode: boolean;
+  /** The page before this one ended by itself (SRS REL-2). */
+  recovered: boolean;
 }
 
 export const windowContext = () => invoke<WindowContext>("window_context");

@@ -63,7 +63,7 @@ import { startFileIndex } from "./workbench/quickinput/fileIndex";
 import { startSearch } from "./workbench/search/searchContribution";
 import { startPreferences, startUserPreferences } from "./workbench/preferences/preferencesContribution";
 import { loadWorkspaceState, restoreEditors, restoreLayout, restoreMemento, restoreSearchInputs, startSession } from "./workbench/session/session";
-import { openStartupFiles } from "./workbench/window/windowContribution";
+import { announceRecovery, openStartupFiles } from "./workbench/window/windowContribution";
 import { startTerminal } from "./workbench/terminal/terminalContribution";
 import { startAccounts } from "./workbench/accounts/accountsContribution";
 import { startLinks } from "./workbench/links/links";
@@ -189,6 +189,7 @@ export async function start(): Promise<void> {
     requestAnimationFrame(() => setTimeout(() => void import("./perf/measure").then(({ measure }) => measure({ readyAt, drawnAt: Date.now() }))));
   }
 
+  if (context.recovered) announceRecovery();
   afterStart(context.filesToOpen).catch((err) => {
     mainLog.error(`After the start: ${err?.message ?? err}\n${err?.stack ?? ""}`);
     notifications.error(`Something went wrong while starting: ${err?.message ?? err}`);

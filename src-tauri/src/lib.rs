@@ -1,6 +1,7 @@
 mod appearance;
 mod launch;
 mod menu;
+mod pages;
 mod platform;
 mod shell_command;
 mod splash;
@@ -24,7 +25,12 @@ pub use platform::lane_tools::{relay as lane_tools_relay, RELAY_ARG as LANE_TOOL
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     splash::launched();
-    tauri::Builder::default()
+    pages::log_panics();
+    let builder = tauri::Builder::default();
+    // Tauri knows of it only on macOS.
+    #[cfg(target_os = "macos")]
+    let builder = builder.on_web_content_process_terminate(pages::ended);
+    builder
         // First, so a second launch hands its paths to the running app and
         // exits before anything else starts.
         .plugin(tauri_plugin_single_instance::init(|app, argv, cwd| {
@@ -62,6 +68,7 @@ pub fn run() {
         .manage(appearance::Appearance::default())
         .manage(Quit::default())
         .manage(Terminals::default())
+        .manage(pages::PageCrashes::default())
         .manage(platform::dap::DebugAdapters::default())
         .manage(platform::agent_process::AgentProcesses::default())
         .manage(platform::lane_tools::LaneTools::default())
@@ -90,30 +97,8 @@ pub fn run() {
                 }
                 WindowEvent::Destroyed => {
                     workspace_windows::window_destroyed(window.app_handle(), window.label());
-                    window.state::<Watchers>().window_destroyed(window.label());
-                    window
-                        .state::<FileIndexes>()
-                        .window_destroyed(window.label());
-                    window.state::<Searches>().window_destroyed(window.label());
-                    window.state::<Terminals>().window_destroyed(window.label());
-                    window
-                        .state::<platform::dap::DebugAdapters>()
-                        .window_destroyed(window.label());
-                    window
-                        .state::<platform::agent_process::AgentProcesses>()
-                        .window_destroyed(window.label());
-                    window
-                        .state::<platform::lane_tools::LaneTools>()
-                        .window_destroyed(window.label());
-                    window
-                        .state::<platform::extensions::Extensions>()
-                        .window_destroyed(window.label());
-                    window
-                        .state::<platform::extension_host::ExtensionHosts>()
-                        .window_destroyed(window.label());
-                    window
-                        .state::<platform::webview_server::WebviewServer>()
-                        .window_destroyed(window.label());
+                    pages::release(window.app_handle(), window.label());
+                    window.state::<pages::PageCrashes>().forget(window.label());
                 }
                 _ => {}
             }

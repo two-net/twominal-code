@@ -50,11 +50,13 @@ async function refresh(): Promise<void> {
   if (stats) extensionStats.value = new Map(stats.map((one) => [one.id.toLowerCase(), one]));
 }
 
+/** Why extensions should be started again, if they should. */
 export function RestartNote() {
-  if (!restartNeeded.value.size) return null;
+  const stopped = extensionHost.state.value === "failed";
+  if (!stopped && !restartNeeded.value.size) return null;
   return (
     <p class="extensions-note extensions-restart" role="status">
-      <span>Some changes take effect when extensions restart.</span>
+      <span>{stopped ? "Extensions have stopped, as the extension host ended unexpectedly or could not start." : "Some changes take effect when extensions restart."}</span>
       <button type="button" class="button button-secondary" onClick={() => void restartExtensions()}>
         Restart Extensions
       </button>

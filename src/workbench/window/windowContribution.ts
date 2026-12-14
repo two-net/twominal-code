@@ -123,6 +123,11 @@ async function openRecentEntry(recent: Recent): Promise<void> {
   else await openFiles([recent.path]);
 }
 
+/** The window's page crashed, or the system ended it, and this is the next one (SRS REL-2). */
+export function announceRecovery(): void {
+  notifications.warn("This window ended unexpectedly and was loaded again. Changes that were not saved are back. What ran in its terminals has ended.", { sticky: true });
+}
+
 export function startWindowCommands(): void {
   registerCommand({ id: "workbench.action.newWindow", title: "New Window", run: () => newWindow() });
   registerCommand({

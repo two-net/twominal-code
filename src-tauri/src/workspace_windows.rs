@@ -49,6 +49,8 @@ struct Registry {
     ready: HashSet<String>,
     /// Files to open in a window once it is ready.
     pending: HashMap<String, Vec<String>>,
+    /// Windows whose page ended by itself and is being loaded again.
+    recovered: HashSet<String>,
     /// Each window's storage id (see `platform::session`).
     workspace_ids: HashMap<String, String>,
     /// Each window's frame, for the session.
@@ -128,6 +130,8 @@ pub struct WindowContext {
     files_to_open: Vec<String>,
     /// Every extension is disabled (SRS EXT-14).
     safe_mode: bool,
+    /// The page before this one ended by itself (SRS REL-2).
+    recovered: bool,
 }
 
 impl WindowRegistry {
@@ -159,6 +163,15 @@ impl WindowRegistry {
         self.lock().ready.iter().cloned().collect()
     }
 
+    /// The window's page ended by itself. The one that comes next says so.
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    pub fn page_ended(&self, label: &str) {
+        let mut registry = self.lock();
+        registry.ready.remove(label);
+        registry.roots.remove(label);
+        registry.recovered.insert(label.to_owned());
+    }
+
     /// Whether the next window built shows the splash screen.
     fn set_splash(&self, show: bool) {
         self.lock().splash_next = show;
@@ -175,6 +188,7 @@ impl WindowRegistry {
         registry.targets.remove(label);
         registry.ready.remove(label);
         registry.pending.remove(label);
+        registry.recovered.remove(label);
         registry.workspace_ids.remove(label);
         registry.frames.remove(label);
         registry.roots.remove(label);
@@ -346,13 +360,14 @@ pub fn window_context<R: Runtime>(
     safe_mode: State<'_, SafeMode>,
 ) -> WindowContext {
     let label = window.label().to_owned();
-    let (target, workspace_id, files_to_open) = {
+    let (target, workspace_id, files_to_open, recovered) = {
         let mut inner = registry.lock();
         inner.ready.insert(label.clone());
         (
             inner.targets.get(&label).cloned(),
             inner.workspace_ids.get(&label).cloned(),
             inner.pending.remove(&label).unwrap_or_default(),
+            inner.recovered.remove(&label),
         )
     };
     WindowContext {
@@ -365,6 +380,7 @@ pub fn window_context<R: Runtime>(
         paths: paths.inner().clone(),
         files_to_open,
         safe_mode: safe_mode.0,
+        recovered,
     }
 }
 

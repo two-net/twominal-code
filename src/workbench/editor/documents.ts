@@ -7,6 +7,7 @@
 import { computed, effect, signal, untracked, type ReadonlySignal } from "@preact/signals";
 import { ChangeTimers } from "../../base/changeTimers";
 import { toDisposable, type Disposable, type Event } from "../../base/event";
+import { t } from "../../base/l10n";
 import { basename } from "../../base/paths";
 import { BACKUP_DELAY, BACKUP_LIMIT, backups } from "../../editor-core/backups";
 import { monaco } from "../../editor-core/monaco";
@@ -30,7 +31,7 @@ export interface DocumentBackup {
 /** The file is another one than the document was read from. */
 export class NewerOnDiskError extends Error {
   constructor(name: string) {
-    super(`The content of ${name} on disk is newer than the version being saved. Overwrite it with your changes, or revert to what it has now.`);
+    super(t("The content of {0} on disk is newer than the version being saved. Overwrite it with your changes, or revert to what it has now.", name));
   }
 }
 
@@ -122,7 +123,7 @@ class OtherDocuments {
     } catch (error) {
       if (this.failed.has(document)) return;
       this.failed.add(document);
-      notifications.error(`Failed to save '${document.name.peek()}': ${errorMessage(error)}`);
+      notifications.error(t("Failed to save '{0}': {1}", document.name.peek(), errorMessage(error)));
     }
   }
   autoSaveOn(event: "focusChange" | "windowChange"): void {

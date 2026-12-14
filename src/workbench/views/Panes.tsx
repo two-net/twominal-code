@@ -5,6 +5,7 @@ import type { Signal } from "@preact/signals";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import type { ComponentChildren } from "preact";
 import { useLayoutEffect, useRef } from "preact/hooks";
+import { t } from "../../base/l10n";
 import { followCommandLink } from "../commands";
 import { Sash } from "../layout/Sash";
 import { holds, menusVersion } from "../menus";
@@ -71,7 +72,7 @@ export function Welcomes({ view }: { view: string }) {
 
 /** A line at the top that moves while something is going on. */
 export function PaneProgress({ id }: { id: string }) {
-  return isBusy(id) ? <div class="pane-progress" role="progressbar" aria-label="Loading" /> : null;
+  return isBusy(id) ? <div class="pane-progress" role="progressbar" aria-label={t("Loading")} /> : null;
 }
 
 function PaneBody({ pane }: { pane: Pane }) {

@@ -12,6 +12,7 @@
 import { effect } from "@preact/signals";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { t } from "../../base/l10n";
 import { backups } from "../../editor-core/backups";
 import { errorMessage, quitAck, quitReply, workspaceStateRead, workspaceStateWrite } from "../../platform/ipc";
 import { registerSettings } from "../config/schema";
@@ -77,29 +78,29 @@ registerSettings([
     type: "string",
     enum: ["off", "onExit", "onExitAndWindowClose"],
     enumDescriptions: [
-      "Disable hot exit. A prompt will show when attempting to close a window with editors that have unsaved changes.",
-      "Hot exit will be triggered when the last window is closed on Windows/Linux or when the `workbench.action.quit` command is triggered (command palette, keybinding, menu). All windows without folders opened will be restored upon next launch.",
-      "Hot exit will be triggered when the last window is closed on Windows/Linux or when the `workbench.action.quit` command is triggered (command palette, keybinding, menu), and also for any window with a folder opened regardless of whether it's the last window.",
+      t("Disable hot exit. A prompt will show when attempting to close a window with editors that have unsaved changes."),
+      t("Hot exit will be triggered when the last window is closed on Windows/Linux or when the `workbench.action.quit` command is triggered (command palette, keybinding, menu). All windows without folders opened will be restored upon next launch."),
+      t("Hot exit will be triggered when the last window is closed on Windows/Linux or when the `workbench.action.quit` command is triggered (command palette, keybinding, menu), and also for any window with a folder opened regardless of whether it's the last window."),
     ],
     default: "onExit",
-    description: "Controls whether unsaved files are remembered between sessions, allowing the save prompt when exiting the editor to be skipped.",
+    description: t("Controls whether unsaved files are remembered between sessions, allowing the save prompt when exiting the editor to be skipped."),
     scope: "application",
-    category: "Text Editor › Files",
+    category: t("Text Editor › Files"),
   },
   {
     key: "window.restoreWindows",
     type: "string",
     enum: ["preserve", "all", "folders", "one", "none"],
     enumDescriptions: [
-      "Always reopen all windows. If a folder or workspace is opened (e.g. from the command line) it opens as a new window unless it was opened before. If files are opened they will open in one of the restored windows.",
-      "Reopen all windows unless a folder, workspace or file is opened (e.g. from the command line).",
-      "Reopen all windows that had folders or workspaces opened unless a folder, workspace or file is opened (e.g. from the command line).",
-      "Reopen the last active window unless a folder, workspace or file is opened (e.g. from the command line).",
-      "Never reopen a window. Unless a folder or workspace is opened (e.g. from the command line), an empty window will appear.",
+      t("Always reopen all windows. If a folder or workspace is opened (e.g. from the command line) it opens as a new window unless it was opened before. If files are opened they will open in one of the restored windows."),
+      t("Reopen all windows unless a folder, workspace or file is opened (e.g. from the command line)."),
+      t("Reopen all windows that had folders or workspaces opened unless a folder, workspace or file is opened (e.g. from the command line)."),
+      t("Reopen the last active window unless a folder, workspace or file is opened (e.g. from the command line)."),
+      t("Never reopen a window. Unless a folder or workspace is opened (e.g. from the command line), an empty window will appear."),
     ],
     default: "all",
-    description: "Controls how windows are being reopened after starting for the first time. This setting has no effect when the application is already running. Windows with unsaved changes are always reopened.",
-    category: "Window",
+    description: t("Controls how windows are being reopened after starting for the first time. This setting has no effect when the application is already running. Windows with unsaved changes are always reopened."),
+    category: t("Window"),
   },
 ]);
 
@@ -180,7 +181,7 @@ export async function restoreEditors(state: WorkspaceState | undefined): Promise
   for (const { editor } of otherDocuments.left) await editors.openSaved(editor).catch((error) => mainLog.warn(`Cannot open what was not saved: ${errorMessage(error)}`));
   // These stay for a time when their extension is there again.
   for (const { key, name } of otherDocuments.left) {
-    notifications.warn(`The unsaved changes to ${name} are kept, but the extension that can show them is not there or is disabled.`, { sticky: true, actions: [{ label: "Discard Changes", run: () => otherDocuments.dropLeft(key) }] });
+    notifications.warn(t("The unsaved changes to {0} are kept, but the extension that can show them is not there or is disabled.", name), { sticky: true, actions: [{ label: t("Discard Changes"), run: () => otherDocuments.dropLeft(key) }] });
   }
   if (state?.explorer?.expanded.length) void explorer.restoreExpanded(state.explorer.expanded).catch(() => undefined);
 }
@@ -331,7 +332,7 @@ async function beforeQuit(): Promise<boolean> {
 export function startSession(): void {
   backups.start({
     log: (message) => mainLog.error(message),
-    onFailing: (reason) => notifications.warn(`Unsaved changes are not safe now: there is no backup of them (${reason}). Save your files to keep them.`, { sticky: true }),
+    onFailing: (reason) => notifications.warn(t("Unsaved changes are not safe now: there is no backup of them ({0}). Save your files to keep them.", reason), { sticky: true }),
   });
   // Save a moment after anything worth keeping changes.
   let first = true;

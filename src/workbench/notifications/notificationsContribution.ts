@@ -2,6 +2,7 @@
 // toasts in the corner, and the one that has the focus.
 
 import { effect } from "@preact/signals";
+import { t } from "../../base/l10n";
 import { executeCommand, registerCommand } from "../commands";
 import { createContextKey } from "../context";
 import { notificationCenterVisible, shownToasts } from "./NotificationToasts";
@@ -54,7 +55,7 @@ export function startNotifications(): void {
   window.addEventListener("focusin", (e) => focus.set(e.target instanceof Element && !!e.target.closest("[data-notification]")), true);
   window.addEventListener("focusout", () => queueMicrotask(() => focus.set(!!document.activeElement?.closest("[data-notification]"))), true);
 
-  const category = "Notifications";
+  const category = t("Notifications");
   const show = () => {
     notifications.hideAllToasts();
     notificationCenterVisible.value = true;
@@ -64,13 +65,13 @@ export function startNotifications(): void {
     leave();
     notificationCenterVisible.value = false;
   };
-  registerCommand({ id: "notifications.showList", title: "Show Notifications", category, run: show });
-  registerCommand({ id: "notifications.hideList", title: "Hide Notifications", category, precondition: "notificationCenterVisible", run: hide });
-  registerCommand({ id: "notifications.toggleList", title: "Toggle Notifications", category, run: () => (notificationCenterVisible.peek() ? hide() : show()) });
-  registerCommand({ id: "notifications.clearAll", title: "Clear All Notifications", category, run: () => notifications.clearAll() });
+  registerCommand({ id: "notifications.showList", title: t("Show Notifications"), category, run: show });
+  registerCommand({ id: "notifications.hideList", title: t("Hide Notifications"), category, precondition: "notificationCenterVisible", run: hide });
+  registerCommand({ id: "notifications.toggleList", title: t("Toggle Notifications"), category, run: () => (notificationCenterVisible.peek() ? hide() : show()) });
+  registerCommand({ id: "notifications.clearAll", title: t("Clear All Notifications"), category, run: () => notifications.clearAll() });
   registerCommand({
     id: "notifications.hideToasts",
-    title: "Hide Notification Toasts",
+    title: t("Hide Notification Toasts"),
     category,
     precondition: "notificationToastsVisible",
     run: () => {
@@ -80,14 +81,14 @@ export function startNotifications(): void {
   });
   registerCommand({
     id: "notifications.focusToasts",
-    title: "Focus Notification Toast",
+    title: t("Focus Notification Toast"),
     category,
     precondition: "notificationToastsVisible",
     run: () => focusIn(".notifications-toasts", shownToasts.peek().at(-1)?.id),
   });
   registerCommand({
     id: "notification.clear",
-    title: "Clear Notification",
+    title: t("Clear Notification"),
     category,
     precondition: "notificationFocus",
     // What still runs goes on, and so does its notification.
@@ -95,7 +96,7 @@ export function startNotifications(): void {
   });
   registerCommand({
     id: "notification.acceptPrimaryAction",
-    title: "Accept Notification Primary Action",
+    title: t("Accept Notification Primary Action"),
     category,
     precondition: "notificationFocus || notificationToastsVisible",
     run: () => {

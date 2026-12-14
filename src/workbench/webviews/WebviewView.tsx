@@ -2,6 +2,7 @@
 // a bar to search in it. The page itself is over it (layer.ts).
 
 import { useLayoutEffect, useRef } from "preact/hooks";
+import { t } from "../../base/l10n";
 import { Codicon } from "../ui/labels";
 import type { Webview } from "./webview";
 
@@ -38,8 +39,8 @@ function FindBar({ webview }: { webview: Webview }) {
         ref={input}
         class="input"
         type="text"
-        placeholder="Find"
-        aria-label="Find"
+        placeholder={t("Find")}
+        aria-label={t("Find")}
         aria-invalid={none}
         onInput={(e) => webview.find(e.currentTarget.value, { again: true })}
         onKeyDown={(e) => {
@@ -51,15 +52,15 @@ function FindBar({ webview }: { webview: Webview }) {
         }}
       />
       <span class="webview-find-count" role="status">
-        {none ? "No results" : ""}
+        {none ? t("No results") : ""}
       </span>
-      <button type="button" class="action-button" title="Previous Match (Shift+Enter)" aria-label="Previous Match" onClick={() => find(true)}>
+      <button type="button" class="action-button" title={t("Previous Match (Shift+Enter)")} aria-label={t("Previous Match")} onClick={() => find(true)}>
         <Codicon name="arrow-up" />
       </button>
-      <button type="button" class="action-button" title="Next Match (Enter)" aria-label="Next Match" onClick={() => find(false)}>
+      <button type="button" class="action-button" title={t("Next Match (Enter)")} aria-label={t("Next Match")} onClick={() => find(false)}>
         <Codicon name="arrow-down" />
       </button>
-      <button type="button" class="action-button" title="Close (Escape)" aria-label="Close" onClick={close}>
+      <button type="button" class="action-button" title={t("Close (Escape)")} aria-label={t("Close")} onClick={close}>
         <Codicon name="close" />
       </button>
     </div>

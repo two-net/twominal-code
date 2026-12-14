@@ -4,6 +4,7 @@
 
 import { CommandsRegistry } from "monaco-editor/platform/commands/common/commands";
 import { toDisposable, type Disposable } from "../base/event";
+import { t } from "../base/l10n";
 import { commandService } from "./services";
 import { notifications } from "./notifications/notifications";
 import { errorMessage } from "../platform/ipc";
@@ -58,7 +59,7 @@ export function commandLabel(command: CommandDescriptor): string {
 /** Runs a command for an extension, a task or a link. Rejects if only the user may. */
 export async function runForOthers<T = unknown>(id: string, ...args: unknown[]): Promise<T | undefined> {
   const userOnly = descriptors.get(id)?.userOnly;
-  if (typeof userOnly === "function" ? userOnly() : userOnly) throw new Error(`Only you can run the command '${id}', with a key, a button or the command palette.`);
+  if (typeof userOnly === "function" ? userOnly() : userOnly) throw new Error(t("Only you can run the command '{0}', with a key, a button or the command palette.", id));
   return commandService().executeCommand<T>(id, ...args);
 }
 

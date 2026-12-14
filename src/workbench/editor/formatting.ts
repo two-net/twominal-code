@@ -5,6 +5,7 @@
 import { FormattingConflicts, formatDocumentRangesWithProvider, formatDocumentWithProvider, formatDocumentWithSelectedProvider, getRealAndSyntheticDocumentFormattersOrdered, type Formatter } from "monaco-editor/editor/contrib/format/browser/format";
 import { StandaloneServices } from "monaco-editor/editor/standalone/browser/standaloneServices";
 import { IInstantiationService } from "monaco-editor/platform/instantiation/common/instantiation";
+import { t } from "../../base/l10n";
 import { languageFeatures } from "../../editor-core/languageFeatures";
 import { languageName } from "../../editor-core/languages";
 import { monaco } from "../../editor-core/monaco";
@@ -39,7 +40,7 @@ export function decide<F extends Formatter>(formatters: readonly F[], wanted: st
 async function chooseDefault<F extends Formatter>(formatters: readonly F[], model: Model): Promise<F | undefined> {
   const language = model.getLanguageId();
   const items = formatters.filter(({ extensionId }) => extensionId).map((formatter) => ({ label: nameOf(formatter), description: formatter.extensionId!.value, formatter }));
-  const chosen = await quickInput.pick(items, { placeholder: `Select a default formatter for '${languageName(language)}' files` });
+  const chosen = await quickInput.pick(items, { placeholder: t("Select a default formatter for '{0}' files", languageName(language)) });
   if (chosen) await configuration.update(DEFAULT, chosen.formatter.extensionId!.value, "user", language);
   return chosen?.formatter;
 }
@@ -51,8 +52,8 @@ async function select<F extends Formatter>(formatters: readonly F[], model: Mode
   const wanted = settingValue<string | undefined>(DEFAULT, undefined, scopeOf(model));
   const found = decide(formatters, wanted);
   if (typeof found !== "string") return found;
-  const files = `'${languageName(model.getLanguageId())}' files`;
-  const why = found === "missing" ? `The formatter for ${files} is set to the extension ${wanted}, which is not there or cannot format them.` : `There are several formatters for ${files}. One of them has to be the default formatter.`;
+  const files = languageName(model.getLanguageId());
+  const why = found === "missing" ? t("The formatter for '{0}' files is set to the extension {1}, which is not there or cannot format them.", files, wanted ?? "") : t("There are several formatters for '{0}' files. One of them has to be the default formatter.", files);
   if (mode !== SILENT) {
     if (found === "missing") notifications.warn(why);
     return chooseDefault(formatters, model);
@@ -61,7 +62,7 @@ async function select<F extends Formatter>(formatters: readonly F[], model: Mode
   if (!told.has(key)) {
     told.add(key);
     mainLog.warn(why);
-    notifications.warn(why, { actions: [{ label: "Configure...", run: () => chooseDefault(formatters, model) }] });
+    notifications.warn(why, { actions: [{ label: t("Configure..."), run: () => chooseDefault(formatters, model) }] });
   }
   return undefined;
 }
@@ -84,9 +85,9 @@ async function formatWith(what: "document" | "selection"): Promise<void> {
   const formatters: Formatter[] = what === "document" ? getRealAndSyntheticDocumentFormattersOrdered(whole, part, model) : part.ordered(model);
   const wanted = settingValue<string | undefined>(DEFAULT, undefined, scopeOf(model));
   type Item = QuickPickItem & { formatter?: Formatter };
-  const items: Item[] = formatters.map((formatter) => ({ label: nameOf(formatter), description: wanted && sameId(formatter, wanted) ? "(default)" : formatter.extensionId?.value, formatter }));
-  if (formatters.some(({ extensionId }) => extensionId)) items.push({ label: "Configure Default Formatter...", separator: "" });
-  const chosen = await quickInput.pick<Item>(items, { placeholder: "Select a formatter" });
+  const items: Item[] = formatters.map((formatter) => ({ label: nameOf(formatter), description: wanted && sameId(formatter, wanted) ? t("(default)") : formatter.extensionId?.value, formatter }));
+  if (formatters.some(({ extensionId }) => extensionId)) items.push({ label: t("Configure Default Formatter..."), separator: "" });
+  const chosen = await quickInput.pick<Item>(items, { placeholder: t("Select a formatter") });
   if (!chosen) return;
   const formatter = chosen.formatter ?? (await chooseDefault(formatters, model));
   if (!formatter) return;
@@ -102,16 +103,16 @@ export const formattingKeys = [
 export function startFormatting(): void {
   FormattingConflicts.setFormatterSelector(select);
   const several = "editorTextFocus && !editorReadonly";
-  registerCommand({ id: "editor.action.formatDocument.multiple", title: "Format Document With...", precondition: `${several} && editorHasMultipleDocumentFormattingProvider`, run: () => formatWith("document") });
-  registerCommand({ id: "editor.action.formatSelection.multiple", title: "Format Selection With...", precondition: `${several} && editorHasMultipleDocumentSelectionFormattingProvider`, run: () => formatWith("selection") });
+  registerCommand({ id: "editor.action.formatDocument.multiple", title: t("Format Document With..."), precondition: `${several} && editorHasMultipleDocumentFormattingProvider`, run: () => formatWith("document") });
+  registerCommand({ id: "editor.action.formatSelection.multiple", title: t("Format Selection With..."), precondition: `${several} && editorHasMultipleDocumentSelectionFormattingProvider`, run: () => formatWith("selection") });
   registerCommand({
     id: "editor.action.formatDocument.none",
-    title: "Format Document",
+    title: t("Format Document"),
     f1: false,
     run: () => {
       const language = editors.activeCodeEditor()?.getModel()?.getLanguageId();
       if (!language) return;
-      notifications.info(`There is no formatter for '${languageName(language)}' files installed.`, { actions: [{ label: "Find a Formatter...", run: () => executeCommand("workbench.extensions.search", `@category:formatters ${languageName(language)}`) }] });
+      notifications.info(t("There is no formatter for '{0}' files installed.", languageName(language)), { actions: [{ label: t("Find a Formatter..."), run: () => executeCommand("workbench.extensions.search", `@category:formatters ${languageName(language)}`) }] });
     },
   });
   registerMenuItems("editor/context", [

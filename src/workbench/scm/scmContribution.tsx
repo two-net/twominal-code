@@ -3,6 +3,7 @@
 
 import { effect } from "@preact/signals";
 import { message } from "@tauri-apps/plugin-dialog";
+import { t } from "../../base/l10n";
 import { basename } from "../../base/paths";
 import { deletePath, type GitRef } from "../../platform/ipc";
 import { announce } from "../accessibility/announce";
@@ -221,8 +222,8 @@ async function commit(repository: Repository, options: { amend?: boolean; all?: 
       kind: "warning",
       buttons: { yes: "Save All & Commit Changes", no: "Commit Changes", cancel: "Cancel" },
     });
-    if (answer === "Cancel") return;
-    if (answer === "Save All & Commit Changes" || answer === "Yes") {
+    if (answer === t("Cancel") || answer === "Cancel") return;
+    if (answer === t("Save All & Commit Changes") || answer === "Yes") {
       await saveAll();
       await repository.refresh().catch(() => undefined);
     }
@@ -247,8 +248,8 @@ async function commit(repository: Repository, options: { amend?: boolean; all?: 
         kind: "warning",
         buttons: { yes: "Yes", no: "Always", cancel: "Cancel" },
       });
-      if (answer === "Cancel") return;
-      if (answer === "Always" || answer === "No") await configuration.update("git.enableSmartCommit", true, "user").catch(showGitError);
+      if (answer === t("Cancel") || answer === "Cancel") return;
+      if (answer === t("Always") || answer === "No") await configuration.update("git.enableSmartCommit", true, "user").catch(showGitError);
       all = settingValue<string>("git.smartCommitChanges", "all", { resource: repository.root }) === "tracked" ? "tracked" : true;
     } else {
       notifications.info("There are no staged changes to commit.");

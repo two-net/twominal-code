@@ -5,6 +5,7 @@
 import { computed, effect, signal } from "@preact/signals";
 import { LanguageFeatureRegistry } from "monaco-editor/editor/common/languageFeatureRegistry";
 import type { Disposable } from "../../base/event";
+import { t } from "../../base/l10n";
 import type { monaco } from "../../editor-core/monaco";
 import { executeCommand, registerCommand } from "../commands";
 import { quickInput, type QuickPickItem } from "../quickinput/quickinput";
@@ -61,9 +62,9 @@ export function startLanguageStatus(): void {
     const busy = all.some((one) => one.busy);
     setStatusbarItem({
       id: ITEM,
-      name: "Language Status",
+      name: t("Language Status"),
       text: `$(${busy ? "loading~spin" : severity ? iconOf({ ...all[0], busy: false }) : "bracket"})`,
-      label: `Language status: ${all.map(({ text }) => withoutIcons(text)).join(", ")}`,
+      label: t("Language status: {0}", all.map(({ text }) => withoutIcons(text)).join(", ")),
       tooltip: all.map(({ name, text, detail }) => [name, withoutIcons(text), detail].filter(Boolean).join(": ")).join("\n"),
       kind: (["standard", "warning", "error"] as const)[severity],
       command: SHOW,
@@ -74,7 +75,7 @@ export function startLanguageStatus(): void {
   });
   registerCommand({
     id: SHOW,
-    title: "Show Language Status",
+    title: t("Show Language Status"),
     run: async () => {
       const items = current.peek().map((status): QuickPickItem & { status: LanguageStatus } => ({
         label: withoutIcons(status.text) || status.name || "",
@@ -83,7 +84,7 @@ export function startLanguageStatus(): void {
         icon: status.busy ? "loading" : iconOf(status),
         status,
       }));
-      const chosen = items.length ? await quickInput.pick(items, { placeholder: "Choose one to act on it" }) : undefined;
+      const chosen = items.length ? await quickInput.pick(items, { placeholder: t("Choose one to act on it") }) : undefined;
       const command = chosen?.status.command;
       if (command) await executeCommand(command.id, ...(command.arguments ?? []));
     },

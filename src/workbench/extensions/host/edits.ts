@@ -9,6 +9,7 @@ import { MultiModelEditStackElement, SingleModelEditStackElement } from "monaco-
 import { SnippetController2 } from "monaco-editor/editor/contrib/snippet/browser/snippetController2";
 import { IUndoRedoService } from "monaco-editor/platform/undoRedo/common/undoRedo";
 import { SnippetParser } from "monaco-editor/editor/contrib/snippet/browser/snippetParser";
+import { t } from "../../../base/l10n";
 import { monaco } from "../../../editor-core/monaco";
 import { resources } from "../../../editor-core/resources";
 import { textFiles } from "../../../editor-core/textFiles";
@@ -180,7 +181,7 @@ async function confirmed(edits: readonly EditData[], label: string | undefined):
   const asking = [...new Set(edits.flatMap(({ metadata }) => (metadata?.needsConfirmation ? [metadata.description ? `${metadata.label}: ${metadata.description}` : metadata.label] : [])))];
   if (!asking.length) return true;
   const answer = await message(`${label ?? "An extension wants to change files."}\n\n${asking.slice(0, 10).join("\n")}${asking.length > 10 ? `\n… and ${asking.length - 10} more` : ""}`, { title: product.name, kind: "warning", buttons: { ok: "Apply", cancel: "Cancel" } });
-  return answer === "Apply" || answer === "Ok";
+  return answer === t("Apply") || answer === "Ok";
 }
 
 export interface EditOptions {

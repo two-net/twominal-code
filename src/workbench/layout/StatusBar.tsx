@@ -1,3 +1,4 @@
+import { plural, t } from "../../base/l10n";
 import { executeCommand } from "../commands";
 import { useAnnounced } from "../accessibility/useAnnounced";
 import { notificationList, statusMessage } from "../notifications/notifications";
@@ -65,8 +66,8 @@ export function StatusBar() {
         ))}
         <button
           class="statusbar-item"
-          title={unread ? `${unread} notification${unread === 1 ? "" : "s"}` : "No notifications"}
-          aria-label={unread ? `${unread} notification${unread === 1 ? "" : "s"}` : "No notifications"}
+          title={unread ? plural(unread, "1 notification", "{0} notifications") : t("No notifications")}
+          aria-label={unread ? plural(unread, "1 notification", "{0} notifications") : t("No notifications")}
           aria-expanded={notificationCenterVisible.value}
           onClick={() => void executeCommand("notifications.toggleList")}
         >

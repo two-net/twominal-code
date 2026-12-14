@@ -2,6 +2,7 @@
 // here, and other extensions get a session of it if the user wants that.
 
 import { signal } from "@preact/signals";
+import { t } from "../../base/l10n";
 import { until } from "../../base/until";
 import type { Disposable } from "../../base/event";
 import type { AccountData, SessionData, SessionRequest } from "../../extension-host/protocol/accounts";
@@ -62,11 +63,11 @@ export async function serviceOf(id: string, start: (event: string) => Promise<vo
   const find = () => services.peek().find((service) => service.id === id);
   if (!find()) await start(`onAuthenticationRequest:${id}`);
   const found = await until(find, LIMIT);
-  if (!found) throw new Error(`No authentication provider '${id}' is currently registered.`);
+  if (!found) throw new Error(t("No authentication provider '{0}' is currently registered.", id));
   return found;
 }
 
-const DENIED = "User did not consent to login.";
+const DENIED = t("User did not consent to login.");
 const same = (a: Wish, b: Wish) => a.service === b.service && a.asker.id === b.asker.id && a.request.scopes.join(" ") === b.request.scopes.join(" ");
 const dropWish = (wish: Wish) => (wishes.value = wishes.peek().filter((one) => !same(one, wish)));
 
@@ -84,9 +85,9 @@ async function signIn({ asker, service, request }: Omit<Wish, "signedIn">): Prom
 /** The user says which account the extension gets, or signs in to another. */
 async function choose(asked: Omit<Wish, "signedIn">, sessions: readonly SessionData[]): Promise<SessionData> {
   const { asker, service, request } = asked;
-  const other = { label: "Sign in to another account", session: undefined as SessionData | undefined };
+  const other = { label: t("Sign in to another account"), session: undefined as SessionData | undefined };
   const items = accountsIn(sessions).map((account) => ({ label: account.label, icon: "account", session: sessions.find((session) => session.account.id === account.id) as SessionData | undefined }));
-  const chosen = await quickInput.pick([...items, other], { title: `Select an account for '${asker.name}' to use`, placeholder: `The extension '${asker.name}' wants to access a ${service.label} account${request.detail ? `. ${request.detail}` : ""}` });
+  const chosen = await quickInput.pick([...items, other], { title: t("Select an account for '{0}' to use", asker.name), placeholder: [t("The extension '{0}' wants to access a {1} account", asker.name, service.label), request.detail].filter(Boolean).join(". ") });
   if (!chosen) throw new Error(DENIED);
   if (!chosen.session) return signIn(asked);
   return give(asked, chosen.session);
@@ -103,11 +104,11 @@ async function askFor(asked: Omit<Wish, "signedIn">, sessions: readonly SessionD
   const { asker, service, request } = asked;
   const [only] = sessions;
   if (!only) {
-    await askUser(`The extension '${asker.name}' wants to sign in using ${service.label}.`, "Allow", "Cancel", request.detail);
+    await askUser(t("The extension '{0}' wants to sign in using {1}.", asker.name, service.label), t("Allow"), t("Cancel"), request.detail);
     return signIn(asked);
   }
   if (!request.account && (service.many || accountsIn(sessions).length > 1)) return choose(asked, sessions);
-  await askUser(`The extension '${asker.name}' wants to access the ${service.label} account '${only.account.label}'.`, "Allow", "Deny", request.detail);
+  await askUser(t("The extension '{0}' wants to access the {1} account '{2}'.", asker.name, service.label, only.account.label), t("Allow"), t("Deny"), request.detail);
   return give(asked, only);
 }
 
@@ -117,7 +118,7 @@ export async function sessionFor(asker: Asker, service: Service, request: Sessio
   if (request.clear) await forgetChoice(service.id, asker.id);
   const sessions = await service.sessions(request.scopes, request.account);
   if (request.force) {
-    await askUser(sessions.length ? `The extension '${asker.name}' wants you to sign in again using ${service.label}.` : `The extension '${asker.name}' wants to sign in using ${service.label}.`, "Allow", "Cancel", request.detail);
+    await askUser(sessions.length ? t("The extension '{0}' wants you to sign in again using {1}.", asker.name, service.label) : t("The extension '{0}' wants to sign in using {1}.", asker.name, service.label), t("Allow"), t("Cancel"), request.detail);
     return signIn(asked);
   }
   const access = await accessOf(service.id);

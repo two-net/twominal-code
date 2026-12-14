@@ -8,6 +8,7 @@ import { useLayoutEffect, useRef } from "preact/hooks";
 import { renderMarkdown } from "monaco-editor/base/browser/markdownRenderer";
 import { StandaloneServices } from "monaco-editor/editor/standalone/browser/standaloneServices";
 import { IHoverService } from "monaco-editor/platform/hover/browser/hover";
+import { t } from "../../base/l10n";
 import { monaco } from "../../editor-core/monaco";
 import { executeCommand, followCommandLink, registerCommand } from "../commands";
 import { findLanguage } from "../../editor-core/languages";
@@ -102,7 +103,7 @@ export function startHovers(): void {
   // Monaco's own service adds a command of this name when it is first used,
   // and of two the last one counts. So it has to be there before ours.
   StandaloneServices.get(IHoverService).hideHover();
-  registerCommand({ id: "workbench.action.showHover", title: "Show or Focus Hover", category: "View", run: showFocusedHover });
+  registerCommand({ id: "workbench.action.showHover", title: t("Show or Focus Hover"), category: t("View"), run: showFocusedHover });
 }
 
 /** Follows a link of a text. Commands run only if whoever wrote it may have them run. */

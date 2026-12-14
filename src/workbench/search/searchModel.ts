@@ -9,6 +9,7 @@ import { computed, signal } from "@preact/signals";
 import { message } from "@tauri-apps/plugin-dialog";
 import { USUAL_WORD_SEPARATORS } from "monaco-editor/editor/common/core/wordHelper";
 import { matchGlob } from "../../base/glob";
+import { t } from "../../base/l10n";
 import { basename, extname, relative } from "../../base/paths";
 import type { monaco } from "../../editor-core/monaco";
 import type { TextFile } from "../../editor-core/textFile";
@@ -395,7 +396,7 @@ class SearchModel {
     const occurrences = `${count} ${count === 1 ? "occurrence" : "occurrences"} across ${results.length} ${results.length === 1 ? "file" : "files"}`;
     const question = text ? `Replace ${occurrences} with '${text}'?` : `Replace ${occurrences}?`;
     const answer = await message(question, { title: product.name, kind: "warning", buttons: { ok: "Replace", cancel: "Cancel" } });
-    if (answer !== "Replace" && answer !== "Ok") return;
+    if (answer !== t("Replace") && answer !== "Ok") return;
     const { edits, failures } = await this.fileEdits(results);
     const done = await applyWorkspaceEdit(edits);
     this.cancel();

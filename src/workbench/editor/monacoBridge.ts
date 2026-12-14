@@ -9,6 +9,7 @@ import { ICodeEditorService } from "monaco-editor/editor/browser/services/codeEd
 import { StandaloneServices } from "monaco-editor/editor/standalone/browser/standaloneServices";
 import { IOpenerService } from "monaco-editor/platform/opener/common/opener";
 import { externalAddress } from "../../base/address";
+import { plural, t } from "../../base/l10n";
 import { monaco } from "../../editor-core/monaco";
 import { textFiles } from "../../editor-core/textFiles";
 import { errorMessage } from "../../platform/ipc";
@@ -73,10 +74,10 @@ const bulkEditService = {
     for (const edit of edits) {
       if (!("textEdit" in edit) || typeof edit.versionId !== "number") continue;
       const model = monaco.editor.getModel(edit.resource);
-      if (model && model.getVersionId() !== edit.versionId) throw new Error("The text has changed in the meantime.");
+      if (model && model.getVersionId() !== edit.versionId) throw new Error(t("The text has changed in the meantime."));
     }
     const { applied, files, count } = await applyEditData(editData(edits), { editor, label: quotableLabel ?? label, isRefactoring: respectAutoSaveConfig });
-    return { isApplied: applied, ariaSummary: applied ? `Made ${count} ${count === 1 ? "edit" : "edits"} in ${files} ${files === 1 ? "file" : "files"}` : "" };
+    return { isApplied: applied, ariaSummary: applied ? (files === 1 ? plural(count, "Made 1 edit in 1 file", "Made {0} edits in 1 file") : t("Made {0} edits in {1} files", count, files)) : "" };
   },
 };
 
@@ -88,14 +89,14 @@ const plainLabel = (text: string) => text.replace(/&&/g, "");
 const dialogService = {
   async confirm({ message: text, detail, primaryButton }: { message: string; detail?: string; primaryButton?: string }) {
     const ok = plainLabel(primaryButton ?? "OK");
-    const answer = await message(detail ? `${text}\n\n${detail}` : text, { title: product.name, buttons: { ok, cancel: "Cancel" } });
+    const answer = await message(detail ? `${text}\n\n${detail}` : text, { title: product.name, buttons: { ok, cancel: t("Cancel") } });
     return { confirmed: answer === ok || answer === "Ok", checkboxChecked: false };
   },
   /** Monaco asks with at most two buttons beside "Cancel", as when undoing in many files. */
   async prompt({ message: text, detail, buttons = [], cancelButton }: { message: string; detail?: string; buttons?: PromptButton[]; cancelButton?: PromptButton | string | boolean }) {
     const [first, second] = buttons;
     const [yes, no] = [plainLabel(first?.label ?? "OK"), second && plainLabel(second.label)];
-    const answer = await message(detail ? `${text}\n\n${detail}` : text, { title: product.name, buttons: no ? { yes, no, cancel: "Cancel" } : { ok: yes, cancel: "Cancel" } });
+    const answer = await message(detail ? `${text}\n\n${detail}` : text, { title: product.name, buttons: no ? { yes, no, cancel: t("Cancel") } : { ok: yes, cancel: t("Cancel") } });
     const chosen = answer === yes || answer === "Yes" || answer === "Ok" ? first : answer === no || answer === "No" ? second : typeof cancelButton === "object" ? cancelButton : undefined;
     return { result: await chosen?.run({ checkboxChecked: false }) };
   },
@@ -145,7 +146,7 @@ export function startMonacoBridge(): void {
     try {
       return await openPlace(resource, range, source, aside ?? false, pinned ?? false);
     } catch (error) {
-      notifications.error(`Cannot open ${resource.scheme === "file" ? resource.fsPath : resource.toString()}: ${errorMessage(error)}`);
+      notifications.error(t("Cannot open {0}: {1}", resource.scheme === "file" ? resource.fsPath : resource.toString(), errorMessage(error)));
       return null;
     }
   });

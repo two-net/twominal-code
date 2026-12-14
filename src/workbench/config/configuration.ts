@@ -5,6 +5,7 @@
 import { applyEdits, findNodeAtLocation, modify, parseTree, type FormattingOptions } from "jsonc-parser";
 import { signal } from "@preact/signals";
 import { Emitter } from "../../base/event";
+import { t } from "../../base/l10n";
 import { readTextFile, writeTextFile } from "../../platform/ipc";
 import { isObject, parseSettings, Settings, type ConfigScope, type ConfigurationChangeEvent, type SettingsContents, type SettingsLayers, type ValueTree } from "../../base/settingsModel";
 import { allSettings, defaultSettings, isForFolders, isUserOnly, onDidRegisterSettings } from "./schema";
@@ -187,7 +188,7 @@ class Configuration {
    */
   async update(key: string | readonly string[], value: unknown, target: ConfigTarget = "user", language?: string, folder?: string): Promise<void> {
     const file = target === "folder" ? (folder ? this.folderFiles.get(folder) : undefined) : this.files[target];
-    if (!file) throw new Error(`There are no ${target} settings to change.`);
+    if (!file) throw new Error(t("There are no {0} settings to change.", target));
     const path = [...(file.section ? [file.section] : []), ...(language ? [`[${language}]`] : []), ...(typeof key === "string" ? [key] : key)];
     // Workspace files use tabs, as VS Code writes them.
     const formattingOptions: FormattingOptions = file.section ? { insertSpaces: false, tabSize: 4, eol: "\n" } : { insertSpaces: true, tabSize: 4, eol: "\n" };

@@ -2,6 +2,7 @@
 // files, saving (with conflicts and Save As), reverting and comparing.
 
 import { message, save as saveDialog } from "@tauri-apps/plugin-dialog";
+import { plural, t } from "../../base/l10n";
 import { backups } from "../../editor-core/backups";
 import { monaco } from "../../editor-core/monaco";
 import { textFiles } from "../../editor-core/textFiles";
@@ -28,16 +29,16 @@ export async function confirmSave(files: readonly Unsaved[]): Promise<boolean> {
   if (files.length === 0) return true;
   const text =
     files.length === 1
-      ? `Do you want to save the changes you made to ${files[0].name.value}?`
-      : `Do you want to save the changes to the following ${files.length} files?\n\n${files.map((f) => f.name.value).join("\n")}`;
-  const answer = await message(`${text}\n\nYour changes will be lost if you don't save them.`, {
+      ? t("Do you want to save the changes you made to {0}?", files[0].name.value)
+      : `${plural(files.length, "Do you want to save the changes to the following file?", "Do you want to save the changes to the following {0} files?")}\n\n${files.map((f) => f.name.value).join("\n")}`;
+  const answer = await message(`${text}\n\n${t("Your changes will be lost if you don't save them.")}`, {
     title: product.name,
     kind: "warning",
-    buttons: { yes: files.length === 1 ? "Save" : "Save All", no: "Don't Save", cancel: "Cancel" },
+    buttons: { yes: plural(files.length, "Save", "Save All"), no: "Don't Save", cancel: t("Cancel") },
   });
-  if (answer === "Cancel") return false;
+  if (answer === t("Cancel") || answer === "Cancel") return false;
   // Don't Save: the files close with their changes dropped.
-  if (answer === "Don't Save" || answer === "No") return true;
+  if (answer === t("Don't Save") || answer === "No") return true;
   for (const file of files) {
     if (!(await saveFile(file))) return false;
   }
@@ -72,15 +73,15 @@ async function saveOther(document: OtherDocument): Promise<boolean> {
     await document.save();
     return true;
   } catch (err) {
-    const again = (run: () => Promise<void>) => () => run().catch((error: unknown) => notifications.error(`Failed to save '${document.name.value}': ${errorMessage(error)}`));
+    const again = (run: () => Promise<void>) => () => run().catch((error: unknown) => notifications.error(t("Failed to save '{0}': {1}", document.name.value, errorMessage(error))));
     const actions =
       err instanceof NewerOnDiskError
         ? [
-            { label: "Overwrite", run: again(() => document.save({ overwrite: true })) },
-            { label: "Revert", run: again(() => document.revert()) },
+            { label: t("Overwrite"), run: again(() => document.save({ overwrite: true })) },
+            { label: t("Revert"), run: again(() => document.revert()) },
           ]
-        : [{ label: "Save As...", run: () => saveOtherAs(document) }];
-    notifications.error(`Failed to save '${document.name.value}': ${errorMessage(err)}`, { actions });
+        : [{ label: t("Save As..."), run: () => saveOtherAs(document) }];
+    notifications.error(t("Failed to save '{0}': {1}", document.name.value, errorMessage(err)), { actions });
     return false;
   }
 }
@@ -88,7 +89,7 @@ async function saveOther(document: OtherDocument): Promise<boolean> {
 async function saveOtherAs(document: OtherDocument): Promise<boolean> {
   const folder = workspaceFolder() ?? product.paths.homeDir ?? undefined;
   const name = document.name.value;
-  const target = await saveDialog({ title: "Save As", defaultPath: document.path ?? (document.resource.path.startsWith("/") ? document.resource.fsPath : folder ? join(folder, name) : name) });
+  const target = await saveDialog({ title: t("Save As"), defaultPath: document.path ?? (document.resource.path.startsWith("/") ? document.resource.fsPath : folder ? join(folder, name) : name) });
   if (!target) return false;
   if (target === document.path) return saveOther(document);
   try {
@@ -96,7 +97,7 @@ async function saveOtherAs(document: OtherDocument): Promise<boolean> {
     await editors.follow((input) => (input.document === document ? monaco.Uri.file(target) : undefined), true);
     return true;
   } catch (err) {
-    notifications.error(`Failed to save '${basename(target)}': ${errorMessage(err)}`);
+    notifications.error(t("Failed to save '{0}': {1}", basename(target), errorMessage(err)));
     return false;
   }
 }
@@ -108,12 +109,12 @@ export const saveUnder = async (one: Unsaved): Promise<unknown> => (isText(one) 
 export function showSaveError(file: TextFile, err: unknown): void {
   if (err instanceof SaveConflictError) {
     notifications.error(
-      `Failed to save '${file.name.value}': The content of the file is newer. Please compare your version with the file contents or overwrite the content of the file with your changes.`,
+      t("Failed to save '{0}': The content of the file is newer. Please compare your version with the file contents or overwrite the content of the file with your changes.", file.name.value),
       {
         actions: [
-          { label: "Compare", run: () => compareWithSaved(file, true) },
+          { label: t("Compare"), run: () => compareWithSaved(file, true) },
           {
-            label: "Overwrite",
+            label: t("Overwrite"),
             run: async () => {
               try {
                 await file.save({ overwrite: true });
@@ -127,8 +128,8 @@ export function showSaveError(file: TextFile, err: unknown): void {
     );
     return;
   }
-  notifications.error(`Failed to save '${file.name.value}': ${errorMessage(err)}`, {
-    actions: file.isUntitled ? [] : [{ label: "Save As...", run: () => saveAs(file) }],
+  notifications.error(t("Failed to save '{0}': {1}", file.name.value, errorMessage(err)), {
+    actions: file.isUntitled ? [] : [{ label: t("Save As..."), run: () => saveAs(file) }],
   });
 }
 
@@ -136,7 +137,7 @@ export function showSaveError(file: TextFile, err: unknown): void {
 export async function saveAs(file: TextFile): Promise<TextFile | undefined> {
   const folder = workspaceFolder() ?? product.paths.homeDir ?? undefined;
   const defaultPath = file.path ?? file.plannedPath ?? (folder ? join(folder, suggestedName(file)) : suggestedName(file));
-  const target = await saveDialog({ title: "Save As", defaultPath });
+  const target = await saveDialog({ title: t("Save As"), defaultPath });
   return target ? saveTo(file, target) : undefined;
 }
 
@@ -165,7 +166,7 @@ export async function saveTo(file: TextFile, target: string): Promise<TextFile |
     if (file.isUntitled) textFiles.drop(file);
     return saved;
   } catch (err) {
-    notifications.error(`Failed to save '${basename(target)}': ${errorMessage(err)}`);
+    notifications.error(t("Failed to save '{0}': {1}", basename(target), errorMessage(err)));
     return undefined;
   }
 }
@@ -196,7 +197,7 @@ export async function compareWithSaved(file: TextFile, conflict = false): Promis
   try {
     text = await file.diskText();
   } catch (err) {
-    notifications.error(`Cannot read '${file.name.value}': ${errorMessage(err)}`);
+    notifications.error(t("Cannot read '{0}': {1}", file.name.value, errorMessage(err)));
     return;
   }
   const uri = monaco.Uri.from({ scheme: "twominal-saved", path: file.path, query: String(++diffCount) });
@@ -205,7 +206,7 @@ export async function compareWithSaved(file: TextFile, conflict = false): Promis
   const input: DiffInput = {
     kind: "diff",
     id: `diff:saved:${file.path}`,
-    label: conflict ? `${name} (in file) ↔ (in ${product.name})` : `${name} (on disk) ↔ ${name}`,
+    label: conflict ? t("{0} (in file) ↔ (in {1})", name, product.name) : t("{0} (on disk) ↔ {0}", name),
     original,
     modified: file,
     dispose: () => original.dispose(),
@@ -218,7 +219,7 @@ export async function revertFile(file: Unsaved): Promise<void> {
   try {
     await file.revert();
   } catch (err) {
-    notifications.error(`Failed to revert '${file.name.value}': ${errorMessage(err)}`);
+    notifications.error(t("Failed to revert '{0}': {1}", file.name.value, errorMessage(err)));
   }
 }
 

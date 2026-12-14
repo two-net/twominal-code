@@ -1,4 +1,5 @@
 import { useRef } from "preact/hooks";
+import { t } from "../../base/l10n";
 import { executeCommand } from "../commands";
 import { Codicon } from "../ui/labels";
 import { useActiveLine } from "../ui/motion";
@@ -15,9 +16,9 @@ export function Panel() {
   if (!active) return null;
   const maximized = layout.panelMaximized.value;
   return (
-    <section class="panel" data-part="panel" aria-label="Panel">
+    <section class="panel" data-part="panel" aria-label={t("Panel")}>
       <header class="panel-title">
-        <div class="panel-tabs" role="tablist" aria-label="Panel Views" ref={tabs} onWheel={scrollSideways} onKeyDown={moveBetweenTabs}>
+        <div class="panel-tabs" role="tablist" aria-label={t("Panel Views")} ref={tabs} onWheel={scrollSideways} onKeyDown={moveBetweenTabs}>
           {views.map((view) => (
             <button
               key={view.id}
@@ -37,12 +38,12 @@ export function Panel() {
           {active.actions?.()}
           <button
             class="action-button"
-            title={maximized ? "Restore Panel Size" : "Maximize Panel Size"}
+            title={maximized ? t("Restore Panel Size") : t("Maximize Panel Size")}
             onClick={() => void executeCommand("workbench.action.toggleMaximizedPanel")}
           >
             <Codicon name={maximized ? "chevron-down" : "chevron-up"} />
           </button>
-          <button class="action-button" title="Hide Panel" onClick={() => void executeCommand("workbench.action.closePanel")}>
+          <button class="action-button" title={t("Hide Panel")} onClick={() => void executeCommand("workbench.action.closePanel")}>
             <Codicon name="close" />
           </button>
         </div>

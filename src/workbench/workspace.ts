@@ -5,6 +5,7 @@
 import { signal } from "@preact/signals";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { Emitter } from "../base/event";
+import { t } from "../base/l10n";
 import { basename, isEqualOrParent, join, relative } from "../base/paths";
 import { readTextFile, watch, windowSetRoots, writeTextFile, type FileChange } from "../platform/ipc";
 import { textFiles } from "../editor-core/textFiles";
@@ -80,7 +81,7 @@ export function relativeLabel(path: string): string {
 export function workspaceName(): string | undefined {
   const target = product.target;
   if (!target || target.kind === "file") return undefined;
-  if (target.kind === "workspace") return `${target.untitled ? "Untitled" : target.name} (Workspace)`;
+  if (target.kind === "workspace") return t("{0} (Workspace)", target.untitled ? t("Untitled") : target.name);
   return basename(target.path);
 }
 

@@ -4,6 +4,7 @@
 
 import { signal, type Signal } from "@preact/signals";
 import { useEffect, useRef, useState } from "preact/hooks";
+import { plural, t } from "../../base/l10n";
 import { basename } from "../../base/paths";
 import { editorOptions, monaco } from "../../editor-core/monaco";
 import type { TextFile } from "../../editor-core/textFile";
@@ -61,8 +62,8 @@ function ChangesPage({ title, changes, folded }: { title: string; changes: reado
   return (
     <div class="changes-page" tabIndex={0} data-autofocus aria-label={title}>
       <div class="changes-page-title">
-        <span>{changes.length === 1 ? "1 file" : `${changes.length} files`}</span>
-        <button class="action-button" title={all ? "Expand All" : "Collapse All"} aria-label={all ? "Expand All" : "Collapse All"} onClick={() => (folded.value = new Set(all ? [] : changes.keys()))}>
+        <span>{plural(changes.length, "1 file", "{0} files")}</span>
+        <button class="action-button" title={all ? t("Expand All") : t("Collapse All")} aria-label={all ? t("Expand All") : t("Collapse All")} onClick={() => (folded.value = new Set(all ? [] : changes.keys()))}>
           <Codicon name={all ? "expand-all" : "collapse-all"} />
         </button>
       </div>
@@ -78,7 +79,7 @@ function ChangesPage({ title, changes, folded }: { title: string; changes: reado
           }}
         />
       ))}
-      {!changes.length && <div class="editor-placeholder">No changes</div>}
+      {!changes.length && <div class="editor-placeholder">{t("No changes")}</div>}
     </div>
   );
 }
@@ -99,15 +100,15 @@ function Section({ change, folded, toggle }: { change: ChangeOfFile; folded: boo
           <Codicon name={folded ? "chevron-right" : "chevron-down"} />
           <FileIcon path={label.path} class="scm-file-icon" />
           <span class={modified ? undefined : "deleted"}>{basename(label.path)}</span>
-          <span class="changes-file-folder">{[folder, !modified ? "Deleted" : !original ? "Added" : ""].filter(Boolean).join(" • ")}</span>
+          <span class="changes-file-folder">{[folder, !modified ? t("Deleted") : !original ? t("Added") : ""].filter(Boolean).join(" • ")}</span>
         </button>
         {modified && original && (
-          <button class="action-button" title="Open Changes" aria-label="Open Changes" onClick={(e) => (e.stopPropagation(), void executeCommand("twominal.changes.openChanges", change))}>
+          <button class="action-button" title={t("Open Changes")} aria-label={t("Open Changes")} onClick={(e) => (e.stopPropagation(), void executeCommand("twominal.changes.openChanges", change))}>
             <Codicon name="git-compare" />
           </button>
         )}
         {modified && (
-          <button class="action-button" title="Open File" aria-label="Open File" onClick={(e) => (e.stopPropagation(), void executeCommand("multiDiffEditor.goToFile", change))}>
+          <button class="action-button" title={t("Open File")} aria-label={t("Open File")} onClick={(e) => (e.stopPropagation(), void executeCommand("multiDiffEditor.goToFile", change))}>
             <Codicon name="go-to-file" />
           </button>
         )}
@@ -173,7 +174,7 @@ export function Difference({ load, of, name }: { load: Load; of: string; name: s
         // The page scrolls.
         scrollbar: { vertical: "hidden", alwaysConsumeMouseWheel: false },
       });
-      const editor = monaco.editor.createDiffEditor(host.current!, { automaticLayout: true, fixedOverflowWidgets: true, hideUnchangedRegions: { enabled: true }, renderOverviewRuler: false, originalAriaLabel: `${name}, before`, modifiedAriaLabel: `${name}, after`, ...options() });
+      const editor = monaco.editor.createDiffEditor(host.current!, { automaticLayout: true, fixedOverflowWidgets: true, hideUnchangedRegions: { enabled: true }, renderOverviewRuler: false, originalAriaLabel: t("{0}, before", name), modifiedAriaLabel: t("{0}, after", name), ...options() });
       cleanups.unshift(() => editor.dispose());
       const both = [editor.getOriginalEditor(), editor.getModifiedEditor()];
       const measure = () => !gone && setHeight(Math.min(MAX_HEIGHT, Math.max(...both.map((one) => one.getContentHeight()))));

@@ -43,6 +43,7 @@ describe("what is found in the source (ACC-5)", () => {
     expect(forgotten('<button title="Save" class="action-button">Keep It</button>')).toEqual(["Save", "Keep It"]);
     expect(forgotten("notifications.error(`Cannot open ${name}`);")).toEqual(["Cannot open {0}"]);
     expect(forgotten('const a = { id: "some.id", title: "save", when: "editorFocus && other" };')).toEqual(["save"]);
+    expect(forgotten('if (answer === "Save All" || answer === "Yes") save();')).toEqual(["Save All"]);
     expect(forgotten('if (key === "Enter" || name === "Some Name") log.info("Not for people");')).toEqual([]);
   });
 });

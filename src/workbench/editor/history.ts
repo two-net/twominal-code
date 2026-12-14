@@ -6,6 +6,7 @@
 // moving the cursor a little updates the current location instead.
 
 import { effect, signal } from "@preact/signals";
+import { t } from "../../base/l10n";
 import { registerCommand } from "../commands";
 import { createContextKey } from "../context";
 import type { monaco } from "../../editor-core/monaco";
@@ -157,12 +158,12 @@ export function startEditorHistory(): void {
     back.set(canBack.value);
     forward.set(canForward.value);
   });
-  registerCommand({ id: "workbench.action.navigateBack", title: "Go Back", category: "Go", run: () => go(-1) });
-  registerCommand({ id: "workbench.action.navigateForward", title: "Go Forward", category: "Go", run: () => go(1) });
+  registerCommand({ id: "workbench.action.navigateBack", title: t("Go Back"), category: "Go", run: () => go(-1) });
+  registerCommand({ id: "workbench.action.navigateForward", title: t("Go Forward"), category: "Go", run: () => go(1) });
   registerCommand({
     id: "workbench.action.clearEditorHistory",
-    title: "Clear Editor History",
-    category: "View",
+    title: t("Clear Editor History"),
+    category: t("View"),
     run: () => {
       recentlyOpened.value = [];
       stack.length = 0;

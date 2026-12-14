@@ -3,6 +3,7 @@
 
 import type { ComponentChildren } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
+import { t } from "../../base/l10n";
 import { isMac } from "../../base/os";
 import { hideHover, hover, type HoverText } from "./hover";
 import { Codicon } from "./labels";
@@ -254,7 +255,7 @@ export function Tree<T>({ model, kind, label, row, onOpen, foldsOnClick = () => 
                   tabIndex={-1}
                   checked={checkbox.checked}
                   title={checkbox.title}
-                  aria-label={checkbox.label ?? `Check ${look.text}`}
+                  aria-label={checkbox.label ?? t("Check {0}", look.text)}
                   onClick={(e) => {
                     e.stopPropagation();
                     // It is drawn as the tree says.

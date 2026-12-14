@@ -5,6 +5,7 @@
 import { LogicalPosition } from "@tauri-apps/api/dpi";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { Menu, type CheckMenuItemOptions, type MenuItemOptions, type PredefinedMenuItemOptions, type SubmenuOptions } from "@tauri-apps/api/menu";
+import { t } from "../../base/l10n";
 import { executeCommand, registerCommand } from "../commands";
 import { zoomFactor, zoomLevel } from "../layout/layout";
 import { keybindingService } from "../services";
@@ -100,7 +101,7 @@ function openFocusedMenu(): void {
 export function startContextMenus(): void {
   window.addEventListener("keydown", () => (byKey = true), true);
   window.addEventListener("pointerdown", () => (byKey = false), true);
-  registerCommand({ id: "twominal.showContextMenu", title: "Show Context Menu", category: "View", run: openFocusedMenu });
+  registerCommand({ id: "twominal.showContextMenu", title: t("Show Context Menu"), category: t("View"), run: openFocusedMenu });
 }
 
 export async function showContextMenu(items: readonly ContextMenuItem[]): Promise<void> {

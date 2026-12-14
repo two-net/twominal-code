@@ -8,6 +8,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { message } from "@tauri-apps/plugin-dialog";
 import { parse, printParseErrorCode, type ParseError } from "jsonc-parser";
 import { Emitter } from "../../base/event";
+import { t } from "../../base/l10n";
 import { os } from "../../base/os";
 import { basename, join } from "../../base/paths";
 import { until } from "../../base/until";
@@ -406,8 +407,8 @@ async function runPreLaunchTask(reference: NonNullable<LaunchConfig["preLaunchTa
       kind: "error",
       buttons: { yes: "Debug Anyway", no: "Configure Task", cancel: "Cancel" },
     });
-    if (answer === "Debug Anyway" || answer === "Yes") return true;
-    if (answer === "Configure Task" || answer === "No") await configureTasks();
+    if (answer === t("Debug Anyway") || answer === "Yes") return true;
+    if (answer === t("Configure Task") || answer === "No") await configureTasks();
     return false;
   }
   if (summary && (summary.exitCode === undefined || summary.cancelled)) return false;
@@ -429,8 +430,8 @@ async function runPreLaunchTask(reference: NonNullable<LaunchConfig["preLaunchTa
           ? `The preLaunchTask '${label}' terminated with exit code ${summary.exitCode}.`
           : `The preLaunchTask '${label}' terminated.`;
   const answer = await message(text, { title: product.name, kind: "warning", buttons: { yes: "Debug Anyway", no: "Show Errors", cancel: "Abort" } });
-  if (answer === "Debug Anyway" || answer === "Yes") return true;
-  if (answer === "Show Errors" || answer === "No") openPanel(PROBLEMS_VIEW_ID, true);
+  if (answer === t("Debug Anyway") || answer === "Yes") return true;
+  if (answer === t("Show Errors") || answer === "No") openPanel(PROBLEMS_VIEW_ID, true);
   return false;
 }
 

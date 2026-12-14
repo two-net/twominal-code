@@ -2,6 +2,7 @@
 // an extension, `twominal-code://file/…` opens a file or folder. A page in
 // the browser can have either, so the user is asked first.
 
+import { t } from "../../base/l10n";
 import { basename } from "../../base/paths";
 import { monaco } from "../../editor-core/monaco";
 import { errorMessage, linksTake, onLinksArrived, stat } from "../../platform/ipc";
@@ -23,9 +24,9 @@ registerSettings([
     key: CONFIRMED,
     type: "array",
     default: [],
-    description: "Extensions, by id, that may open `twominal-code://` links without asking you each time.",
+    description: t("Extensions, by id, that may open `twominal-code://` links without asking you each time."),
     scope: "application",
-    category: "Features › Extensions",
+    category: t("Features › Extensions"),
   },
 ]);
 
@@ -44,12 +45,12 @@ export function setLinkHandlers(find: typeof handlerOf): void {
 async function openForExtension(id: string, uri: monaco.Uri): Promise<void> {
   const handler = handlerOf(id);
   if (!handler) {
-    notifications.warn(`A link is for the extension '${id}', which is not installed or is turned off.`, { actions: [{ label: "Show Extension", run: () => executeCommand("extension.open", id) }] });
+    notifications.warn(t("A link is for the extension '{0}', which is not installed or is turned off.", id), { actions: [{ label: t("Show Extension"), run: () => executeCommand("extension.open", id) }] });
     return;
   }
   const confirmed = settingValue<string[]>(CONFIRMED, []);
   if (!confirmed.some((one) => one.toLowerCase() === id.toLowerCase())) {
-    const answer = await ask(`Allow the extension '${handler.name}' to open this link?\n\n${shortened(uri.toString(true))}`, "info", ["Open", "Open and Don't Ask Again", "Cancel"]);
+    const answer = await ask(t("Allow the extension '{0}' to open this link?\n\n{1}", handler.name, shortened(uri.toString(true))), "info", [t("Open"), t("Open and Don't Ask Again"), t("Cancel")]);
     if (answer === 2) return;
     if (answer === 1) await configuration.update(CONFIRMED, [...confirmed, id]);
   }
@@ -73,14 +74,14 @@ async function openFile(uri: monaco.Uri): Promise<void> {
 export async function openLink(link: string): Promise<void> {
   try {
     const uri = monaco.Uri.parse(link, true);
-    if (uri.scheme !== SCHEME) throw new Error("it is for another app.");
+    if (uri.scheme !== SCHEME) throw new Error(t("it is for another app."));
     if (uri.authority === "file") await openFile(uri);
     else if (/^[^.]+\.[^.]+/.test(uri.authority)) await openForExtension(uri.authority, uri);
-    else throw new Error("it names no extension.");
+    else throw new Error(t("it names no extension."));
   } catch (error) {
     // Without the link: there may be a secret in it.
     mainLog.warn(`A link could not be opened: ${errorMessage(error)}`);
-    notifications.error(`A link could not be opened: ${errorMessage(error)}`);
+    notifications.error(t("A link could not be opened: {0}", errorMessage(error)));
   }
 }
 

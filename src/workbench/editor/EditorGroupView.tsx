@@ -3,6 +3,7 @@
 // tabs swaps the model and restores that tab's view state.
 
 import { useCallback, useEffect, useRef, useState } from "preact/hooks";
+import { t } from "../../base/l10n";
 import { canPlace, pathsOfDrop } from "../ui/systemDrop";
 import { tabContentProps } from "../ui/tabStrip";
 import { useDragEnd } from "../ui/useDragEnd";
@@ -160,10 +161,10 @@ export function EditorGroupView({ group }: { group: EditorGroup }) {
     const input = group.active.value?.input;
     if (!input || (input.kind !== "text" && input.kind !== "diff")) return;
     const { value: all } = editors.groups;
-    const name = inputName(input) + (all.length > 1 ? `, group ${all.indexOf(group) + 1}` : "");
+    const name = all.length > 1 ? t("{0}, group {1}", inputName(input), all.indexOf(group) + 1) : inputName(input);
     untracked(() => {
       if (input.kind === "text") return editorRef.current?.updateOptions({ ariaLabel: name });
-      const names: monaco.editor.IDiffEditorConstructionOptions = { originalAriaLabel: `${name}, before`, modifiedAriaLabel: `${name}, after` };
+      const names: monaco.editor.IDiffEditorConstructionOptions = { originalAriaLabel: t("{0}, before", name), modifiedAriaLabel: t("{0}, after", name) };
       diffRef.current?.updateOptions(names);
     });
   });
@@ -298,7 +299,7 @@ export function EditorGroupView({ group }: { group: EditorGroup }) {
       data-group={group.id}
       onMouseDown={() => editors.setActiveGroup(group)}
       onFocusIn={() => editors.setActiveGroup(group)}
-      aria-label={onlyGroup ? "Editor group" : `Editor group ${editors.groups.value.indexOf(group) + 1}`}
+      aria-label={onlyGroup ? t("Editor group") : t("Editor group {0}", editors.groups.value.indexOf(group) + 1)}
     >
       {entry && <Tabs group={group} />}
       <div
@@ -406,14 +407,14 @@ function ImageView({ path }: { path: string }) {
       class={`image-view${actual ? " actual" : ""}`}
       role="button"
       tabIndex={0}
-      aria-label={`${basename(path)}: ${actual ? "Fit to window" : "Show actual size"}`}
+      aria-label={`${basename(path)}: ${actual ? t("Fit to window") : t("Show actual size")}`}
       onClick={() => setActual(!actual)}
       onKeyDown={(e) => {
         if (e.key !== "Enter" && e.key !== " ") return;
         e.preventDefault();
         setActual(!actual);
       }}
-      title={actual ? "Fit to window" : "Show actual size"}
+      title={actual ? t("Fit to window") : t("Show actual size")}
     >
       {url && (
         <img
@@ -436,19 +437,19 @@ function ImageView({ path }: { path: string }) {
 
 export function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+  if (bytes < 1024 * 1024) return t("{0} KB", (bytes / 1024).toFixed(1));
+  return t("{0} MB", (bytes / 1024 / 1024).toFixed(1));
 }
 
 function BinaryView({ group, entry }: { group: EditorGroup; entry: EditorEntry }) {
   return (
     <div class="editor-placeholder">
-      <p>The file is not displayed in the text editor because it is either binary or uses an unsupported text encoding.</p>
+      <p>{t("The file is not displayed in the text editor because it is either binary or uses an unsupported text encoding.")}</p>
       <button
         class="link-button"
         onClick={() => void executeCommand("twominal.editor.openBinaryAsText", { groupId: editors.groups.peek().indexOf(group), editorIndex: group.indexOf(entry) })}
       >
-        Open Anyway
+        {t("Open Anyway")}
       </button>
     </div>
   );

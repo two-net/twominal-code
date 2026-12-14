@@ -5,6 +5,7 @@
 
 import { batch, computed, effect, signal, untracked } from "@preact/signals";
 import { message } from "@tauri-apps/plugin-dialog";
+import { t } from "../../base/l10n";
 import { caretBlinks, motionLevel } from "../../base/motion";
 import { os } from "../../base/os";
 import { FONT_FEATURES_SETTING } from "../../editor-core/fonts";
@@ -378,7 +379,7 @@ export async function mayKill(instance: TerminalInstance, place: "panel" | "edit
     kind: "warning",
     buttons: { ok: "Terminate", cancel: "Cancel" },
   });
-  return answer === "Terminate" || answer === "Ok";
+  return answer === t("Terminate") || answer === "Ok";
 }
 
 function hasChildProcess(instance: TerminalInstance): boolean {

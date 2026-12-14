@@ -5,6 +5,7 @@
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { open } from "@tauri-apps/plugin-dialog";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
+import { t } from "../../base/l10n";
 import { isMac, os } from "../../base/os";
 import { basename, dirname } from "../../base/paths";
 import {
@@ -42,9 +43,9 @@ registerSettings([
     key: "twominal.splash.enabled",
     type: "boolean",
     default: true,
-    description: "Show a splash screen while Twominal Code starts. If the start fails or takes long, what went wrong is shown either way.",
+    description: t("Show a splash screen while Twominal Code starts. If the start fails or takes long, what went wrong is shown either way."),
     scope: "application",
-    category: "Window",
+    category: t("Window"),
   },
 ]);
 
@@ -57,7 +58,7 @@ export async function openTargetHere(path: string | null): Promise<void> {
 }
 
 async function showAbout(): Promise<void> {
-  const facts = `Version: ${product.version}\nOS: ${os()}\nWeb view: ${navigator.userAgent}`;
+  const facts = t("Version: {0}\nOS: {1}\nWeb view: {2}", product.version, os(), navigator.userAgent);
   if ((await ask(`${product.name}\n\n${facts}`, "info", ["Copy", "OK"])) === 0) await writeText(facts);
 }
 
@@ -66,7 +67,7 @@ async function openFiles(paths: readonly string[], allowMissing = false): Promis
     try {
       await editors.openFile(path, { preview: false, allowMissing });
     } catch (err) {
-      notifications.error(`Cannot open '${basename(path)}': ${err instanceof Error ? err.message : String(err)}`);
+      notifications.error(t("Cannot open '{0}': {1}", basename(path), err instanceof Error ? err.message : String(err)));
     }
   }
 }
@@ -102,10 +103,10 @@ async function openRecent(): Promise<void> {
   });
   const folders = recents.filter((r) => r.kind !== "file").map(item);
   const files = recents.filter((r) => r.kind === "file").map(item);
-  if (folders[0]) folders[0] = { ...folders[0], separator: "folders & workspaces" };
-  if (files[0]) files[0] = { ...files[0], separator: "files" };
+  if (folders[0]) folders[0] = { ...folders[0], separator: t("folders & workspaces") };
+  if (files[0]) files[0] = { ...files[0], separator: t("files") };
   const chosen = await quickInput.pick<Item>([...folders, ...files], {
-    placeholder: `Select to open (hold ${isMac() ? "Cmd" : "Ctrl"}-key to force new window or Alt-key for same window)`,
+    placeholder: t("Select to open (hold {0}-key to force new window or Alt-key for same window)", isMac() ? "Cmd" : "Ctrl"),
     matchOnDescription: true,
     keepOrder: true,
   });
@@ -116,7 +117,7 @@ async function openRecentEntry(recent: Recent): Promise<void> {
   const info = await stat(recent.path).catch(() => undefined);
   if (!info) {
     await recentRemove(recent.path).catch(() => undefined);
-    notifications.error(`Unable to open '${basename(recent.path)}': it no longer exists. It was removed from the recently opened list.`);
+    notifications.error(t("Unable to open '{0}': it no longer exists. It was removed from the recently opened list.", basename(recent.path)));
     return;
   }
   if (info.kind === "directory" || recent.kind === "workspace" || isWorkspaceFile(recent.path)) await openTargetHere(recent.path);
@@ -125,75 +126,75 @@ async function openRecentEntry(recent: Recent): Promise<void> {
 
 /** The window's page crashed, or the system ended it, and this is the next one (SRS REL-2). */
 export function announceRecovery(): void {
-  notifications.warn("This window ended unexpectedly and was loaded again. Changes that were not saved are back. What ran in its terminals has ended.", { sticky: true });
+  notifications.warn(t("This window ended unexpectedly and was loaded again. Changes that were not saved are back. What ran in its terminals has ended."), { sticky: true });
 }
 
 export function startWindowCommands(): void {
-  registerCommand({ id: "workbench.action.newWindow", title: "New Window", run: () => newWindow() });
+  registerCommand({ id: "workbench.action.newWindow", title: t("New Window"), run: () => newWindow() });
   registerCommand({
     id: "workbench.action.reloadWindow",
-    title: "Reload Window",
-    category: "Developer",
+    title: t("Reload Window"),
+    category: t("Developer"),
     // Unsaved files come back from their backups, as after a quit.
     run: async () => {
       await flushSession();
       location.reload();
     },
   });
-  registerCommand({ id: "workbench.action.closeWindow", title: "Close Window", run: () => closeWindow() });
-  registerCommand({ id: "workbench.action.quit", title: "Quit", run: () => appQuit() });
-  registerCommand({ id: "workbench.action.showAboutDialog", title: "About", category: "Help", run: showAbout });
-  registerCommand({ id: "workbench.action.installCommandLine", title: "Install 'twc' Command in PATH", category: "Shell Command", run: () => shellCommandInstall() });
-  registerCommand({ id: "workbench.action.uninstallCommandLine", title: "Uninstall 'twc' Command from PATH", category: "Shell Command", run: () => shellCommandUninstall() });
+  registerCommand({ id: "workbench.action.closeWindow", title: t("Close Window"), run: () => closeWindow() });
+  registerCommand({ id: "workbench.action.quit", title: t("Quit"), run: () => appQuit() });
+  registerCommand({ id: "workbench.action.showAboutDialog", title: t("About"), category: t("Help"), run: showAbout });
+  registerCommand({ id: "workbench.action.installCommandLine", title: t("Install 'twc' Command in PATH"), category: t("Shell Command"), run: () => shellCommandInstall() });
+  registerCommand({ id: "workbench.action.uninstallCommandLine", title: t("Uninstall 'twc' Command from PATH"), category: t("Shell Command"), run: () => shellCommandUninstall() });
   registerCommand({
     id: "workbench.action.files.openFolder",
-    title: "Open Folder...",
-    category: "File",
+    title: t("Open Folder..."),
+    category: t("File"),
     run: async () => {
-      const folder = await open({ directory: true, multiple: false, title: "Open Folder", defaultPath: dialogFolder() });
+      const folder = await open({ directory: true, multiple: false, title: t("Open Folder"), defaultPath: dialogFolder() });
       if (typeof folder === "string") await openTargetHere(folder);
     },
   });
   registerCommand({
     id: "workbench.action.files.openFile",
-    title: "Open File...",
-    category: "File",
+    title: t("Open File..."),
+    category: t("File"),
     run: async () => {
-      const files = await open({ directory: false, multiple: true, title: "Open File", defaultPath: dialogFolder() });
+      const files = await open({ directory: false, multiple: true, title: t("Open File"), defaultPath: dialogFolder() });
       if (files) await openFiles(Array.isArray(files) ? files : [files]);
     },
   });
   registerCommand({
     id: "workbench.action.files.openFileFolder",
-    title: "Open...",
-    category: "File",
+    title: t("Open..."),
+    category: t("File"),
     f1: isMac(),
     run: async () => openChosen(await pickOpenPaths()),
   });
   registerCommand({
     id: "workbench.action.files.openFolderInNewWindow",
-    title: "Open Folder in New Window...",
-    category: "File",
+    title: t("Open Folder in New Window..."),
+    category: t("File"),
     run: async () => {
-      const folder = await open({ directory: true, multiple: false, title: "Open Folder" });
+      const folder = await open({ directory: true, multiple: false, title: t("Open Folder") });
       if (typeof folder === "string") await openPaths([folder]);
     },
   });
   registerWorkspaceCommands();
-  registerCommand({ id: "workbench.action.openRecent", title: "Open Recent...", category: "File", run: openRecent });
+  registerCommand({ id: "workbench.action.openRecent", title: t("Open Recent..."), category: t("File"), run: openRecent });
   registerCommand({
     id: "_workbench.openRecent",
-    title: "Open Recent Entry",
+    title: t("Open Recent Entry"),
     f1: false,
     run: (arg: { path: string }) => recentList().then((list) => openRecentEntry(list.find((r) => r.path === arg?.path) ?? { path: arg.path, kind: "file" })),
   });
-  registerCommand({ id: "workbench.action.clearRecentFiles", title: "Clear Recently Opened...", category: "File", run: () => recentClear() });
+  registerCommand({ id: "workbench.action.clearRecentFiles", title: t("Clear Recently Opened..."), category: t("File"), run: () => recentClear() });
 
   startActions.push(
-    { label: "New File...", icon: "new-file", command: "workbench.action.files.newFile" },
+    { label: t("New File..."), icon: "new-file", command: "workbench.action.files.newFile" },
     isMac()
-      ? { label: "Open...", icon: "folder-opened", command: "workbench.action.files.openFileFolder" }
-      : { label: "Open Folder...", icon: "folder-opened", command: "workbench.action.files.openFolder" },
+      ? { label: t("Open..."), icon: "folder-opened", command: "workbench.action.files.openFileFolder" }
+      : { label: t("Open Folder..."), icon: "folder-opened", command: "workbench.action.files.openFolder" },
   );
 
   // Closing the window (unsaved files, hot exit) is the session's: see session.ts.

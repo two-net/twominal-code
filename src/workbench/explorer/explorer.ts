@@ -4,6 +4,7 @@
 
 import { batch, signal } from "@preact/signals";
 import { message } from "@tauri-apps/plugin-dialog";
+import { t } from "../../base/l10n";
 import { basename, dirname, isEqualOrParent, join, relative } from "../../base/paths";
 import { excludeMatcher, type GlobExpression } from "../../base/glob";
 import { clipboardFiles, clipboardSetFiles, errorMessage, listDir } from "../../platform/ipc";
@@ -217,7 +218,7 @@ class Explorer {
         kind: "warning",
         buttons: { ok: "Move", cancel: "Cancel" },
       });
-      if (answer !== "Move" && answer !== "Ok") return;
+      if (answer !== t("Move") && answer !== "Ok") return;
     }
     await this.transfer(sources, folder, copyItems);
   }
@@ -239,7 +240,7 @@ class Explorer {
             kind: "warning",
             buttons: { ok: "Replace", cancel: "Cancel" },
           });
-          if (answer !== "Replace" && answer !== "Ok") continue;
+          if (answer !== t("Replace") && answer !== "Ok") continue;
         }
       }
       taken.add(name);
@@ -304,14 +305,14 @@ class Explorer {
         kind: "warning",
         buttons: { ok: "Move to Trash", cancel: "Cancel" },
       });
-      if (answer !== "Move to Trash" && answer !== "Ok") return;
+      if (answer !== t("Move to Trash") && answer !== "Ok") return;
     } else if (!trash) {
       const answer = await message(`Are you sure you want to permanently delete ${what}?${list}\n\nThis action is irreversible!${warning}`, {
         title: product.name,
         kind: "warning",
         buttons: { ok: "Delete", cancel: "Cancel" },
       });
-      if (answer !== "Delete" && answer !== "Ok") return;
+      if (answer !== t("Delete") && answer !== "Ok") return;
     }
     // The next row takes the selection.
     const rows = this.model?.rows() ?? [];

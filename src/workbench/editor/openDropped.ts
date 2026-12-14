@@ -1,3 +1,4 @@
+import { t } from "../../base/l10n";
 import { basename } from "../../base/paths";
 import { errorMessage, openPaths, stat } from "../../platform/ipc";
 import { notifications } from "../notifications/notifications";
@@ -11,7 +12,7 @@ export async function openDropped(paths: readonly string[], group: EditorGroup, 
       if ((await stat(path)).kind === "directory") folders.push(path);
       else await editors.openFile(path, { group, preview: false, index: index === undefined ? undefined : index++ });
     } catch (err) {
-      notifications.error(`Cannot open '${basename(path)}': ${errorMessage(err)}`);
+      notifications.error(t("Cannot open '{0}': {1}", basename(path), errorMessage(err)));
     }
   }
   if (folders.length) await openPaths(folders);

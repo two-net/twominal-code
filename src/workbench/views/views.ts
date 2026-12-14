@@ -5,6 +5,7 @@
 import { computed, effect, signal, untracked, type ReadonlySignal } from "@preact/signals";
 import type { ComponentChildren } from "preact";
 import { DisposableStore, toDisposable, type Disposable } from "../../base/event";
+import { t } from "../../base/l10n";
 import { registerCommand } from "../commands";
 import { layout } from "../layout/layout";
 import { createContextKey } from "../context";
@@ -84,8 +85,8 @@ export function registerViewContainer(container: ViewContainer): Disposable {
   store.add(toDisposable(() => enabled.reset()));
   const command = registerCommand({
     id: container.id,
-    title: `Show ${container.title}`,
-    category: "View",
+    title: t("Show {0}", container.title),
+    category: t("View"),
     run: () => openViewContainer(container.id, true),
   });
   store.add(command);
@@ -113,7 +114,7 @@ export function registerPanelView(view: PanelView, toggleCommand?: { id: string;
     registerCommand({
       id: toggleCommand.id,
       title: toggleCommand.title,
-      category: toggleCommand.category ?? "View",
+      category: toggleCommand.category ?? t("View"),
       run: () => togglePanelView(view.id),
     });
   }

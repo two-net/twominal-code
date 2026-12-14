@@ -3,6 +3,7 @@
 import { effect, untracked } from "@preact/signals";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { t } from "../../base/l10n";
 import { executeCommand, registerCommand } from "../commands";
 import { configuration } from "../config/configuration";
 import { registerSettings } from "../config/schema";
@@ -17,24 +18,24 @@ registerSettings([
     type: "string",
     enum: ["left", "right"],
     default: "left",
-    description: "Where the primary side bar sits: left or right of the editor. The secondary side bar is on the other side.",
-    category: "Workbench › Appearance",
+    description: t("Where the primary side bar sits: left or right of the editor. The secondary side bar is on the other side."),
+    category: t("Workbench › Appearance"),
   },
   {
     key: "workbench.activityBar.location",
     type: "string",
     enum: ["default", "hidden"],
-    enumDescriptions: ["Show the activity bar beside the side bar.", "Hide the activity bar."],
+    enumDescriptions: [t("Show the activity bar beside the side bar."), t("Hide the activity bar.")],
     default: "default",
-    description: "Where the activity bar is shown.",
-    category: "Workbench › Appearance",
+    description: t("Where the activity bar is shown."),
+    category: t("Workbench › Appearance"),
   },
   {
     key: "workbench.statusBar.visible",
     type: "boolean",
     default: true,
-    description: "Show the status bar at the bottom of the window.",
-    category: "Workbench › Appearance",
+    description: t("Show the status bar at the bottom of the window."),
+    category: t("Workbench › Appearance"),
   },
   {
     key: "window.zoomLevel",
@@ -42,8 +43,8 @@ registerSettings([
     default: 0,
     minimum: -MOST_ZOOM,
     maximum: MOST_ZOOM,
-    description: "Zoom of the window. 0 is the original size; each step up or down zooms by 20%.",
-    category: "Window",
+    description: t("Zoom of the window. 0 is the original size; each step up or down zooms by 20%."),
+    category: t("Window"),
   },
 ]);
 
@@ -93,10 +94,10 @@ export function startLayout(): void {
       .catch(() => {});
   });
 
-  const view = "View";
+  const view = t("View");
   registerCommand({
     id: "workbench.action.toggleSidebarVisibility",
-    title: "Toggle Primary Side Bar Visibility",
+    title: t("Toggle Primary Side Bar Visibility"),
     category: view,
     run: () => {
       layout.sideBarVisible.value = !layout.sideBarVisible.value;
@@ -105,13 +106,13 @@ export function startLayout(): void {
   });
   registerCommand({
     id: "workbench.action.closeSidebar",
-    title: "Close Primary Side Bar",
+    title: t("Close Primary Side Bar"),
     category: view,
     run: () => (layout.sideBarVisible.value = false),
   });
   registerCommand({
     id: "workbench.action.focusSideBar",
-    title: "Focus into Primary Side Bar",
+    title: t("Focus into Primary Side Bar"),
     category: view,
     run: () => {
       layout.sideBarVisible.value = true;
@@ -124,7 +125,7 @@ export function startLayout(): void {
   };
   registerCommand({
     id: "workbench.action.toggleAuxiliaryBar",
-    title: "Toggle Secondary Side Bar Visibility",
+    title: t("Toggle Secondary Side Bar Visibility"),
     category: view,
     run: () => {
       if (layout.auxiliaryBarVisible.value) layout.auxiliaryBarVisible.value = false;
@@ -133,38 +134,38 @@ export function startLayout(): void {
   });
   registerCommand({
     id: "workbench.action.closeAuxiliaryBar",
-    title: "Hide Secondary Side Bar",
+    title: t("Hide Secondary Side Bar"),
     category: view,
     run: () => (layout.auxiliaryBarVisible.value = false),
   });
   registerCommand({
     id: "workbench.action.focusAuxiliaryBar",
-    title: "Focus into Secondary Side Bar",
+    title: t("Focus into Secondary Side Bar"),
     category: view,
     run: openAuxiliaryBar,
   });
   registerCommand({
     id: "workbench.action.toggleSidebarPosition",
-    title: "Toggle Primary Side Bar Position",
+    title: t("Toggle Primary Side Bar Position"),
     category: view,
     run: () => configuration.update("workbench.sideBar.location", sideBarPosition.value === "left" ? "right" : "left"),
   });
   registerCommand({
     id: "workbench.action.toggleActivityBarVisibility",
-    title: "Toggle Activity Bar Visibility",
+    title: t("Toggle Activity Bar Visibility"),
     category: view,
     run: () =>
       configuration.update("workbench.activityBar.location", activityBarVisible.value ? "hidden" : "default"),
   });
   registerCommand({
     id: "workbench.action.toggleStatusbarVisibility",
-    title: "Toggle Status Bar Visibility",
+    title: t("Toggle Status Bar Visibility"),
     category: view,
     run: () => configuration.update("workbench.statusBar.visible", !statusBarVisible.value),
   });
   registerCommand({
     id: "workbench.action.togglePanel",
-    title: "Toggle Panel Visibility",
+    title: t("Toggle Panel Visibility"),
     category: view,
     run: () => {
       if (layout.panelVisible.value) {
@@ -176,19 +177,19 @@ export function startLayout(): void {
   });
   registerCommand({
     id: "workbench.action.closePanel",
-    title: "Hide Panel",
+    title: t("Hide Panel"),
     category: view,
     run: () => (layout.panelVisible.value = false),
   });
   registerCommand({
     id: "workbench.action.focusPanel",
-    title: "Focus into Panel",
+    title: t("Focus into Panel"),
     category: view,
     run: () => openPanel(undefined, true),
   });
   registerCommand({
     id: "workbench.action.toggleMaximizedPanel",
-    title: "Toggle Maximized Panel",
+    title: t("Toggle Maximized Panel"),
     category: view,
     precondition: undefined,
     run: () => {
@@ -196,11 +197,11 @@ export function startLayout(): void {
       layout.panelMaximized.value = !layout.panelMaximized.value;
     },
   });
-  registerCommand({ id: "workbench.action.focusNextPart", title: "Focus Next Part", category: view, run: () => goTo(neighbourPart(1)) });
-  registerCommand({ id: "workbench.action.focusPreviousPart", title: "Focus Previous Part", category: view, run: () => goTo(neighbourPart(-1)) });
+  registerCommand({ id: "workbench.action.focusNextPart", title: t("Focus Next Part"), category: view, run: () => goTo(neighbourPart(1)) });
+  registerCommand({ id: "workbench.action.focusPreviousPart", title: t("Focus Previous Part"), category: view, run: () => goTo(neighbourPart(-1)) });
   registerCommand({
     id: "workbench.action.focusActivityBar",
-    title: "Focus Activity Bar",
+    title: t("Focus Activity Bar"),
     category: view,
     run: async () => {
       if (!activityBarVisible.peek()) await configuration.update("workbench.activityBar.location", "default");
@@ -209,7 +210,7 @@ export function startLayout(): void {
   });
   registerCommand({
     id: "workbench.action.focusStatusBar",
-    title: "Focus Status Bar",
+    title: t("Focus Status Bar"),
     category: view,
     run: async () => {
       if (statusBarVisible.peek() === false) await configuration.update("workbench.statusBar.visible", true);
@@ -226,15 +227,15 @@ export function startLayout(): void {
     if (part) resizeAround(part, part.classList.contains("part-panel") ? "horizontal" : "vertical", grow);
     else resize(grow, "vertical", "horizontal");
   };
-  registerCommand({ id: "workbench.action.increaseViewSize", title: "Increase Current View Size", category: view, run: () => resizePart(true) });
-  registerCommand({ id: "workbench.action.decreaseViewSize", title: "Decrease Current View Size", category: view, run: () => resizePart(false) });
-  registerCommand({ id: "workbench.action.increaseViewWidth", title: "Increase Editor Width", category: view, run: () => resize(true, "vertical") });
-  registerCommand({ id: "workbench.action.decreaseViewWidth", title: "Decrease Editor Width", category: view, run: () => resize(false, "vertical") });
-  registerCommand({ id: "workbench.action.increaseViewHeight", title: "Increase Editor Height", category: view, run: () => resize(true, "horizontal") });
-  registerCommand({ id: "workbench.action.decreaseViewHeight", title: "Decrease Editor Height", category: view, run: () => resize(false, "horizontal") });
+  registerCommand({ id: "workbench.action.increaseViewSize", title: t("Increase Current View Size"), category: view, run: () => resizePart(true) });
+  registerCommand({ id: "workbench.action.decreaseViewSize", title: t("Decrease Current View Size"), category: view, run: () => resizePart(false) });
+  registerCommand({ id: "workbench.action.increaseViewWidth", title: t("Increase Editor Width"), category: view, run: () => resize(true, "vertical") });
+  registerCommand({ id: "workbench.action.decreaseViewWidth", title: t("Decrease Editor Width"), category: view, run: () => resize(false, "vertical") });
+  registerCommand({ id: "workbench.action.increaseViewHeight", title: t("Increase Editor Height"), category: view, run: () => resize(true, "horizontal") });
+  registerCommand({ id: "workbench.action.decreaseViewHeight", title: t("Decrease Editor Height"), category: view, run: () => resize(false, "horizontal") });
   registerCommand({
     id: "workbench.action.toggleFullScreen",
-    title: "Toggle Full Screen",
+    title: t("Toggle Full Screen"),
     category: view,
     run: async () => {
       const window = getCurrentWindow();
@@ -245,19 +246,19 @@ export function startLayout(): void {
     configuration.update("window.zoomLevel", level === 0 ? undefined : Math.max(-MOST_ZOOM, Math.min(MOST_ZOOM, level)));
   registerCommand({
     id: "workbench.action.zoomIn",
-    title: "Zoom In",
+    title: t("Zoom In"),
     category: view,
     run: () => zoomTo(zoomLevel.value + 1),
   });
   registerCommand({
     id: "workbench.action.zoomOut",
-    title: "Zoom Out",
+    title: t("Zoom Out"),
     category: view,
     run: () => zoomTo(zoomLevel.value - 1),
   });
   registerCommand({
     id: "workbench.action.zoomReset",
-    title: "Reset Zoom",
+    title: t("Reset Zoom"),
     category: view,
     run: () => zoomTo(0),
   });

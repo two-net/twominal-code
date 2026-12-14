@@ -3,6 +3,7 @@
 // workspace), Save Workspace As, and open its configuration file.
 
 import { message, open, save } from "@tauri-apps/plugin-dialog";
+import { t } from "../../base/l10n";
 import { basename, dirname, join } from "../../base/paths";
 import { deletePath, openPaths, readTextFile, recentAdd, setWindowFolder, writeTextFile } from "../../platform/ipc";
 import { registerCommand } from "../commands";
@@ -15,12 +16,12 @@ import { isUntitledWorkspace, updateWorkspaceFile, workbenchState, workspaceFile
 import { pickWorkspaceFolder } from "../workspacePicker";
 import { addFolders, newWorkspaceText, removeFolders, rewriteForNewLocation, WORKSPACE_EXTENSION } from "../workspaceFile";
 
-const FILTERS = [{ name: "Code Workspace", extensions: [WORKSPACE_EXTENSION] }];
+const FILTERS = [{ name: t("Code Workspace"), extensions: [WORKSPACE_EXTENSION] }];
 
 /** A new file for an untitled workspace, in the app's data folder. */
 function untitledWorkspacePath(): string {
   const id = `${Date.now()}${Math.floor(Math.random() * 1000)}`;
-  return join(product.paths.dataDir, "Workspaces", id, `workspace.${WORKSPACE_EXTENSION}`);
+  return join(product.paths.dataDir, t("Workspaces"), id, `workspace.${WORKSPACE_EXTENSION}`);
 }
 
 /** Switches this window to `file`, keeping its editors, layout and unsaved changes. */
@@ -65,7 +66,7 @@ export async function saveWorkspaceAs(target: string): Promise<void> {
   try {
     await writeTextFile(target, text, { mkdirp: true });
   } catch (err) {
-    notifications.error(`Unable to save workspace '${basename(target)}': ${err instanceof Error ? err.message : String(err)}`);
+    notifications.error(t("Unable to save workspace '{0}': {1}", basename(target), err instanceof Error ? err.message : String(err)));
     return;
   }
   const untitled = isUntitledWorkspace() ? current : undefined;
@@ -78,9 +79,9 @@ export async function saveWorkspaceAs(target: string): Promise<void> {
 /** Where to save the workspace, from the save dialog. */
 async function pickSaveTarget(): Promise<string | undefined> {
   const current = workspaceFile();
-  const name = current && !isUntitledWorkspace() ? basename(current) : `${workspaceFolders.peek()[0]?.name ?? "workspace"} (workspace).${WORKSPACE_EXTENSION}`;
+  const name = current && !isUntitledWorkspace() ? basename(current) : `${t("{0} (workspace)", workspaceFolders.peek()[0]?.name ?? t("workspace"))}.${WORKSPACE_EXTENSION}`;
   const folder = current && !isUntitledWorkspace() ? dirname(current) : (dialogFolder() ?? product.paths.homeDir ?? "");
-  const target = await save({ title: "Save Workspace", defaultPath: join(folder, name), filters: FILTERS });
+  const target = await save({ title: t("Save Workspace"), defaultPath: join(folder, name), filters: FILTERS });
   if (!target) return undefined;
   return target.endsWith(`.${WORKSPACE_EXTENSION}`) ? target : `${target}.${WORKSPACE_EXTENSION}`;
 }
@@ -94,14 +95,14 @@ const untitledWorkspaceParticipant: LeaveParticipant = {
     const current = workspaceFile();
     // Quitting keeps it: it opens again with the app.
     if (reason === "quit" || !current || !isUntitledWorkspace()) return async () => undefined;
-    const answer = await message("Do you want to save your workspace configuration as a file?\n\nSave it if you plan to open it again.", {
+    const answer = await message(t("Do you want to save your workspace configuration as a file?\n\nSave it if you plan to open it again."), {
       title: product.name,
       kind: "warning",
-      buttons: { yes: "Save", no: "Don't Save", cancel: "Cancel" },
+      buttons: { yes: t("Save"), no: "Don't Save", cancel: t("Cancel") },
     });
-    if (answer === "Cancel") return false;
+    if (answer === t("Cancel") || answer === "Cancel") return false;
     let target: string | undefined;
-    if (answer === "Save" || answer === "Yes") {
+    if (answer === t("Save") || answer === "Yes") {
       target = await pickSaveTarget();
       if (!target) return false;
     }
@@ -111,7 +112,7 @@ const untitledWorkspaceParticipant: LeaveParticipant = {
         try {
           await writeTextFile(target, text, { mkdirp: true });
         } catch (err) {
-          notifications.error(`Unable to save workspace '${basename(target)}': ${err instanceof Error ? err.message : String(err)}`);
+          notifications.error(t("Unable to save workspace '{0}': {1}", basename(target), err instanceof Error ? err.message : String(err)));
           return;
         }
         // A closing window becomes the saved workspace's, so it is what reopens; it is recent either way.
@@ -127,10 +128,10 @@ export function registerWorkspaceCommands(): void {
   registerLeaveParticipant(untitledWorkspaceParticipant);
   registerCommand({
     id: "workbench.action.openWorkspace",
-    title: "Open Workspace from File...",
-    category: "File",
+    title: t("Open Workspace from File..."),
+    category: t("File"),
     run: async () => {
-      const file = await open({ multiple: false, directory: false, title: "Open Workspace from File", filters: FILTERS, defaultPath: dialogFolder() });
+      const file = await open({ multiple: false, directory: false, title: t("Open Workspace from File"), filters: FILTERS, defaultPath: dialogFolder() });
       if (typeof file === "string") {
         const { openTargetHere } = await import("./windowContribution");
         await openTargetHere(file);
@@ -139,28 +140,28 @@ export function registerWorkspaceCommands(): void {
   });
   registerCommand({
     id: "workbench.action.addRootFolder",
-    title: "Add Folder to Workspace...",
-    category: "Workspaces",
+    title: t("Add Folder to Workspace..."),
+    category: t("Workspaces"),
     run: async () => {
-      const chosen = await open({ directory: true, multiple: true, title: "Add Folder to Workspace", defaultPath: dialogFolder() });
+      const chosen = await open({ directory: true, multiple: true, title: t("Add Folder to Workspace"), defaultPath: dialogFolder() });
       const paths = chosen === null ? [] : Array.isArray(chosen) ? chosen : [chosen];
       await addFoldersToWorkspace(paths);
     },
   });
   registerCommand({
     id: "workbench.action.removeRootFolder",
-    title: "Remove Folder from Workspace...",
-    category: "Workspaces",
+    title: t("Remove Folder from Workspace..."),
+    category: t("Workspaces"),
     precondition: "workbenchState == 'workspace'",
     run: async (arg?: unknown) => {
-      const path = typeof arg === "string" ? arg : (await pickWorkspaceFolder("Select workspace folder to remove"))?.path;
+      const path = typeof arg === "string" ? arg : (await pickWorkspaceFolder(t("Select workspace folder to remove")))?.path;
       if (path) await removeFoldersFromWorkspace([path]);
     },
   });
   registerCommand({
     id: "workbench.action.saveWorkspaceAs",
-    title: "Save Workspace As...",
-    category: "Workspaces",
+    title: t("Save Workspace As..."),
+    category: t("Workspaces"),
     run: async () => {
       const target = await pickSaveTarget();
       if (target) await saveWorkspaceAs(target);
@@ -168,8 +169,8 @@ export function registerWorkspaceCommands(): void {
   });
   registerCommand({
     id: "workbench.action.duplicateWorkspaceInNewWindow",
-    title: "Duplicate As Workspace in New Window",
-    category: "Workspaces",
+    title: t("Duplicate As Workspace in New Window"),
+    category: t("Workspaces"),
     precondition: "workbenchState != 'empty'",
     run: async () => {
       const file = untitledWorkspacePath();
@@ -179,8 +180,8 @@ export function registerWorkspaceCommands(): void {
   });
   registerCommand({
     id: "workbench.action.openWorkspaceConfigFile",
-    title: "Open Workspace Configuration File",
-    category: "Workspaces",
+    title: t("Open Workspace Configuration File"),
+    category: t("Workspaces"),
     precondition: "workbenchState == 'workspace'",
     run: async () => {
       const file = workspaceFile();
@@ -189,8 +190,8 @@ export function registerWorkspaceCommands(): void {
   });
   registerCommand({
     id: "workbench.action.closeFolder",
-    title: workbenchState() === "workspace" ? "Close Workspace" : "Close Folder",
-    category: "Workspaces",
+    title: workbenchState() === "workspace" ? t("Close Workspace") : t("Close Folder"),
+    category: t("Workspaces"),
     precondition: "workbenchState != 'empty'",
     run: async () => {
       const { openTargetHere } = await import("./windowContribution");

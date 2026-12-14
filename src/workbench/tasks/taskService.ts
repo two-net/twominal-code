@@ -9,6 +9,7 @@
 import { computed, signal, type Signal } from "@preact/signals";
 import { applyEdits, modify, parse, printParseErrorCode, type ParseError } from "jsonc-parser";
 import { matchGlob } from "../../base/glob";
+import { t } from "../../base/l10n";
 import { os } from "../../base/os";
 import { basename, isWindowsPath, join, resolvePath } from "../../base/paths";
 import { textFiles } from "../../editor-core/textFiles";
@@ -367,7 +368,7 @@ export async function runTask(task: Task, options: { set?: TaskSet; asked?: Map<
     else if (save === "prompt") {
       const answer = await quickInput.pick([{ label: "Save All" }, { label: "Don't Save" }], { placeholder: "Save changes before running the task?" });
       if (!answer) return false;
-      if (answer.label === "Save All") await saveAll();
+      if (answer.label === t("Save All")) await saveAll();
     }
   }
   remember(task);

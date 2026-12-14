@@ -3,6 +3,7 @@
 // lines of a file, where neither the cursor nor a screen reader goes. VS Code
 // has this as its accessible view.
 
+import { t } from "../../base/l10n";
 import { monaco } from "../../editor-core/monaco";
 import { resources } from "../../editor-core/resources";
 import { registerCommand } from "../commands";
@@ -30,7 +31,7 @@ export function startReadAsText(): void {
   resources.register(SCHEME, ({ query }) => {
     const read = () => {
       const text = texts.get(query);
-      if (text === undefined) throw new Error("This text is gone. Open it again where it came from.");
+      if (text === undefined) throw new Error(t("This text is gone. Open it again where it came from."));
       return new TextEncoder().encode(text);
     };
     return {
@@ -39,17 +40,17 @@ export function startReadAsText(): void {
         return { bytes, version: { mtime: 0, size: bytes.length }, readonly: true };
       },
       stat: async () => ({ mtime: 0, size: read().length }),
-      write: () => Promise.reject(new Error("This text is only to be read.")),
+      write: () => Promise.reject(new Error(t("This text is only to be read."))),
     };
   });
   registerCommand({
     id: "editor.action.accessibleView",
-    title: "Open Accessible View",
-    category: "View",
+    title: t("Open Accessible View"),
+    category: t("View"),
     run: () => {
       const found = findReadable();
       if (found) return openAsText(found);
-      notifications.status("Nothing here is only drawn. It is for terminals and for changes that an agent proposes.", 5000);
+      notifications.status(t("Nothing here is only drawn. It is for terminals and for changes that an agent proposes."), 5000);
       return undefined;
     },
   });

@@ -2,6 +2,7 @@
 // prefers, applied to the window, its style sheet and Monaco.
 
 import { computed, effect, signal } from "@preact/signals";
+import { t } from "../../base/l10n";
 import { levelFor, motionLevel, watchInput } from "../../base/motion";
 import { registerCommand } from "../commands";
 import { configuration } from "../config/configuration";
@@ -15,10 +16,10 @@ export const MOTION_SETTING = "twominal.motion.level";
 const VSCODE_SETTING = "workbench.reduceMotion";
 
 const CHOICES = [
-  { value: "system", label: "System", description: "Follow the operating system: Reduced if it asks for less motion, else Full." },
-  { value: "full", label: "Full", description: "Animate everything." },
-  { value: "reduced", label: "Reduced", description: "Fade, but do not move anything." },
-  { value: "off", label: "Off", description: "No animation at all, and a caret that does not blink." },
+  { value: "system", label: t("System"), description: t("Follow the operating system: Reduced if it asks for less motion, else Full.") },
+  { value: "full", label: t("Full"), description: t("Animate everything.") },
+  { value: "reduced", label: t("Reduced"), description: t("Fade, but do not move anything.") },
+  { value: "off", label: t("Off"), description: t("No animation at all, and a caret that does not blink.") },
 ] as const;
 type Choice = (typeof CHOICES)[number]["value"];
 
@@ -29,10 +30,10 @@ registerSettings([
     enum: CHOICES.map((c) => c.value),
     enumDescriptions: CHOICES.map((c) => c.description),
     default: "system",
-    description: "How much the interface is animated.",
+    description: t("How much the interface is animated."),
     // A matter of the person, and the same in every window.
     scope: "application",
-    category: "Workbench › Appearance",
+    category: t("Workbench › Appearance"),
   },
 ]);
 
@@ -41,7 +42,7 @@ const choice = () => configuration.get<unknown>(MOTION_SETTING);
 async function selectMotion(): Promise<void> {
   const items: (QuickPickItem & { value: Choice })[] = CHOICES.map((c) => ({ ...c }));
   const current = items.find((i) => i.value === choice()) ?? items[0];
-  const chosen = await quickInput.pick(items, { placeholder: "Select How Much the Interface Is Animated", activeItem: current, keepOrder: true });
+  const chosen = await quickInput.pick(items, { placeholder: t("Select How Much the Interface Is Animated"), activeItem: current, keepOrder: true });
   if (chosen) await configuration.update(MOTION_SETTING, chosen.value === "system" ? undefined : chosen.value);
 }
 
@@ -67,5 +68,5 @@ export function startMotion(): void {
   watchInput();
   startHiddenCaret();
 
-  registerCommand({ id: "twominal.motion.select", title: "Motion", category: "Preferences", run: selectMotion });
+  registerCommand({ id: "twominal.motion.select", title: t("Motion"), category: t("Preferences"), run: selectMotion });
 }

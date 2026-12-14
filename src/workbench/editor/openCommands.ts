@@ -4,6 +4,7 @@
 // text in links and key bindings.
 
 import { extractSelection } from "monaco-editor/platform/opener/common/opener";
+import { t } from "../../base/l10n";
 import { basename } from "../../base/paths";
 import { monaco } from "../../editor-core/monaco";
 import { textFiles } from "../../editor-core/textFiles";
@@ -26,11 +27,11 @@ function addressOf(given: unknown): monaco.Uri {
   if (monaco.Uri.isUri(given)) return given;
   // In a link, an address is JSON.
   if (typeof given === "object" && given !== null && "scheme" in given) return monaco.Uri.from(given as monaco.UriComponents);
-  throw new Error("This command needs the address of a file.");
+  throw new Error(t("This command needs the address of a file."));
 }
 
 function optionsOf(where: Where): OpenOptions {
-  if (where !== undefined && where !== null && typeof where !== "number" && typeof where !== "object") throw new Error("Where to open it is a column or a set of options.");
+  if (where !== undefined && where !== null && typeof where !== "number" && typeof where !== "object") throw new Error(t("Where to open it is a column or a set of options."));
   const { viewColumn, preserveFocus, preview, selection } = typeof where === "object" && where !== null ? where : { viewColumn: where ?? undefined };
   // Without a column, or with that of the active group, a locked one is passed over.
   return { group: viewColumn === undefined || viewColumn === ACTIVE ? undefined : groupFor(viewColumn), preserveFocus, preview, selection: monaco.Range.isIRange(selection) ? selection : undefined };
@@ -81,7 +82,7 @@ export async function openDiff(left: unknown, right: unknown, title?: string, wh
 
 /** Several files in one editor: what each is called, what it was and what it is. */
 function openSeveral(title: unknown, changes: readonly ChangeOfFile[]): void {
-  editors.openInput(changesInput(typeof title === "string" && title ? title : "Changes", changes), { preview: false });
+  editors.openInput(changesInput(typeof title === "string" && title ? title : t("Changes"), changes), { preview: false });
 }
 const maybeAddress = (given: unknown) => (given === undefined || given === null ? undefined : addressOf(given));
 
@@ -104,44 +105,44 @@ export function layoutOf<G>(root: GridNode<G>): EditorLayout {
 export function startOpenCommands(): void {
   // Lists of commands leave these out: without arguments they do nothing.
   const add = (id: string, title: string, run: (...args: any[]) => unknown) => registerCommand({ id, title, f1: false, run });
-  add("vscode.open", "Open", open);
-  add("vscode.openWith", "Open With", async (given: unknown, view: unknown, where?: Where) => {
+  add("vscode.open", t("Open"), open);
+  add("vscode.openWith", t("Open With"), async (given: unknown, view: unknown, where?: Where) => {
     const uri = addressOf(given);
     const type = view === undefined || view === null ? OWN_EDITOR : String(view);
     const options = { ...optionsOf(where), type };
     if (uri.scheme === "file") await editors.openFile(uri.fsPath, { ...options, forceText: type === OWN_EDITOR });
     else await editors.openResource(uri, options);
   });
-  add("vscode.diff", "Compare", (left, right, title, where) => openDiff(left, right, typeof title === "string" ? title : undefined, where));
-  add("vscode.changes", "Show Changes", (title: unknown, changes: unknown) => {
-    if (!Array.isArray(changes)) throw new Error("This command needs a list of changes.");
+  add("vscode.diff", t("Compare"), (left, right, title, where) => openDiff(left, right, typeof title === "string" ? title : undefined, where));
+  add("vscode.changes", t("Show Changes"), (title: unknown, changes: unknown) => {
+    if (!Array.isArray(changes)) throw new Error(t("This command needs a list of changes."));
     openSeveral(title, (changes as unknown[][]).map(([label, original, modified]) => ({ label: addressOf(label), original: maybeAddress(original), modified: maybeAddress(modified) })));
   });
-  add("_workbench.openMultiDiffEditor", "Show Changes", ({ title, resources = [] }: { title?: string; resources?: { originalUri?: unknown; modifiedUri?: unknown }[] }) =>
+  add("_workbench.openMultiDiffEditor", t("Show Changes"), ({ title, resources = [] }: { title?: string; resources?: { originalUri?: unknown; modifiedUri?: unknown }[] }) =>
     openSeveral(title, resources.map(({ originalUri, modifiedUri }) => ({ label: addressOf(modifiedUri ?? originalUri), original: maybeAddress(originalUri), modified: maybeAddress(modifiedUri) }))),
   );
   // Of the page with several changes.
-  for (const [id, title, fold] of [["collapseAll", "Collapse All Diffs", true], ["expandAll", "Expand All Diffs", false]] as const) {
+  for (const [id, title, fold] of [["collapseAll", t("Collapse All Diffs"), true], ["expandAll", t("Expand All Diffs"), false]] as const) {
     registerCommand({ id: `multiDiffEditor.${id}`, title, precondition: SEVERAL, run: () => foldChanges(editors.activeEntry.peek()?.input ?? {}, fold) });
   }
-  registerCommand({ id: "multiDiffEditor.goToFile", title: "Open File", category: "Changes", precondition: "twominal.changedFileFocused", run: changedFiles.on(({ label, modified }) => editors.openPlace(modified ?? label, { preview: false })) });
-  registerCommand({ id: "twominal.changes.openChanges", title: "Open Changes", category: "Changes", precondition: "twominal.changedFileFocused", run: changedFiles.on(({ original, modified }) => original && modified && openDiff(original, modified, undefined, { preview: false })) });
-  add("vscode.openFolder", "Open Folder", async (given?: unknown, options?: boolean | { forceNewWindow?: boolean }) => {
+  registerCommand({ id: "multiDiffEditor.goToFile", title: t("Open File"), category: t("Changes"), precondition: "twominal.changedFileFocused", run: changedFiles.on(({ label, modified }) => editors.openPlace(modified ?? label, { preview: false })) });
+  registerCommand({ id: "twominal.changes.openChanges", title: t("Open Changes"), category: t("Changes"), precondition: "twominal.changedFileFocused", run: changedFiles.on(({ original, modified }) => original && modified && openDiff(original, modified, undefined, { preview: false })) });
+  add("vscode.openFolder", t("Open Folder"), async (given?: unknown, options?: boolean | { forceNewWindow?: boolean }) => {
     if (given === undefined || given === null) return executeCommand("workbench.action.files.openFolder");
     const path = addressOf(given).fsPath;
     // The window may load again, which ends the extension that asks.
     if (options === true || (typeof options === "object" && options?.forceNewWindow)) await openPaths([path]);
     else await openTargetHere(path);
   });
-  add("vscode.newWindow", "New Window", () => newWindow());
-  add("vscode.removeFromRecentlyOpened", "Remove From Recently Opened", (given) => recentRemove(addressOf(given).fsPath));
-  add("vscode.setEditorLayout", "Set Editor Layout", (layout: EditorLayout) => {
-    if (!layout?.groups?.length) throw new Error("A layout needs groups.");
+  add("vscode.newWindow", t("New Window"), () => newWindow());
+  add("vscode.removeFromRecentlyOpened", t("Remove From Recently Opened"), (given) => recentRemove(addressOf(given).fsPath));
+  add("vscode.setEditorLayout", t("Set Editor Layout"), (layout: EditorLayout) => {
+    if (!layout?.groups?.length) throw new Error(t("A layout needs groups."));
     editors.setLayout(specOf(layout));
   });
-  add("vscode.getEditorLayout", "Get Editor Layout", () => layoutOf(editors.root.peek()));
-  add("revealInExplorer", "Reveal in Explorer View", (given?: unknown) => executeCommand("workbench.files.action.showActiveFileInExplorer", given === undefined ? undefined : addressOf(given).fsPath));
-  add("workbench.action.openEditorAtIndex", "Open Editor at Index", (index: unknown) => {
+  add("vscode.getEditorLayout", t("Get Editor Layout"), () => layoutOf(editors.root.peek()));
+  add("revealInExplorer", t("Reveal in Explorer View"), (given?: unknown) => executeCommand("workbench.files.action.showActiveFileInExplorer", given === undefined ? undefined : addressOf(given).fsPath));
+  add("workbench.action.openEditorAtIndex", t("Open Editor at Index"), (index: unknown) => {
     const group = editors.activeGroup.peek();
     const entry = typeof index === "number" ? group.editors.peek()[index] : undefined;
     if (entry) group.activate(entry);

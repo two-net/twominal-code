@@ -11,6 +11,7 @@
 import { effect } from "@preact/signals";
 import { parse } from "jsonc-parser";
 import { Emitter, toDisposable, type Disposable } from "../base/event";
+import { t } from "../base/l10n";
 import { monaco } from "../editor-core/monaco";
 import { monacoServices } from "../editor-core/monacoServices";
 import { resources } from "../editor-core/resources";
@@ -41,7 +42,7 @@ export const onDidChangeSchemas = changeEmitter.event;
 async function read(path: string): Promise<unknown> {
   try {
     const text = await readTextFile(path);
-    if (text === undefined) throw new Error("it does not exist");
+    if (text === undefined) throw new Error(t("it does not exist"));
     return parse(text) as unknown;
   } catch (error) {
     mainLog.warn(`Cannot read the JSON schema ${path}: ${errorMessage(error)}`);
@@ -106,7 +107,7 @@ function textOf(uri: monaco.Uri): string {
   const address = uri.toString(true);
   if (address === SCHEMA_REGISTRY) return JSON.stringify({ schemas: [...own].map(([url, { fileMatch }]) => ({ url, fileMatch })) });
   const schema = own.get(address);
-  if (!schema) throw new Error(`The app has no ${address}.`);
+  if (!schema) throw new Error(t("The app has no {0}.", address));
   return JSON.stringify(schema.make(), null, 2);
 }
 
@@ -119,7 +120,7 @@ export function startJsonSchemas(): void {
   resources.register("vscode", (uri) => ({
     read: async () => version(uri),
     stat: async () => version(uri).version,
-    write: () => Promise.reject(new Error("This file belongs to the app.")),
+    write: () => Promise.reject(new Error(t("This file belongs to the app."))),
   }));
   onDidChangeSchemas((uris) => resources.changed(uris));
   for (const language of ["json", "jsonc"]) {

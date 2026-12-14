@@ -1,3 +1,4 @@
+import { plural, t } from "../../base/l10n";
 import { services, wishes } from "../accounts/accounts";
 import { executeCommand } from "../commands";
 import { keybindingLabel } from "../keybindings/defaults";
@@ -19,14 +20,14 @@ export function ActivityBar() {
   // Tab stops at what is open, or at the first if nothing is.
   const stop = containers.find(({ id }) => viewContainerVisible(id)) ?? containers[0];
   return (
-    <nav class="activitybar" data-part="activitybar" aria-label="Active View Switcher">
-      <ul class="activitybar-items" role="tablist" aria-label="Views" aria-orientation="vertical" onKeyDown={moveBetweenTabs}>
+    <nav class="activitybar" data-part="activitybar" aria-label={t("Active View Switcher")}>
+      <ul class="activitybar-items" role="tablist" aria-label={t("Views")} aria-orientation="vertical" onKeyDown={moveBetweenTabs}>
         {containers.map((container) => {
           const key = keybindingLabel(container.id);
           const active = viewContainerVisible(container.id);
           const badge = container.badge?.() ?? 0;
           const title = key ? `${container.title} (${key})` : container.title;
-          const label = badge ? `${title} - ${container.badgeLabel?.(badge) ?? `${badge} pending change${badge === 1 ? "" : "s"}`}` : title;
+          const label = badge ? `${title} - ${container.badgeLabel?.(badge) ?? plural(badge, "1 pending change", "{0} pending changes")}` : title;
           return (
             <li key={container.id} role="none">
               <button
@@ -58,7 +59,7 @@ export function ActivityBar() {
         {/* There is nothing to sign in to without extensions that do it. */}
         {(services.value.length > 0 || wishes.value.length > 0) && (
           <li>
-            <button class="activitybar-item" title="Accounts" aria-label={wishes.value.length ? `Accounts - ${wishes.value.length} requested` : "Accounts"} aria-haspopup="menu" onClick={() => void executeCommand("workbench.action.showAccountsMenu")}>
+            <button class="activitybar-item" title={t("Accounts")} aria-label={wishes.value.length ? t("Accounts - {0} requested", wishes.value.length) : t("Accounts")} aria-haspopup="menu" onClick={() => void executeCommand("workbench.action.showAccountsMenu")}>
               <Codicon name="account" />
               {wishes.value.length > 0 && (
                 <span class="activitybar-badge" aria-hidden="true">
@@ -69,7 +70,7 @@ export function ActivityBar() {
           </li>
         )}
         <li>
-          <button class="activitybar-item" title="Show All Commands" onClick={() => void executeCommand("workbench.action.showCommands")}>
+          <button class="activitybar-item" title={t("Show All Commands")} onClick={() => void executeCommand("workbench.action.showCommands")}>
             <Codicon name="settings-gear" />
           </button>
         </li>

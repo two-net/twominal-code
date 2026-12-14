@@ -3,6 +3,7 @@
 // for a screen reader only if there is one, as that costs time.
 
 import { computed, effect, signal, type ReadonlySignal } from "@preact/signals";
+import { t } from "../../base/l10n";
 import { screenReaderOn } from "../../platform/ipc";
 import { registerCommand } from "../commands";
 import { configuration } from "../config/configuration";
@@ -21,12 +22,12 @@ registerSettings([
     key: SETTING,
     type: "string",
     enum: ["auto", "on", "off"],
-    enumDescriptions: ["Ask the operating system whether a screen reader is used. Linux does not say: choose `on` there.", "Optimize for usage with a screen reader.", "Assume that no screen reader is used."],
+    enumDescriptions: [t("Ask the operating system whether a screen reader is used. Linux does not say: choose `on` there."), t("Optimize for usage with a screen reader."), t("Assume that no screen reader is used.")],
     default: "auto",
-    description: "Controls if the editor and the terminal keep their text ready for a screen reader.",
+    description: t("Controls if the editor and the terminal keep their text ready for a screen reader."),
     // A matter of the person, and the same in every window.
     scope: "application",
-    category: "Text Editor",
+    category: t("Text Editor"),
   },
 ]);
 
@@ -62,12 +63,12 @@ export function startScreenReader(): void {
   effect(() => optimizeMonacoForScreenReader(screenReaderActive.value));
   registerCommand({
     id: "editor.action.toggleScreenReaderAccessibilityMode",
-    title: "Toggle Screen Reader Accessibility Mode",
-    category: "Preferences",
+    title: t("Toggle Screen Reader Accessibility Mode"),
+    category: t("Preferences"),
     run: async () => {
       const on = !screenReaderActive.peek();
       await configuration.update(SETTING, on ? "on" : "off");
-      notifications.info(on ? "The editor and the terminal keep their text ready for a screen reader." : "The editor and the terminal no longer keep their text ready for a screen reader.");
+      notifications.info(on ? t("The editor and the terminal keep their text ready for a screen reader.") : t("The editor and the terminal no longer keep their text ready for a screen reader."));
     },
   });
   startReadAsText();

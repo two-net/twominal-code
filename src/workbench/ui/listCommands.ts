@@ -2,6 +2,7 @@
 // Every list handles the usual keys itself, so a command presses that key in
 // the one that has the focus, in the way of Vim's letters (vim/listKeys.ts).
 
+import { t } from "../../base/l10n";
 import { isMac } from "../../base/os";
 import { registerCommand } from "../commands";
 import { createContextKey, isEditable } from "../context";
@@ -19,23 +20,23 @@ export function focusedList(element: Element | null = document.activeElement): E
 type Key = readonly [key: string, modifiers?: "shift" | "alt" | "mod" | "mod+shift"];
 
 const COMMANDS: readonly (readonly [id: string, title: string, key: Key])[] = [
-  ["list.focusDown", "Focus Next Row", ["ArrowDown"]],
-  ["list.focusUp", "Focus Previous Row", ["ArrowUp"]],
-  ["list.focusPageDown", "Focus a Page Down", ["PageDown"]],
-  ["list.focusPageUp", "Focus a Page Up", ["PageUp"]],
-  ["list.focusFirst", "Focus First Row", ["Home"]],
-  ["list.focusLast", "Focus Last Row", ["End"]],
-  ["list.focusAnyDown", "Focus Next Row, Keeping the Selection", ["ArrowDown", "alt"]],
-  ["list.focusAnyUp", "Focus Previous Row, Keeping the Selection", ["ArrowUp", "alt"]],
-  ["list.expandSelectionDown", "Extend Selection Down", ["ArrowDown", "shift"]],
-  ["list.expandSelectionUp", "Extend Selection Up", ["ArrowUp", "shift"]],
-  ["list.toggleSelection", "Select or Deselect Row", ["Enter", "mod+shift"]],
-  ["list.selectAll", "Select All Rows", ["a", "mod"]],
-  ["list.select", "Open Row", ["Enter"]],
-  ["list.toggleExpand", "Expand or Collapse Row", [" "]],
-  ["list.expand", "Expand Row", ["ArrowRight"]],
-  ["list.collapse", "Collapse Row", ["ArrowLeft"]],
-  ["list.clear", "Clear Selection", ["Escape"]],
+  ["list.focusDown", t("Focus Next Row"), ["ArrowDown"]],
+  ["list.focusUp", t("Focus Previous Row"), ["ArrowUp"]],
+  ["list.focusPageDown", t("Focus a Page Down"), ["PageDown"]],
+  ["list.focusPageUp", t("Focus a Page Up"), ["PageUp"]],
+  ["list.focusFirst", t("Focus First Row"), ["Home"]],
+  ["list.focusLast", t("Focus Last Row"), ["End"]],
+  ["list.focusAnyDown", t("Focus Next Row, Keeping the Selection"), ["ArrowDown", "alt"]],
+  ["list.focusAnyUp", t("Focus Previous Row, Keeping the Selection"), ["ArrowUp", "alt"]],
+  ["list.expandSelectionDown", t("Extend Selection Down"), ["ArrowDown", "shift"]],
+  ["list.expandSelectionUp", t("Extend Selection Up"), ["ArrowUp", "shift"]],
+  ["list.toggleSelection", t("Select or Deselect Row"), ["Enter", "mod+shift"]],
+  ["list.selectAll", t("Select All Rows"), ["a", "mod"]],
+  ["list.select", t("Open Row"), ["Enter"]],
+  ["list.toggleExpand", t("Expand or Collapse Row"), [" "]],
+  ["list.expand", t("Expand Row"), ["ArrowRight"]],
+  ["list.collapse", t("Collapse Row"), ["ArrowLeft"]],
+  ["list.clear", t("Clear Selection"), ["Escape"]],
 ];
 
 function modifiersOf([, modifiers]: Key): KeyboardEventInit {
@@ -52,7 +53,7 @@ export function startListCommands(): void {
     registerCommand({
       id,
       title,
-      category: "List",
+      category: t("List"),
       precondition: "listFocus",
       run: () => {
         if (focusedList()) sendKey(document.activeElement!, key[0], modifiersOf(key));

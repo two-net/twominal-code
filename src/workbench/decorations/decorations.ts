@@ -3,6 +3,7 @@
 // Problems and extensions will too.
 
 import { signal } from "@preact/signals";
+import { t } from "../../base/l10n";
 import { registerSettings } from "../config/schema";
 
 export interface FileDecoration {
@@ -62,28 +63,28 @@ registerSettings([
     key: "explorer.decorations.colors",
     type: "boolean",
     default: true,
-    description: "Controls whether file decorations should use colors.",
-    category: "Features › Explorer",
+    description: t("Controls whether file decorations should use colors."),
+    category: t("Features › Explorer"),
   },
   {
     key: "explorer.decorations.badges",
     type: "boolean",
     default: true,
-    description: "Controls whether file decorations should use badges.",
-    category: "Features › Explorer",
+    description: t("Controls whether file decorations should use badges."),
+    category: t("Features › Explorer"),
   },
   {
     key: "workbench.editor.decorations.colors",
     type: "boolean",
     default: true,
-    description: "Controls whether editor file decorations should use colors.",
-    category: "Workbench › Editor Management",
+    description: t("Controls whether editor file decorations should use colors."),
+    category: t("Workbench › Editor Management"),
   },
   {
     key: "workbench.editor.decorations.badges",
     type: "boolean",
     default: true,
-    description: "Controls whether editor file decorations should use badges.",
-    category: "Workbench › Editor Management",
+    description: t("Controls whether editor file decorations should use badges."),
+    category: t("Workbench › Editor Management"),
   },
 ]);

@@ -6,6 +6,7 @@ import { HierarchicalKind } from "monaco-editor/base/common/hierarchicalKind";
 import { applyCodeAction, getCodeActions } from "monaco-editor/editor/contrib/codeAction/browser/codeAction";
 import { StandaloneServices } from "monaco-editor/editor/standalone/browser/standaloneServices";
 import { IInstantiationService } from "monaco-editor/platform/instantiation/common/instantiation";
+import { t } from "../../base/l10n";
 import { languageFeatures } from "../../editor-core/languageFeatures";
 import { monaco } from "../../editor-core/monaco";
 import { setSaveActions, type SaveReason } from "../../editor-core/saveFlow";
@@ -89,15 +90,15 @@ async function limited(limit: number, doing: string, run: (token: monaco.Cancell
 
 export async function runSaveActions(model: Model, path: string | undefined, reason: SaveReason): Promise<void> {
   const scope = { resource: path, language: model.getLanguageId() };
-  const name = path?.slice(path.lastIndexOf("/") + 1) ?? "the file";
+  const name = path?.slice(path.lastIndexOf("/") + 1) ?? t("the file");
   const { include, exclude } = kindsOnSave(settingValue<OnSave>("editor.codeActionsOnSave", {}, scope), reason);
   if (include.length && languageFeatures().codeActionProvider.has(model)) {
-    await limited(ACTIONS_LIMIT, `Getting code actions for ${name}`, async (token) => {
+    await limited(ACTIONS_LIMIT, t("Getting code actions for {0}", name), async (token) => {
       for (const kind of include) await fix(model, kind, exclude, token);
     }).catch((error) => mainLog.warn(`The code actions on save failed: ${errorMessage(error)}`));
   }
   if (model.isDisposed() || reason === "delay" || !settingValue("editor.formatOnSave", false, scope)) return;
-  await limited(FORMAT_LIMIT, `Formatting ${name}`, (token) => formatQuietly(model, token)).catch((error) => formatFailed(model, error));
+  await limited(FORMAT_LIMIT, t("Formatting {0}", name), (token) => formatQuietly(model, token)).catch((error) => formatFailed(model, error));
 }
 
 export function startSaveActions(): void {

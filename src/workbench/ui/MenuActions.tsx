@@ -5,6 +5,7 @@ import { signal } from "@preact/signals";
 import type { ComponentChildren } from "preact";
 import { useEffect, useMemo } from "preact/hooks";
 import type { IContextKeyService } from "monaco-editor/platform/contextkey/common/contextkey";
+import { t } from "../../base/l10n";
 import { executeCommand, type CommandIcon as Icon } from "../commands";
 import { keybindingLabel } from "../keybindings/defaults";
 import { asContextMenu, contextMenu, followContext, inGroup, menuItems, menusVersion, type MenuContext, type ResolvedItem } from "../menus";
@@ -98,8 +99,8 @@ export function MenuActions({ menu, context, base, args = [], more, hideMore, sh
         <button
           type="button"
           class="action-button"
-          title="More Actions..."
-          aria-label="More Actions"
+          title={t("More Actions...")}
+          aria-label={t("More Actions")}
           aria-haspopup="menu"
           onClick={(e) => {
             e.stopPropagation();
@@ -124,7 +125,7 @@ export function RunActions({ menu, context, base, args = [] }: Pick<MenuActionsP
     <>
       <Action item={{ ...first, icon: first.icon ?? "play" }} args={args} />
       {items.length > 1 && (
-        <button type="button" class="action-button narrow" title="Run or Debug..." aria-label="Run or Debug..." aria-haspopup="menu" onClick={() => void showContextMenu(asContextMenu(items, args))}>
+        <button type="button" class="action-button narrow" title={t("Run or Debug...")} aria-label={t("Run or Debug...")} aria-haspopup="menu" onClick={() => void showContextMenu(asContextMenu(items, args))}>
           <Codicon name="chevron-down" />
         </button>
       )}

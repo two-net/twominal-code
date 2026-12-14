@@ -5,6 +5,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { message } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { renderMarkdown } from "monaco-editor/base/browser/markdownRenderer";
+import { t } from "../../base/l10n";
 import { join } from "../../base/paths";
 import { chooseVersion, offText } from "../../extension-host/client/catalog";
 import { engineProblem } from "../../extension-host/manifest/engine";
@@ -28,7 +29,7 @@ async function openLink(href: string): Promise<void> {
   if (!/^(https?|mailto):/i.test(href)) return;
   // The text of a link can say something else than where it goes.
   const answer = await message(`Open this link?\n\n${href}`, { title: product.name, kind: "info", buttons: { ok: "Open", cancel: "Cancel" } });
-  if (answer === "Open" || answer === "Ok") await openUrl(href).catch((error) => notifications.error(errorMessage(error)));
+  if (answer === t("Open") || answer === "Ok") await openUrl(href).catch((error) => notifications.error(errorMessage(error)));
 }
 
 /** What an author wrote, sanitized: no scripts, and no pictures, whose servers would learn who reads it. */

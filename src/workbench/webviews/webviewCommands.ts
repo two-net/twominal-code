@@ -5,6 +5,7 @@ import { effect, untracked } from "@preact/signals";
 import { readText } from "@tauri-apps/plugin-clipboard-manager";
 import { RedoCommand, SelectAllCommand, UndoCommand, type MultiCommand } from "monaco-editor/editor/browser/editorExtensions";
 import { CopyAction, CutAction, PasteAction } from "monaco-editor/editor/contrib/clipboard/browser/clipboard";
+import { t } from "../../base/l10n";
 import { registerCommand } from "../commands";
 import { createContextKey } from "../context";
 import { autoSaveOn } from "../editor/documents";
@@ -24,9 +25,9 @@ export function showPageMenu(webview: Webview, id: string, { context, editable, 
     ? []
     : [
         { group: "5_cutcopypaste" },
-        ...(editable ? [{ label: "Cut", command: "editor.action.clipboardCutAction", args: [webview], enabled: selected }] : []),
-        ...(editable || selected ? [{ label: "Copy", command: "editor.action.clipboardCopyAction", args: [webview], enabled: selected }] : []),
-        ...(editable ? [{ label: "Paste", command: "editor.action.clipboardPasteAction", args: [webview] }] : []),
+        ...(editable ? [{ label: t("Cut"), command: "editor.action.clipboardCutAction", args: [webview], enabled: selected }] : []),
+        ...(editable || selected ? [{ label: t("Copy"), command: "editor.action.clipboardCopyAction", args: [webview], enabled: selected }] : []),
+        ...(editable ? [{ label: t("Paste"), command: "editor.action.clipboardPasteAction", args: [webview] }] : []),
       ];
   const items = contextMenu("webview/context", own, { context: { ...context, webviewId: id }, args: [{ ...context, webview: id }] });
   if (items.length) void showContextMenu(items);
@@ -62,8 +63,8 @@ export function startWebviews(): void {
     const webview = focusedWebview.peek();
     if (webview) run(webview);
   };
-  registerCommand({ id: "editor.action.webvieweditor.showFind", title: "Find in the Page", category: "View", precondition: "webviewCanFind", run: onFocused((webview) => webview.canFind && (webview.searching.value = true)) });
-  registerCommand({ id: "editor.action.webvieweditor.hideFind", title: "Close Find in the Page", category: "View", precondition: "webviewCanFind", run: onFocused((webview) => (webview.searching.value = false)) });
+  registerCommand({ id: "editor.action.webvieweditor.showFind", title: t("Find in the Page"), category: t("View"), precondition: "webviewCanFind", run: onFocused((webview) => webview.canFind && (webview.searching.value = true)) });
+  registerCommand({ id: "editor.action.webvieweditor.hideFind", title: t("Close Find in the Page"), category: t("View"), precondition: "webviewCanFind", run: onFocused((webview) => (webview.searching.value = false)) });
   registerDefaultKeybindings([{ command: "editor.action.webvieweditor.showFind", key: { mac: "cmd+f", win: "ctrl+f", linux: "ctrl+f" }, when: "webviewCanFind" }]);
-  registerCommand({ id: "workbench.action.webview.reloadWebviewAction", title: "Reload Webviews", category: "Developer", run: () => allWebviews.forEach((webview) => webview.reload()) });
+  registerCommand({ id: "workbench.action.webview.reloadWebviewAction", title: t("Reload Webviews"), category: t("Developer"), run: () => allWebviews.forEach((webview) => webview.reload()) });
 }

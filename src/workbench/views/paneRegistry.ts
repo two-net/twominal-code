@@ -5,6 +5,7 @@
 import { batch, computed, signal, type ReadonlySignal, type Signal } from "@preact/signals";
 import type { ComponentChildren } from "preact";
 import { DisposableStore, Emitter, toDisposable, type Disposable } from "../../base/event";
+import { t } from "../../base/l10n";
 import { registerCommand } from "../commands";
 import { createContextKey } from "../context";
 import { holds, menusVersion, watchContextKeys } from "../menus";
@@ -174,7 +175,7 @@ function openAppPane({ id, container, expanded }: AppPane): void {
 export function registerAppPane(pane: AppPane): void {
   appPanes.push(pane);
   const category = viewContainers.peek().find((container) => container.id === pane.container)?.title;
-  registerCommand({ id: `${pane.id}.focus`, title: `Focus on ${pane.name} View`, category, run: () => openAppPane(pane) });
+  registerCommand({ id: `${pane.id}.focus`, title: t("Focus on {0} View", pane.name), category, run: () => openAppPane(pane) });
 }
 
 export function registerPane(pane: Pane): Disposable {
@@ -186,10 +187,10 @@ export function registerPane(pane: Pane): Disposable {
   const visible = createContextKey(`view.${pane.id}.visible`, false);
   const shown = computed(() => panesIn(pane.container).includes(pane));
   store.add(toDisposable(shown.subscribe((now) => visible.set(now))));
-  store.add(registerCommand({ id: `${pane.id}.focus`, title: `Focus on ${pane.name} View`, category, precondition: pane.when, run: (options?: { preserveFocus?: boolean }) => revealPane(pane.id, options?.preserveFocus !== true) }));
-  store.add(registerCommand({ id: `${pane.id}.open`, title: `Open ${pane.name} View`, f1: false, run: (options?: { preserveFocus?: boolean }) => revealPane(pane.id, options?.preserveFocus !== true) }));
-  store.add(registerCommand({ id: `${pane.id}.removeView`, title: `Hide ${pane.name}`, f1: false, run: () => setPaneState(pane.id, { hidden: true }) }));
-  store.add(registerCommand({ id: `${pane.id}.toggleVisibility`, title: `Show or Hide ${pane.name} View`, category, precondition: pane.when, run: () => setPaneState(pane.id, { hidden: !isHidden(pane) }) }));
+  store.add(registerCommand({ id: `${pane.id}.focus`, title: t("Focus on {0} View", pane.name), category, precondition: pane.when, run: (options?: { preserveFocus?: boolean }) => revealPane(pane.id, options?.preserveFocus !== true) }));
+  store.add(registerCommand({ id: `${pane.id}.open`, title: t("Open {0} View", pane.name), f1: false, run: (options?: { preserveFocus?: boolean }) => revealPane(pane.id, options?.preserveFocus !== true) }));
+  store.add(registerCommand({ id: `${pane.id}.removeView`, title: t("Hide {0}", pane.name), f1: false, run: () => setPaneState(pane.id, { hidden: true }) }));
+  store.add(registerCommand({ id: `${pane.id}.toggleVisibility`, title: t("Show or Hide {0} View", pane.name), category, precondition: pane.when, run: () => setPaneState(pane.id, { hidden: !isHidden(pane) }) }));
   return store;
 }
 

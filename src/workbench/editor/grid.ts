@@ -2,6 +2,8 @@
 // as in VS Code. A branch lays its children out in a row (side by side) or
 // a column (stacked); sizes are fractions of the branch.
 
+import { t } from "../../base/l10n";
+
 export type Orientation = "row" | "column";
 export type Direction = "left" | "right" | "up" | "down";
 
@@ -84,7 +86,7 @@ export function remove<G>(root: GridNode<G>, group: G): GridNode<G> {
     return { ...node, children: children.map((c) => ({ ...c, size: c.size / total })) };
   };
   const result = rebuild(root);
-  if (!result) throw new Error("Cannot remove the last editor group.");
+  if (!result) throw new Error(t("Cannot remove the last editor group."));
   return flatten(result);
 }
 

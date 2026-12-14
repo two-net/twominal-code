@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "preact/hooks";
 import { computed, signal } from "@preact/signals";
+import { t } from "../../base/l10n";
 import { announce } from "../accessibility/announce";
 import { executeCommand } from "../commands";
 import { Codicon } from "../ui/labels";
@@ -15,8 +16,8 @@ const ICON = { info: "info", warning: "warning", error: "error" } as const;
 
 const HIDDEN = { translate: "0 12px", opacity: 0 };
 
-const SEVERITY = { info: "Info", warning: "Warning", error: "Error" } as const;
-const spoken = (n: Notification) => `${SEVERITY[n.severity]}: ${n.message}${n.source ? `, Source: ${n.source}` : ""}`;
+const SEVERITY = { info: t("Info"), warning: t("Warning"), error: t("Error") } as const;
+const spoken = (n: Notification) => [`${SEVERITY[n.severity]}: ${n.message}`, n.source && t("Source: {0}", n.source)].filter(Boolean).join(", ");
 
 /** Says each new one once, also while the list of them is open. */
 function useSpoken(list: readonly Notification[]): void {
@@ -44,7 +45,7 @@ function Entry({ n, inCenter, element }: { n: Notification; inCenter: boolean; e
       <Codicon name={ICON[n.severity]} class="notification-icon" />
       <div class="notification-body">
         <div class="notification-message">{n.message}</div>
-        {n.source && <div class="notification-source">Source: {n.source}</div>}
+        {n.source && <div class="notification-source">{t("Source: {0}", n.source)}</div>}
         {n.progress !== undefined && (
           <div class={`notification-progress${n.progress === "running" ? " running" : ""}`} role="progressbar" aria-label={n.message} aria-valuemin={0} aria-valuemax={100} aria-valuenow={n.progress === "running" ? undefined : n.progress}>
             <span style={n.progress === "running" ? undefined : { width: `${n.progress}%` }} />
@@ -65,8 +66,8 @@ function Entry({ n, inCenter, element }: { n: Notification; inCenter: boolean; e
       </div>
       <button
         class="action-button"
-        title={inCenter ? "Clear Notification" : "Hide"}
-        aria-label={inCenter ? "Clear Notification" : "Hide"}
+        title={inCenter ? t("Clear Notification") : t("Hide")}
+        aria-label={inCenter ? t("Clear Notification") : t("Hide")}
         onClick={() => (inCenter && n.progress === undefined ? notifications.close(n.id) : notifications.hideToast(n.id))}
       >
         <Codicon name="close" />
@@ -86,25 +87,25 @@ export function Notifications() {
   const centers = usePresence(inCenter ? ["center"] : [], String, HIDDEN);
   return (
     <>
-      <div class="notifications-toasts" ref={container} role="list" aria-label="New notifications" data-vim-keys onKeyDown={(e) => moveBetweenRows(e, ".notification")}>
+      <div class="notifications-toasts" ref={container} role="list" aria-label={t("New notifications")} data-vim-keys onKeyDown={(e) => moveBetweenRows(e, ".notification")}>
         {toasts.map(({ key, item, ref }) => (
           <Entry key={key} n={item} inCenter={false} element={ref} />
         ))}
       </div>
       {centers.map(({ key, ref }) => (
-        <div key={key} ref={ref} class="notifications-center" role="dialog" aria-label="Notifications">
+        <div key={key} ref={ref} class="notifications-center" role="dialog" aria-label={t("Notifications")}>
           <header class="notifications-header">
-            <span>{list.length ? "Notifications" : "No New Notifications"}</span>
+            <span>{list.length ? t("Notifications") : t("No New Notifications")}</span>
             <div class="part-actions">
-              <button class="action-button" title="Clear All Notifications" onClick={() => void executeCommand("notifications.clearAll")}>
+              <button class="action-button" title={t("Clear All Notifications")} onClick={() => void executeCommand("notifications.clearAll")}>
                 <Codicon name="clear-all" />
               </button>
-              <button class="action-button" title="Hide Notifications" onClick={() => void executeCommand("notifications.hideList")}>
+              <button class="action-button" title={t("Hide Notifications")} onClick={() => void executeCommand("notifications.hideList")}>
                 <Codicon name="chevron-down" />
               </button>
             </div>
           </header>
-          <div class="notifications-list" role="list" aria-label="Notifications" data-vim-keys onKeyDown={(e) => moveBetweenRows(e, ".notification")}>
+          <div class="notifications-list" role="list" aria-label={t("Notifications")} data-vim-keys onKeyDown={(e) => moveBetweenRows(e, ".notification")}>
             {[...list].reverse().map((n) => (
               <Entry key={n.id} n={n} inCenter />
             ))}

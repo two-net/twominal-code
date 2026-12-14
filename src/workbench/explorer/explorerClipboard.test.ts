@@ -21,7 +21,7 @@ setOS("macos");
 const { startServices } = await import("../services");
 startServices({});
 const { explorer } = await import("./explorer");
-const { canPlace, isNamed, pathsOfDrop } = await import("../ui/systemDrop");
+const { canPlace, isNamed, pathsOfDrop, startSystemDrop } = await import("../ui/systemDrop");
 
 const select = (...paths: string[]) => explorer.select(paths.map((path) => explorer.model!.find(path)!));
 const pasteInto = async (folder: string) => {
@@ -94,11 +94,43 @@ describe("files that are dropped from another program", () => {
     expect(await pathsOfDrop({ types: ["text/plain"], files: [] } as unknown as DataTransfer)).toEqual([]);
   });
 
-  it("stay where they are on other systems, which do not say it", async () => {
+  it("are handed to the app on Windows, which says it of nothing else", async () => {
+    setOS("windows");
+    const given: unknown[] = [];
+    Object.assign(window, { chrome: { webview: { postMessageWithAdditionalObjects: (message: string, files: { name: string }[]) => given.push([(JSON.parse(message) as { dropped: number }).dropped, files.map(({ name }) => name)]) } } });
+    system.dropped = ["c:\\else\\c.txt"];
+    expect(canPlace(drag("c.txt"))).toBe(true);
+    expect(await pathsOfDrop(drag("c.txt"))).toEqual(system.dropped);
+    expect(await pathsOfDrop(drag("c.txt"))).toEqual(system.dropped);
+    expect(given).toEqual([[expect.any(Number), ["c.txt"]], [(given[0] as number[])[0] + 1, ["c.txt"]]]);
+    Reflect.deleteProperty(window, "chrome");
+    setOS("macos");
+  });
+
+  it("are known by the app alone on Linux, where a link looks the same to the page", async () => {
     setOS("linux");
+    startSystemDrop();
+    const data = { types: ["text/uri-list", "text/html"], files: [], dropEffect: "copy" };
+    const happens = async (type: string, target: Element) => {
+      const event = Object.assign(new Event(type, { bubbles: true, cancelable: true }), { dataTransfer: data });
+      target.dispatchEvent(event);
+      await Promise.resolve();
+      await Promise.resolve();
+      return event.defaultPrevented;
+    };
+    const field = document.body.appendChild(document.createElement("input"));
     system.dropped = ["/else/c.txt"];
-    expect(canPlace(drag("c.txt"))).toBe(false);
-    expect(await pathsOfDrop(drag("c.txt"))).toEqual([]);
+    await happens("dragenter", document.body);
+    expect(canPlace(data as unknown as DataTransfer)).toBe(true);
+    expect(await pathsOfDrop(data as unknown as DataTransfer)).toEqual(["/else/c.txt"]);
+    // Nobody takes them here, and the web view would open them in place of the workbench.
+    expect([await happens("dragover", field), data.dropEffect, await happens("drop", field)]).toEqual([true, "none", true]);
+
+    system.dropped = [];
+    await happens("dragenter", document.body);
+    expect(canPlace(data as unknown as DataTransfer)).toBe(false);
+    expect([await happens("drop", document.body), await happens("drop", field)]).toEqual([true, false]);
+    field.remove();
     setOS("macos");
   });
 });

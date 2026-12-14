@@ -823,6 +823,11 @@ fn build_window<R: Runtime>(
     let window = builder.build()?;
     #[cfg(target_os = "linux")]
     crate::menu::page_first(&window)?;
+    #[cfg(not(target_os = "macos"))]
+    {
+        crate::pages::watch(&window)?;
+        crate::platform::pasteboard::watch_drops(&window)?;
+    }
     // The page sets it, too. Here it is for the first frame, the start screen.
     let zoom = zoom_factor(session::user_setting(
         app.state::<AppPaths>().inner(),

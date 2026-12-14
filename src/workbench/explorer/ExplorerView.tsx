@@ -2,6 +2,7 @@
 // folders stay fast.
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
+import { revealTitle } from "../ui/systemWords";
 import { t } from "../../base/l10n";
 import { drawnRows, placeOf, rowId } from "../ui/rowKeys";
 import { canPlace, pathsOfDrop } from "../ui/systemDrop";
@@ -48,12 +49,11 @@ function itemMenu(item: ExplorerItem | undefined): ContextMenuItem[] {
   const isRoot = !item || !!model?.isRoot(item);
   const isWorkspaceFolder = !!item && !!model?.multiRoot && model.isRoot(item);
   const isFile = !!item && !item.isDirectory;
-  const reveal = isMac() ? t("Reveal in Finder") : t("Reveal in File Explorer");
   const path = item?.path ?? root?.path;
   const own: ContextMenuItem[] = [
     { label: t("New File..."), command: "explorer.newFile" },
     { label: t("New Folder..."), command: "explorer.newFolder" },
-    { label: reveal, command: "revealFileInOS", args: [path] },
+    { label: revealTitle(), command: "revealFileInOS", args: [path] },
     "-",
     ...(isFile
       ? [

@@ -4,17 +4,18 @@
 //
 // `files.hotExit`:
 // - "onExit" (default): quitting keeps unsaved files without asking; closing
-//   one window asks.
+//   one window asks. On Windows and Linux, closing the last one is quitting.
 // - "onExitAndWindowClose": closing a window keeps them too, for the next
 //   time its folder opens.
 // - "off": both ask.
 
 import { effect } from "@preact/signals";
 import { listen } from "@tauri-apps/api/event";
-import { getCurrentWindow } from "@tauri-apps/api/window";
+import { getAllWindows, getCurrentWindow } from "@tauri-apps/api/window";
 import { t } from "../../base/l10n";
+import { isMac } from "../../base/os";
 import { backups } from "../../editor-core/backups";
-import { errorMessage, quitAck, quitReply, workspaceStateRead, workspaceStateWrite } from "../../platform/ipc";
+import { appQuit, errorMessage, quitAck, quitReply, workspaceStateRead, workspaceStateWrite } from "../../platform/ipc";
 import { registerSettings } from "../config/schema";
 import { settingValue } from "../config/settingValue";
 import { activeEditorTick } from "../editor/activeEditor";
@@ -357,7 +358,11 @@ export function startSession(): void {
     if (closing) return;
     closing = true;
     try {
-      if (!(await beforeClose())) event.preventDefault();
+      // Only macOS goes on without a window: elsewhere, the last one takes the app with it, and that keeps unsaved files.
+      if (!isMac() && (await getAllWindows()).length === 1) {
+        event.preventDefault();
+        await appQuit();
+      } else if (!(await beforeClose())) event.preventDefault();
     } catch (err) {
       mainLog.error(`Closing the window: ${errorMessage(err)}`);
     } finally {

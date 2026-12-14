@@ -7,6 +7,7 @@ import { monaco } from "../../../editor-core/monaco";
 import type { HostRun } from "../../../extension-host/client/hostClient";
 import type { TransferData } from "../../../extension-host/protocol/languages";
 import { RESOURCES_DRAG_TYPE } from "../../editor/Tabs";
+import { canPlace, pathsOfDrop } from "../../ui/systemDrop";
 
 export class Transfers {
   private readonly open = new Map<number, (() => Promise<Uint8Array>)[]>();
@@ -51,6 +52,11 @@ export function readDrop(data: DataTransfer | null): VSDataTransfer {
   if (!data) return transfer;
   for (const type of data.types) {
     if (type === "Files") continue;
+    // The web view keeps it to itself where files are.
+    if (type === "text/uri-list" && canPlace(data)) {
+      transfer.replace(type, createStringDataTransferItem(pathsOfDrop(data).then(uriList)));
+      continue;
+    }
     const text = data.getData(type);
     if (type === RESOURCES_DRAG_TYPE) transfer.replace("text/uri-list", createStringDataTransferItem(uriList(JSON.parse(text) as string[])));
     else if (!transfer.has(type)) transfer.append(type, createStringDataTransferItem(text));

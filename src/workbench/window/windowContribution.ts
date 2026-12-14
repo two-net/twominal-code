@@ -3,11 +3,11 @@
 // the native menu and the launcher to this window.
 
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
-import { open } from "@tauri-apps/plugin-dialog";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { t } from "../../base/l10n";
 import { isMac, os } from "../../base/os";
 import { basename, dirname } from "../../base/paths";
+import { chooseOne, chooseSeveral } from "../../platform/dialogs";
 import {
   appQuit,
   closeWindow,
@@ -151,8 +151,8 @@ export function startWindowCommands(): void {
     title: t("Open Folder..."),
     category: t("File"),
     run: async () => {
-      const folder = await open({ directory: true, multiple: false, title: t("Open Folder"), defaultPath: dialogFolder() });
-      if (typeof folder === "string") await openTargetHere(folder);
+      const folder = await chooseOne({ directory: true, title: t("Open Folder"), defaultPath: dialogFolder() });
+      if (folder) await openTargetHere(folder);
     },
   });
   registerCommand({
@@ -160,8 +160,8 @@ export function startWindowCommands(): void {
     title: t("Open File..."),
     category: t("File"),
     run: async () => {
-      const files = await open({ directory: false, multiple: true, title: t("Open File"), defaultPath: dialogFolder() });
-      if (files) await openFiles(Array.isArray(files) ? files : [files]);
+      const files = await chooseSeveral({ title: t("Open File"), defaultPath: dialogFolder() });
+      if (files.length) await openFiles(files);
     },
   });
   registerCommand({
@@ -176,8 +176,8 @@ export function startWindowCommands(): void {
     title: t("Open Folder in New Window..."),
     category: t("File"),
     run: async () => {
-      const folder = await open({ directory: true, multiple: false, title: t("Open Folder") });
-      if (typeof folder === "string") await openPaths([folder]);
+      const folder = await chooseOne({ directory: true, title: t("Open Folder") });
+      if (folder) await openPaths([folder]);
     },
   });
   registerWorkspaceCommands();

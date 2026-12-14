@@ -4,6 +4,7 @@
 
 import { batch, signal } from "@preact/signals";
 import { message } from "@tauri-apps/plugin-dialog";
+import { canRestore, moveToTrash } from "../ui/systemWords";
 import { plural, t } from "../../base/l10n";
 import { basename, dirname, isEqualOrParent, join, relative } from "../../base/paths";
 import { excludeMatcher, type GlobExpression } from "../../base/glob";
@@ -304,12 +305,12 @@ class Explorer {
     const warning = dirty.length ? `\n\n${plural(dirty.length, "You are deleting a file with unsaved changes.", "You are deleting files with unsaved changes.")}` : "";
     if (trash && (settingValue("explorer.confirmDelete", true) || dirty.length)) {
       const question = length === 1 ? t("Are you sure you want to delete '{0}'?", items[0].name) : plural(length, "Are you sure you want to delete the following file/folder?", "Are you sure you want to delete the following {0} files/folders?");
-      const answer = await message(`${question}${list}\n\n${plural(length, "You can restore this file from the Trash.", "You can restore these files from the Trash.")}${warning}`, {
+      const answer = await message(`${question}${list}\n\n${canRestore(length)}${warning}`, {
         title: product.name,
         kind: "warning",
-        buttons: { ok: t("Move to Trash"), cancel: t("Cancel") },
+        buttons: { ok: moveToTrash(), cancel: t("Cancel") },
       });
-      if (answer !== t("Move to Trash") && answer !== "Ok") return;
+      if (answer !== moveToTrash() && answer !== "Ok") return;
     } else if (!trash) {
       const question =
         length === 1 ? t("Are you sure you want to permanently delete '{0}'?", items[0].name) : plural(length, "Are you sure you want to permanently delete the following file/folder?", "Are you sure you want to permanently delete the following {0} files/folders?");

@@ -74,6 +74,7 @@ pub fn run() {
         .manage(Quit::default())
         .manage(Terminals::default())
         .manage(pages::PageCrashes::default())
+        .manage(platform::pasteboard::Drops::default())
         .manage(platform::dap::DebugAdapters::default())
         .manage(platform::agent_process::AgentProcesses::default())
         .manage(platform::lane_tools::LaneTools::default())

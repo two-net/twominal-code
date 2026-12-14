@@ -232,8 +232,8 @@ export const screenReaderOn = () => invoke<boolean | null>("screen_reader_on");
 /** The files on the system's clipboard, in the order in which they were chosen. */
 export const clipboardFiles = () => invoke<string[]>("clipboard_files");
 export const clipboardSetFiles = (paths: readonly string[]) => invoke<void>("clipboard_set_files", { paths });
-/** The files of the last drag, for a page that something was just dropped on. Only macOS says it. */
-export const droppedFiles = () => invoke<string[]>("dropped_files");
+/** The files of the last drag, for a page that something was just dropped on. `drop` is the number that Windows needs (src/workbench/ui/systemDrop.ts). */
+export const droppedFiles = (drop: number) => invoke<string[]>("dropped_files", { drop });
 
 /** Puts `twc` on the user's PATH, or takes it away. A dialog says how it went. */
 export const shellCommandInstall = () => invoke<void>("shell_command_install");

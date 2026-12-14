@@ -10,11 +10,11 @@ import { RESOURCES_DRAG_TYPE } from "../editor/Tabs";
 import { notifications } from "../notifications/notifications";
 import { showContextMenu } from "../ui/contextMenu";
 import { Codicon } from "../ui/labels";
-import { isNamed, pathsOfDrop } from "../ui/systemDrop";
+import { canPlace, isNamed, pathsOfDrop } from "../ui/systemDrop";
 import { useDragEnd } from "../ui/useDragEnd";
 import { agentHost, chooseMethod, newThread, openAgentsPage } from "./agentsService";
 import { focusComposer, type ComposerPlace } from "./Composer";
-import { attach, droppedAttachments, isPicture, pathAttachments } from "./context";
+import { attach, droppedAttachments, isPicture, pathAttachments, picturesAt } from "./context";
 import { addLane } from "./harness/harnessService";
 import { duration } from "./agentText";
 import { OfflineReason, useSeconds } from "./parts";
@@ -93,8 +93,9 @@ async function addDropped(thread: AgentSession, place: ComposerPlace, paths: rea
   // All of it has to be taken before this waits for something.
   const entries = [...data.items].filter((item) => item.kind === "file");
   const folder = entries.some((item) => item.webkitGetAsEntry()?.isDirectory);
-  const files = [...data.files];
+  let files = [...data.files];
   const places = paths.length ? paths : await pathsOfDrop(data);
+  if (!files.length && !paths.length) files = await picturesAt(places);
   // A picture goes along itself, so that the agent sees it.
   const pictures = paths.length ? [] : files.filter(isPicture);
   if (places.length) attach(thread, [...(await droppedAttachments(pictures)), ...(await pathAttachments(places.filter((path) => !pictures.some(({ name }) => isNamed(path, name)))))]);
@@ -110,8 +111,7 @@ export function useDrop(thread: AgentSession, place: ComposerPlace) {
   return {
     over,
     onDragOver(e: DragEvent) {
-      const types = e.dataTransfer?.types ?? [];
-      if (!types.includes(RESOURCES_DRAG_TYPE) && !types.includes("Files")) return;
+      if (!e.dataTransfer?.types.includes(RESOURCES_DRAG_TYPE) && !canPlace(e.dataTransfer)) return;
       e.preventDefault();
       // Or the editor area offers to open it there.
       e.stopPropagation();
@@ -126,7 +126,7 @@ export function useDrop(thread: AgentSession, place: ComposerPlace) {
       const data = e.dataTransfer;
       if (!data) return;
       const paths = data.getData(RESOURCES_DRAG_TYPE);
-      if (!paths && !data.types.includes("Files")) return;
+      if (!paths && !canPlace(data)) return;
       e.preventDefault();
       e.stopPropagation();
       void addDropped(thread, place, paths ? (JSON.parse(paths) as string[]) : [], data);

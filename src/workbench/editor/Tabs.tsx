@@ -2,6 +2,7 @@
 // italics, drag to reorder or to another group, and the group's actions.
 
 import { useCallback, useRef, useState } from "preact/hooks";
+import { revealTitle } from "../ui/systemWords";
 import { t } from "../../base/l10n";
 import { openDropped } from "./openDropped";
 import { canPlace, pathsOfDrop } from "../ui/systemDrop";
@@ -82,7 +83,7 @@ function tabMenu(group: EditorGroup, entry: EditorEntry): ContextMenuItem[] {
     { group: "1_open" },
     item(t("Reopen Editor With..."), "workbench.action.reopenWithEditor", entry.input.kind !== "diff" && !!resource),
     { group: "2_files" },
-    { label: t("Reveal in Finder"), command: "revealFileInOS", args: [path], enabled: !!path },
+    { label: revealTitle(), command: "revealFileInOS", args: [path], enabled: !!path },
     { label: t("Reveal in Explorer View"), command: "workbench.files.action.showActiveFileInExplorer", args: [path], enabled: !!path },
     { group: "3_preview" },
     item(t("Keep Open"), "workbench.action.keepEditor", entry.preview),

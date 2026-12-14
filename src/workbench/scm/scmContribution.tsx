@@ -3,6 +3,8 @@
 
 import { effect } from "@preact/signals";
 import { message } from "@tauri-apps/plugin-dialog";
+import { isWindows } from "../../base/os";
+import { canRestore, moveToTrash } from "../ui/systemWords";
 import { plural, t } from "../../base/l10n";
 import { basename } from "../../base/paths";
 import { deletePath, type GitRef } from "../../platform/ipc";
@@ -180,7 +182,13 @@ async function confirm(text: string, ok: string): Promise<boolean> {
 }
 
 /** New files are in no commit, so they go to the Trash. */
-const trashed = (count: number) => (count ? ` ${plural(count, "1 untracked file will be moved to the Trash.", "{0} untracked files will be moved to the Trash.")}` : "");
+function trashed(count: number): string {
+  if (!count) return "";
+  const text = isWindows()
+    ? plural(count, "1 untracked file will be moved to the Recycle Bin.", "{0} untracked files will be moved to the Recycle Bin.")
+    : plural(count, "1 untracked file will be moved to the Trash.", "{0} untracked files will be moved to the Trash.");
+  return ` ${text}`;
+}
 
 async function discard(repository: Repository, resources: GitResource[], confirmText?: string): Promise<void> {
   const untracked = resources.filter((r) => r.type === "UNTRACKED");
@@ -190,8 +198,8 @@ async function discard(repository: Repository, resources: GitResource[], confirm
   let button = t("Discard Changes");
   if (!text) {
     if (resources.length === 1 && untracked.length === 1) {
-      text = t("Are you sure you want to delete '{0}'? You can restore it from the Trash.", basename(untracked[0]!.rel));
-      button = t("Move to Trash");
+      text = `${t("Are you sure you want to delete '{0}'?", basename(untracked[0]!.rel))} ${canRestore(1)}`;
+      button = moveToTrash();
     } else if (resources.length === 1) {
       text = t("Are you sure you want to discard changes in '{0}'?", basename(tracked[0]!.rel));
       button = t("Discard File");

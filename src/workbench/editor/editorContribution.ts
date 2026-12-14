@@ -5,8 +5,8 @@ import { effect } from "@preact/signals";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
+import { revealTitle } from "../ui/systemWords";
 import { t } from "../../base/l10n";
-import { isMac, isWindows } from "../../base/os";
 import { textFiles } from "../../editor-core/textFiles";
 import { monaco } from "../../editor-core/monaco";
 import { recentAdd } from "../../platform/ipc";
@@ -188,12 +188,11 @@ function registerEditorCommands(): void {
     const paths = pathsOf(arg);
     if (paths.length) await writeText(paths.map((path) => workspaceRelative(path) ?? shown(path)).join("\n"));
   });
-  const revealTitle = isMac() ? t("Reveal in Finder") : isWindows() ? t("Reveal in File Explorer") : t("Open Containing Folder");
-  cmd("revealFileInOS", revealTitle, t("File"), async (arg?: unknown) => {
+  cmd("revealFileInOS", revealTitle(), t("File"), async (arg?: unknown) => {
     const [path] = pathsOf(arg);
     if (path) await revealItemInDir(path);
   });
-  cmd("workbench.action.files.revealActiveFileInWindows", t("{0} (Active File)", revealTitle), t("File"), async () => {
+  cmd("workbench.action.files.revealActiveFileInWindows", t("{0} (Active File)", revealTitle()), t("File"), async () => {
     const path = activePath();
     if (path) await revealItemInDir(path);
   });

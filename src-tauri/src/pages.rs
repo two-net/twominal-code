@@ -3,15 +3,21 @@
 //!
 //! The system runs each page in a process of its own. If that crashes, or the
 //! system ends it to get memory back, the page is loaded again and finds its
-//! unsaved changes in the backups. Only macOS tells of it here.
+//! unsaved changes in the backups.
 
 use std::collections::HashMap;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-use tauri::{AppHandle, Manager, Runtime};
+#[cfg(not(target_os = "macos"))]
+use tauri::WebviewWindow;
+use tauri::{AppHandle, Manager, Runtime, Webview};
+use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 
 use crate::platform;
+use crate::quit::Quit;
+use crate::t;
+use crate::workspace_windows::WindowRegistry;
 
 /// After this many times within this time, the user decides whether it is
 /// loaded again: it may not get far enough to do anything else.
@@ -22,7 +28,6 @@ const CRASH_TIME: Duration = Duration::from_secs(5 * 60);
 #[derive(Default)]
 pub struct PageCrashes(Mutex<HashMap<String, Vec<Instant>>>);
 
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 impl PageCrashes {
     fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<String, Vec<Instant>>> {
         self.0.lock().unwrap_or_else(|e| e.into_inner())
@@ -45,6 +50,9 @@ impl PageCrashes {
 
 /// Ends all that a window's page has started: nobody is there for it any more.
 pub fn release<R: Runtime>(app: &AppHandle<R>, label: &str) {
+    #[cfg(not(target_os = "macos"))]
+    app.state::<platform::pasteboard::Drops>()
+        .window_destroyed(label);
     app.state::<platform::watch::Watchers>()
         .window_destroyed(label);
     app.state::<platform::file_index::FileIndexes>()
@@ -67,14 +75,91 @@ pub fn release<R: Runtime>(app: &AppHandle<R>, label: &str) {
         .window_destroyed(label);
 }
 
-/// The process of a window's page ended. The window stays.
-#[cfg(target_os = "macos")]
-pub fn ended<R: Runtime>(webview: &tauri::Webview<R>) {
-    use crate::quit::Quit;
-    use crate::t;
-    use crate::workspace_windows::WindowRegistry;
-    use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
+/// Has the system say when the process of a window's page ends. On macOS
+/// Tauri passes that on (lib.rs).
+#[cfg(target_os = "linux")]
+pub fn watch<R: Runtime>(window: &WebviewWindow<R>) -> tauri::Result<()> {
+    use webkit2gtk::WebViewExt;
+    let page = window.as_ref().clone();
+    window.with_webview(move |webview| {
+        webview
+            .inner()
+            .connect_web_process_terminated(move |_, _| ended(&page));
+    })
+}
 
+#[cfg(windows)]
+pub fn watch<R: Runtime>(window: &WebviewWindow<R>) -> tauri::Result<()> {
+    use webview2_com::Microsoft::Web::WebView2::Win32::{
+        COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED as BROWSER,
+        COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED as PAGE,
+    };
+    use webview2_com::ProcessFailedEventHandler;
+    let page = window.as_ref().clone();
+    window.with_webview(move |webview| {
+        let handler = ProcessFailedEventHandler::create(Box::new(move |_, args| {
+            let mut kind = Default::default();
+            if let Some(args) = args {
+                // SAFETY: it writes one number, which is there.
+                unsafe { args.ProcessFailedKind(&mut kind)? };
+            }
+            match kind {
+                PAGE => ended(&page),
+                BROWSER => all_ended(page.app_handle()),
+                _ => log::warn!("a process of WebView2 ended, kind {}", kind.0),
+            }
+            Ok(())
+        }));
+        // SAFETY: this is the thread of the window, and the handler stays as long as the page.
+        let added = unsafe {
+            webview
+                .controller()
+                .CoreWebView2()
+                .and_then(|core| core.add_ProcessFailed(&handler, &mut Default::default()))
+        };
+        if let Err(err) = added {
+            log::error!("a page that ends will not be loaded again: {err}");
+        }
+    })
+}
+
+/// The process behind all pages ended. They cannot be loaded again without
+/// it, but a new start of the app brings back what was open and not saved.
+#[cfg(windows)]
+fn all_ended<R: Runtime>(app: &AppHandle<R>) {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    // Each window hears of it.
+    static SAID: AtomicBool = AtomicBool::new(false);
+    if SAID.swap(true, Ordering::Relaxed) {
+        return;
+    }
+    log::error!("WebView2 ended unexpectedly");
+    let name = app.package_info().name.clone();
+    let app = app.clone();
+    app.dialog()
+        .message(t!(
+            "Changes that were not saved are kept, and come back with the windows."
+        ))
+        .title(t!(
+            "{0} has to start again, because WebView2 ended unexpectedly.",
+            name
+        ))
+        .kind(MessageDialogKind::Error)
+        .buttons(MessageDialogButtons::OkCancelCustom(
+            t!("Restart"),
+            t!("Quit"),
+        ))
+        .show({
+            let app = app.clone();
+            move |again| match again {
+                true => app.restart(),
+                false => app.exit(1),
+            }
+        });
+}
+
+/// The process of a window's page ended. The window stays.
+pub fn ended<R: Runtime>(webview: &Webview<R>) {
     let app = webview.app_handle().clone();
     let label = webview.window().label().to_owned();
     log::error!("the page of the window {label} ended unexpectedly");

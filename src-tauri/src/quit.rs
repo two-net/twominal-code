@@ -50,7 +50,6 @@ impl Quit {
     }
 
     /// The page of a window ended, so it does not answer any more.
-    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     pub fn page_ended(&self, label: &str) {
         self.lock().waiting.remove(label);
         self.changed.notify_all();

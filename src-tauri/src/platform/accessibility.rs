@@ -25,5 +25,29 @@ pub fn screen_reader_on() -> Option<bool> {
         (known != 0 && on != 0).then_some(true)
     }
     #[cfg(not(any(target_os = "macos", windows)))]
-    None
+    // Orca can be started without the desktop knowing, so "no" means nothing.
+    status_on_bus().filter(|on| *on)
+}
+
+/// What the desktop says about a screen reader, if it says anything.
+#[cfg(not(any(target_os = "macos", windows)))]
+fn status_on_bus() -> Option<bool> {
+    use gtk::gio;
+    use gtk::prelude::*;
+    let bus = gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE).ok()?;
+    let answer = bus
+        .call_sync(
+            Some("org.a11y.Bus"),
+            "/org/a11y/bus",
+            "org.freedesktop.DBus.Properties",
+            "Get",
+            Some(&("org.a11y.Status", "ScreenReaderEnabled").to_variant()),
+            None,
+            // Where it does not run, there is no screen reader.
+            gio::DBusCallFlags::NO_AUTO_START,
+            500,
+            gio::Cancellable::NONE,
+        )
+        .ok()?;
+    answer.child_value(0).as_variant()?.get::<bool>()
 }

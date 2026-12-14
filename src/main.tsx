@@ -81,21 +81,12 @@ import { startTimeline } from "./workbench/timeline/timelineContribution";
 import { startDebug } from "./workbench/debug/debugContribution";
 import { startImport } from "./workbench/import/importContribution";
 import { startMenuKeys } from "./workbench/ui/menuKeys";
+import { startSystemDrop } from "./workbench/ui/systemDrop";
 import { startVim, vimReady } from "./workbench/vim/vimContribution";
 import { loadAgents, startAgents } from "./workbench/agents/agentsContribution";
 
+startSystemDrop();
 startMenuKeys();
-
-// Refuse files from other programs where no view accepts them, or the web view
-// would load the file in place of the workbench.
-window.addEventListener("dragover", (e) => {
-  if (e.defaultPrevented || !e.dataTransfer?.types.includes("Files")) return;
-  e.preventDefault();
-  e.dataTransfer.dropEffect = "none";
-});
-window.addEventListener("drop", (e) => {
-  if (e.dataTransfer?.types.includes("Files")) e.preventDefault();
-});
 
 /** Resolves once the window takes input; throws if it cannot start. */
 export async function start(): Promise<void> {

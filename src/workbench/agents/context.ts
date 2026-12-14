@@ -8,10 +8,10 @@ import type { ContentPart } from "../../agent-host/protocol/types";
 import type { AgentSession } from "../../agent-host/session";
 import { fuzzyMatch } from "../../base/filters";
 import { t } from "../../base/l10n";
-import { basename, dirname, join } from "../../base/paths";
+import { basename, dirname, extname, join } from "../../base/paths";
 import { monaco } from "../../editor-core/monaco";
 import { textFiles } from "../../editor-core/textFiles";
-import { errorMessage, fileIndexQuery, stat } from "../../platform/ipc";
+import { errorMessage, fileIndexQuery, readFile, stat } from "../../platform/ipc";
 import { editors, inputFile, inputName, inputPath } from "../editor/editors";
 import { recentlyOpened } from "../editor/history";
 import { notifications } from "../notifications/notifications";
@@ -19,6 +19,7 @@ import { workspaceSymbols } from "../quickinput/editorQuickAccess";
 import type { TerminalInstance } from "../terminal/terminalInstance";
 import { activeTerminal } from "../terminal/terminalService";
 import type { ItemIcon } from "../ui/FileIcon";
+import { TYPES } from "../ui/pictures";
 import { relativeLabel, workspaceFolders } from "../workspace";
 import { picture } from "./pictures";
 
@@ -187,6 +188,18 @@ export async function pathAttachments(paths: readonly string[]): Promise<Attachm
 }
 
 export const isPicture = ({ type }: File): boolean => type.startsWith("image/") && type !== "image/svg+xml";
+
+/** The pictures among files, for where the page gets only their paths (Linux). */
+export async function picturesAt(paths: readonly string[]): Promise<File[]> {
+  const found = await Promise.all(
+    paths.map(async (path) => {
+      const type = TYPES[extname(path).toLowerCase()];
+      const bytes = type && (await readFile(path).catch(() => undefined));
+      return bytes ? new File([bytes as BlobPart], basename(path), { type }) : undefined;
+    }),
+  );
+  return found.filter((file) => file !== undefined).filter(isPicture);
+}
 
 /** Pictures and texts that were dropped or pasted. The system says only what is in them, not where they are. */
 export async function droppedAttachments(files: readonly File[]): Promise<Attachment[]> {

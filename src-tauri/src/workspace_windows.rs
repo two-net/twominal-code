@@ -29,6 +29,7 @@ use crate::platform::paths::AppPaths;
 use crate::platform::session::{self, Quit};
 use crate::platform::state::{Recent, RecentKind, StateStore, WindowBounds, WindowSession};
 use crate::splash;
+use crate::t;
 
 /// The event that asks a running workbench to open files.
 const OPEN_FILES_EVENT: &str = "open-files";
@@ -837,7 +838,7 @@ fn build_window<R: Runtime>(
 fn window_title<R: Runtime>(app: &AppHandle<R>, target: &Target) -> String {
     let product = &app.package_info().name;
     match target.kind {
-        TargetKind::Workspace => format!("{} (Workspace) — {product}", target.name),
+        TargetKind::Workspace => t!("{0} (Workspace) — {1}", target.name, product),
         _ => format!("{} — {product}", target.name),
     }
 }
@@ -851,7 +852,7 @@ fn target_for<R: Runtime>(app: &AppHandle<R>, path: &Path) -> Target {
         if path.starts_with(&untitled_dir) || canonical(path).starts_with(canonical(&untitled_dir))
         {
             target.untitled = true;
-            target.name = "Untitled".to_owned();
+            target.name = t!("Untitled");
         }
     }
     target

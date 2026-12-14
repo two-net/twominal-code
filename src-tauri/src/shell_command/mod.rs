@@ -15,6 +15,8 @@ use std::path::PathBuf;
 use tauri::{AppHandle, Runtime};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 
+use crate::t;
+
 #[cfg(target_os = "linux")]
 mod linux;
 #[cfg(target_os = "macos")]
@@ -96,7 +98,7 @@ impl<R: Runtime> Dialogs<'_, R> {
             .kind(MessageDialogKind::Warning)
             .buttons(MessageDialogButtons::OkCancelCustom(
                 ok_label.into(),
-                "Cancel".into(),
+                t!("Cancel"),
             ))
             .blocking_show()
     }
@@ -104,18 +106,19 @@ impl<R: Runtime> Dialogs<'_, R> {
 
 /// The `twc` binary bundled next to the running app.
 fn launcher_path() -> Result<PathBuf, String> {
-    let exe = std::env::current_exe().map_err(|e| format!("Cannot find the running app: {e}"))?;
+    let exe = std::env::current_exe().map_err(|e| t!("Cannot find the running app: {0}", e))?;
     // Resolve symlinks on Unix. On Windows canonicalize would return a
     // `\\?\` path, which does not belong in PATH.
     #[cfg(unix)]
-    let exe = std::fs::canonicalize(&exe)
-        .map_err(|e| format!("Cannot resolve {}: {e}", exe.display()))?;
+    let exe =
+        std::fs::canonicalize(&exe).map_err(|e| t!("Cannot resolve {0}: {1}", exe.display(), e))?;
     let launcher = exe.with_file_name(format!("{LAUNCHER}{}", std::env::consts::EXE_SUFFIX));
     if launcher.is_file() {
         Ok(launcher)
     } else {
-        Err(format!(
-            "The '{LAUNCHER}' launcher is missing from {}. Reinstall Twominal Code.",
+        Err(t!(
+            "The '{0}' launcher is missing from {1}. Reinstall Twominal Code.",
+            LAUNCHER,
             exe.parent().unwrap_or(&exe).display()
         ))
     }

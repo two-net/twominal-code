@@ -29,8 +29,10 @@ use tauri::{AppHandle, Emitter, EventTarget, Manager, Runtime, State};
 use tauri_plugin_dialog::DialogExt;
 
 use crate::appearance::{Appearance, Mode};
+use crate::l10n;
 use crate::platform::state::{Recent, RecentKind, StateStore};
 use crate::shell_command;
+use crate::t;
 use crate::workspace_windows::{self, WindowRegistry};
 
 const INSTALL_SHELL_COMMAND: &str = "shell-command.install";
@@ -44,7 +46,6 @@ const MENU_RECENT: usize = 10;
 const COPYRIGHT: &str = "© 2026 Two";
 const AUTHOR: &str = "Two";
 const WEBSITE: &str = "https://github.com/two-net/twominal-code";
-const DESCRIPTION: &str = "A local-first code editor with AI agents over ACP and built-in Vim.";
 
 /// Commands that work with no window open: Rust handles them itself.
 const NEW_WINDOW: &str = "workbench.action.newWindow";
@@ -52,10 +53,10 @@ const OPEN_FOLDER: &str = "workbench.action.files.openFolder";
 const OPEN_WORKSPACE: &str = "workbench.action.openWorkspace";
 const OPEN_FILE_FOLDER: &str = "workbench.action.files.openFileFolder";
 /// Commands that set the appearance mode; the menu ticks the one in force.
-const APPEARANCE_MODES: [(&str, &str, Mode); 3] = [
-    ("twominal.appearance.useSystem", "System", Mode::System),
-    ("twominal.appearance.useDark", "Dark", Mode::Dark),
-    ("twominal.appearance.useLight", "Light", Mode::Light),
+const APPEARANCE_MODES: [(&str, Mode); 3] = [
+    ("twominal.appearance.useSystem", Mode::System),
+    ("twominal.appearance.useDark", Mode::Dark),
+    ("twominal.appearance.useLight", Mode::Light),
 ];
 /// Quit: every window saves first (the predefined item would exit at once).
 const QUIT: &str = "app:quit";
@@ -122,8 +123,8 @@ fn recent_label(recent: &Recent, home: Option<&Path>) -> String {
     match recent.kind {
         RecentKind::Workspace => {
             let suffix = format!(".{}", workspace_windows::WORKSPACE_EXTENSION);
-            format!(
-                "{} (Workspace)",
+            t!(
+                "{0} (Workspace)",
                 label.strip_suffix(&suffix).unwrap_or(&label)
             )
         }
@@ -173,7 +174,7 @@ fn recent_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Submenu<R>> {
     items.push(Box::new(MenuItem::with_id(
         app,
         format!("{COMMAND_PREFIX}workbench.action.openRecent"),
-        "More…",
+        t!("More…"),
         true,
         None::<&str>,
     )?));
@@ -181,12 +182,12 @@ fn recent_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Submenu<R>> {
     items.push(Box::new(MenuItem::with_id(
         app,
         CLEAR_RECENT,
-        "Clear Recently Opened",
+        t!("Clear Recently Opened"),
         !recent.is_empty(),
         None::<&str>,
     )?));
     let refs: Vec<&dyn IsMenuItem<R>> = items.iter().map(|i| i.as_ref()).collect();
-    Submenu::with_items(app, "Open Recent", true, &refs)
+    Submenu::with_items(app, t!("Open Recent"), true, &refs)
 }
 
 pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
@@ -195,7 +196,7 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         .try_state::<MenuAccelerators>()
         .map(|state| state.get())
         .unwrap_or_default();
-    let item = |command: &str, label: &str| -> tauri::Result<MenuItem<R>> {
+    let item = |command: &str, label: String| -> tauri::Result<MenuItem<R>> {
         MenuItem::with_id(
             app,
             format!("{COMMAND_PREFIX}{command}"),
@@ -205,11 +206,13 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         )
     };
     let separator = || PredefinedMenuItem::separator(app);
+    // Those that the system knows have their English names already, with the keys of Windows in them.
+    let own = |label: String| Some(label).filter(|_| l10n::translated());
     let mode = app
         .try_state::<Appearance>()
         .map(|state| state.mode())
         .unwrap_or_default();
-    let mode_item = |(command, label, value): (&str, &str, Mode)| {
+    let mode_item = |(command, value): (&str, Mode), label: String| {
         CheckMenuItem::with_id(
             app,
             format!("{COMMAND_PREFIX}{command}"),
@@ -222,15 +225,17 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
 
     let about = PredefinedMenuItem::about(
         app,
-        Some(&format!("About {name}")),
+        Some(&t!("About {0}", name)),
         Some(AboutMetadata {
             name: Some(name.clone()),
             version: Some(app.package_info().version.to_string()),
             copyright: Some(COPYRIGHT.into()),
             authors: Some(vec![AUTHOR.into()]),
-            comments: Some(DESCRIPTION.into()),
+            comments: Some(t!(
+                "A local-first code editor with AI agents over ACP and built-in Vim."
+            )),
             website: Some(WEBSITE.into()),
-            website_label: Some("Source code".into()),
+            website_label: Some(t!("Source code")),
             icon: app.default_window_icon().cloned(),
             ..Default::default()
         }),
@@ -238,35 +243,35 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
     let install = MenuItem::with_id(
         app,
         INSTALL_SHELL_COMMAND,
-        "Install 'twc' Command in PATH",
+        t!("Install '{0}' Command in PATH", "twc"),
         true,
         None::<&str>,
     )?;
     let uninstall = MenuItem::with_id(
         app,
         UNINSTALL_SHELL_COMMAND,
-        "Uninstall 'twc' Command from PATH",
+        t!("Uninstall '{0}' Command from PATH", "twc"),
         true,
         None::<&str>,
     )?;
-    let close_window = item("workbench.action.closeWindow", "Close Window")?;
+    let close_window = item("workbench.action.closeWindow", t!("Close Window"))?;
 
     // VS Code's Code › Settings (macOS) and File › Preferences (elsewhere).
     let preferences = Submenu::with_items(
         app,
         if cfg!(target_os = "macos") {
-            "Settings"
+            t!("Settings")
         } else {
-            "Preferences"
+            t!("Preferences")
         },
         true,
         &[
-            &item("workbench.action.openSettings", "Settings")?,
+            &item("workbench.action.openSettings", t!("Settings"))?,
             &item(
                 "workbench.action.openGlobalKeybindings",
-                "Keyboard Shortcuts",
+                t!("Keyboard Shortcuts"),
             )?,
-            &item("workbench.action.selectTheme", "Color Theme")?,
+            &item("workbench.action.selectTheme", t!("Color Theme"))?,
         ],
     )?;
 
@@ -283,302 +288,341 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
             &install,
             &uninstall,
             &separator()?,
-            &PredefinedMenuItem::services(app, None)?,
+            &PredefinedMenuItem::services(app, own(t!("Services")).as_deref())?,
             &separator()?,
-            &PredefinedMenuItem::hide(app, None)?,
-            &PredefinedMenuItem::hide_others(app, None)?,
-            &PredefinedMenuItem::show_all(app, None)?,
+            &PredefinedMenuItem::hide(app, own(t!("Hide {0}", name)).as_deref())?,
+            &PredefinedMenuItem::hide_others(app, own(t!("Hide Others")).as_deref())?,
+            &PredefinedMenuItem::show_all(app, own(t!("Show All")).as_deref())?,
             &separator()?,
-            &MenuItem::with_id(app, QUIT, format!("Quit {name}"), true, Some("Cmd+Q"))?,
+            &MenuItem::with_id(app, QUIT, t!("Quit {0}", name), true, Some("Cmd+Q"))?,
         ],
     )?;
 
     let file_menu = Submenu::with_items(
         app,
-        "File",
+        t!("File"),
         true,
         &[
-            &item("workbench.action.files.newUntitledFile", "New Text File")?,
-            &item(NEW_WINDOW, "New Window")?,
+            &item(
+                "workbench.action.files.newUntitledFile",
+                t!("New Text File"),
+            )?,
+            &item(NEW_WINDOW, t!("New Window"))?,
             &separator()?,
             #[cfg(target_os = "macos")]
-            &item(OPEN_FILE_FOLDER, "Open…")?,
+            &item(OPEN_FILE_FOLDER, t!("Open…"))?,
             #[cfg(not(target_os = "macos"))]
-            &item("workbench.action.files.openFile", "Open File…")?,
-            &item(OPEN_FOLDER, "Open Folder…")?,
-            &item(OPEN_WORKSPACE, "Open Workspace from File…")?,
+            &item("workbench.action.files.openFile", t!("Open File…"))?,
+            &item(OPEN_FOLDER, t!("Open Folder…"))?,
+            &item(OPEN_WORKSPACE, t!("Open Workspace from File…"))?,
             &recent_menu(app)?,
             &separator()?,
-            &item("workbench.action.addRootFolder", "Add Folder to Workspace…")?,
-            &item("workbench.action.saveWorkspaceAs", "Save Workspace As…")?,
+            &item(
+                "workbench.action.addRootFolder",
+                t!("Add Folder to Workspace…"),
+            )?,
+            &item("workbench.action.saveWorkspaceAs", t!("Save Workspace As…"))?,
             &separator()?,
-            &item("workbench.action.files.save", "Save")?,
-            &item("workbench.action.files.saveAs", "Save As…")?,
-            &item("workbench.action.files.saveAll", "Save All")?,
+            &item("workbench.action.files.save", t!("Save"))?,
+            &item("workbench.action.files.saveAs", t!("Save As…"))?,
+            &item("workbench.action.files.saveAll", t!("Save All"))?,
             &separator()?,
-            &item("workbench.action.toggleAutoSave", "Auto Save")?,
+            &item("workbench.action.toggleAutoSave", t!("Auto Save"))?,
             &separator()?,
             #[cfg(not(target_os = "macos"))]
             &preferences,
             #[cfg(not(target_os = "macos"))]
             &separator()?,
-            &item("workbench.action.files.revert", "Revert File")?,
-            &item("workbench.action.closeActiveEditor", "Close Editor")?,
-            &item("workbench.action.closeFolder", "Close Folder")?,
+            &item("workbench.action.files.revert", t!("Revert File"))?,
+            &item("workbench.action.closeActiveEditor", t!("Close Editor"))?,
+            &item("workbench.action.closeFolder", t!("Close Folder"))?,
             &close_window,
             #[cfg(not(target_os = "macos"))]
             &separator()?,
             #[cfg(not(target_os = "macos"))]
-            &MenuItem::with_id(app, QUIT, "Exit", true, None::<&str>)?,
+            &MenuItem::with_id(app, QUIT, t!("Exit"), true, None::<&str>)?,
         ],
     )?;
 
     let edit_menu = Submenu::with_items(
         app,
-        "Edit",
+        t!("Edit"),
         true,
         &[
-            &item("undo", "Undo")?,
-            &item("redo", "Redo")?,
+            &item("undo", t!("Undo"))?,
+            &item("redo", t!("Redo"))?,
             &separator()?,
-            &PredefinedMenuItem::cut(app, None)?,
-            &PredefinedMenuItem::copy(app, None)?,
-            &PredefinedMenuItem::paste(app, None)?,
+            &PredefinedMenuItem::cut(app, own(t!("Cut")).as_deref())?,
+            &PredefinedMenuItem::copy(app, own(t!("Copy")).as_deref())?,
+            &PredefinedMenuItem::paste(app, own(t!("Paste")).as_deref())?,
             &separator()?,
-            &item("actions.find", "Find")?,
-            &item("editor.action.startFindReplaceAction", "Replace")?,
+            &item("actions.find", t!("Find"))?,
+            &item("editor.action.startFindReplaceAction", t!("Replace"))?,
             &separator()?,
-            &item("editor.action.commentLine", "Toggle Line Comment")?,
-            &item("editor.action.blockComment", "Toggle Block Comment")?,
+            &item("editor.action.commentLine", t!("Toggle Line Comment"))?,
+            &item("editor.action.blockComment", t!("Toggle Block Comment"))?,
         ],
     )?;
 
     let selection_menu = Submenu::with_items(
         app,
-        "Selection",
+        t!("Selection"),
         true,
         &[
-            &PredefinedMenuItem::select_all(app, None)?,
-            &item("editor.action.smartSelect.expand", "Expand Selection")?,
-            &item("editor.action.smartSelect.shrink", "Shrink Selection")?,
+            &PredefinedMenuItem::select_all(app, own(t!("Select All")).as_deref())?,
+            &item("editor.action.smartSelect.expand", t!("Expand Selection"))?,
+            &item("editor.action.smartSelect.shrink", t!("Shrink Selection"))?,
             &separator()?,
-            &item("editor.action.copyLinesUpAction", "Copy Line Up")?,
-            &item("editor.action.copyLinesDownAction", "Copy Line Down")?,
-            &item("editor.action.moveLinesUpAction", "Move Line Up")?,
-            &item("editor.action.moveLinesDownAction", "Move Line Down")?,
-            &item("editor.action.duplicateSelection", "Duplicate Selection")?,
+            &item("editor.action.copyLinesUpAction", t!("Copy Line Up"))?,
+            &item("editor.action.copyLinesDownAction", t!("Copy Line Down"))?,
+            &item("editor.action.moveLinesUpAction", t!("Move Line Up"))?,
+            &item("editor.action.moveLinesDownAction", t!("Move Line Down"))?,
+            &item(
+                "editor.action.duplicateSelection",
+                t!("Duplicate Selection"),
+            )?,
             &separator()?,
-            &item("editor.action.insertCursorAbove", "Add Cursor Above")?,
-            &item("editor.action.insertCursorBelow", "Add Cursor Below")?,
+            &item("editor.action.insertCursorAbove", t!("Add Cursor Above"))?,
+            &item("editor.action.insertCursorBelow", t!("Add Cursor Below"))?,
             &item(
                 "editor.action.insertCursorAtEndOfEachLineSelected",
-                "Add Cursors to Line Ends",
+                t!("Add Cursors to Line Ends"),
             )?,
             &item(
                 "editor.action.addSelectionToNextFindMatch",
-                "Add Next Occurrence",
+                t!("Add Next Occurrence"),
             )?,
             &item(
                 "editor.action.addSelectionToPreviousFindMatch",
-                "Add Previous Occurrence",
+                t!("Add Previous Occurrence"),
             )?,
-            &item("editor.action.selectHighlights", "Select All Occurrences")?,
+            &item(
+                "editor.action.selectHighlights",
+                t!("Select All Occurrences"),
+            )?,
             &separator()?,
             &item(
                 "editor.action.toggleColumnSelection",
-                "Column Selection Mode",
+                t!("Column Selection Mode"),
             )?,
         ],
     )?;
 
     let appearance = Submenu::with_items(
         app,
-        "Appearance",
+        t!("Appearance"),
         true,
         &[
-            &mode_item(APPEARANCE_MODES[0])?,
-            &mode_item(APPEARANCE_MODES[1])?,
-            &mode_item(APPEARANCE_MODES[2])?,
+            &mode_item(APPEARANCE_MODES[0], t!("System"))?,
+            &mode_item(APPEARANCE_MODES[1], t!("Dark"))?,
+            &mode_item(APPEARANCE_MODES[2], t!("Light"))?,
             &separator()?,
-            &item("workbench.action.toggleFullScreen", "Full Screen")?,
+            &item("workbench.action.toggleFullScreen", t!("Full Screen"))?,
             &separator()?,
             &item(
                 "workbench.action.toggleSidebarVisibility",
-                "Primary Side Bar",
+                t!("Primary Side Bar"),
             )?,
             &item(
                 "workbench.action.toggleActivityBarVisibility",
-                "Activity Bar",
+                t!("Activity Bar"),
             )?,
-            &item("workbench.action.toggleStatusbarVisibility", "Status Bar")?,
-            &item("workbench.action.togglePanel", "Panel")?,
+            &item(
+                "workbench.action.toggleStatusbarVisibility",
+                t!("Status Bar"),
+            )?,
+            &item("workbench.action.togglePanel", t!("Panel"))?,
             &separator()?,
-            &item("workbench.action.toggleMaximizedPanel", "Maximize Panel")?,
+            &item(
+                "workbench.action.toggleMaximizedPanel",
+                t!("Maximize Panel"),
+            )?,
             &item(
                 "workbench.action.toggleSidebarPosition",
-                "Move Primary Side Bar",
+                t!("Move Primary Side Bar"),
             )?,
             &separator()?,
-            &item("workbench.action.zoomIn", "Zoom In")?,
-            &item("workbench.action.zoomOut", "Zoom Out")?,
-            &item("workbench.action.zoomReset", "Reset Zoom")?,
+            &item("workbench.action.zoomIn", t!("Zoom In"))?,
+            &item("workbench.action.zoomOut", t!("Zoom Out"))?,
+            &item("workbench.action.zoomReset", t!("Reset Zoom"))?,
         ],
     )?;
     let editor_layout = Submenu::with_items(
         app,
-        "Editor Layout",
+        t!("Editor Layout"),
         true,
         &[
-            &item("workbench.action.splitEditorUp", "Split Up")?,
-            &item("workbench.action.splitEditorDown", "Split Down")?,
-            &item("workbench.action.splitEditorLeft", "Split Left")?,
-            &item("workbench.action.splitEditorRight", "Split Right")?,
+            &item("workbench.action.splitEditorUp", t!("Split Up"))?,
+            &item("workbench.action.splitEditorDown", t!("Split Down"))?,
+            &item("workbench.action.splitEditorLeft", t!("Split Left"))?,
+            &item("workbench.action.splitEditorRight", t!("Split Right"))?,
             &separator()?,
-            &item("workbench.action.editorLayoutSingle", "Single")?,
-            &item("workbench.action.editorLayoutTwoColumns", "Two Columns")?,
-            &item("workbench.action.editorLayoutThreeColumns", "Three Columns")?,
-            &item("workbench.action.editorLayoutTwoRows", "Two Rows")?,
-            &item("workbench.action.editorLayoutTwoByTwoGrid", "Grid (2x2)")?,
+            &item("workbench.action.editorLayoutSingle", t!("Single"))?,
+            &item("workbench.action.editorLayoutTwoColumns", t!("Two Columns"))?,
+            &item(
+                "workbench.action.editorLayoutThreeColumns",
+                t!("Three Columns"),
+            )?,
+            &item("workbench.action.editorLayoutTwoRows", t!("Two Rows"))?,
+            &item(
+                "workbench.action.editorLayoutTwoByTwoGrid",
+                t!("Grid (2x2)"),
+            )?,
         ],
     )?;
     let view_menu = Submenu::with_items(
         app,
-        "View",
+        t!("View"),
         true,
         &[
-            &item("workbench.action.showCommands", "Command Palette…")?,
+            &item("workbench.action.showCommands", t!("Command Palette…"))?,
             &separator()?,
             &appearance,
             &editor_layout,
             &separator()?,
-            &item("workbench.view.explorer", "Explorer")?,
-            &item("workbench.view.search", "Search")?,
-            &item("workbench.view.scm", "Source Control")?,
-            &item("workbench.view.debug", "Run")?,
-            &item("workbench.view.extensions", "Extensions")?,
+            &item("workbench.view.explorer", t!("Explorer"))?,
+            &item("workbench.view.search", t!("Search"))?,
+            &item("workbench.view.scm", t!("Source Control"))?,
+            &item("workbench.view.debug", t!("Run"))?,
+            &item("workbench.view.extensions", t!("Extensions"))?,
             &separator()?,
-            &item("workbench.actions.view.problems", "Problems")?,
-            &item("workbench.action.output.toggleOutput", "Output")?,
-            &item("workbench.debug.action.toggleRepl", "Debug Console")?,
-            &item("workbench.action.terminal.toggleTerminal", "Terminal")?,
+            &item("workbench.actions.view.problems", t!("Problems"))?,
+            &item("workbench.action.output.toggleOutput", t!("Output"))?,
+            &item("workbench.debug.action.toggleRepl", t!("Debug Console"))?,
+            &item("workbench.action.terminal.toggleTerminal", t!("Terminal"))?,
             &separator()?,
-            &item("editor.action.toggleWordWrap", "Word Wrap")?,
-            &item("editor.action.toggleMinimap", "Minimap")?,
+            &item("editor.action.toggleWordWrap", t!("Word Wrap"))?,
+            &item("editor.action.toggleMinimap", t!("Minimap"))?,
         ],
     )?;
 
     let go_menu = Submenu::with_items(
         app,
-        "Go",
+        t!("Go"),
         true,
         &[
-            &item("workbench.action.navigateBack", "Back")?,
-            &item("workbench.action.navigateForward", "Forward")?,
+            &item("workbench.action.navigateBack", t!("Back"))?,
+            &item("workbench.action.navigateForward", t!("Forward"))?,
             &separator()?,
-            &item("workbench.action.quickOpen", "Go to File...")?,
+            &item("workbench.action.quickOpen", t!("Go to File..."))?,
             &item(
                 "workbench.action.showAllSymbols",
-                "Go to Symbol in Workspace...",
+                t!("Go to Symbol in Workspace..."),
             )?,
             &separator()?,
-            &item("workbench.action.gotoSymbol", "Go to Symbol in Editor...")?,
-            &item("editor.action.revealDefinition", "Go to Definition")?,
-            &item("editor.action.goToReferences", "Go to References")?,
+            &item(
+                "workbench.action.gotoSymbol",
+                t!("Go to Symbol in Editor..."),
+            )?,
+            &item("editor.action.revealDefinition", t!("Go to Definition"))?,
+            &item("editor.action.goToReferences", t!("Go to References"))?,
             &separator()?,
-            &item("workbench.action.gotoLine", "Go to Line/Column...")?,
-            &item("editor.action.jumpToBracket", "Go to Bracket")?,
+            &item("workbench.action.gotoLine", t!("Go to Line/Column..."))?,
+            &item("editor.action.jumpToBracket", t!("Go to Bracket"))?,
             &separator()?,
-            &item("editor.action.marker.nextInFiles", "Next Problem")?,
-            &item("editor.action.marker.prevInFiles", "Previous Problem")?,
+            &item("editor.action.marker.nextInFiles", t!("Next Problem"))?,
+            &item("editor.action.marker.prevInFiles", t!("Previous Problem"))?,
         ],
     )?;
 
     let new_breakpoint = Submenu::with_items(
         app,
-        "New Breakpoint",
+        t!("New Breakpoint"),
         true,
         &[
             &item(
                 "editor.debug.action.conditionalBreakpoint",
-                "Conditional Breakpoint...",
+                t!("Conditional Breakpoint..."),
             )?,
             &item(
                 "editor.debug.action.toggleInlineBreakpoint",
-                "Inline Breakpoint",
+                t!("Inline Breakpoint"),
             )?,
             &item(
                 "workbench.debug.viewlet.action.addFunctionBreakpointAction",
-                "Function Breakpoint...",
+                t!("Function Breakpoint..."),
             )?,
-            &item("editor.debug.action.addLogPoint", "Logpoint...")?,
+            &item("editor.debug.action.addLogPoint", t!("Logpoint..."))?,
         ],
     )?;
     let run_menu = Submenu::with_items(
         app,
-        "Run",
+        t!("Run"),
         true,
         &[
-            &item("workbench.action.debug.start", "Start Debugging")?,
-            &item("workbench.action.debug.run", "Run Without Debugging")?,
-            &item("workbench.action.debug.stop", "Stop Debugging")?,
-            &item("workbench.action.debug.restart", "Restart Debugging")?,
+            &item("workbench.action.debug.start", t!("Start Debugging"))?,
+            &item("workbench.action.debug.run", t!("Run Without Debugging"))?,
+            &item("workbench.action.debug.stop", t!("Stop Debugging"))?,
+            &item("workbench.action.debug.restart", t!("Restart Debugging"))?,
             &separator()?,
-            &item("workbench.action.debug.configure", "Open Configurations")?,
-            &item("debug.addConfiguration", "Add Configuration...")?,
+            &item(
+                "workbench.action.debug.configure",
+                t!("Open Configurations"),
+            )?,
+            &item("debug.addConfiguration", t!("Add Configuration..."))?,
             &separator()?,
-            &item("workbench.action.debug.stepOver", "Step Over")?,
-            &item("workbench.action.debug.stepInto", "Step Into")?,
-            &item("workbench.action.debug.stepOut", "Step Out")?,
-            &item("workbench.action.debug.continue", "Continue")?,
+            &item("workbench.action.debug.stepOver", t!("Step Over"))?,
+            &item("workbench.action.debug.stepInto", t!("Step Into"))?,
+            &item("workbench.action.debug.stepOut", t!("Step Out"))?,
+            &item("workbench.action.debug.continue", t!("Continue"))?,
             &separator()?,
-            &item("editor.debug.action.toggleBreakpoint", "Toggle Breakpoint")?,
+            &item(
+                "editor.debug.action.toggleBreakpoint",
+                t!("Toggle Breakpoint"),
+            )?,
             &new_breakpoint,
             &separator()?,
             &item(
                 "workbench.debug.viewlet.action.enableAllBreakpoints",
-                "Enable All Breakpoints",
+                t!("Enable All Breakpoints"),
             )?,
             &item(
                 "workbench.debug.viewlet.action.disableAllBreakpoints",
-                "Disable All Breakpoints",
+                t!("Disable All Breakpoints"),
             )?,
             &item(
                 "workbench.debug.viewlet.action.removeAllBreakpoints",
-                "Remove All Breakpoints",
+                t!("Remove All Breakpoints"),
             )?,
         ],
     )?;
 
     let terminal_menu = Submenu::with_items(
         app,
-        "Terminal",
+        t!("Terminal"),
         true,
         &[
-            &item("workbench.action.terminal.new", "New Terminal")?,
-            &item("workbench.action.terminal.split", "Split Terminal")?,
+            &item("workbench.action.terminal.new", t!("New Terminal"))?,
+            &item("workbench.action.terminal.split", t!("Split Terminal"))?,
             &separator()?,
-            &item("workbench.action.tasks.runTask", "Run Task...")?,
-            &item("workbench.action.tasks.build", "Run Build Task...")?,
-            &item("workbench.action.terminal.runActiveFile", "Run Active File")?,
+            &item("workbench.action.tasks.runTask", t!("Run Task..."))?,
+            &item("workbench.action.tasks.build", t!("Run Build Task..."))?,
+            &item(
+                "workbench.action.terminal.runActiveFile",
+                t!("Run Active File"),
+            )?,
             &item(
                 "workbench.action.terminal.runSelectedText",
-                "Run Selected Text",
+                t!("Run Selected Text"),
             )?,
             &separator()?,
-            &item("workbench.action.tasks.showTasks", "Show Running Tasks...")?,
+            &item(
+                "workbench.action.tasks.showTasks",
+                t!("Show Running Tasks..."),
+            )?,
             &item(
                 "workbench.action.tasks.restartTask",
-                "Restart Running Task...",
+                t!("Restart Running Task..."),
             )?,
-            &item("workbench.action.tasks.terminate", "Terminate Task...")?,
+            &item("workbench.action.tasks.terminate", t!("Terminate Task..."))?,
             &separator()?,
             &item(
                 "workbench.action.tasks.configureTaskRunner",
-                "Configure Tasks...",
+                t!("Configure Tasks..."),
             )?,
             &item(
                 "workbench.action.tasks.configureDefaultBuildTask",
-                "Configure Default Build Task...",
+                t!("Configure Default Build Task..."),
             )?,
         ],
     )?;
@@ -586,25 +630,25 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
     let window_menu = Submenu::with_id_and_items(
         app,
         WINDOW_SUBMENU_ID,
-        "Window",
+        t!("Window"),
         true,
         &[
-            &PredefinedMenuItem::minimize(app, None)?,
-            &PredefinedMenuItem::maximize(app, None)?,
+            &PredefinedMenuItem::minimize(app, own(t!("Minimize")).as_deref())?,
+            &PredefinedMenuItem::maximize(app, own(t!("Zoom")).as_deref())?,
             &separator()?,
-            &item(NEW_WINDOW, "New Window")?,
+            &item(NEW_WINDOW, t!("New Window"))?,
         ],
     )?;
 
-    let show_commands = item("workbench.action.showCommands", "Show All Commands")?;
+    let show_commands = item("workbench.action.showCommands", t!("Show All Commands"))?;
     #[cfg(target_os = "macos")]
     let help_menu =
-        Submenu::with_id_and_items(app, HELP_SUBMENU_ID, "Help", true, &[&show_commands])?;
+        Submenu::with_id_and_items(app, HELP_SUBMENU_ID, t!("Help"), true, &[&show_commands])?;
     #[cfg(not(target_os = "macos"))]
     let help_menu = Submenu::with_id_and_items(
         app,
         HELP_SUBMENU_ID,
-        "Help",
+        t!("Help"),
         true,
         &[
             &show_commands,
@@ -649,7 +693,7 @@ pub fn handle_event<R: Runtime>(app: &AppHandle<R>, event: MenuEvent) {
             if let Some(command) = id.strip_prefix(COMMAND_PREFIX) {
                 dispatch(app, command, Vec::new());
                 // Choosing a checked item unticks it, even when the mode stays.
-                if APPEARANCE_MODES.iter().any(|(c, ..)| *c == command) {
+                if APPEARANCE_MODES.iter().any(|(c, _)| *c == command) {
                     refresh(app);
                 }
             } else if let Some(path) = id.strip_prefix(RECENT_PREFIX) {
@@ -709,7 +753,10 @@ fn dispatch<R: Runtime>(app: &AppHandle<R>, command: &str, args: Vec<Value>) {
             } else if command == OPEN_WORKSPACE {
                 app.dialog()
                     .file()
-                    .add_filter("Code Workspace", &[workspace_windows::WORKSPACE_EXTENSION])
+                    .add_filter(
+                        t!("Code Workspace"),
+                        &[workspace_windows::WORKSPACE_EXTENSION],
+                    )
                     .pick_file(move |f| {
                         open(f.and_then(|f| f.into_path().ok()).into_iter().collect())
                     });

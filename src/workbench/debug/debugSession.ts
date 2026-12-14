@@ -4,6 +4,7 @@
 // and their stacks when it stops; stepping; terminate and disconnect.
 
 import { computed, signal } from "@preact/signals";
+import { language } from "../../base/l10n";
 import { basename } from "../../base/paths";
 import { isAddress } from "../../extension-host/protocol/debug";
 import type { BreakpointModel } from "./breakpoints";
@@ -155,7 +156,7 @@ export class DebugSession {
         supportsVariableType: true,
         supportsVariablePaging: true,
         supportsRunInTerminalRequest: true,
-        locale: navigator.language || "en",
+        locale: language,
         supportsProgressReporting: false,
         supportsInvalidatedEvent: true,
         supportsMemoryReferences: false,

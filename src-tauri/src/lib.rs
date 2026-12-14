@@ -1,4 +1,5 @@
 mod appearance;
+mod l10n;
 mod launch;
 mod menu;
 mod pages;
@@ -241,6 +242,8 @@ pub fn run() {
             // Terminals (and git, tasks) need it; it takes a moment.
             platform::env::start();
             let paths = AppPaths::resolve(app.handle())?;
+            // Before the first window and the menu.
+            l10n::init(&paths);
             app.manage(StateStore::load(paths.data_dir.join("state.json")));
             app.manage(platform::webview_server::WebviewServer::new(
                 paths.data_dir.join("webview-ports.json"),

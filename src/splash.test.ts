@@ -17,7 +17,7 @@ window.matchMedia = () => ({ matches: systemReduces }) as MediaQueryList;
 const played = vi.fn((_frames: Keyframe[], _options: KeyframeAnimationOptions) => ({ playState: "running", playbackRate: 1 }) as unknown as Animation);
 Element.prototype.animate = played as never;
 
-const info = (change: Partial<StartInfo> = {}): StartInfo => ({ splash: true, productName: "Twominal Code", version: "1.2.3", launchedAt: Date.now(), motionLevel: "full", reduceMotion: null, ...change });
+const info = (change: Partial<StartInfo> = {}): StartInfo => ({ splash: true, productName: "Twominal Code", version: "1.2.3", launchedAt: Date.now(), motionLevel: "full", reduceMotion: null, language: "en", languages: [], texts: null, ...change });
 
 /** A page that has just loaded. */
 async function load(start: StartInfo | undefined) {
@@ -161,10 +161,10 @@ describe("a start in trouble (SPL-7)", () => {
     await vi.advanceTimersByTimeAsync(100);
     expect(trouble()!.hidden).toBe(false);
     expect(text("#splash-title")).toBe("Twominal Code is taking a long time to start");
-    expect(text("#splash-text")).toContain("opening the workspace");
+    expect(text("#splash-text")).toBe("It is still at this: Opening the workspace. You can keep waiting.");
     expect(document.activeElement).toBe(button("Open Logs"));
     splash.stage("Restoring the session");
-    expect(text("#splash-text")).toContain("restoring the session");
+    expect(text("#splash-text")).toContain("Restoring the session");
   });
 
   it("goes away if the start finishes after all, and gives the focus back", async () => {
@@ -192,7 +192,7 @@ describe("a start in trouble (SPL-7)", () => {
     splash.stage("Restoring the session");
     splash.failed(new Error("no <such> file"));
     expect(text("#splash-title")).toBe("Twominal Code could not start");
-    expect(text("#splash-text")).toBe("It failed while restoring the session.");
+    expect(text("#splash-text")).toBe("It failed at this: Restoring the session.");
     expect(text(".splash-error")).toBe("no <such> file");
     expect(document.getElementById("workbench")!.inert).toBe(true);
     await vi.advanceTimersByTimeAsync(60_000);

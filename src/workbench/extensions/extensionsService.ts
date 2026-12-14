@@ -4,6 +4,7 @@
 
 import { effect, signal, untracked } from "@preact/signals";
 import { message, open } from "@tauri-apps/plugin-dialog";
+import { list } from "../../base/l10n";
 import { ExtensionCatalog, chooseVersion, type ExtensionEntry, type Plan } from "../../extension-host/client/catalog";
 import { compareVersions, engineProblem } from "../../extension-host/manifest/engine";
 import { extensionKey, manifestId } from "../../extension-host/manifest/manifest";
@@ -94,17 +95,15 @@ export async function loadExtensions(): Promise<void> {
   await Promise.all([loadChosenThemes(), loadChosenFileIcons()]);
 }
 
-const names = (list: readonly string[]) => (list.length < 3 ? list.join(" and ") : `${list.slice(0, -1).join(", ")} and ${list.at(-1)}`);
-
 /** `alone`: nobody is there to ask, so what cannot be checked is left for later. */
 async function carryOut(plan: Plan, alone = false): Promise<boolean> {
   const unchecked = plan.steps.filter((step) => !step.checksum).map((step) => step.name);
   if (unchecked.length) {
     if (alone) return false;
-    const text = `The registry has no checksum for ${names(unchecked)}, so ${product.name} cannot verify that the download is what its publisher released.\n\nInstall anyway?`;
+    const text = `The registry has no checksum for ${list(unchecked)}, so ${product.name} cannot verify that the download is what its publisher released.\n\nInstall anyway?`;
     if (!(await ask(text, "Install Anyway"))) return false;
   }
-  const all = names(plan.steps.map((step) => step.name));
+  const all = list(plan.steps.map((step) => step.name));
   if (!alone) announce(`Installing ${all}`, { about: SOURCE });
   const left = await extensionCatalog.install(plan, unchecked.length > 0);
   if (!alone) announce(`Installed ${all}`, { about: SOURCE });
@@ -198,7 +197,7 @@ export async function switchPreRelease(entry: ExtensionEntry, preRelease: boolea
 
 export async function removeExtension(entry: ExtensionEntry): Promise<void> {
   const others = extensionCatalog.dependents(entry.id).map((other) => other.name);
-  if (others.length && !(await ask(`${names(others)} ${others.length === 1 ? "needs" : "need"} ${entry.name} and will not work without it. Uninstall it anyway?`, "Uninstall"))) return;
+  if (others.length && !(await ask(`${list(others)} ${others.length === 1 ? "needs" : "need"} ${entry.name} and will not work without it. Uninstall it anyway?`, "Uninstall"))) return;
   try {
     await extensionCatalog.remove(entry.id);
     announce(`Uninstalled ${entry.name}`, { about: SOURCE });

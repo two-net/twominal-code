@@ -11,6 +11,7 @@
     "check": "tsc --noEmit && tsc --noEmit -p tsconfig.host.json && tsc --noEmit -p tsconfig.node.json",
     "test": "vitest run",
     "tauri": "tauri",
+    "l10n": "node scripts/l10n/run.mjs",
     "compat": "node scripts/compat/run.mjs",
     "perf": "node scripts/perf/run.mjs",
     "crash": "node scripts/crash/run.mjs"

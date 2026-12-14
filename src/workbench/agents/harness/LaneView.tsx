@@ -4,6 +4,7 @@
 import { useLayoutEffect, useRef } from "preact/hooks";
 import type { Lane } from "../../../agent-host/harness";
 import type { AgentSession } from "../../../agent-host/session";
+import { list } from "../../../base/l10n";
 import { Codicon } from "../../ui/labels";
 import { agentHost } from "../agentsService";
 import { duration, STATUS } from "../agentText";
@@ -81,7 +82,7 @@ export function LaneView({ lane: { name, thread }, active }: { lane: Lane; activ
 }
 
 export const others = (lanes: readonly Lane[], thread: AgentSession) =>
-  new Intl.ListFormat("en").format(lanes.filter((lane) => lane.thread !== thread).map((lane) => lane.name));
+  list(lanes.filter((lane) => lane.thread !== thread).map((lane) => lane.name));
 
 /** How long the turn takes, how many tools it used, and how full the context is (HAR-12). */
 function Figures({ thread }: { thread: AgentSession }) {

@@ -5,6 +5,7 @@
 //! What it shows has to be known before the page can ask for anything, so a
 //! script that runs ahead of the page hands it over.
 
+use std::collections::BTreeMap;
 use std::sync::OnceLock;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -13,6 +14,7 @@ use serde_json::Value;
 use tauri::{AppHandle, Manager, Runtime};
 use tauri_plugin_opener::OpenerExt;
 
+use crate::l10n;
 use crate::platform::paths::AppPaths;
 use crate::platform::session;
 
@@ -56,6 +58,11 @@ struct StartInfo {
     /// The motion settings as they are written; the page works out the level.
     motion_level: Option<Value>,
     reduce_motion: Option<Value>,
+    language: &'static str,
+    /// All that there are besides English.
+    languages: Vec<&'static str>,
+    /// Nothing for English, which the page has in it.
+    texts: Option<&'static BTreeMap<String, Value>>,
 }
 
 impl StartInfo {
@@ -70,6 +77,7 @@ impl StartInfo {
 pub fn start_script<R: Runtime>(app: &AppHandle<R>, splash: bool) -> String {
     let paths = app.state::<AppPaths>();
     let package = app.package_info();
+    let language = l10n::language();
     StartInfo {
         splash,
         product_name: package.name.clone(),
@@ -77,6 +85,9 @@ pub fn start_script<R: Runtime>(app: &AppHandle<R>, splash: bool) -> String {
         launched_at: *LAUNCHED_AT.get_or_init(now),
         motion_level: session::user_setting(&paths, MOTION_SETTING),
         reduce_motion: session::user_setting(&paths, REDUCE_MOTION_SETTING),
+        language: &language.tag,
+        languages: l10n::languages(),
+        texts: Some(&language.texts).filter(|texts| !texts.is_empty()),
     }
     .script()
 }
@@ -129,6 +140,9 @@ mod tests {
             launched_at: 1_700_000_000_123,
             motion_level: Some(json!("off")),
             reduce_motion: None,
+            language: "en",
+            languages: vec!["de"],
+            texts: None,
         }
         .script();
         let json = script
@@ -144,6 +158,9 @@ mod tests {
                 "launchedAt": 1_700_000_000_123_u64,
                 "motionLevel": "off",
                 "reduceMotion": null,
+                "language": "en",
+                "languages": ["de"],
+                "texts": null,
             })
         );
     }

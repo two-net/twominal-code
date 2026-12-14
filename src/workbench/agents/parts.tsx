@@ -9,6 +9,7 @@ import type { Problem } from "../../agent-host/problems";
 import type { AgentSession, SessionStatus } from "../../agent-host/session";
 import { PERMISSION_MODES } from "../../agent-host/permissions";
 import type { PermissionMode } from "../../agent-host/transcript";
+import { number } from "../../base/l10n";
 import { findLanguage } from "../../editor-core/languages";
 import { monaco } from "../../editor-core/monaco";
 import { useNetwork } from "../network";
@@ -247,7 +248,7 @@ export function usageText(usage: { used?: number; size?: number; cost?: { amount
   if (usage.cost) {
     const { amount, currency } = usage.cost;
     try {
-      parts.push(new Intl.NumberFormat("en", { style: "currency", currency, minimumFractionDigits: 2, maximumFractionDigits: amount < 0.1 ? 3 : 2 }).format(amount));
+      parts.push(number(amount, { style: "currency", currency, minimumFractionDigits: 2, maximumFractionDigits: amount < 0.1 ? 3 : 2 }));
     } catch {
       parts.push(`${amount} ${currency}`);
     }

@@ -12,6 +12,8 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 use winreg::enums::{RegType, HKEY_CURRENT_USER, KEY_READ, KEY_WRITE};
 use winreg::{RegKey, RegValue};
 
+use crate::t;
+
 use super::{launcher_path, path_list, Dialogs, Outcome};
 
 const ENVIRONMENT: &str = "Environment";
@@ -22,15 +24,14 @@ pub fn install<R: Runtime>(_dialogs: &Dialogs<R>) -> Outcome {
     let key = environment_key()?;
     let (current, value_type) = read_path(&key)?;
     match path_list::add(&current, &dir) {
-        None => Ok(Some(format!(
-            "The 'twc' command is already on your PATH ({dir})."
+        None => Ok(Some(t!(
+            "The 'twc' command is already on your PATH ({0}).",
+            dir
         ))),
         Some(updated) => {
             write_path(&key, &updated, value_type)?;
             announce_environment_change();
-            Ok(Some(format!(
-                "{dir} was added to your PATH.\n\nOpen a new terminal and run 'twc .' to open the current folder."
-            )))
+            Ok(Some(t!("{0} was added to your PATH.\n\nOpen a new terminal and run 'twc .' to open the current folder.", dir)))
         }
     }
 }
@@ -40,12 +41,13 @@ pub fn uninstall<R: Runtime>(_dialogs: &Dialogs<R>) -> Outcome {
     let key = environment_key()?;
     let (current, value_type) = read_path(&key)?;
     match path_list::remove(&current, &dir) {
-        None => Ok(Some(format!("{dir} is not on your PATH."))),
+        None => Ok(Some(t!("{0} is not on your PATH.", dir))),
         Some(updated) => {
             write_path(&key, &updated, value_type)?;
             announce_environment_change();
-            Ok(Some(format!(
-                "{dir} was removed from your PATH. Terminals opened from now on won't find 'twc'."
+            Ok(Some(t!(
+                "{0} was removed from your PATH. Terminals opened from now on won't find 'twc'.",
+                dir
             )))
         }
     }
@@ -56,13 +58,13 @@ fn launcher_dir() -> Result<String, String> {
     launcher
         .parent()
         .map(|dir| dir.to_string_lossy().into_owned())
-        .ok_or_else(|| format!("{} has no parent folder.", launcher.display()))
+        .ok_or_else(|| t!("{0} has no parent folder.", launcher.display()))
 }
 
 fn environment_key() -> Result<RegKey, String> {
     RegKey::predef(HKEY_CURRENT_USER)
         .open_subkey_with_flags(ENVIRONMENT, KEY_READ | KEY_WRITE)
-        .map_err(|e| format!("Cannot open HKEY_CURRENT_USER\\{ENVIRONMENT}: {e}"))
+        .map_err(|e| t!("Cannot open HKEY_CURRENT_USER\\{0}: {1}", ENVIRONMENT, e))
 }
 
 /// Reads `Path` as stored, without expanding `%VARIABLES%`, and keeps its
@@ -71,12 +73,13 @@ fn read_path(key: &RegKey) -> Result<(String, RegType), String> {
     match key.get_raw_value(PATH) {
         Ok(value) => match value.vtype {
             RegType::REG_SZ | RegType::REG_EXPAND_SZ => Ok((decode(&value.bytes), value.vtype)),
-            other => Err(format!(
-                "Your PATH is stored with the unexpected type {other:?}, so it was not changed."
+            other => Err(t!(
+                "Your PATH is stored with the unexpected type {0}, so it was not changed.",
+                format!("{other:?}")
             )),
         },
         Err(e) if e.kind() == ErrorKind::NotFound => Ok((String::new(), RegType::REG_EXPAND_SZ)),
-        Err(e) => Err(format!("Cannot read your PATH: {e}")),
+        Err(e) => Err(t!("Cannot read your PATH: {0}", e)),
     }
 }
 
@@ -86,7 +89,7 @@ fn write_path(key: &RegKey, value: &str, vtype: RegType) -> Result<(), String> {
         vtype,
     };
     key.set_raw_value(PATH, &value)
-        .map_err(|e| format!("Cannot change your PATH: {e}"))
+        .map_err(|e| t!("Cannot change your PATH: {0}", e))
 }
 
 /// UTF-16LE registry string, without its terminating NULs.

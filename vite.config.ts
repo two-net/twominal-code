@@ -1,3 +1,6 @@
+import { existsSync, readdirSync } from "node:fs";
+import { basename } from "node:path";
+import { fileURLToPath } from "node:url";
 import { defineConfig, type Plugin } from "vite";
 
 /**
@@ -18,11 +21,28 @@ const preloadWorkbench: Plugin = {
   },
 };
 
+/**
+ * `virtual:monaco-texts`: Monaco's own translations, for the languages that
+ * the interface has (src/locales). The others are not taken along.
+ */
+const monacoTexts: Plugin = {
+  name: "monaco-texts",
+  resolveId: (id) => (id === "virtual:monaco-texts" ? `\0${id}` : undefined),
+  load(id) {
+    if (id !== "\0virtual:monaco-texts") return undefined;
+    const path = (relative: string) => fileURLToPath(new URL(relative, import.meta.url));
+    const locales = path("src/locales");
+    const languages = (existsSync(locales) ? readdirSync(locales) : []).filter((file) => file.endsWith(".json")).map((file) => basename(file, ".json"));
+    const entries = languages.filter((language) => existsSync(path(`node_modules/monaco-editor/esm/vs/nls/lang/${language}.js`))).map((language) => `${JSON.stringify(language)}: () => import("monaco-editor/nls/lang/${language}")`);
+    return `export const monacoTexts = { ${entries.join(", ")} };`;
+  },
+};
+
 // Tauri serves the built files from `dist/` and, in development, loads this
 // dev server (see src-tauri/tauri.conf.json).
 export default defineConfig({
   clearScreen: false,
-  plugins: [preloadWorkbench],
+  plugins: [preloadWorkbench, monacoTexts],
   server: {
     port: 1420,
     strictPort: true,

@@ -5,6 +5,8 @@
 import "./styles.css";
 import "./splash.css";
 import { error as logError } from "@tauri-apps/plugin-log";
+import { monacoTexts } from "virtual:monaco-texts";
+import { language, pseudo, t } from "./base/l10n";
 import { splash } from "./splash";
 
 // Uncaught errors go to the app log (stderr and the log file) as well as the console.
@@ -21,8 +23,14 @@ window.addEventListener("unhandledrejection", (e) => {
 
 async function load(): Promise<void> {
   splash.begin();
-  splash.stage("Loading the workbench");
+  splash.stage(t("Loading the workbench"));
+  document.documentElement.lang = language;
+  // Monaco looks its texts up while it loads. One of them in English is no reason not to start.
+  const texts = monacoTexts[language]?.().catch(() => undefined);
+  // Monaco can mark its texts itself.
+  if (pseudo) (globalThis as { _VSCODE_NLS_LANGUAGE?: string })._VSCODE_NLS_LANGUAGE = "pseudo";
   await splash.drawn();
+  await texts;
   const { start } = await import("./main");
   await start();
 }

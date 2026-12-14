@@ -7,11 +7,12 @@
 // here may import Monaco, Preact or anything of the workbench.
 
 import { animate, FADE_MS, levelFor, motionLevel } from "./base/motion";
+import { t, type Language } from "./base/l10n";
 import { openLogs, restartSafeMode } from "./platform/ipc";
 import logo from "./assets/logo.svg?raw";
 
 /** What Rust knows before the page runs (src-tauri/src/splash.rs). */
-export interface StartInfo {
+export interface StartInfo extends Language {
   /** This window shows the splash screen of this launch. */
   splash: boolean;
   productName: string;
@@ -49,12 +50,12 @@ const TEMPLATE = `
     <p id="splash-text"></p>
     <pre class="splash-error" hidden></pre>
     <div class="splash-actions">
-      <button type="button" class="splash-logs">Open Logs</button>
-      <button type="button" class="splash-safe-mode">Restart in Safe Mode</button>
+      <button type="button" class="splash-logs"></button>
+      <button type="button" class="splash-safe-mode"></button>
     </div>
   </div>`;
 
-let info: StartInfo = { splash: false, productName: "Twominal Code", version: "", launchedAt: 0, motionLevel: undefined, reduceMotion: undefined };
+let info: StartInfo = { splash: false, productName: "Twominal Code", version: "", launchedAt: 0, motionLevel: undefined, reduceMotion: undefined, language: "en", languages: [], texts: null };
 let screen: HTMLElement | undefined;
 let currentStage = "";
 /** When each stage began, as `Date.now()`. */
@@ -76,8 +77,10 @@ function show(): void {
   screen.id = "splash";
   screen.innerHTML = TEMPLATE;
   part(".splash-name").textContent = info.productName;
-  part(".splash-version").textContent = info.version && `Version ${info.version}`;
+  part(".splash-version").textContent = info.version && t("Version {0}", info.version);
   part(".splash-stage").textContent = currentStage && `${currentStage}…`;
+  part(".splash-logs").textContent = t("Open Logs");
+  part(".splash-safe-mode").textContent = t("Restart in Safe Mode");
   part(".splash-logs").onclick = () => void attempt(openLogs());
   part(".splash-safe-mode").onclick = () => void attempt(restartSafeMode());
   document.body.append(screen);
@@ -98,9 +101,7 @@ function showError(text: string): void {
   part(".splash-error").hidden = false;
 }
 
-/** "Restoring the session", within a sentence. */
-const doing = () => currentStage.charAt(0).toLowerCase() + currentStage.slice(1);
-const stillDoing = () => `It is still ${doing()}. You can keep waiting.`;
+const stillDoing = () => t("It is still at this: {0}. You can keep waiting.", currentStage);
 
 function showTrouble(title: string, text: string): void {
   show();
@@ -136,7 +137,7 @@ export const splash = {
     const launching = info.splash && !isReload();
     if (launching) show();
     const since = launching ? Date.now() - info.launchedAt : 0;
-    slowTimer = setTimeout(() => showTrouble(`${info.productName} is taking a long time to start`, stillDoing()), Math.max(0, SLOW_AFTER_MS - since));
+    slowTimer = setTimeout(() => showTrouble(t("{0} is taking a long time to start", info.productName), stillDoing()), Math.max(0, SLOW_AFTER_MS - since));
   },
 
   /** Resolves once the screen is drawn: loading the workbench blocks the page. At once if there is none. */
@@ -188,7 +189,7 @@ export const splash = {
     if (over) return;
     over = true;
     clearTimeout(slowTimer);
-    showTrouble(`${info.productName} could not start`, `It failed while ${doing()}.`);
+    showTrouble(t("{0} could not start", info.productName), t("It failed at this: {0}.", currentStage));
     showError(message(err));
     screen!.classList.add("failed");
     const workbench = document.getElementById("workbench");

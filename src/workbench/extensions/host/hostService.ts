@@ -4,6 +4,7 @@
 import { effect, signal, untracked } from "@preact/signals";
 import { monaco } from "../../../editor-core/monaco";
 import { MONACO_SERVICES, setMonacoServices, type MonacoService } from "../../../editor-core/monacoServices";
+import { language } from "../../../base/l10n";
 import { join } from "../../../base/paths";
 import type { ExtensionEntry } from "../../../extension-host/client/catalog";
 import { ExtensionHostClient, type HostProcess, type HostRun } from "../../../extension-host/client/hostClient";
@@ -86,7 +87,7 @@ function initData(): InitData {
   const { dataDir, logDir } = product.paths;
   const file = workspaceFile();
   return {
-    app: { name: product.name, version: product.version, uriScheme: "twominal-code", language: "en", sessionId, machineId, windowId: product.label },
+    app: { name: product.name, version: product.version, uriScheme: "twominal-code", language, sessionId, machineId, windowId: product.label },
     extensions: extensions.map(dataOf),
     workspace: {
       id: product.workspaceId ?? undefined,

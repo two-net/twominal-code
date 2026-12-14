@@ -58,6 +58,8 @@ httparse = "1"
 percent-encoding = "2"
 # Which fonts there are, for choosing one.
 fontdb = "0.24"
+# The languages that the user wants, as the system knows them.
+sys-locale = "0.3"
 
 # The terminal's foreground process name.
 [target.'cfg(unix)'.dependencies]

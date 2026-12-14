@@ -1,6 +1,46 @@
+use std::path::Path;
+
 fn main() {
     link_clang_runtime();
+    embed_locales();
     tauri_build::build()
+}
+
+/// The languages of the interface, for `src/l10n.rs`: every JSON file in
+/// `src/locales` of the page. There need not be any.
+fn embed_locales() {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../src/locales");
+    // A folder that is not there would have this run every time.
+    let watched = if dir.is_dir() {
+        dir.clone()
+    } else {
+        Path::new("build.rs").to_owned()
+    };
+    println!("cargo::rerun-if-changed={}", watched.display());
+    let mut files: Vec<_> = std::fs::read_dir(&dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| {
+            path.extension()
+                .is_some_and(|extension| extension == "json")
+        })
+        .collect();
+    files.sort();
+    let entries: String = files
+        .iter()
+        .map(|path| {
+            let tag = path.file_stem().unwrap_or_default().to_string_lossy();
+            format!("    ({:?}, include_str!({:?})),\n", tag, path)
+        })
+        .collect();
+    let out = std::env::var_os("OUT_DIR").expect("cargo sets OUT_DIR");
+    std::fs::write(
+        Path::new(&out).join("locales.rs"),
+        format!("const LOCALES: &[(&str, &str)] = &[\n{entries}];\n"),
+    )
+    .expect("cannot write locales.rs");
 }
 
 /// PCRE2's JIT, compiled into the app, checks the macOS version with

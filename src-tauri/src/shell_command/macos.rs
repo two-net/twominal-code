@@ -6,6 +6,8 @@ use std::process::Command;
 use tauri::Runtime;
 
 use super::unix::{link_path, link_status, replace_symlink, LinkStatus};
+use crate::t;
+
 use super::{launcher_path, Dialogs, Outcome};
 
 /// On the default PATH of every macOS shell (`/etc/paths`).
@@ -17,17 +19,17 @@ pub fn install<R: Runtime>(dialogs: &Dialogs<R>) -> Outcome {
 
     match link_status(&link, Some(&launcher)) {
         LinkStatus::Current => {
-            return Ok(Some(format!(
-                "The 'twc' command is already installed at {}.",
+            return Ok(Some(t!(
+                "The 'twc' command is already installed at {0}.",
                 link.display()
             )));
         }
         LinkStatus::Foreign => {
-            let question = format!(
-                "{} already exists and does not belong to Twominal Code. Replace it?",
+            let question = t!(
+                "{0} already exists and does not belong to Twominal Code. Replace it?",
                 link.display()
             );
-            if !dialogs.confirm(&question, "Replace") {
+            if !dialogs.confirm(&question, &t!("Replace")) {
                 return Ok(None);
             }
         }
@@ -43,18 +45,18 @@ pub fn install<R: Runtime>(dialogs: &Dialogs<R>) -> Outcome {
                 sh_quote(&launcher.to_string_lossy()),
                 sh_quote(&link.to_string_lossy())
             );
-            let prompt = format!("Twominal Code wants to install the 'twc' command in {LINK_DIR}.");
+            let prompt = t!(
+                "Twominal Code wants to install the 'twc' command in {0}.",
+                LINK_DIR
+            );
             if !run_as_administrator(&command, &prompt)? {
                 return Ok(None);
             }
         }
-        Err(e) => return Err(format!("Could not create {}: {e}", link.display())),
+        Err(e) => return Err(t!("Could not create {0}: {1}", link.display(), e)),
     }
 
-    Ok(Some(format!(
-        "The 'twc' command is installed at {}.\n\nOpen a new terminal and run 'twc .' to open the current folder.",
-        link.display()
-    )))
+    Ok(Some(t!("The 'twc' command is installed at {0}.\n\nOpen a new terminal and run 'twc .' to open the current folder.", link.display())))
 }
 
 pub fn uninstall<R: Runtime>(_dialogs: &Dialogs<R>) -> Outcome {
@@ -63,13 +65,14 @@ pub fn uninstall<R: Runtime>(_dialogs: &Dialogs<R>) -> Outcome {
 
     match link_status(&link, launcher.as_deref()) {
         LinkStatus::Missing => {
-            return Ok(Some(format!(
-                "The 'twc' command is not installed in {LINK_DIR}."
+            return Ok(Some(t!(
+                "The 'twc' command is not installed in {0}.",
+                LINK_DIR
             )));
         }
         LinkStatus::Foreign => {
-            return Err(format!(
-                "{} does not belong to Twominal Code, so it was left in place.",
+            return Err(t!(
+                "{0} does not belong to Twominal Code, so it was left in place.",
                 link.display()
             ));
         }
@@ -80,17 +83,20 @@ pub fn uninstall<R: Runtime>(_dialogs: &Dialogs<R>) -> Outcome {
         Ok(()) => {}
         Err(e) if e.kind() == ErrorKind::PermissionDenied => {
             let command = format!("rm -f {}", sh_quote(&link.to_string_lossy()));
-            let prompt =
-                format!("Twominal Code wants to remove the 'twc' command from {LINK_DIR}.");
+            let prompt = t!(
+                "Twominal Code wants to remove the 'twc' command from {0}.",
+                LINK_DIR
+            );
             if !run_as_administrator(&command, &prompt)? {
                 return Ok(None);
             }
         }
-        Err(e) => return Err(format!("Could not remove {}: {e}", link.display())),
+        Err(e) => return Err(t!("Could not remove {0}: {1}", link.display(), e)),
     }
 
-    Ok(Some(format!(
-        "The 'twc' command was removed from {LINK_DIR}."
+    Ok(Some(t!(
+        "The 'twc' command was removed from {0}.",
+        LINK_DIR
     )))
 }
 
@@ -106,7 +112,7 @@ fn run_as_administrator(command: &str, prompt: &str) -> Result<bool, String> {
         .arg("-e")
         .arg(&script)
         .output()
-        .map_err(|e| format!("Could not ask for administrator rights: {e}"))?;
+        .map_err(|e| t!("Could not ask for administrator rights: {0}", e))?;
     if output.status.success() {
         return Ok(true);
     }
@@ -115,7 +121,7 @@ fn run_as_administrator(command: &str, prompt: &str) -> Result<bool, String> {
     if stderr.contains("(-128)") {
         Ok(false)
     } else {
-        Err(format!("The command failed: {}", stderr.trim()))
+        Err(t!("The command failed: {0}", stderr.trim()))
     }
 }
 

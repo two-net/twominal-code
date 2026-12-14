@@ -26,7 +26,7 @@ pub fn pick_files_or_folders<R: Runtime>(
         panel.setCanChooseFiles(true);
         panel.setCanChooseDirectories(true);
         panel.setAllowsMultipleSelection(true);
-        panel.setPrompt(Some(&NSString::from_str("Open")));
+        panel.setPrompt(Some(&NSString::from_str(&crate::t!("Open"))));
         let done = Mutex::new(Some(done));
         let chosen = panel.clone();
         let handler = RcBlock::new(move |response: NSModalResponse| {

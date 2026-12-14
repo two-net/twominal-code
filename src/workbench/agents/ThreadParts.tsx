@@ -5,6 +5,7 @@ import { signal } from "@preact/signals";
 import { useCallback, useState } from "preact/hooks";
 import type { AgentSession } from "../../agent-host/session";
 import type { Problem } from "../../agent-host/problems";
+import { list } from "../../base/l10n";
 import { RESOURCES_DRAG_TYPE } from "../editor/Tabs";
 import { notifications } from "../notifications/notifications";
 import { showContextMenu } from "../ui/contextMenu";
@@ -45,7 +46,7 @@ export function WaitView({ thread, back }: { thread: AgentSession; back: () => v
     <section class="agent-wait" aria-label="Waiting">
       <Codicon name="watch" />
       <span class="agent-wait-text">
-        <span role="status">Waiting for {new Intl.ListFormat("en").format(lanes)}</span>
+        <span role="status">Waiting for {list(lanes)}</span>
         <span class="agent-wait-time"> · {duration(Date.now() - Math.min(...waits.map((wait) => wait.since)))}</span>
       </span>
       <button

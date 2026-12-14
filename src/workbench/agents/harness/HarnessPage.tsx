@@ -3,6 +3,7 @@
 // there is one of it, so that there is one box (HAR-3).
 
 import { useLayoutEffect, useRef } from "preact/hooks";
+import { list } from "../../../base/l10n";
 import { executeCommand } from "../../commands";
 import { repositoryFor } from "../../scm/scmService";
 import { Codicon } from "../../ui/labels";
@@ -60,7 +61,7 @@ function SharingBar() {
   return (
     <div class="harness-note" role="status">
       <Codicon name="warning" />
-      <span>{others(sharing, sharing[0].thread) && `${new Intl.ListFormat("en").format(sharing.map((lane) => lane.name))} work in the same files and can undo what the other did.`}</span>
+      <span>{others(sharing, sharing[0].thread) && `${list(sharing.map((lane) => lane.name))} work in the same files and can undo what the other did.`}</span>
       {free && (
         <button class="link-button" onClick={() => void useNewWorktree(free.thread)}>
           Give {free.name} a Worktree…
@@ -101,7 +102,7 @@ function EmptyHarness() {
       <p>Let several agents work on this project side by side. Each has a lane of its own, and you write to one at a time.</p>
       {canBringBack && (
         <button class="button" data-autofocus onClick={bringBack}>
-          Bring Back {new Intl.ListFormat("en").format(last.map((lane) => lane.name))}
+          Bring Back {list(last.map((lane) => lane.name))}
         </button>
       )}
       {ready.map((entry, index) => (

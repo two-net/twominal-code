@@ -9,6 +9,7 @@ use serde::Serialize;
 use serde_json::Value;
 
 use super::registry::split_id;
+use crate::l10n;
 use crate::platform::archive::{self, MAX_UNPACKED};
 use crate::platform::error::{Error, Result};
 use crate::platform::fs::safe_name;
@@ -37,7 +38,8 @@ impl Drop for Scratch {
     }
 }
 
-/// `package.json`, and `package.nls.json` with the texts it refers to.
+/// `package.json`, and `package.nls.json` with the texts it refers to, in the
+/// user's language as far as the extension has them.
 #[derive(Debug, Serialize)]
 pub struct Manifest {
     pub manifest: Value,
@@ -51,19 +53,30 @@ fn json(bytes: &[u8]) -> Result<Value> {
         .map_err(|e| Error::new("EINVAL", format!("its package.json cannot be read: {e}")))
 }
 
+/// The texts of a manifest. `read` gives a file of the extension, if it is there.
+fn texts(language: &str, read: impl Fn(&str) -> Option<Vec<u8>>) -> Option<Value> {
+    let file = |name: &str| read(name).and_then(|bytes| json(&bytes).ok());
+    let mut texts = file("package.nls.json")?;
+    let translated = file(&format!("package.nls.{language}.json"));
+    if let (Some(all), Some(Value::Object(own))) = (texts.as_object_mut(), translated) {
+        all.extend(own);
+    }
+    Some(texts)
+}
+
 /// The manifest of an extension's folder.
 pub fn read_folder(folder: &Path) -> Result<Manifest> {
     Ok(Manifest {
         manifest: json(&std::fs::read(folder.join("package.json"))?)?,
-        nls: std::fs::read(folder.join("package.nls.json"))
-            .ok()
-            .and_then(|bytes| json(&bytes).ok()),
+        nls: texts(&l10n::language().tag, |name| {
+            std::fs::read(folder.join(name)).ok()
+        }),
     })
 }
 
 /// The manifest inside a VSIX file.
 pub fn read_vsix(file: &Path) -> Result<Manifest> {
-    let entry = |name| archive::read_entry(file, name, MAX_MANIFEST);
+    let entry = |name: &str| archive::read_entry(file, name, MAX_MANIFEST);
     let manifest = entry("extension/package.json")?.ok_or_else(|| {
         Error::new(
             "EINVAL",
@@ -72,7 +85,9 @@ pub fn read_vsix(file: &Path) -> Result<Manifest> {
     })?;
     Ok(Manifest {
         manifest: json(&manifest)?,
-        nls: entry("extension/package.nls.json")?.and_then(|bytes| json(&bytes).ok()),
+        nls: texts(&l10n::language().tag, |name| {
+            entry(&format!("extension/{name}")).ok().flatten()
+        }),
     })
 }
 
@@ -147,6 +162,24 @@ mod tests {
         let file = dir.join("file.vsix");
         std::fs::write(&file, bytes).unwrap();
         file
+    }
+
+    #[test]
+    fn texts_are_in_the_language_as_far_as_there_are_any() {
+        let read = |name: &str| match name {
+            "package.nls.json" => Some(br#"{"name":"Name","more":"More"}"#.to_vec()),
+            "package.nls.de.json" => Some("\u{feff}{\"name\":\"Der Name\"}".into()),
+            "package.nls.fr.json" => Some(b"not json".to_vec()),
+            _ => None,
+        };
+        let english = serde_json::json!({ "name": "Name", "more": "More" });
+        assert_eq!(texts("en", read), Some(english.clone()));
+        assert_eq!(texts("fr", read), Some(english));
+        assert_eq!(
+            texts("de", read),
+            Some(serde_json::json!({ "name": "Der Name", "more": "More" }))
+        );
+        assert_eq!(texts("de", |_| None), None);
     }
 
     #[test]

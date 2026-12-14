@@ -2,6 +2,7 @@
 
 import "./workbench/workbench.css";
 import { render } from "preact";
+import { t } from "./base/l10n";
 import { windowContext } from "./platform/ipc";
 import { setOS } from "./base/os";
 import { allowAnimation } from "./base/motion";
@@ -23,6 +24,7 @@ import { startNotifications } from "./workbench/notifications/notificationsContr
 import { startWebviews } from "./workbench/webviews/webviewCommands";
 import { startMenus } from "./workbench/menus";
 import { configuration } from "./workbench/config/configuration";
+import "./workbench/language/languageContribution";
 import { startLayout } from "./workbench/layout/layoutContribution";
 import { startCommandsQuickAccess } from "./workbench/quickinput/commandsQuickAccess";
 import { startWindowCommands } from "./workbench/window/windowContribution";
@@ -93,7 +95,7 @@ window.addEventListener("drop", (e) => {
 
 /** Resolves once the window takes input; throws if it cannot start. */
 export async function start(): Promise<void> {
-  splash.stage("Reading your settings");
+  splash.stage(t("Reading your settings"));
   // The rest of the start does not wait for it; what is drawn does.
   const codeFont = loadCodeFont().catch((err) => mainLog.error(`Cannot load the code font: ${err?.message ?? err}`));
   const context = await windowContext();
@@ -115,7 +117,7 @@ export async function start(): Promise<void> {
   await configuration
     .loadUser(join(context.paths.userDir, "settings.json"))
     .catch((err) => notifications.error(`Cannot read your settings: ${err?.message ?? err}`));
-  splash.stage("Opening the workspace");
+  splash.stage(t("Opening the workspace"));
   // What the user trusts decides which of the workspace's settings count.
   await startTrust();
   await startWorkspace();
@@ -126,7 +128,7 @@ export async function start(): Promise<void> {
   startScreenReader();
   startMotion();
   startThemes();
-  splash.stage("Restoring the session");
+  splash.stage(t("Restoring the session"));
   const saved = await loadWorkspaceState();
   restoreMemento(saved);
 
@@ -166,10 +168,10 @@ export async function start(): Promise<void> {
   // Key bindings, layout and editors are restored after this: they can be an
   // extension's. Safe mode does not wait for extensions (SRS EXT-14, SPL-7).
   if (!context.safeMode) {
-    splash.stage("Loading extensions");
+    splash.stage(t("Loading extensions"));
     prepareExtensionHost();
     await loadExtensions();
-    splash.stage("Restoring the session");
+    splash.stage(t("Restoring the session"));
   }
   registerDefaultKeybindings([...defaultKeybindings, ...harnessKeys, ...formattingKeys]);
   await startUserPreferences();

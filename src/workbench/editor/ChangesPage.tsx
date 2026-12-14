@@ -14,7 +14,7 @@ import { executeCommand } from "../commands";
 import { configuration } from "../config/configuration";
 import { FileIcon } from "../ui/FileIcon";
 import { Codicon } from "../ui/labels";
-import { folderOf } from "../ui/paths";
+import { folderOf, shown } from "../ui/paths";
 import { rowKind } from "../ui/rowKind";
 import { workspaceFolders } from "../workspace";
 import type { CustomInput } from "./editors";
@@ -92,7 +92,7 @@ function Section({ change, folded, toggle }: { change: ChangeOfFile; folded: boo
       <div
         ref={changedFiles.row(change)}
         class="changes-file-header"
-        title={label.scheme === "file" ? label.fsPath : label.toString(true)}
+        title={label.scheme === "file" ? shown(label.fsPath) : label.toString(true)}
         onClick={toggle}
       >
         {/* A click on it is one on the row. */}

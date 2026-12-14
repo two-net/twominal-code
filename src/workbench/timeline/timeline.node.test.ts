@@ -3,10 +3,9 @@
 // The Timeline view with a Git that has a small history, and an extension
 // with an item in its menu.
 
-import { mkdtemp, realpath, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { removeFolder, temporaryFolder } from "../../temporary.node";
 import { installedIn, RUNNER, startTestWindow, world, type TestWindow } from "../extensions/host/testWindow.node";
 import { makeExtension, writeFiles } from "../../extension-host/node/testFiles.node";
 import { launchHost } from "../../extension-host/node/testHost.node";
@@ -46,7 +45,7 @@ const open = async (index: number) => {
 };
 
 beforeAll(async () => {
-  home = await realpath(await mkdtemp(join(tmpdir(), "twominal-timeline-")));
+  home = await temporaryFolder("timeline");
   folder = join(home, "work");
   await writeFiles(folder, { "new.txt": "one\ntwo\nthree\n", "other.txt": "x\n" });
   history = [commit(THIRD, SECOND, "Third"), commit(SECOND, FIRST, "Second\n\nIt has a new name.", { before: "old.txt" }), commit(FIRST, null, "First", { path: "old.txt", before: null })];
@@ -79,7 +78,7 @@ beforeAll(async () => {
 }, 60_000);
 afterAll(async () => {
   await opened.dispose();
-  await rm(home, { recursive: true, force: true });
+  await removeFolder(home);
 });
 
 describe("addresses of files in Git", () => {

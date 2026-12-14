@@ -1,9 +1,9 @@
 // The extension host as a program, with extensions of both module kinds,
 // broken ones among them (SRS EXT-1, EXT-7, EXT-8).
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { removeFolder, temporaryFolder } from "../../temporary.node";
 import { Uri } from "./api/basics";
 import { makeExtension, writeFiles, type TestExtension } from "./testFiles.node";
 import { startTestHost, type TestHost } from "./testHost.node";
@@ -61,7 +61,7 @@ describe("the extension host", () => {
   });
 
   it("starts extensions with the window, and by what the folder has (EXT-7)", async () => {
-    const folder = await mkdtemp(join(tmpdir(), "twominal-folder-"));
+    const folder = await temporaryFolder("folder");
     await writeFiles(folder, { "go.mod": "", "a/b/c.csproj": "", "node_modules/x.lua": "" });
     const one = (event: string): TestExtension => ({ manifest: { activationEvents: [event] }, files: { "extension.js": `exports.activate = () => {};` } });
     try {
@@ -80,7 +80,7 @@ describe("the extension host", () => {
         [["test.last", "onStartupFinished"]],
       ]);
     } finally {
-      await rm(folder, { recursive: true, force: true });
+      await removeFolder(folder);
     }
   });
 
@@ -222,6 +222,7 @@ describe("the extension host", () => {
     void run("busy.go", 60_000).catch(() => undefined);
     await new Promise((done) => setTimeout(done, 100));
     host.leave();
-    expect(await host.exited).toBeNull();
+    // Windows has no signals: it ends with a 1.
+    expect(await host.exited).toBe(process.platform === "win32" ? 1 : null);
   }, 30_000);
 });

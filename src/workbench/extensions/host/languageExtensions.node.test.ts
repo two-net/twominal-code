@@ -5,10 +5,9 @@
 // check here.
 
 import { existsSync } from "node:fs";
-import { mkdtemp, realpath, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { removeFolder, temporaryFolder } from "../../../temporary.node";
 import { installedIn, RUNNER, startTestWindow, world, type TestWindow } from "./testWindow.node";
 import { makeExtension, writeFiles } from "../../../extension-host/node/testFiles.node";
 import { launchHost } from "../../../extension-host/node/testHost.node";
@@ -45,7 +44,7 @@ const problems = (name: string) => run<string[]>(`return vscode.languages.getDia
 
 describe.skipIf(!NAMES.every((name) => existsSync(join(ROOT, name))))("the languages that come with the app", () => {
   beforeAll(async () => {
-    home = await realpath(await mkdtemp(join(tmpdir(), "twominal-languages-")));
+    home = await temporaryFolder("languages");
     folder = join(home, "work");
     await writeFiles(folder, {
       "tsconfig.json": JSON.stringify({ compilerOptions: { strict: true, noEmit: true, target: "es2022" }, include: ["src"] }),
@@ -63,7 +62,7 @@ describe.skipIf(!NAMES.every((name) => existsSync(join(ROOT, name))))("the langu
   }, 60_000);
   afterAll(async () => {
     await opened.dispose();
-    await rm(home, { recursive: true, force: true });
+    await removeFolder(home);
   });
 
   it("check JSON with the schemas of extensions and of the app", async () => {
@@ -153,6 +152,8 @@ describe.skipIf(!NAMES.every((name) => existsSync(join(ROOT, name))))("the langu
     // In the place of the text, as another editor for the file.
     await executeCommand("markdown.togglePreview");
     await vi.waitFor(() => expect(editors.activeEntry.value!.input).toMatchObject({ kind: "custom", context: { activeCustomEditorId: "vscode.markdown.preview.editor" } }), settled);
+    // The extension asks for the active text to know which way to go.
+    await vi.waitFor(async () => expect(await run("return vscode.window.activeTextEditor === undefined")).toBe(true), settled);
     await executeCommand("markdown.togglePreview");
     await vi.waitFor(() => expect(editors.activeEntry.value!.input).toMatchObject({ kind: "text", file: { path: file } }), settled);
   });

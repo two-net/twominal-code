@@ -1,12 +1,12 @@
 // What extensions tell and ask the user (SRS EXT-6): messages, dialogs,
 // progress, items of the status bar and output channels.
 
-import { open, save, type DialogFilter } from "@tauri-apps/plugin-dialog";
 import { t } from "../../../base/l10n";
 import { isMac } from "../../../base/os";
 import { monaco } from "../../../editor-core/monaco";
 import type { HostRun } from "../../../extension-host/client/hostClient";
 import type { WindowServices } from "../../../extension-host/protocol/services";
+import { chooseOne, chooseSeveral, chooseTarget, type DialogFilter } from "../../../platform/dialogs";
 import { pickOpenPaths } from "../../../platform/ipc";
 import { layout } from "../../layout/layout";
 import { notifications } from "../../notifications/notifications";
@@ -58,12 +58,12 @@ export function messageServices({ store }: HostRun): WindowServices["messages"] 
     },
     open: async ({ uri, label, files, folders, many, filters, title }) => {
       const defaultPath = uri?.scheme === "file" ? uri.fsPath : undefined;
-      const paths = files && folders ? await pickOpenPaths() : await open({ title: title ?? label, defaultPath, directory: folders, multiple: many, filters: folders ? undefined : filtersOf(filters) });
-      const list = paths === null ? [] : [paths].flat();
+      const options = { title: title ?? label, defaultPath, directory: folders, filters: folders ? undefined : filtersOf(filters) };
+      const list = files && folders ? await pickOpenPaths() : many ? await chooseSeveral(options) : [(await chooseOne(options)) ?? []].flat();
       return list.length ? (many ? list : list.slice(0, 1)).map((path) => monaco.Uri.file(path)) : undefined;
     },
     save: async ({ uri, label, filters, title }) => {
-      const path = await save({ title: title ?? label, defaultPath: uri?.scheme === "file" ? uri.fsPath : undefined, filters: filtersOf(filters) });
+      const path = await chooseTarget({ title: title ?? label, defaultPath: uri?.scheme === "file" ? uri.fsPath : undefined, filters: filtersOf(filters) });
       return path === null ? undefined : monaco.Uri.file(path);
     },
     onStatus: (id, text) => {

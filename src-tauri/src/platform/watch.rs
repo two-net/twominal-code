@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::Duration;
 
-use super::globs::glob_set;
+use super::globs::{glob_set, relative};
 use globset::GlobSet;
 use notify_debouncer_full::notify::event::{ModifyKind, RenameMode};
 use notify_debouncer_full::notify::{Event, EventKind, RecommendedWatcher, RecursiveMode};
@@ -148,12 +148,9 @@ pub fn watch_stop<R: Runtime>(window: WebviewWindow<R>, watchers: State<'_, Watc
 }
 
 fn excluded(path: &Path, root: &Path, exclude: &GlobSet) -> bool {
-    match path.strip_prefix(root) {
-        Ok(relative) => {
-            let relative = relative.to_string_lossy().replace('\\', "/");
-            exclude.is_match(relative.as_str())
-        }
-        Err(_) => exclude.is_match(path),
+    match relative(path, root) {
+        Some(relative) => exclude.is_match(relative.as_str()),
+        None => exclude.is_match(path),
     }
 }
 

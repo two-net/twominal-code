@@ -34,7 +34,7 @@ use super::busy::Busy;
 use super::download;
 use super::error::{Error, Result};
 use super::fs::{atomic_write, blocking};
-use super::paths::AppPaths;
+use super::paths::{spelled, AppPaths};
 use super::session::user_setting;
 use install::{Scratch, UNFINISHED};
 use registry::{Details, Network, Registry, Results, Server, Versions};
@@ -290,7 +290,7 @@ fn folder<R: Runtime>(app: &AppHandle<R>) -> PathBuf {
 }
 
 fn builtin_folder<R: Runtime>(app: &AppHandle<R>) -> Option<PathBuf> {
-    let resources = app.path().resource_dir().ok()?;
+    let resources = app.path().resource_dir().ok().map(spelled)?;
     Some(resources.join("resources").join("extensions"))
 }
 

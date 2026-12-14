@@ -5,12 +5,11 @@
 // server on this computer is the GitHub of an enterprise; nothing is sent out.
 
 import { existsSync } from "node:fs";
-import { mkdtemp, realpath, rm } from "node:fs/promises";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { removeFolder, temporaryFolder } from "../../../temporary.node";
 import { installedIn, RUNNER, startTestWindow, world, type TestWindow } from "./testWindow.node";
 import { makeExtension } from "../../../extension-host/node/testFiles.node";
 import { launchHost } from "../../../extension-host/node/testHost.node";
@@ -38,7 +37,7 @@ describe.skipIf(!existsSync(ROOT))("signing in to GitHub", () => {
     });
     await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
     address = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-    home = await realpath(await mkdtemp(join(tmpdir(), "twominal-github-")));
+    home = await temporaryFolder("github");
     const own = await makeExtension(join(home, "extensions"), "asker", { manifest: { displayName: "Asker", activationEvents: ["*"] }, files: { "extension.js": RUNNER } });
     opened = await startTestWindow({ home, folder: home, extensions: [await installedIn(ROOT, { kind: "builtin" }), await installedIn(own.path)], settings: { "github-enterprise.uris": [address] }, launch: launchHost });
     startAccounts();
@@ -47,7 +46,7 @@ describe.skipIf(!existsSync(ROOT))("signing in to GitHub", () => {
   afterAll(async () => {
     await opened?.dispose();
     server?.close();
-    await rm(home, { recursive: true, force: true });
+    await removeFolder(home);
   });
   beforeEach(() => {
     world.answers = [];

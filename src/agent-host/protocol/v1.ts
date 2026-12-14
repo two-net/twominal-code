@@ -3,6 +3,7 @@
 
 import type * as acp from "@agentclientprotocol/sdk";
 import { t } from "../../base/l10n";
+import { spelled } from "../../base/paths";
 import { isPlatformError } from "../../platform/ipc";
 import { RpcError, type RpcPeer } from "../rpc";
 import { defined, list, number, object, oneOf, strings, text, type Json } from "./read";
@@ -98,7 +99,7 @@ function toolContent(item: Json): ToolContent | undefined {
     case "diff": {
       const path = text(item.path);
       const newText = text(item.newText);
-      return path !== undefined && newText !== undefined ? { type: "diff", path, oldText: text(item.oldText) ?? null, newText } : undefined;
+      return path !== undefined && newText !== undefined ? { type: "diff", path: spelled(path), oldText: text(item.oldText) ?? null, newText } : undefined;
     }
     case "terminal": {
       const terminalId = text(item.terminalId);
@@ -121,7 +122,7 @@ export function toolPatch(update: Json): ToolPatch | undefined {
     content: list(update.content, toolContent),
     locations: list(update.locations, (item) => {
       const path = text(item.path);
-      return path === undefined ? undefined : defined({ path, line: number(item.line) });
+      return path === undefined ? undefined : defined({ path: spelled(path), line: number(item.line) });
     }),
     rawInput: update.rawInput ?? undefined,
     rawOutput: update.rawOutput ?? undefined,
@@ -395,10 +396,10 @@ export function connectV1(
     return { outcome: optionId === undefined ? { outcome: "cancelled" } : { outcome: "selected", optionId } } satisfies acp.RequestPermissionResponse;
   });
   answer("fs/read_text_file", async (params, sessionId) => ({
-    content: await requests.readTextFile(defined({ sessionId, path: needed(params, "path"), line: number(params.line), limit: number(params.limit) })),
+    content: await requests.readTextFile(defined({ sessionId, path: spelled(needed(params, "path")), line: number(params.line), limit: number(params.limit) })),
   }));
   answer("fs/write_text_file", async (params, sessionId, signal) => {
-    await requests.writeTextFile({ sessionId, path: needed(params, "path"), text: needed(params, "content") }, signal);
+    await requests.writeTextFile({ sessionId, path: spelled(needed(params, "path")), text: needed(params, "content") }, signal);
     return {};
   });
   answer("terminal/create", async (params, sessionId, signal) => {

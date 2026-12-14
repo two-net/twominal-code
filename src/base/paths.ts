@@ -1,5 +1,11 @@
 // Path helpers for native absolute paths, on any platform. Windows paths are
 // compared case-insensitively and accept both separators.
+//
+// Windows takes several texts for one path. The app has one of them for each:
+// `c:\a\b`, as `fsPath` has it, and as the native side gives it
+// (src-tauri/src/platform/paths.rs). What comes from elsewhere, such as a
+// dialog, a setting, a program's output or an agent, goes through `spelled`
+// or `resolvePath`. Then `===` is right for two paths of the app.
 
 export function isWindowsPath(path: string): boolean {
   return /^[a-zA-Z]:[\\/]/.test(path) || path.startsWith("\\\\");
@@ -8,6 +14,23 @@ export function isWindowsPath(path: string): boolean {
 export function separatorOf(path: string): "/" | "\\" {
   return isWindowsPath(path) ? "\\" : "/";
 }
+
+export const isAbsolutePath = (path: string): boolean => path.startsWith("/") || isWindowsPath(path);
+
+/** The one way in which the app spells a path. */
+export function spelled(path: string): string {
+  if (!isWindowsPath(path)) return path;
+  return path.replace(/\//g, "\\").replace(/^[A-Z]:/, (drive) => drive.toLowerCase());
+}
+
+/** `path` with `/` between its parts. On Unix a backslash is part of a name. */
+export const slashed = (path: string): string => (isWindowsPath(path) ? path.replace(/\\/g, "/") : path);
+
+/** Whether `path` ends with `tail`, which is written with `/`: ".vscode/launch.json". */
+export const endsIn = (path: string, tail: string): boolean => slashed(path).endsWith(`/${tail}`);
+
+/** Whether two paths are one, also if somebody else has written one of them. */
+export const samePath = (a: string, b: string): boolean => a === b || normalizeForCompare(a) === normalizeForCompare(b);
 
 function normalizeForCompare(path: string): string {
   if (isWindowsPath(path)) {
@@ -25,15 +48,18 @@ export function isEqualOrParent(path: string, folder: string): boolean {
   return p.startsWith(f.endsWith(sep) ? f : f + sep);
 }
 
+/** Where the last part of a path starts, less one. On Unix a backslash is part of a name. */
+const lastSeparator = (path: string): number => (path.startsWith("/") ? path.lastIndexOf("/") : Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\")));
+
 export function basename(path: string): string {
   const trimmed = path.replace(/[\\/]+$/, "");
-  const index = Math.max(trimmed.lastIndexOf("/"), trimmed.lastIndexOf("\\"));
+  const index = lastSeparator(trimmed);
   return index >= 0 ? trimmed.slice(index + 1) : trimmed;
 }
 
 export function dirname(path: string): string {
   const trimmed = path.replace(/[\\/]+$/, "");
-  const index = Math.max(trimmed.lastIndexOf("/"), trimmed.lastIndexOf("\\"));
+  const index = lastSeparator(trimmed);
   if (index < 0) return trimmed;
   if (index === 0) return trimmed.slice(0, 1);
   // Keep the separator of a drive root ("C:\").
@@ -46,7 +72,8 @@ export function join(base: string, ...parts: string[]): string {
   let result = base;
   for (const part of parts) {
     if (!part) continue;
-    result = result.replace(/[\\/]+$/, "") + sep + part.replace(/^[\\/]+/, "");
+    const inside = part.replace(/^[\\/]+/, "");
+    result = result.replace(/[\\/]+$/, "") + sep + (sep === "\\" ? inside.replace(/\//g, "\\") : inside);
   }
   return result;
 }
@@ -55,7 +82,7 @@ export function join(base: string, ...parts: string[]): string {
 export function relative(folder: string, path: string): string | undefined {
   if (!isEqualOrParent(path, folder)) return undefined;
   const rest = path.slice(folder.replace(/[\\/]+$/, "").length).replace(/^[\\/]+/, "");
-  return rest.replace(/\\/g, "/");
+  return isWindowsPath(folder) ? rest.replace(/\\/g, "/") : rest;
 }
 
 export function extname(path: string): string {
@@ -66,12 +93,12 @@ export function extname(path: string): string {
 
 /** `path` with "." and ".." segments resolved; `base` makes a relative path absolute. */
 export function resolvePath(base: string, path: string): string {
-  const absolute = path.startsWith("/") || isWindowsPath(path) ? path : join(base, path);
+  const absolute = spelled(isAbsolutePath(path) ? path : join(base, path));
   const windows = isWindowsPath(absolute);
   const sep = windows ? "\\" : "/";
   const root = windows ? (absolute.match(/^([a-zA-Z]:|\\\\[^\\/]+[\\/][^\\/]+)/)?.[0] ?? "") : "";
   const segments: string[] = [];
-  for (const segment of absolute.slice(root.length).split(/[\\/]+/)) {
+  for (const segment of absolute.slice(root.length).split(windows ? /[\\/]+/ : /\/+/)) {
     if (!segment || segment === ".") continue;
     if (segment === "..") segments.pop();
     else segments.push(segment);

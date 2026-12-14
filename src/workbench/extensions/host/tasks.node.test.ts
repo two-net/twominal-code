@@ -3,10 +3,10 @@
 // Tasks of extensions (SRS EXT-6) with the real extension host. Their
 // programs are made up: the test says what they write.
 
-import { mkdtemp, readFile, realpath, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { removeFolder, temporaryFolder } from "../../../temporary.node";
 import { installedIn, RUNNER, startTestWindow, type TestWindow } from "./testWindow.node";
 import { lastShell, shells, showTerminals, useTestShells } from "./testShells.node";
 import { makeExtension, writeFiles } from "../../../extension-host/node/testFiles.node";
@@ -91,7 +91,7 @@ const TASKS = {
 };
 
 beforeAll(async () => {
-  home = await realpath(await mkdtemp(join(tmpdir(), "twominal-tasks-")));
+  home = await temporaryFolder("tasks");
   folder = join(home, "work");
   await writeFiles(folder, { ".vscode/tasks.json": JSON.stringify(TASKS), "a.ts": "let a;" });
   useTestShells();
@@ -111,7 +111,7 @@ beforeAll(async () => {
 }, 60_000);
 afterAll(async () => {
   await opened?.dispose();
-  await rm(home, { recursive: true, force: true });
+  await removeFolder(home);
 });
 beforeEach(async () => {
   for (const running of runningTasks.peek()) terminate(running);

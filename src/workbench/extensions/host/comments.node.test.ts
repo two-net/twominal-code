@@ -4,10 +4,9 @@
 // can be made, answering, changing, reactions, and the Comments panel.
 
 import { h, render } from "preact";
-import { mkdtemp, realpath, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { removeFolder, temporaryFolder } from "../../../temporary.node";
 import { installedIn, RUNNER, startTestWindow, world, type TestWindow } from "./testWindow.node";
 import { makeExtension, writeFiles } from "../../../extension-host/node/testFiles.node";
 import { launchHost } from "../../../extension-host/node/testHost.node";
@@ -64,7 +63,7 @@ const START = `
   kept.comment = (body, more) => ({ body, mode: vscode.CommentMode.Preview, author: { name: "Ada" }, ...more });`;
 
 beforeAll(async () => {
-  home = await realpath(await mkdtemp(join(tmpdir(), "twominal-comments-")));
+  home = await temporaryFolder("comments");
   folder = join(home, "work");
   await writeFiles(folder, { "a.txt": "one\ntwo\nthree\nfour\nfive\nsix\n", "b.txt": "b\n" });
   const command = (name: string) => ({ command: `notes.${name}`, title: name[0]!.toUpperCase() + name.slice(1) });
@@ -117,7 +116,7 @@ afterEach(async () => {
 });
 afterAll(async () => {
   await opened.dispose();
-  await rm(home, { recursive: true, force: true });
+  await removeFolder(home);
 });
 
 describe("where comments can be made", () => {

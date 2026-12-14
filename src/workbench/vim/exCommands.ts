@@ -2,7 +2,7 @@
 // those that only edit: `:s`, `:g`, `:sort`, `:noh`, a line number.
 
 import { t } from "../../base/l10n";
-import { dirname, resolvePath } from "../../base/paths";
+import { dirname, resolvePath, samePath } from "../../base/paths";
 import type { TextFile } from "../../editor-core/textFile";
 import type { VimAdapter } from "../../editor-core/vim/adapter";
 import { Vim } from "../../editor-core/vim/engine";
@@ -50,7 +50,7 @@ async function write({ cm, force, argument }: Ex): Promise<boolean> {
     return false;
   }
   const target = argument ? toPath(argument) : file.path;
-  if (!argument || target === file.path) {
+  if (!argument || (file.path && target && samePath(target, file.path))) {
     if (!force || file.isUntitled) return saveFile(file);
     await file.save({ overwrite: true });
     return true;

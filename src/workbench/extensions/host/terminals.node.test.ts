@@ -4,10 +4,10 @@
 // shells are made up: the test says what they write. That the real ones
 // write such marks is tested with them (src-tauri/src/terminal/shell.rs).
 
-import { mkdir, mkdtemp, realpath, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { removeFolder, temporaryFolder } from "../../../temporary.node";
 import { installedIn, RUNNER, startTestWindow, type TestWindow } from "./testWindow.node";
 import { lastShell, useTestShells, type Shell } from "./testShells.node";
 import { makeExtension } from "../../../extension-host/node/testFiles.node";
@@ -35,7 +35,7 @@ const prompt = mark("A") + "$ " + mark("B");
 const runs = (shell: Shell, line: string) => `${mark(`E;${line};${shell.options.integration!.nonce}`)}${mark("C")}`;
 
 beforeAll(async () => {
-  home = await realpath(await mkdtemp(join(tmpdir(), "twominal-terminals-")));
+  home = await temporaryFolder("terminals");
   folder = join(home, "work");
   useTestShells();
   await mkdir(folder);
@@ -48,7 +48,7 @@ beforeAll(async () => {
 }, 60_000);
 afterAll(async () => {
   await opened?.dispose();
-  await rm(home, { recursive: true, force: true });
+  await removeFolder(home);
 });
 beforeEach(async () => {
   for (const terminal of everyTerminal.peek()) removeTerminal(terminal);

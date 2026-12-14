@@ -1,18 +1,17 @@
 // The Workspace Trust page: whether this window's folders are trusted, what
 // that means, and the list of everything the user trusts (SRS EXT-10).
 
-import { open } from "@tauri-apps/plugin-dialog";
 import { t } from "../../base/l10n";
 import { basename } from "../../base/paths";
+import { chooseSeveral } from "../../platform/dialogs";
 import { extensionCatalog } from "../extensions/extensionsService";
 import { product } from "../product";
 import { Codicon } from "../ui/labels";
-import { tildify } from "../ui/paths";
+import { shown, tildify } from "../ui/paths";
 import { forgetPaths, parentToTrust, pathsToTrust, trustedBy, trustedPaths, trustPaths, trustWorkspace, workspaceTrusted } from "./trust";
 
 export async function addFolder(): Promise<void> {
-  const chosen = await open({ directory: true, multiple: true, title: t("Trust a Folder") });
-  const paths = [chosen ?? []].flat();
+  const paths = await chooseSeveral({ directory: true, title: t("Trust a Folder") });
   if (paths.length) await trustPaths(paths);
 }
 
@@ -104,7 +103,7 @@ export function TrustPage() {
         <ul class="trust-list" role="list" aria-label={t("Trusted folders")}>
           {entries.map((path) => (
             <li key={path}>
-              <span class="trust-path" title={path}>
+              <span class="trust-path" title={shown(path)}>
                 {tildify(path)}
               </span>
               <button type="button" class="action-button" title={t("Remove")} aria-label={t("Remove {0}", tildify(path))} onClick={() => void forgetPaths([path])}>

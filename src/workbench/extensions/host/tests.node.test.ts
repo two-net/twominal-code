@@ -4,10 +4,9 @@
 // runs, messages, coverage, and the menus.
 
 import { h, render } from "preact";
-import { mkdtemp, realpath, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { removeFolder, temporaryFolder } from "../../../temporary.node";
 import { installedIn, RUNNER, startTestWindow, world, type TestWindow } from "./testWindow.node";
 import { makeExtension, writeFiles } from "../../../extension-host/node/testFiles.node";
 import { launchHost } from "../../../extension-host/node/testHost.node";
@@ -54,7 +53,7 @@ const ADD = `
   };`;
 
 beforeAll(async () => {
-  home = await realpath(await mkdtemp(join(tmpdir(), "twominal-tests-")));
+  home = await temporaryFolder("tests");
   folder = join(home, "work");
   await writeFiles(folder, { "a.test.js": "suite\nadds\n\nfails\n\nslow\n\n", "lib/a.js": "one\ntwo\nthree\n" });
   const { path } = await makeExtension(join(home, "extensions"), "toy", {
@@ -77,7 +76,7 @@ beforeAll(async () => {
 }, 60_000);
 afterAll(async () => {
   await opened?.dispose();
-  await rm(home, { recursive: true, force: true });
+  await removeFolder(home);
 });
 beforeEach(() => {
   world.menu = [];

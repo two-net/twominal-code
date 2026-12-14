@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { basename, dirname, extname, isEqualOrParent, join, relative, relativePath, resolvePath } from "./paths";
+import { basename, dirname, endsIn, extname, isEqualOrParent, join, relative, relativePath, resolvePath, samePath, spelled } from "./paths";
 
 describe("paths", () => {
   it("knows parents on POSIX", () => {
@@ -24,7 +24,34 @@ describe("paths", () => {
     expect(extname("/a/.gitignore")).toBe("");
   });
 
+  it("spells a Windows path in one way, and leaves others alone", () => {
+    expect(spelled("C:/Work\\a b/c.ts")).toBe("c:\\Work\\a b\\c.ts");
+    expect(spelled("//server/share/a")).toBe("//server/share/a");
+    expect(spelled("\\\\server/share\\a")).toBe("\\\\server\\share\\a");
+    expect(spelled("/C:/a\\b")).toBe("/C:/a\\b");
+  });
+
+  it("knows a path that somebody else has written", () => {
+    expect(samePath("c:\\work\\a.ts", "C:/Work/A.ts")).toBe(true);
+    expect(samePath("/work/a.ts", "/work/A.ts")).toBe(false);
+    expect(samePath("/work/a", "/work/a/")).toBe(true);
+    expect(samePath("/a\\b", "/a/b")).toBe(false);
+  });
+
+  it("finds a file by the end of its path", () => {
+    expect(endsIn("c:\\a\\.vscode\\launch.json", ".vscode/launch.json")).toBe(true);
+    expect(endsIn("/a/.vscode/launch.json", ".vscode/launch.json")).toBe(true);
+    expect(endsIn("/a/x.vscode/launch.json", ".vscode/launch.json")).toBe(false);
+  });
+
+  it("takes a backslash on Unix for a part of a name", () => {
+    expect(basename("/a/b\\c.txt")).toBe("b\\c.txt");
+    expect(dirname("/a/b\\c.txt")).toBe("/a");
+    expect(relative("/a", "/a/b\\c")).toBe("b\\c");
+  });
+
   it("joins and relativizes", () => {
+    expect(join("c:\\a", "b/c", "d")).toBe("c:\\a\\b\\c\\d");
     expect(join("/a/", "b", "/c")).toBe("/a/b/c");
     expect(join("C:\\a", "b")).toBe("C:\\a\\b");
     expect(relative("/a", "/a/b/c")).toBe("b/c");
@@ -39,8 +66,10 @@ describe("resolvePath and relativePath", () => {
     expect(resolvePath("/work/ws", "./src/./x")).toBe("/work/ws/src/x");
     expect(resolvePath("/work/ws", "/abs/../other")).toBe("/other");
     expect(resolvePath("/work", ".")).toBe("/work");
-    expect(resolvePath("C:\\work\\ws", "..\\app")).toBe("C:\\work\\app");
-    expect(resolvePath("C:\\work", "D:/data/./x")).toBe("D:\\data\\x");
+    expect(resolvePath("C:\\work\\ws", "..\\app")).toBe("c:\\work\\app");
+    expect(resolvePath("C:\\work", "D:/data/./x")).toBe("d:\\data\\x");
+    expect(resolvePath("\\\\server\\share\\a", "../b/c")).toBe("\\\\server\\share\\b\\c");
+    expect(resolvePath("/work", "a\\b")).toBe("/work/a\\b");
   });
 
   it("finds relative paths, going up where needed", () => {

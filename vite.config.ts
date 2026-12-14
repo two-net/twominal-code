@@ -67,9 +67,16 @@ export default defineConfig({
   },
   worker: { format: "es" },
   test: {
-    include: ["src/**/*.test.ts", "src/**/*.test.tsx"],
     environment: "node",
     // Style sheets are empty in tests, except where one is read as text.
     css: { include: [/\.css\?raw$/] },
+    // GitHub's computers are several times slower than one at a desk.
+    testTimeout: process.env.CI ? 30_000 : 5_000,
+    projects: [
+      // A window that is simulated, and so is the system under it.
+      { extends: true, test: { name: "window", include: ["src/**/*.test.ts", "src/**/*.test.tsx"], exclude: ["src/**/*.node.test.ts"], setupFiles: ["src/pretend.node.ts"] } },
+      // Real programs, on this computer.
+      { extends: true, test: { name: "computer", include: ["src/**/*.node.test.ts"] } },
+    ],
   },
 });

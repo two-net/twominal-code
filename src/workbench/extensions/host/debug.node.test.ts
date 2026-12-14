@@ -3,10 +3,10 @@
 // Debugging with extensions (SRS EXT-5, EXT-6) with the real extension host
 // and real adapters, which debug a program that is made up.
 
-import { mkdtemp, readFile, realpath, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { removeFolder, temporaryFolder } from "../../../temporary.node";
 import { installedIn, RUNNER, startTestWindow, world, type TestWindow } from "./testWindow.node";
 import { useTestShells } from "./testShells.node";
 import { makeExtension, writeFiles } from "../../../extension-host/node/testFiles.node";
@@ -100,14 +100,14 @@ const PROGRAM = `${RUNNER}
     debug.onDidReceiveDebugSessionCustomEvent(({ session, event, body }) => seen.push([event, session.name, body]));
   };`;
 
-const toy = (name: string, more: object = {}) => ({ type: "toy", request: "launch", name, program: "${workspaceFolder}/a.toy", ...more });
+const toy = (name: string, more: object = {}) => ({ type: "toy", request: "launch", name, program: "${workspaceFolder}${/}a.toy", ...more });
 const LAUNCH = {
   version: "0.2.0",
   configurations: [
     toy("plain", { pid: "${command:pick}" }),
     toy("program", { how: "program", cwd: "${workspaceFolder}" }),
     toy("server", { how: "server" }),
-    toy("pipe", { how: "pipe", pipe: "${workspaceFolder}/pipe" }),
+    toy("pipe", { how: "pipe", pipe: process.platform === "win32" ? `\\\\.\\pipe\\twominal-${process.pid}` : "${workspaceFolder}/pipe" }),
     toy("nothing", { how: "nothing" }),
     toy("broken", { how: "broken" }),
     toy("refused", { refuse: true }),
@@ -121,7 +121,7 @@ const LAUNCH = {
 };
 
 beforeAll(async () => {
-  home = await realpath(await mkdtemp(join(tmpdir(), "twominal-debug-")));
+  home = await temporaryFolder("debug");
   folder = join(home, "work");
   await writeFiles(folder, { ".vscode/launch.json": JSON.stringify(LAUNCH), "a.toy": "x = 1\nsize = x\nx.size\n", "b.txt": "nothing" });
   useTestShells();
@@ -149,7 +149,7 @@ beforeAll(async () => {
 }, 60_000);
 afterAll(async () => {
   await opened?.dispose();
-  await rm(home, { recursive: true, force: true });
+  await removeFolder(home);
 });
 beforeEach(async () => {
   await stopAll();
@@ -172,7 +172,7 @@ describe("debuggers of extensions", () => {
     expect(await startDebugging({ name: "plain" })).toBe(true);
     await stopped();
     const program = join(folder, "a.toy");
-    expect(await ext("return kept.asked")).toMatchObject({ folder: "work", config: { program: "${workspaceFolder}/a.toy" } });
+    expect(await ext("return kept.asked")).toMatchObject({ folder: "work", config: { program: "${workspaceFolder}${/}a.toy" } });
     expect(focusedSession.value!.configuration).toMatchObject({ first: true, program, last: program, pid: "picked" });
     expect(focusedFrame.value).toMatchObject({ name: "top", line: 2 });
     expect(printed()).toContain(`runs ${program}`);
@@ -323,7 +323,10 @@ describe("extensions that debug", () => {
     expect(await startDebugging({ name: "program" })).toBe(true);
     await stopped();
     const until = await seen<string[][]>();
-    expect(until.filter(([, what]) => what !== "setExceptionBreakpoints").slice(0, 5)).toEqual([["start", null], ["to", "initialize"], ["from", "initialize"], ["from", "initialized"], ["to", "launch"]]);
+    const first = until.filter(([, what]) => what !== "setExceptionBreakpoints").slice(0, 5);
+    expect(first.slice(0, 3)).toEqual([["start", null], ["to", "initialize"], ["from", "initialize"]]);
+    // These two do not wait for each other.
+    expect(first.slice(3).sort()).toEqual([["from", "initialized"], ["to", "launch"]]);
     await expect(focusedSession.value!.client.request("die")).rejects.toThrow("The debug adapter has ended.");
     await vi.waitFor(() => expect(sessions.value).toEqual([]), settled);
     // The views may still have asked for something before.

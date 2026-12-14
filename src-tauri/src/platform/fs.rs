@@ -22,6 +22,7 @@ use serde::Serialize;
 use tauri::ipc::{InvokeBody, Request, Response};
 
 use super::error::{Error, Result};
+use super::paths;
 
 #[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
@@ -483,8 +484,8 @@ pub fn real_path(path: &Path) -> Result<PathBuf> {
                 }
                 Normal(name) => {
                     let next = at.join(name);
-                    at = match fs::canonicalize(&next) {
-                        Ok(real) => plain(real),
+                    at = match paths::canonical(&next) {
+                        Ok(real) => real,
                         // A link whose target does not exist: writing creates the target.
                         Err(_) if next.is_symlink() => {
                             *links += 1;
@@ -509,20 +510,7 @@ pub fn real_path(path: &Path) -> Result<PathBuf> {
             path.display()
         )));
     }
-    walk(path, &mut 0)
-}
-
-/// Windows gives real paths as `\\?\C:\x`; everything else says `C:\x`.
-fn plain(path: PathBuf) -> PathBuf {
-    if cfg!(windows) {
-        let text = path.to_string_lossy();
-        if let Some(rest) = text.strip_prefix(r"\\?\") {
-            if rest.as_bytes().get(1) == Some(&b':') {
-                return PathBuf::from(rest);
-            }
-        }
-    }
-    path
+    walk(path, &mut 0).map(paths::spelled)
 }
 
 #[tauri::command]

@@ -4,6 +4,7 @@
 import { buildReplaceStringWithCasePreserved } from "monaco-editor/base/common/search";
 import { parseReplaceString } from "monaco-editor/editor/contrib/find/browser/replacePattern";
 import { plural, t } from "../../base/l10n";
+import { isAbsolutePath, isEqualOrParent, relative } from "../../base/paths";
 
 /**
  * What replaces a match, as in VS Code: a literal search replaces with the
@@ -45,13 +46,14 @@ export function splitGlobList(value: string): string[] {
 export function expandSearchPatterns(value: string, folder?: string): string[] {
   const globs: string[] = [];
   for (let pattern of splitGlobList(value)) {
+    const inside = folder && isAbsolutePath(pattern) ? relative(folder, pattern) : undefined;
     pattern = pattern.replace(/\\/g, "/");
     let anchored = false;
     if (pattern.startsWith("./")) {
       pattern = pattern.slice(2);
       anchored = true;
-    } else if (folder && (pattern === folder || pattern.startsWith(`${folder}/`))) {
-      pattern = pattern.slice(folder.length + 1);
+    } else if (inside !== undefined) {
+      pattern = inside;
       anchored = true;
     }
     pattern = pattern.replace(/\/+$/, "");
@@ -89,7 +91,7 @@ export function expandFolderPatterns(includes: string, excludes: string, folders
   // Which folders a pattern belongs to, and the pattern as written for them.
   const scope = (pattern: string): { folders: string[]; pattern: string } | undefined => {
     const slashed = pattern.replace(/\\/g, "/");
-    const absolute = folders.filter((f) => slashed === f.path.replace(/\\/g, "/") || slashed.startsWith(`${f.path.replace(/\\/g, "/")}/`));
+    const absolute = isAbsolutePath(pattern) ? folders.filter((f) => isEqualOrParent(pattern, f.path)) : [];
     if (absolute.length) return { folders: absolute.map((f) => f.path), pattern: slashed };
     if (!slashed.startsWith("./")) return undefined;
     const rest = slashed.slice(2);

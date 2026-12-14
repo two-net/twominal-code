@@ -3,6 +3,7 @@
 // defaults are VS Code's (MIT), so imported settings mean the same here.
 
 import type { OS } from "../../base/os";
+import { isAbsolutePath, resolvePath } from "../../base/paths";
 import skipShellDefaults from "./skipShellDefaults.json";
 
 export type PlatformKey = "osx" | "linux" | "windows";
@@ -105,9 +106,9 @@ export function programName(path: string): string {
 export function startingFolder(setting: unknown, workspaceFolder: string | undefined, home: string | undefined): string | undefined {
   const value = typeof setting === "string" ? substitute(setting.trim(), workspaceFolder, home) : "";
   if (value) {
-    if (isAbsolute(value)) return value;
+    if (isAbsolutePath(value)) return value;
     const base = workspaceFolder ?? home;
-    if (base) return joinPath(base, value);
+    if (base) return resolvePath(base, value);
   }
   return workspaceFolder ?? home;
 }
@@ -118,22 +119,6 @@ function substitute(value: string, workspaceFolder: string | undefined, home: st
     if (!workspaceFolder) return match;
     return name === "workspaceFolderBasename" ? programName(workspaceFolder) : workspaceFolder;
   }).replace(/^~(?=$|[\\/])/, home ?? "~");
-}
-
-function isAbsolute(path: string): boolean {
-  return path.startsWith("/") || /^[A-Za-z]:[\\/]/.test(path) || path.startsWith("\\\\");
-}
-
-function joinPath(base: string, rel: string): string {
-  const sep = base.includes("\\") && !base.includes("/") ? "\\" : "/";
-  const parts = base.replace(/[\\/]+$/, "").split(/[\\/]/);
-  for (const part of rel.split(/[\\/]+/)) {
-    if (part === "" || part === ".") continue;
-    if (part === "..") {
-      if (parts.length > 1) parts.pop();
-    } else parts.push(part);
-  }
-  return parts.join(sep) || sep;
 }
 
 export interface TitleValues {
@@ -283,16 +268,9 @@ export function findPathCandidates(text: string): PathCandidate[] {
 
 /** A path from the output, made absolute against the terminal's folder. */
 export function resolveOutputPath(path: string, base: string | undefined): string | undefined {
-  if (path.startsWith("/") || /^[A-Za-z]:[\\/]/.test(path)) return path;
   if (path.startsWith("~")) return undefined;
-  if (!base) return undefined;
-  const parts = base.replace(/[\\/]+$/, "").split(/[\\/]/);
-  for (const part of path.split(/[\\/]+/)) {
-    if (part === "" || part === ".") continue;
-    if (part === "..") parts.pop();
-    else parts.push(part);
-  }
-  return parts.join("/");
+  if (base === undefined && !isAbsolutePath(path)) return undefined;
+  return resolvePath(base ?? "/", path);
 }
 
 /** A notice in a terminal, formatted as VS Code writes them: " * " in reverse video, then the text. */

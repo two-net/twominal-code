@@ -3,11 +3,11 @@
 // The editors that extensions have for files (SRS EXT-9) with the real
 // extension host and the real disk. Nothing loads their pages here.
 
-import { mkdtemp, readdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { h, render } from "preact";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { removeFolder, temporaryFolder } from "../../../temporary.node";
 import { installedIn, RUNNER, startTestWindow, world, type TestWindow } from "./testWindow.node";
 import { makeExtension, writeFiles } from "../../../extension-host/node/testFiles.node";
 import { launchHost } from "../../../extension-host/node/testHost.node";
@@ -94,7 +94,7 @@ const PROGRAM = `${RUNNER}
   };`;
 
 beforeAll(async () => {
-  home = await realpath(await mkdtemp(join(tmpdir(), "twominal-editors-")));
+  home = await temporaryFolder("editors");
   folder = join(home, "project");
   const editor = (viewType: string, pattern: string, priority?: string) => ({ viewType: `box.${viewType}`, displayName: `Box ${viewType}`, selector: [{ filenamePattern: pattern }], priority });
   const manifest = { activationEvents: ["*"], contributes: { customEditors: [editor("text", "*.box"), editor("bytes", "*.BYTES"), editor("look", "**/look/*"), editor("broken", "*.broken"), editor("option", "*.box", "option"), editor("first", "*.both"), editor("second", "*.both")] } };
@@ -106,7 +106,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await opened?.dispose();
-  await rm(home, { recursive: true, force: true });
+  await removeFolder(home);
 });
 
 beforeEach(async () => {
@@ -115,7 +115,8 @@ beforeEach(async () => {
   for (const group of editors.groups.value.slice(1)) editors.removeGroup(group);
   Object.assign(world, { answers: [], dialogs: [] });
   await writeFiles(folder, { "one.box": "one", "two.box": "two", "one.bytes": "one", "two.bytes": "two", "look/it": "look", "no.broken": "no" });
-  await ext("kept.refuse = false; seen.length = 0;");
+  // The test before may have left a host that is only just starting.
+  await vi.waitFor(() => ext("kept.refuse = false; seen.length = 0;"), settled);
 });
 
 describe("an editor for a text", () => {
@@ -320,14 +321,14 @@ describe("an editor with documents of its own", () => {
     expect(await onDisk("one.bytes")).toBe("2");
     await vi.waitFor(() => expect(world.backups.size).toBe(0), settled);
     // Nothing of it is left, also where the extension had it.
-    const stores = (await readdir(join(home, "data"), { recursive: true })).filter((path) => /backups\/./.test(path));
-    expect(stores).toEqual([]);
+    const stores = async () => (await readdir(join(home, "data"), { recursive: true })).filter((path) => /backups[\\/]./.test(path));
+    await vi.waitFor(async () => expect(await stores()).toEqual([]), settled);
   });
 
   /** A host that was killed had no time to delete the copies that it did not need any more. */
   const sweep = async () => {
     const data = join(home, "data");
-    for (const path of await readdir(data, { recursive: true })) if (/backups\/./.test(path)) await rm(join(data, path), { force: true });
+    for (const path of await readdir(data, { recursive: true })) if (/backups[\\/]./.test(path)) await rm(join(data, path), { force: true });
   };
 
   it("has what was in the last backup after its host was killed, and says that the rest is lost (REL-2)", async () => {
@@ -408,7 +409,7 @@ describe("an editor with documents of its own", () => {
     await isKept();
     const kept = [...world.backups.values()];
     const layout = editors.serialize();
-    const [copy] = (await readdir(join(home, "data"), { recursive: true })).filter((path) => /backups\/./.test(path));
+    const [copy] = (await readdir(join(home, "data"), { recursive: true })).filter((path) => /backups[\\/]./.test(path));
     const text = await readFile(join(home, "data", copy!), "utf8");
     expect(text).toBe("1");
     world.answers = ["Don't Save"];

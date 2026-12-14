@@ -2,10 +2,9 @@
 // @vitest-environment-options { "settings": { "navigator": { "userAgent": "Mozilla/5.0 (X11; Linux x86_64) Chrome/140.0.0.0" } } }
 // VS Code's commands for opening things, as extensions call them (SRS EXT-6).
 
-import { mkdtemp, realpath, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { removeFolder, temporaryFolder } from "../../../temporary.node";
 import { installedIn, RUNNER, startTestWindow, world, type TestWindow } from "./testWindow.node";
 import { makeExtension, writeFiles } from "../../../extension-host/node/testFiles.node";
 import { launchHost } from "../../../extension-host/node/testHost.node";
@@ -21,7 +20,7 @@ const shown = () => editors.groups.peek().map((group) => group.editors.peek().ma
 const active = () => editors.activeInput!;
 
 beforeAll(async () => {
-  home = await realpath(await mkdtemp(join(tmpdir(), "twominal-open-")));
+  home = await temporaryFolder("open");
   folder = join(home, "project");
   await writeFiles(folder, { "a.txt": "one\ntwo\nthree\n", "b.txt": "one\n2\nthree\n", "c.txt": "c\n" });
   const { path: runner } = await makeExtension(join(home, "extensions"), "runner", { manifest: { activationEvents: ["*"] }, files: { "extension.js": RUNNER } });
@@ -30,7 +29,7 @@ beforeAll(async () => {
 }, 40_000);
 afterAll(async () => {
   await opened.dispose();
-  await rm(home, { recursive: true, force: true });
+  await removeFolder(home);
 });
 beforeEach(async () => {
   for (const group of editors.groups.peek()) {

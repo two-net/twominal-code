@@ -7,6 +7,7 @@ import { applyCodeAction, getCodeActions } from "monaco-editor/editor/contrib/co
 import { StandaloneServices } from "monaco-editor/editor/standalone/browser/standaloneServices";
 import { IInstantiationService } from "monaco-editor/platform/instantiation/common/instantiation";
 import { t } from "../../base/l10n";
+import { basename } from "../../base/paths";
 import { languageFeatures } from "../../editor-core/languageFeatures";
 import { monaco } from "../../editor-core/monaco";
 import { setSaveActions, type SaveReason } from "../../editor-core/saveFlow";
@@ -90,7 +91,7 @@ async function limited(limit: number, doing: string, run: (token: monaco.Cancell
 
 export async function runSaveActions(model: Model, path: string | undefined, reason: SaveReason): Promise<void> {
   const scope = { resource: path, language: model.getLanguageId() };
-  const name = path?.slice(path.lastIndexOf("/") + 1) ?? t("the file");
+  const name = (path && basename(path)) ?? t("the file");
   const { include, exclude } = kindsOnSave(settingValue<OnSave>("editor.codeActionsOnSave", {}, scope), reason);
   if (include.length && languageFeatures().codeActionProvider.has(model)) {
     await limited(ACTIONS_LIMIT, t("Getting code actions for {0}", name), async (token) => {

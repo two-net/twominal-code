@@ -13,6 +13,7 @@ import { useAnnounced } from "../accessibility/useAnnounced";
 import { showContextMenu } from "../ui/contextMenu";
 import { FileIcon } from "../ui/FileIcon";
 import { Codicon } from "../ui/labels";
+import { shown } from "../ui/paths";
 import { moveBetweenRows } from "../ui/rowKeys";
 import { rowKind } from "../ui/rowKind";
 import { vimActive } from "../vim/vimMode";
@@ -178,7 +179,7 @@ function FileGroup({ group, first }: { group: MarkerGroup; first: boolean }) {
         aria-expanded={!isCollapsed}
         aria-label={[basename(group.path), dir, plural(group.markers.length, "1 problem", "{0} problems")].filter(Boolean).join(", ")}
         tabIndex={0}
-        title={group.path}
+        title={shown(group.path)}
         onClick={toggle}
         onContextMenu={(e) => {
           e.preventDefault();

@@ -5,6 +5,8 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("../platform/ipc", async () => (await import("./testing/platform.node")).ipc);
 vi.mock("../editor-core/workspaceEdit", async () => (await import("./testing/platform.node")).workspaceEdit);
 
+import { spelled } from "../base/paths";
+import { removeFolderNow } from "../temporary.node";
 import { openChanges } from "./changes";
 import type { AgentSession } from "./session";
 import { Transcript } from "./transcript";
@@ -317,7 +319,7 @@ describe("stopping", () => {
 
   it("tells a program that is no agent from one that is", async () => {
     const host = newHost();
-    host.catalog.setSettings({ wrong: { command: "/bin/sh", args: ["-c", "echo no such option >&2; exit 2"] } });
+    host.catalog.setSettings({ wrong: { command: process.execPath, args: ["-e", "console.error('no such option'); process.exit(2)"] } });
     const thread = host.create("wrong", work);
     await thread.start();
     expect(thread.problem.value?.message).toContain("no such option");
@@ -473,7 +475,8 @@ describe("inline assist (AP-8)", () => {
     expect(await session.ask(part, "propose zwei\\n2")).toEqual({ text: "one\nzwei\n2\nthree\n", said: "" });
     expect([session.status.value, session.decidesItself.value, session.changed.value]).toEqual(["idle", false, []]);
     untouched(path);
-    expect([host.threads.value, stored.size]).toEqual([[], 0]);
+    // Another test's thread may still be on its way to the store.
+    expect([host.threads.value, [...stored.values()].filter(({ log }) => log.includes("propose zwei"))]).toEqual([[], []]);
     await host.stop();
     expect(session.status.value).toBe("stopped");
     await vi.waitFor(() => expect(processes.size).toBe(0));
@@ -545,7 +548,7 @@ describe("inline assist (AP-8)", () => {
 
 describe("a thread with a worktree (AP-7)", () => {
   const made = () => {
-    const worktree = { path: join(base, "work.worktrees/one"), branch: "one", repository: work };
+    const worktree = { path: join(base, "work.worktrees", "one"), branch: "one", repository: work };
     mkdirSync(worktree.path, { recursive: true });
     for (const folder of [work, worktree.path]) writeFileSync(join(folder, "a.txt"), "one\n");
     return worktree;
@@ -561,9 +564,9 @@ describe("a thread with a worktree (AP-7)", () => {
     await thread.flush();
     expect(stored.get(thread.id)).toMatchObject({ meta: { worktree } });
     thread.setMode("bypass");
-    expect(await prompt(thread, "edit a.txt two\nrun pwd")).toBeUndefined();
+    expect(await prompt(thread, 'edit a.txt two\nrun node -p "process.cwd()"')).toBeUndefined();
     expect(readFileSync(join(worktree.path, "a.txt"), "utf8")).toBe("two");
-    expect(said(thread)).toContain(`exit 0: ${worktree.path}`);
+    expect(spelled(said(thread).split("exit 0: ")[1] ?? "")).toContain(worktree.path);
     const asked = await prompt(thread, `edit ${join(work, "a.txt")} no`);
     expect(asked?.operation.targets).toMatchObject([{ outside: true }]);
     asked!.answer({ type: "reject" });
@@ -591,7 +594,7 @@ describe("a thread with a worktree (AP-7)", () => {
     thread.setMode("bypass");
     await prompt(thread, "edit a.txt two");
     await thread.rest();
-    rmSync(worktree.path, { recursive: true });
+    removeFolderNow(worktree.path);
     await thread.restart();
     expect(thread.problem.value?.message).toContain("is not in");
     const turns = () => entries(thread).filter((entry) => entry.type === "user").map((entry) => entry.id);
@@ -662,6 +665,8 @@ describe("what goes along with a message", () => {
 
 describe("what an agent changed", () => {
   const at = (name: string) => join(work, name);
+  /** A command that adds a line to a file, for every shell. */
+  const puts = (name: string, line: string) => `node -e "fs.appendFileSync('${name}', '${line}' + String.fromCharCode(10))"`;
   const put = (name: string, text: string) => writeFileSync(at(name), text);
   const get = (name: string) => (existsSync(at(name)) ? readFileSync(at(name), "utf8") : null);
   const lines = (...changed: [number, string][]) => {
@@ -712,7 +717,7 @@ describe("what an agent changed", () => {
     put("a.txt", "one\n");
     put("gone.txt", "gone\n");
     const thread = newHost().create("scripted", work);
-    const began = await turn(thread, "write a.txt two\nrun echo three >> a.txt; rm gone.txt; echo new > new.txt\nsneak-run echo last > last.txt\ntold make it");
+    const began = await turn(thread, `write a.txt two\nrun ${puts("a.txt", "three")} && ${puts("new.txt", "new")} && node -e "fs.rmSync('gone.txt')"\nsneak-run ${puts("last.txt", "last")}\ntold make it`);
     expect(open(thread).sort()).toEqual([
       ["a.txt", "one\n", "twothree\n"],
       ["gone.txt", "gone\n", null],
@@ -729,7 +734,7 @@ describe("what an agent changed", () => {
     const host = newHost();
     const [thread, other] = [host.create("scripted", work), host.create("scripted", work)];
     for (const each of [thread, other]) each.setMode("bypass");
-    expect(await thread.prompt([{ type: "text", text: `edit a.txt ${lines([3, "agent"]).replaceAll("\n", "\\n")}\nwait 400\nrun echo c > c.txt` }])).toBe(true);
+    expect(await thread.prompt([{ type: "text", text: `edit a.txt ${lines([3, "agent"]).replaceAll("\n", "\\n")}\nwait 400\nrun ${puts("c.txt", "c")}` }])).toBe(true);
     await vi.waitFor(() => expect(open(thread)).toHaveLength(1), { timeout: 5000 });
     // The user saves both files, and another agent writes one.
     put("a.txt", lines([3, "agent"], [15, "user"]));
@@ -779,7 +784,7 @@ describe("what an agent changed", () => {
     put("a.txt", lines());
     put("b.txt", "one\n");
     const thread = newHost().create("scripted", work);
-    const first = await turn(thread, `write a.txt ${lines([3, "x"]).replaceAll("\n", "\\n")}\nwrite b.txt two\nwrite new.txt new\nrun echo c > c.txt`);
+    const first = await turn(thread, `write a.txt ${lines([3, "x"]).replaceAll("\n", "\\n")}\nwrite b.txt two\nwrite new.txt new\nrun ${puts("c.txt", "c")}`);
     await turn(thread, `write a.txt ${lines([3, "x"], [10, "second"]).replaceAll("\n", "\\n")}`);
     await thread.review.acceptAll();
     put("b.txt", "mine");

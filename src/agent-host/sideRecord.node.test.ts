@@ -14,7 +14,7 @@ eachTestAnew();
 
 type Line = { time: string; agent: string; for: string; action: string; target: string[]; outcome: string };
 const lines = () => (stored.get(SIDE_RECORD)?.log ?? "").split("\n").filter(Boolean).map((line) => JSON.parse(line) as Line);
-const short = () => lines().map(({ action, target, outcome }) => `${action} ${target.map((one) => one.replace(`${work}/`, "").replace(outside, "OUT")).join(" ")}: ${outcome}`);
+const short = () => lines().map(({ action, target, outcome }) => `${action} ${target.map((one) => one.replace(join(work, "/"), "").replace(join(outside, "/"), "OUT/")).join(" ")}: ${outcome}`);
 
 function assist(host = newHost()) {
   const path = join(work, "a.txt");

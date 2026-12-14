@@ -15,6 +15,7 @@ import { notifications } from "../notifications/notifications";
 import { workspaceTrusted } from "../trust/trust";
 import { AnyIcon, type ItemIcon } from "../ui/FileIcon";
 import { Codicon } from "../ui/labels";
+import { shown } from "../ui/paths";
 import { openPath } from "./agentsService";
 import { attach, attachmentsOf, droppedAttachments, findMentions, forgetAttachments, iconOf, keyOf, labelOf, partOf, type Attachment, type Mention } from "./context";
 import { MODE_ICONS, usageText } from "./parts";
@@ -304,7 +305,7 @@ function Chips({ list, back }: { list: Signal<readonly Attachment[]>; back: () =
         const label = labelOf(item);
         const open = item.kind === "file" ? () => openPath(item.path) : item.kind === "part" ? () => openPath(item.path, item.lines.start) : undefined;
         return (
-          <span key={keyOf(item)} class="agent-chip" role="listitem" title={"path" in item ? item.path : label}>
+          <span key={keyOf(item)} class="agent-chip" role="listitem" title={"path" in item ? shown(item.path) : label}>
             {item.kind === "image" ? <img src={`data:${item.mimeType};base64,${item.data}`} alt="" /> : <AnyIcon icon={iconOf(item)} />}
             {open ? (
               <button class="agent-chip-name" onClick={() => void open()}>

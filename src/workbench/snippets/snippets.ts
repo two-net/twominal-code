@@ -7,7 +7,7 @@ import { effect } from "@preact/signals";
 import { readText } from "@tauri-apps/plugin-clipboard-manager";
 import { toDisposable, type Disposable } from "../../base/event";
 import { t } from "../../base/l10n";
-import { join } from "../../base/paths";
+import { basename, endsIn, join } from "../../base/paths";
 import { knownLanguages, languageName } from "../../editor-core/languages";
 import { monaco } from "../../editor-core/monaco";
 import { writeFileThroughEditor } from "../../editor-core/workspaceEdit";
@@ -261,7 +261,7 @@ async function configureSnippets(): Promise<void> {
   const files = await snippetFiles();
   const existing: Item[] = files.map((f, i) => {
     const language = f.source === "user" ? fileLanguage(f.path) : undefined;
-    const name = f.path.slice(f.path.lastIndexOf("/") + 1);
+    const name = basename(f.path);
     return {
       label: name,
       description: f.source === "user" ? (language ? `(${languageName(language)})` : t("User Snippets")) : t("{0} Workspace Snippets", f.folder ?? ""),
@@ -321,7 +321,7 @@ export function startSnippets(): void {
     if (changes.some((c) => c.path.startsWith(userSnippetsDir()))) invalidate();
   });
   onDidFilesChange((changes) => {
-    if (changes.some((c) => c.path.endsWith(".code-snippets") || c.path.endsWith("/.vscode"))) invalidate();
+    if (changes.some((c) => c.path.endsWith(".code-snippets") || endsIn(c.path, ".vscode"))) invalidate();
   });
   effect(() => {
     void workspaceFolders.value;

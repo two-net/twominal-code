@@ -1,8 +1,9 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "vitest";
+import { removeFolderNow } from "../temporary.node";
 import { unifiedDiff, type FileText } from "./lines";
 
 it("writes a diff as Git does", () => {
@@ -34,10 +35,10 @@ it("can be applied by Git, whatever changed", () => {
     for (const { name, before } of files) if (before !== null) writeFileSync(join(folder, name), before);
     const diff = files.map(({ name, before, after }) => unifiedDiff(name, before, after)).join("");
     writeFileSync(join(folder, "changes.diff"), diff);
-    execFileSync("git", ["apply", "--whitespace=nowarn", "changes.diff"], { cwd: folder, stdio: "pipe" });
+    execFileSync("git", ["-c", "core.autocrlf=false", "apply", "--whitespace=nowarn", "changes.diff"], { cwd: folder, stdio: "pipe" });
     for (const { name, after } of files) expect([name, existsSync(join(folder, name)) ? readFileSync(join(folder, name), "utf8") : null]).toEqual([name, after]);
     expect(files.length).toBeGreaterThan(200);
   } finally {
-    rmSync(folder, { recursive: true, force: true });
+    removeFolderNow(folder);
   }
 });

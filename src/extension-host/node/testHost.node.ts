@@ -3,9 +3,8 @@
 
 import type { ChildProcess } from "node:child_process";
 import { existsSync } from "node:fs";
-import { mkdtemp, realpath, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { removeFolder, temporaryFolder } from "../../temporary.node";
 import { build } from "vite";
 import { decode, MessageReader, type SharedTypes } from "../protocol/codec";
 import { Rpc, type Remote } from "../protocol/rpc";
@@ -21,9 +20,9 @@ let built: Promise<string> | undefined;
 /** The host as the app has it, built once for each file of tests. */
 const buildHost = () =>
   (built ??= (async () => {
-    const outDir = await mkdtemp(join(tmpdir(), "twominal-host-"));
+    const outDir = await temporaryFolder("host");
     await build({ configFile: join(root, "vite.host.config.ts"), logLevel: "error", build: { outDir } });
-    process.once("exit", () => void rm(outDir, { recursive: true, force: true }));
+    process.once("exit", () => void removeFolder(outDir));
     return outDir;
   })());
 
@@ -49,7 +48,7 @@ export interface TestHost {
 }
 
 export async function startTestHost(extensions: Record<string, TestExtension>, options: { services?: Partials<WindowServices>; init?: Partial<InitData>; types?: SharedTypes; open?(host: Remote<HostServices>): void } = {}): Promise<TestHost> {
-  const folder = await realpath(await mkdtemp(join(tmpdir(), "twominal-ext-")));
+  const folder = await temporaryFolder("ext");
   const lines: TestHost["lines"] = [];
   const stats: TestHost["stats"] = new Map();
   const watchdog: WatchdogMessage[] = [];
@@ -97,7 +96,7 @@ export async function startTestHost(extensions: Record<string, TestExtension>, o
     dispose: async () => {
       await launched.dispose();
       await exited;
-      await rm(folder, { recursive: true, force: true });
+      await removeFolder(folder);
     },
   };
 }

@@ -5,10 +5,10 @@
 // check here.
 
 import { existsSync } from "node:fs";
-import { mkdtemp, readFile, realpath, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { removeFolder, temporaryFolder } from "../../../temporary.node";
 import { installedIn, RUNNER, startTestWindow, world, type TestWindow } from "./testWindow.node";
 import { makeExtension, writeFiles } from "../../../extension-host/node/testFiles.node";
 import { launchHost } from "../../../extension-host/node/testHost.node";
@@ -46,7 +46,7 @@ const written = (content: object) => `${JSON.stringify(content, null, 1)}\n`;
 
 describe.skipIf(!NAMES.every((name) => existsSync(join(ROOT, name))))("a file of Jupyter", () => {
   beforeAll(async () => {
-    home = await realpath(await mkdtemp(join(tmpdir(), "twominal-jupyter-")));
+    home = await temporaryFolder("jupyter");
     folder = join(home, "work");
     await writeFiles(folder, { "a.ipynb": written(CONTENT), "b.ipynb": written(CONTENT), "empty.ipynb": "" });
     const own = await makeExtension(join(home, "extensions"), "own", { manifest: { activationEvents: ["*"], contributes: { languages: [{ id: "python" }, { id: "raw" }] } }, files: { "extension.js": RUNNER } });
@@ -55,7 +55,7 @@ describe.skipIf(!NAMES.every((name) => existsSync(join(ROOT, name))))("a file of
   }, 60_000);
   afterAll(async () => {
     await opened.dispose();
-    await rm(home, { recursive: true, force: true });
+    await removeFolder(home);
   });
   const open = async (name: string) => {
     const { input } = await editors.openFile(join(folder, name), { preview: false });

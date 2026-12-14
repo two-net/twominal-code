@@ -4,10 +4,10 @@
 // editors and the disk. The test stands for the user, and for the Rust side.
 
 import { existsSync } from "node:fs";
-import { mkdtemp, readFile, realpath, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { removeFolder, temporaryFolder } from "../../../temporary.node";
 import { installedIn, RUNNER, startTestWindow, world, type TestWindow } from "./testWindow.node";
 import { makeExtension, writeFiles } from "../../../extension-host/node/testFiles.node";
 import { launchHost } from "../../../extension-host/node/testHost.node";
@@ -38,7 +38,7 @@ const on = (name: string, text?: string) => writeFiles(folder, { [name]: text ??
 const text = () => editors.activeCodeEditor()!.getModel()!.getValue();
 
 beforeAll(async () => {
-  home = await realpath(await mkdtemp(join(tmpdir(), "twominal-window-")));
+  home = await temporaryFolder("window");
   folder = join(home, "project");
   await writeFiles(folder, { "a.ts": "let one = 1;\nlet two = 2;\n", ".vscode/settings.json": `{ "my.level": 3 }` });
   const { path } = await makeExtension(join(home, "extensions"), "one", { manifest: { activationEvents: ["*"], displayName: "One", capabilities: { untrustedWorkspaces: { supported: true } } }, files: { "extension.js": RUNNER } });
@@ -47,7 +47,7 @@ beforeAll(async () => {
 }, 40_000);
 afterAll(async () => {
   await opened?.dispose();
-  await rm(home, { recursive: true, force: true });
+  await removeFolder(home);
 });
 beforeEach(() => {
   world.dialogs.length = world.answers.length = world.opened.length = 0;

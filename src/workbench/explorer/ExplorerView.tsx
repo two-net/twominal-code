@@ -21,6 +21,7 @@ import { contextMenu } from "../menus";
 import { resourceContext } from "../resourceContext";
 import { hasTimeline } from "../timeline/timeline";
 import { showContextMenu, type ContextMenuItem } from "../ui/contextMenu";
+import { shown } from "../ui/paths";
 import { notifications } from "../notifications/notifications";
 import { vimActive } from "../vim/vimMode";
 import { explorer } from "./explorer";
@@ -472,7 +473,7 @@ export function ExplorerView() {
               aria-label={[item.name, item.symlink && t("Symbolic link"), decoration?.tooltip, cut?.has(item.path) && t("Cut")].filter(Boolean).join(", ")}
               aria-expanded={item.isDirectory ? item.expanded : undefined}
               aria-selected={selected}
-              title={decoration?.tooltip ? `${item.path} • ${decoration.tooltip}` : item.path}
+              title={decoration?.tooltip ? `${shown(item.path)} • ${decoration.tooltip}` : shown(item.path)}
               draggable={settingValue("explorer.enableDragAndDrop", true)}
               onClick={(e) => onClick(e, item)}
               onDblClick={() => openItem(item, { preview: false })}

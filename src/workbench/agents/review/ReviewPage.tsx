@@ -14,6 +14,7 @@ import { presentText } from "../../../editor-core/workspaceEdit";
 import { errorMessage } from "../../../platform/ipc";
 import { FileIcon } from "../../ui/FileIcon";
 import { Codicon } from "../../ui/labels";
+import { shown } from "../../ui/paths";
 import { moveBetweenRows } from "../../ui/rowKeys";
 import { onDidFilesChange } from "../../workspace";
 import { DiffSign, ExactText } from "../parts";
@@ -166,7 +167,7 @@ function FileRow({ thread, file, first, open, changed }: { thread: AgentSession;
   const { path, opaque } = file;
   const current = useCurrentText(file, open && !opaque);
   const counts = countFile(file);
-  const shown = thread.shortPath(path);
+  const short = thread.shortPath(path);
   const name = basename(path);
   const kind = opaque ? "" : file.base === null ? t("New file") : file.last === null ? t("Deleted") : "";
   const toggle = () => (choices.value = { ...choices.peek(), [path]: !open });
@@ -181,11 +182,11 @@ function FileRow({ thread, file, first, open, changed }: { thread: AgentSession;
         role="treeitem"
         aria-level={1}
         aria-expanded={open}
-        aria-label={`${shown}${kind && `, ${kind}`}, ${opaque ? t("content not shown") : spokenCounts(counts)}`}
+        aria-label={`${short}${kind && `, ${kind}`}, ${opaque ? t("content not shown") : spokenCounts(counts)}`}
         tabIndex={0}
         data-autofocus={first || undefined}
         data-path={path}
-        title={path}
+        title={shown(path)}
         onFocus={() => (pageFocus.value = { thread, path })}
         onClick={toggle}
         onKeyDown={(e) => {
@@ -205,14 +206,14 @@ function FileRow({ thread, file, first, open, changed }: { thread: AgentSession;
           <ExactText text={name} />
         </span>
         <span class="scm-folder">
-          <ExactText text={shown === name ? "" : dirname(shown)} />
+          <ExactText text={short === name ? "" : dirname(short)} />
         </span>
         {kind && <span class="agent-diff-new">{kind}</span>}
         {!opaque && <Counts {...counts} />}
         <span class="agent-review-row-actions">
-          <RowButton text={t("Open")} label={t("Open {0}", shown)} run={() => openChange(thread, path)} disabled={file.last === null} />
-          <RowButton text={t("Accept")} label={t("Accept {0}", shown)} run={() => accept(thread, path)} />
-          <RowButton text={t("Reject")} label={t("Reject {0}", shown)} run={() => reject(thread, path)} disabled={opaque} />
+          <RowButton text={t("Open")} label={t("Open {0}", short)} run={() => openChange(thread, path)} disabled={file.last === null} />
+          <RowButton text={t("Accept")} label={t("Accept {0}", short)} run={() => accept(thread, path)} />
+          <RowButton text={t("Reject")} label={t("Reject {0}", short)} run={() => reject(thread, path)} disabled={opaque} />
         </span>
       </div>
       {open && opaque && <p class="agent-review-note">{t("What was in this file before was not kept, because it is large or not text. It can be accepted, but not put back.")}</p>}

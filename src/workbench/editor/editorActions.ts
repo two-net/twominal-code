@@ -1,13 +1,14 @@
 // What the user does to editors that involves asking them: closing unsaved
 // files, saving (with conflicts and Save As), reverting and comparing.
 
-import { message, save as saveDialog } from "@tauri-apps/plugin-dialog";
+import { message } from "@tauri-apps/plugin-dialog";
 import { plural, t } from "../../base/l10n";
 import { monaco } from "../../editor-core/monaco";
 import { textFiles } from "../../editor-core/textFiles";
 import { SaveConflictError, type TextFile } from "../../editor-core/textFile";
 import { saveCopy } from "../../editor-core/workspaceEdit";
-import { basename, dirname, join } from "../../base/paths";
+import { basename, dirname, join, samePath } from "../../base/paths";
+import { chooseTarget } from "../../platform/dialogs";
 import { errorMessage, isPlatformError, stat } from "../../platform/ipc";
 import { notifications } from "../notifications/notifications";
 import { product } from "../product";
@@ -88,9 +89,9 @@ async function saveOther(document: OtherDocument): Promise<boolean> {
 async function saveOtherAs(document: OtherDocument): Promise<boolean> {
   const folder = workspaceFolder() ?? product.paths.homeDir ?? undefined;
   const name = document.name.value;
-  const target = await saveDialog({ title: t("Save As"), defaultPath: document.path ?? (document.resource.path.startsWith("/") ? document.resource.fsPath : folder ? join(folder, name) : name) });
+  const target = await chooseTarget({ title: t("Save As"), defaultPath: document.path ?? (document.resource.path.startsWith("/") ? document.resource.fsPath : folder ? join(folder, name) : name) });
   if (!target) return false;
-  if (target === document.path) return saveOther(document);
+  if (document.path && samePath(target, document.path)) return saveOther(document);
   try {
     await document.saveAs(target);
     await editors.follow((input) => (input.document === document ? monaco.Uri.file(target) : undefined), true);
@@ -136,13 +137,13 @@ export function showSaveError(file: TextFile, err: unknown): void {
 export async function saveAs(file: TextFile): Promise<TextFile | undefined> {
   const folder = workspaceFolder() ?? product.paths.homeDir ?? undefined;
   const defaultPath = file.path ?? file.plannedPath ?? (folder ? join(folder, suggestedName(file)) : suggestedName(file));
-  const target = await saveDialog({ title: t("Save As"), defaultPath });
+  const target = await chooseTarget({ title: t("Save As"), defaultPath });
   return target ? saveTo(file, target) : undefined;
 }
 
 /** Saves `file` to a path. Editors switch to the file there. */
 export async function saveTo(file: TextFile, target: string): Promise<TextFile | undefined> {
-  if (target === file.path) return (await saveFile(file)) ? file : undefined;
+  if (file.path && samePath(target, file.path)) return (await saveFile(file)) ? file : undefined;
   try {
     const open = textFiles.get(target);
     if (open) {

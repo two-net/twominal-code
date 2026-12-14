@@ -2,6 +2,7 @@
 // window, which runs the programs of extensions. The app starts it with the
 // Node.js that it brings along.
 
+import { fileURLToPath } from "node:url";
 import { format } from "node:util";
 import { ApiParts } from "./api/api";
 import { setErrorReporter } from "./api/events";
@@ -28,8 +29,8 @@ function ownerOf(error: unknown): string | undefined {
   const running = currentExtension();
   if (running) return running.id;
   const stack = error instanceof Error ? (error.stack ?? "") : "";
-  for (const [, path] of stack.matchAll(/(?:\(|at )(?:file:\/\/)?((?:\/|[A-Z]:\\)[^():]+)/gi)) {
-    const extension = extensions.ofFile(path!);
+  for (const [, url, path] of stack.matchAll(/(?:\(|at )(?:(file:\/\/\/(?:[A-Z]:)?[^():]+)|((?:\/|[A-Z]:\\)[^():]+))/gi)) {
+    const extension = extensions.ofFile(url ? fileURLToPath(url) : path!);
     if (extension) return extension.id;
   }
   return undefined;

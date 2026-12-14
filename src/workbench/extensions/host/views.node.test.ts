@@ -3,12 +3,12 @@
 // The views that extensions fill (SRS EXT-6), drawn in a side bar: what the
 // real host says is in them, and what the extension hears of the user.
 
-import { mkdtemp, realpath, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { removeFolder, temporaryFolder } from "../../../temporary.node";
 import { installedIn, RUNNER, startTestWindow, type TestWindow } from "./testWindow.node";
 import { makeExtension, writeFiles } from "../../../extension-host/node/testFiles.node";
+import { monaco } from "../../../editor-core/monaco";
 import { launchHost } from "../../../extension-host/node/testHost.node";
 import { layout } from "../../layout/layout";
 import { paneOf, shownPanes } from "../../views/paneRegistry";
@@ -52,7 +52,7 @@ async function open(options = "", more = "") {
 
 beforeAll(async () => {
   registerViewContainer({ id: "workbench.view.explorer", title: "Explorer", icon: "files", order: 0, render: () => null });
-  home = await realpath(await mkdtemp(join(tmpdir(), "twominal-views-")));
+  home = await temporaryFolder("views");
   folder = join(home, "project");
   await writeFiles(folder, { "src/one.ts": "", "two.ts": "" });
   const manifest = {
@@ -80,7 +80,7 @@ beforeAll(async () => {
 }, 40_000);
 afterAll(async () => {
   await opened.dispose();
-  await rm(home, { recursive: true, force: true });
+  await removeFolder(home);
 });
 beforeEach(() => {
   layout.activeViewContainer.value = "workbench.view.explorer";
@@ -213,7 +213,7 @@ describe("trees of extensions", () => {
     data.clearData();
     data.setData("application/x-twominal-resources", JSON.stringify([join(folder, "two.ts")]));
     fire("drop", tree());
-    await vi.waitFor(async () => expect((await ext<unknown[]>("return seen"))[1]).toEqual([null, null, `file://${join(folder, "two.ts")}`]));
+    await vi.waitFor(async () => expect((await ext<unknown[]>("return seen"))[1]).toEqual([null, null, monaco.Uri.file(join(folder, "two.ts")).toString()]));
   });
 
   it("leave an empty view behind", async () => {

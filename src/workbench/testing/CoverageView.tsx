@@ -3,6 +3,7 @@
 
 import { effect, untracked } from "@preact/signals";
 import { t } from "../../base/l10n";
+import { isEqualOrParent, relative } from "../../base/paths";
 import { textFiles } from "../../editor-core/textFiles";
 import { monaco } from "../../editor-core/monaco";
 import { editors } from "../editor/editors";
@@ -12,6 +13,7 @@ import { mainLog } from "../output/output";
 import { FileIcon } from "../ui/FileIcon";
 import { Codicon } from "../ui/labels";
 import { Tree, type TreeRow } from "../ui/Tree";
+import { shown } from "../ui/paths";
 import { TreeModel, type TreeNode } from "../ui/treeModel";
 import { workspaceFolders } from "../workspace";
 import { coveredLines, coverageTree, percentOf, percentText, shownCoverage, type CoverageNode, type Percent } from "./coverage";
@@ -28,9 +30,9 @@ function tree(): CoverageNode[] {
   const files = [...(shownCoverage.peek()?.coverage.values() ?? [])];
   const folders = workspaceFolders.peek();
   const inside = (path: string) => {
-    const folder = folders.find(({ path: root }) => path.startsWith(`${root}/`) || path.startsWith(`${root}\\`));
-    if (!folder) return path;
-    const rest = path.slice(folder.path.length + 1);
+    const folder = folders.find(({ path: root }) => isEqualOrParent(path, root));
+    if (!folder) return shown(path);
+    const rest = relative(folder.path, path)!;
     return folders.length > 1 ? `${folder.name}/${rest}` : rest;
   };
   return coverageTree(files.map((file) => ({ path: inside(file.uri.fsPath), file })));

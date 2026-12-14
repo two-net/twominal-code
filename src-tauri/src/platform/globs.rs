@@ -91,9 +91,17 @@ impl Excludes {
 
 /// `path` relative to `root`, with `/`; `None` if it is outside.
 pub fn relative(path: &Path, root: &Path) -> Option<String> {
-    path.strip_prefix(root)
-        .ok()
-        .map(|r| r.to_string_lossy().replace('\\', "/"))
+    path.strip_prefix(root).ok().map(slashed)
+}
+
+/// With `/` between the parts. On Unix a `\` is part of a name.
+fn slashed(path: &Path) -> String {
+    let text = path.to_string_lossy();
+    if cfg!(windows) {
+        text.replace('\\', "/")
+    } else {
+        text.into_owned()
+    }
 }
 
 #[cfg(test)]

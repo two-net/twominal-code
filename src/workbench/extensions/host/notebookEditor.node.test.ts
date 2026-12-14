@@ -3,10 +3,9 @@
 // The editor of notebooks (SRS EXT-15), drawn, with the real extension host.
 // Nothing loads the page of its outputs: the test says what that says.
 
-import { mkdtemp, realpath, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { removeFolder, temporaryFolder } from "../../../temporary.node";
 import { installedIn, RUNNER, startTestWindow, world, type TestWindow } from "./testWindow.node";
 import { makeExtension, writeFiles } from "../../../extension-host/node/testFiles.node";
 import { launchHost } from "../../../extension-host/node/testHost.node";
@@ -133,7 +132,7 @@ const PROGRAM = `${RUNNER}
   };`;
 
 beforeAll(async () => {
-  home = await realpath(await mkdtemp(join(tmpdir(), "twominal-notebook-editor-")));
+  home = await temporaryFolder("notebook-editor");
   folder = join(home, "work");
   const file = (...cells: object[]) => JSON.stringify(cells);
   await writeFiles(folder, {
@@ -168,7 +167,7 @@ beforeAll(async () => {
 }, 60_000);
 afterAll(async () => {
   await opened?.dispose();
-  await rm(home, { recursive: true, force: true });
+  await removeFolder(home);
 });
 beforeEach(async () => {
   for (const group of editors.groups.value) {

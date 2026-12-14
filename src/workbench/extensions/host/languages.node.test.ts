@@ -4,12 +4,12 @@
 // the real host asks for it, and Monaco, the editor's commands and other
 // extensions get it.
 
-import { mkdtemp, readFile, realpath, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { createStringDataTransferItem, VSDataTransfer } from "monaco-editor/base/common/dataTransfer";
 import { TokenizationRegistry } from "monaco-editor/editor/common/languages";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { removeFolder, temporaryFolder } from "../../../temporary.node";
 import { installedIn, RUNNER, startTestWindow, world, type TestWindow } from "./testWindow.node";
 import { makeExtension, writeFiles } from "../../../extension-host/node/testFiles.node";
 import { launchHost } from "../../../extension-host/node/testHost.node";
@@ -56,7 +56,7 @@ const ask = <T = unknown>(command: string, name: string, more = ""): Promise<T> 
 const POSITION = "new vscode.Position(0, 7)";
 
 beforeAll(async () => {
-  home = await realpath(await mkdtemp(join(tmpdir(), "twominal-languages-")));
+  home = await temporaryFolder("languages");
   folder = join(home, "project");
   await writeFiles(folder, { "a.demo": TEXT });
   const manifest = { activationEvents: ["*"], displayName: "One", capabilities: { untrustedWorkspaces: { supported: true } }, contributes: { languages: [{ id: "demo", extensions: [".demo"], aliases: ["Demo"] }] } };
@@ -68,7 +68,7 @@ beforeAll(async () => {
 }, 40_000);
 afterAll(async () => {
   await opened?.dispose();
-  await rm(home, { recursive: true, force: true });
+  await removeFolder(home);
 });
 beforeEach(async () => {
   world.dialogs.length = world.answers.length = world.opened.length = 0;
@@ -125,7 +125,7 @@ describe("providers", () => {
     );
     expect(await ask("vscode.executeHoverProvider", "h.demo", POSITION)).toEqual([{ contents: [expect.objectContaining({ value: "*here*" }), expect.objectContaining({ value: "\n```js\n1\n```\n" })], range: [{ line: 0, character: 6 }, { line: 0, character: 10 }] }]);
     const where = [{ line: 1, character: 0 }, { line: 1, character: 0 }];
-    expect(await ask("vscode.executeDefinitionProvider", "h.demo", POSITION)).toEqual([expect.objectContaining({ range: where, uri: expect.objectContaining({ path: path("a.demo") }) })]);
+    expect(await ask("vscode.executeDefinitionProvider", "h.demo", POSITION)).toEqual([expect.objectContaining({ range: where, uri: expect.objectContaining({ path: monaco.Uri.file(path("a.demo")).path }) })]);
     expect(await ask("vscode.executeTypeDefinitionProvider", "h.demo", POSITION)).toEqual([expect.objectContaining({ targetSelectionRange: [{ line: 0, character: 6 }, { line: 0, character: 10 }] })]);
     expect(await ask("vscode.executeDeclarationProvider", "h.demo", POSITION)).toEqual([]);
     expect(await ask("vscode.executeImplementationProvider", "h.demo", POSITION)).toEqual([]);
@@ -267,7 +267,7 @@ describe("providers", () => {
 describe("edits", () => {
   it("rename in files that are not open, undone in one step", async () => {
     await writeFiles(folder, { "other.demo": "use beta\n" });
-    const { editor, model, uri } = await show("r.demo");
+    const { editor, model } = await show("r.demo");
     await provide(
       `l.registerRenameProvider("demo", {
          prepareRename: (d, p) => { const range = d.getWordRangeAtPosition(p); if (d.getText(range) === "alpha") throw new Error("Not this one."); return range; },
@@ -286,7 +286,7 @@ describe("edits", () => {
     world.answers.push("Undo in 2 Files");
     await model.undo();
     expect(model.getValue()).toBe(TEXT);
-    expect(textFiles.byUri(uri.with({ path: path("other.demo") }).toString())!.model.getValue()).toBe("use beta\n");
+    expect(textFiles.get(path("other.demo"))!.model.getValue()).toBe("use beta\n");
     await textFiles.saveAll();
   });
 

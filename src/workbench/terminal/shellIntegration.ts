@@ -5,6 +5,7 @@
 
 import { signal, type ReadonlySignal } from "@preact/signals";
 import { Emitter } from "../../base/event";
+import { spelled } from "../../base/paths";
 
 /** One mark: its letter, and what comes after it. */
 export interface Mark {
@@ -126,7 +127,7 @@ export class ShellIntegration {
         break;
       case "P": {
         const [, name, value] = /^(\w+)=([^]*)$/.exec(values.join(";")) ?? [];
-        if (name === "Cwd" && value) this.folder.value = value;
+        if (name === "Cwd" && value) this.folder.value = spelled(value);
         break;
       }
     }

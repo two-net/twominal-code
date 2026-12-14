@@ -3,12 +3,13 @@
 // Sign-ins and links to the app (SRS EXT-6) with the real extension host:
 // one extension signs in to a service, others ask for its sessions.
 
-import { mkdtemp, readFile, realpath, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { removeFolder, temporaryFolder } from "../../../temporary.node";
 import { installedIn, RUNNER, startTestWindow, world, type TestWindow } from "./testWindow.node";
 import { makeExtension, writeFiles } from "../../../extension-host/node/testFiles.node";
+import { monaco } from "../../../editor-core/monaco";
 import { launchHost } from "../../../extension-host/node/testHost.node";
 import { services, wishes } from "../../accounts/accounts";
 import { startAccounts } from "../../accounts/accountsContribution";
@@ -68,7 +69,7 @@ const SERVICE = `
   };`;
 
 beforeAll(async () => {
-  home = await realpath(await mkdtemp(join(tmpdir(), "twominal-accounts-")));
+  home = await temporaryFolder("accounts");
   folder = join(home, "work");
   await writeFiles(folder, { "a b.txt": "one\ntwo\n" });
   const extensions = join(home, "extensions");
@@ -87,7 +88,7 @@ beforeAll(async () => {
 }, 60_000);
 afterAll(async () => {
   await opened?.dispose();
-  await rm(home, { recursive: true, force: true });
+  await removeFolder(home);
 });
 beforeEach(async () => {
   world.answers = [];
@@ -208,7 +209,7 @@ describe("a link to the app", () => {
 
   it("opens a file at a place", async () => {
     world.answers = ["Cancel", "Open"];
-    const link = `twominal-code://file${join(folder, "a%20b.txt")}:2:1`;
+    const link = `twominal-code://file${monaco.Uri.file(folder).path}/a%20b.txt:2:1`;
     await openLink(link);
     expect(editors.activeInput).toBeUndefined();
     await openLink(link);

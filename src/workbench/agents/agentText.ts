@@ -107,7 +107,7 @@ export function splitCommandLine(line: string): string[] {
 
 /** The file a link names, as in `src/a.ts`, `a.ts:12:3`, `a.ts#L12` or `file:///x`. */
 export function fileOfLink(href: string): { path: string; line?: number } | undefined {
-  let path = href.replace(/^file:\/\//i, "");
+  let path = href.replace(/^file:\/\/(\/(?=[a-z](:|%3a)))?/i, "");
   try {
     path = decodeURIComponent(path);
   } catch {

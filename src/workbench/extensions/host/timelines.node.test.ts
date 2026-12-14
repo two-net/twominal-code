@@ -2,10 +2,9 @@
 // @vitest-environment-options { "settings": { "navigator": { "userAgent": "Mozilla/5.0 (X11; Linux x86_64) Chrome/140.0.0.0" } } }
 // Timelines of extensions, in the Timeline view.
 
-import { mkdtemp, realpath, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { removeFolder, temporaryFolder } from "../../../temporary.node";
 import { makeExtension, writeFiles } from "../../../extension-host/node/testFiles.node";
 import { launchHost } from "../../../extension-host/node/testHost.node";
 import { executeCommand } from "../../commands";
@@ -34,7 +33,7 @@ const menuOn = async (name: string) => {
 };
 
 beforeAll(async () => {
-  home = await realpath(await mkdtemp(join(tmpdir(), "twominal-timelines-")));
+  home = await temporaryFolder("timelines");
   folder = join(home, "work");
   await writeFiles(folder, { "a.txt": "a\n", "b.txt": "b\n", "sub/c.txt": "c\n" });
   // It starts when the view is seen, so the view has to be there before anybody has anything to show.
@@ -60,7 +59,7 @@ beforeAll(async () => {
 }, 60_000);
 afterAll(async () => {
   await opened.dispose();
-  await rm(home, { recursive: true, force: true });
+  await removeFolder(home);
 });
 
 describe("timelines of extensions", () => {

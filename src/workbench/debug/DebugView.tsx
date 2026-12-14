@@ -16,6 +16,7 @@ import { registerAppPane } from "../views/paneRegistry";
 import { Panes, Welcomes, type OwnPane } from "../views/Panes";
 import { showContextMenu, type ContextMenuItem } from "../ui/contextMenu";
 import { Codicon } from "../ui/labels";
+import { shown } from "../ui/paths";
 import { moveBetweenRows } from "../ui/rowKeys";
 import { relativeLabel, workspaceFolders } from "../workspace";
 import { describePlace, isCell } from "./cellBreakpoints";
@@ -518,7 +519,7 @@ function FrameRow({ session, thread, frame, depth }: { session: DebugSession; th
       aria-selected={focused}
       aria-label={[frame.name, placeOfFrame(frame), thread.frames.value[0] === frame && t("where it is paused"), !hasSource && t("without source")].filter(Boolean).join(", ")}
       style={{ paddingLeft: `${depth * 12 + 4}px` }}
-      title={source?.path ? `${frame.name} — ${source.path}:${frame.line}` : frame.name}
+      title={source?.path ? `${frame.name} — ${shown(source.path)}:${frame.line}` : frame.name}
       onClick={() => open(true)}
       onDblClick={() => open(false)}
       onKeyDown={(e) => {
@@ -758,7 +759,7 @@ function BreakpointsView() {
               aria-checked={b.enabled}
               aria-label={spokenBreakpoint(b, [name, dir, t("line {0}", s?.line ?? b.line)].filter(Boolean).join(", "), s, activated)}
               tabIndex={0}
-              title={[isCell(b.path) ? name : b.path, b.condition && t("Condition: {0}", b.condition), b.hitCondition && t("Hit Count: {0}", b.hitCondition), b.logMessage && t("Log Message: {0}", b.logMessage), s && !s.verified && (s.message ?? t("Unverified Breakpoint"))].filter(Boolean).join("\n")}
+              title={[isCell(b.path) ? name : shown(b.path), b.condition && t("Condition: {0}", b.condition), b.hitCondition && t("Hit Count: {0}", b.hitCondition), b.logMessage && t("Log Message: {0}", b.logMessage), s && !s.verified && (s.message ?? t("Unverified Breakpoint"))].filter(Boolean).join("\n")}
               onClick={() => openBreakpoint(b, true)}
               onDblClick={() => openBreakpoint(b, false)}
               onKeyDown={(e) => {

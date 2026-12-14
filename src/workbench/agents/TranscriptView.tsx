@@ -14,6 +14,7 @@ import { PERMISSION_MODES } from "../../agent-host/permissions";
 import { asksFor } from "../../agent-host/extensionTools";
 import { t, tParts } from "../../base/l10n";
 import { Codicon } from "../ui/labels";
+import { shown } from "../ui/paths";
 import { fileOfLink, senderText } from "./agentText";
 import { openLink, openPath } from "./agentsService";
 import { DiffPreview, ExactText, Markdown, ToolTitle } from "./parts";
@@ -390,7 +391,7 @@ function Resource({ part, thread }: { part: ContentPart & { type: "resource" }; 
     const lines = /#L(\d+)-L(\d+)$/.exec(part.uri);
     const place = lines ? (lines[1] === lines[2] ? `:${lines[1]}` : `:${lines[1]}–${lines[2]}`) : "";
     return (
-      <button class="link-button" title={file.path} onClick={() => void openLink(part.uri, thread)}>
+      <button class="link-button" title={shown(file.path)} onClick={() => void openLink(part.uri, thread)}>
         <Codicon name={lines ? "selection" : "file"} />
         <ExactText text={`${thread.shortPath(file.path)}${place}`} />
       </button>
@@ -457,7 +458,7 @@ function ToolView({ item, entry, thread }: { item: Item; entry: ToolEntry; threa
       {call.locations.length > 0 && (
         <div class="agent-locations">
           {call.locations.slice(0, 8).map(({ path, line }) => (
-            <button key={`${path}:${line}`} class="link-button agent-path" title={path} onClick={() => void openPath(path, line)}>
+            <button key={`${path}:${line}`} class="link-button agent-path" title={shown(path)} onClick={() => void openPath(path, line)}>
               <ExactText text={`${thread.shortPath(path)}${line === undefined ? "" : `:${line}`}`} />
             </button>
           ))}

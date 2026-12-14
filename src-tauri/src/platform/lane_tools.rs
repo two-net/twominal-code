@@ -24,6 +24,7 @@ use tauri::{AppHandle, Manager, Runtime, State, WebviewWindow};
 
 use super::child;
 use super::error::{Error, Result};
+use super::paths::spelled;
 
 /// Makes the binary a relay instead of the app.
 pub const RELAY_ARG: &str = "--lane-tools";
@@ -227,6 +228,7 @@ pub async fn lane_tools_open<R: Runtime>(
 ) -> Result<RelayLaunch> {
     // Of an AppImage this is the image: what is in it has no libraries outside of it.
     let binary = tauri::process::current_binary(&app.env())
+        .map(spelled)
         .map_err(|e| Error::new("EIO", format!("cannot find this program: {e}")))?;
     let on_event: OnEvent = Arc::new(move |event| {
         let _ = events.send(event);

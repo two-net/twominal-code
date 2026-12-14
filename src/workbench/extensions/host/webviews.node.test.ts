@@ -4,12 +4,12 @@
 // extension host. Nothing loads the pages here: the test says what they say.
 // What runs inside of them has tests of its own (webviews/prelude.test.ts).
 
-import { mkdtemp, realpath, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { removeFolder, temporaryFolder } from "../../../temporary.node";
 import { installedIn, RUNNER, startTestWindow, world, type TestWindow } from "./testWindow.node";
 import { makeExtension, writeFiles } from "../../../extension-host/node/testFiles.node";
+import { monaco } from "../../../editor-core/monaco";
 import { launchHost } from "../../../extension-host/node/testHost.node";
 import { closeEntries } from "../../editor/editorActions";
 import { editors, inputName } from "../../editor/editors";
@@ -66,7 +66,7 @@ const panel = (options = "{}", html = "<p>one</p>", show = "vscode.ViewColumn.On
 
 beforeAll(async () => {
   registerViewContainer({ id: "workbench.view.explorer", title: "Explorer", icon: "files", order: 0, render: () => null });
-  home = await realpath(await mkdtemp(join(tmpdir(), "twominal-webviews-")));
+  home = await temporaryFolder("webviews");
   folder = join(home, "project");
   await writeFiles(folder, { "a.txt": "a", "b.txt": "b" });
   const manifest = {
@@ -97,7 +97,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await opened?.dispose();
-  await rm(home, { recursive: true, force: true });
+  await removeFolder(home);
 });
 
 beforeEach(async () => {
@@ -182,7 +182,7 @@ describe("a page in an editor", () => {
     one.say({ type: "link", href: "command:run?%5B%22seen.push(1)%22%5D" });
     one.say({ type: "link", href: "command:box.linked?%5B1%2C%22a%22%5D" });
     one.say({ type: "link", href: "https://example.org/?q=%20" });
-    one.say({ type: "link", href: `http://127.0.0.1:4000/${one.token}/file${folder}/b.txt` });
+    one.say({ type: "link", href: `http://127.0.0.1:4000/${one.token}/file${monaco.Uri.file(folder).path}/b.txt` });
     await vi.waitFor(() => expect(world.opened).toContain("https://example.org/?q=%20"));
     await vi.waitFor(() => expect(tabs()[0]).toContain("b.txt"), settled);
     expect((await seen()).filter(Array.isArray)).toContainEqual([1, "a"]);

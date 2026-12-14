@@ -124,7 +124,8 @@ Object.assign(world.handlers, {
   find_files: ({ args }: { args: { root: string; include: string; options: { excludes: { pattern: string }[] }; limit?: number } }) => {
     const { root, include, options, limit } = args;
     const matches = (pattern: string, path: string) => matchGlob(pattern, path) || path.split("/").some((_, i, parts) => matchGlob(pattern, parts.slice(0, i).join("/")));
-    return filesIn(root).filter((path) => matchGlob(include, relative(root, path)) && !options.excludes.some(({ pattern }) => matches(pattern, relative(root, path)))).slice(0, limit ?? undefined);
+    const inside = (path: string) => relative(root, path).replaceAll("\\", "/");
+    return filesIn(root).filter((path) => matchGlob(include, inside(path)) && !options.excludes.some(({ pattern }) => matches(pattern, inside(path)))).slice(0, limit ?? undefined);
   },
   recent_list: () => [],
   // Good enough for Western texts.
@@ -194,7 +195,7 @@ export async function startTestWindow({ home, folder, extensions, settings = {},
   });
 
   const { setOS } = await import("../../../base/os");
-  setOS(process.platform === "darwin" ? "macos" : "linux");
+  setOS({ darwin: "macos", win32: "windows" }[process.platform as string] ?? "linux");
   const { setProduct } = await import("../../product");
   setProduct({ label: "main", productName: "Twominal Code", version: "0.0.0", paths: { homeDir: home, userDir: join(home, "user"), dataDir: join(home, "data"), logDir: join(home, "logs") }, target: { kind: "folder", path: folder }, workspaceId: "w1", safeMode: false } as never);
   const { startServices } = await import("../../services");

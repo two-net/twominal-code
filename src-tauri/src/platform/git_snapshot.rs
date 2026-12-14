@@ -446,8 +446,15 @@ mod tests {
         // The objects are then under a path with the separator of path lists in it.
         let place = tempfile::tempdir().unwrap();
         let clone = place.path().join(if cfg!(windows) { "a;b" } else { "a:b" });
-        g.run(&["clone", "-q", ".", clone.to_str().unwrap()])
-            .unwrap();
+        g.run(&[
+            "clone",
+            "-q",
+            "-c",
+            "core.autocrlf=false",
+            ".",
+            clone.to_str().unwrap(),
+        ])
+        .unwrap();
         let tree = place.path().join("tree");
         let g = Git {
             git: &git,

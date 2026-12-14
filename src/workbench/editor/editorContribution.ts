@@ -20,6 +20,7 @@ import { resourceContext } from "../resourceContext";
 import { notifications } from "../notifications/notifications";
 import { editorAreaContent } from "../layout/Workbench";
 import { h } from "preact";
+import { shown } from "../ui/paths";
 import { workspaceName, workspaceRelative } from "../workspace";
 import { EditorArea } from "./EditorArea";
 import { autoSaveOn } from "./documents";
@@ -177,15 +178,15 @@ function registerEditorCommands(): void {
   });
   cmd("workbench.action.files.copyPathOfActiveFile", t("Copy Path of Active File"), t("File"), async () => {
     const path = activePath();
-    if (path) await writeText(path);
+    if (path) await writeText(shown(path));
   });
   cmd("copyFilePath", t("Copy Path"), t("File"), async (arg?: unknown) => {
     const paths = pathsOf(arg);
-    if (paths.length) await writeText(paths.join("\n"));
+    if (paths.length) await writeText(paths.map(shown).join("\n"));
   });
   cmd("copyRelativeFilePath", t("Copy Relative Path"), t("File"), async (arg?: unknown) => {
     const paths = pathsOf(arg);
-    if (paths.length) await writeText(paths.map((path) => workspaceRelative(path) ?? path).join("\n"));
+    if (paths.length) await writeText(paths.map((path) => workspaceRelative(path) ?? shown(path)).join("\n"));
   });
   const revealTitle = isMac() ? t("Reveal in Finder") : isWindows() ? t("Reveal in File Explorer") : t("Open Containing Folder");
   cmd("revealFileInOS", revealTitle, t("File"), async (arg?: unknown) => {

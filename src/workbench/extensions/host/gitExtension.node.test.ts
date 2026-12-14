@@ -6,10 +6,9 @@
 
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { mkdtemp, realpath, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { removeFolder, temporaryFolder } from "../../../temporary.node";
 import { installedIn, RUNNER, startTestWindow, world, type TestWindow } from "./testWindow.node";
 import { makeExtension, writeFiles } from "../../../extension-host/node/testFiles.node";
 import { launchHost } from "../../../extension-host/node/testHost.node";
@@ -33,7 +32,7 @@ const run = <T>(body: string, args?: unknown) =>
 
 describe.skipIf(!NAMES.every((name) => existsSync(join(ROOT, name))))("the API of the Git extension", () => {
   beforeAll(async () => {
-    home = await realpath(await mkdtemp(join(tmpdir(), "twominal-git-")));
+    home = await temporaryFolder("git");
     folder = join(home, "work");
     await writeFiles(folder, { "a.txt": "one\n", "b.txt": "b\n" });
     git("init", "--quiet", "--initial-branch=trunk");
@@ -53,7 +52,7 @@ describe.skipIf(!NAMES.every((name) => existsSync(join(ROOT, name))))("the API o
   }, 60_000);
   afterAll(async () => {
     await opened.dispose();
-    await rm(home, { recursive: true, force: true });
+    await removeFolder(home);
   });
 
   it("knows the repository and its changes", async () => {

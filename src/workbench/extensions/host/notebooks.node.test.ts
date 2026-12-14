@@ -2,10 +2,10 @@
 // @vitest-environment-options { "settings": { "navigator": { "userAgent": "Mozilla/5.0 (X11; Linux x86_64) Chrome/140.0.0.0" } } }
 // Notebooks (SRS EXT-15) with the real extension host and the real disk.
 
-import { mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { removeFolder, temporaryFolder } from "../../../temporary.node";
 import { installedIn, RUNNER, startTestWindow, world, type TestWindow } from "./testWindow.node";
 import { makeExtension, writeFiles } from "../../../extension-host/node/testFiles.node";
 import { launchHost } from "../../../extension-host/node/testHost.node";
@@ -85,7 +85,7 @@ const PROGRAM = `${RUNNER}
 const cell = (text: string, more: object = {}) => ({ kind: 2, text, language: "tlang", outputs: [], ...more });
 
 beforeAll(async () => {
-  home = await realpath(await mkdtemp(join(tmpdir(), "twominal-notebooks-")));
+  home = await temporaryFolder("notebooks");
   folder = join(home, "work");
   const file = (...cells: object[]) => JSON.stringify({ cells, metadata: { by: "Ada" } });
   await writeFiles(folder, {
@@ -113,7 +113,7 @@ beforeAll(async () => {
 }, 60_000);
 afterAll(async () => {
   await opened.dispose();
-  await rm(home, { recursive: true, force: true });
+  await removeFolder(home);
 });
 beforeEach(async () => void (await seen()));
 

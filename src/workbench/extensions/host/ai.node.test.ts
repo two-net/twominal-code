@@ -3,11 +3,11 @@
 // Extensions and AI (SRS EXT-15) with the real extension host and a real
 // agent process: language models, tools, tool servers and participants.
 
-import { mkdtemp, readFile, realpath, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { h, render } from "preact";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { removeFolder, temporaryFolder } from "../../../temporary.node";
 import { installedIn, RUNNER, startTestWindow, world, type TestWindow } from "./testWindow.node";
 import { ipc, openLaneTokens } from "../../../agent-host/testing/platform.node";
 import { textFiles } from "../../../editor-core/textFiles";
@@ -114,7 +114,7 @@ const PARTICIPANT = `
 const tool = (name: string, more: object = {}) => ({ name, displayName: `Toy ${name.slice(4)}`, modelDescription: `Does ${name}`, inputSchema: { type: "object", properties: { of: { type: "string" } } }, tags: ["toy"], ...more });
 
 beforeAll(async () => {
-  home = await realpath(await mkdtemp(join(tmpdir(), "twominal-ai-")));
+  home = await temporaryFolder("ai");
   folder = join(home, "work");
   await writeFiles(folder, { "a.txt": "one\ntwo\n" });
   type Channel = { onmessage(event: unknown): void };
@@ -169,7 +169,7 @@ beforeAll(async () => {
 afterAll(async () => {
   await agentHost().stop();
   await opened?.dispose();
-  await rm(home, { recursive: true, force: true });
+  await removeFolder(home);
 });
 beforeEach(() => {
   asked();
@@ -284,7 +284,9 @@ describe("tools", () => {
 
     const { servers, skipped } = await extensionServers(folder, ["Toy-Server"]);
     expect(servers).toEqual([
-      { type: "stdio", name: "Toy-Server-2", command: "/bin/sh", args: ["-c", 'cd "$0" && exec "$@"', "/some/where", "toy", "--mcp", "--resolved"], env: { A: "1", B: "2" } },
+      process.platform === "win32"
+        ? { type: "stdio", name: "Toy-Server-2", command: "cmd.exe", args: ["/d", "/c", "%TWOMINAL_CMD_LINE%"], env: { A: "1", B: "2", TWOMINAL_CMD_LINE: "cd /d \\some\\where && toy --mcp --resolved" } }
+        : { type: "stdio", name: "Toy-Server-2", command: "/bin/sh", args: ["-c", 'cd "$0" && exec "$@"', "/some/where", "toy", "--mcp", "--resolved"], env: { A: "1", B: "2" } },
       { type: "http", name: "Toy-Server-3", url: "https://example.com/mcp", headers: { X: "y" } },
     ]);
     expect(skipped).toEqual([]);

@@ -7,6 +7,7 @@ import { useState } from "preact/hooks";
 import type { AgentSession } from "../../../agent-host/session";
 import { plural, t } from "../../../base/l10n";
 import { Codicon } from "../../ui/labels";
+import { shown } from "../../ui/paths";
 import { openPath } from "../agentsService";
 import { ExactText } from "../parts";
 import { Counts } from "./ReviewPage";
@@ -69,7 +70,7 @@ export function TurnChangesView({ turn, thread }: { turn: string; thread: AgentS
         <ul class="agent-turn-files" role="list">
           {changes.files.slice(0, SHOWN_FILES).map((file) => (
             <li key={file.path}>
-              <button class="link-button agent-path" title={file.path} onClick={() => void openPath(file.path)}>
+              <button class="link-button agent-path" title={shown(file.path)} onClick={() => void openPath(file.path)}>
                 <ExactText text={thread.shortPath(file.path)} />
               </button>
               {!file.opaque && <Counts {...countTurnFile(file)} />}

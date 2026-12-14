@@ -15,6 +15,7 @@ use tauri::{Emitter, Runtime, WebviewWindow};
 use super::env;
 use super::error::{Error, Result};
 use super::fs::blocking;
+use super::paths::canonical;
 
 /// Paths per command line, well under any OS limit.
 const PATHS_PER_RUN: usize = 200;
@@ -411,8 +412,8 @@ fn root_for(git: &Git, path: &Path) -> Result<Option<String>> {
         return Ok(None);
     };
     let top = PathBuf::from(out.trim());
-    let real = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
-    let top_real = std::fs::canonicalize(&top).unwrap_or(top.clone());
+    let real = canonical(path).unwrap_or_else(|_| path.to_path_buf());
+    let top_real = canonical(&top).unwrap_or(top.clone());
     let root = match real.strip_prefix(&top_real) {
         Ok(rel) => path
             .ancestors()
@@ -709,6 +710,7 @@ pub(super) mod testing {
             ("user.email", "test@example.com"),
             ("commit.gpgsign", "false"),
             ("core.hooksPath", "/dev/null"),
+            ("core.autocrlf", "false"),
         ] {
             g.run(&["config", key, value]).unwrap();
         }

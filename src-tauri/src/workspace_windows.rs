@@ -25,7 +25,7 @@ use tauri::{
 
 use crate::appearance;
 use crate::launch::SafeMode;
-use crate::platform::paths::AppPaths;
+use crate::platform::paths::{self, AppPaths};
 use crate::platform::session::{self, WorkspaceIds};
 use crate::platform::state::{Recent, RecentKind, StateStore, WindowBounds, WindowSession};
 use crate::quit::Quit;
@@ -438,6 +438,7 @@ pub fn set_window_folder<R: Runtime>(
     path: Option<PathBuf>,
     migrate: Option<bool>,
 ) -> Result<FolderSwitch, String> {
+    let path = path.map(paths::spelled);
     let registry = app.state::<WindowRegistry>();
     let label = window.label().to_owned();
     let key = path.as_deref().map(canonical);
@@ -493,10 +494,10 @@ pub fn open<R: Runtime>(app: &AppHandle<R>, paths: Vec<PathBuf>) -> tauri::Resul
     if paths.is_empty() {
         return focus_or_open_empty(app);
     }
+    let paths = paths.into_iter().map(paths::spelled);
     // Folders and workspaces first, so files can land in their windows.
-    let (folders, files): (Vec<_>, Vec<_>) = paths
-        .into_iter()
-        .partition(|p| p.is_dir() || is_workspace_file(p));
+    let (folders, files): (Vec<_>, Vec<_>) =
+        paths.partition(|p| p.is_dir() || is_workspace_file(p));
     for path in folders.into_iter().chain(files) {
         open_path(app, path)?;
     }
@@ -806,7 +807,12 @@ fn build_window<R: Runtime>(
         .min_inner_size(640.0, 400.0)
         // Tauri's handler takes every drag on macOS, so the page never saw a
         // tab or explorer drag. The workbench's own HTML5 drag and drop needs it off.
-        .disable_drag_drop_handler();
+        .disable_drag_drop_handler()
+        // F5, Ctrl+P and such belong to the workbench, not to WebView2.
+        .browser_accelerator_keys(false)
+        // A web view loads a file that is dropped on it in place of the
+        // workbench. The page refuses that, and this holds if it fails to.
+        .on_navigation(|url| url.scheme() != "file");
     if let Some(bounds) = frame.bounds {
         builder = builder.inner_size(bounds.width.max(640.0), bounds.height.max(400.0));
         // A frame no longer on screen keeps its size but not its place.
@@ -864,7 +870,7 @@ fn target_for<R: Runtime>(app: &AppHandle<R>, path: &Path) -> Target {
 pub const UNTITLED_WORKSPACES: &str = "Workspaces";
 
 fn canonical(path: &Path) -> PathBuf {
-    std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
+    paths::canonical(path).unwrap_or_else(|_| paths::as_on_disk(path))
 }
 
 fn describe(path: &Path) -> Target {

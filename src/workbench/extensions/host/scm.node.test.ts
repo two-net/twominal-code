@@ -3,10 +3,9 @@
 // Source control of extensions (SRS EXT-6) with the real extension host,
 // beside a Git that is made up.
 
-import { mkdtemp, realpath, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { removeFolder, temporaryFolder } from "../../../temporary.node";
 import { installedIn, RUNNER, startTestWindow, world, type TestWindow } from "./testWindow.node";
 import { makeExtension, writeFiles } from "../../../extension-host/node/testFiles.node";
 import { launchHost } from "../../../extension-host/node/testHost.node";
@@ -14,6 +13,7 @@ import { executeCommand } from "../../commands";
 import { contextKeyService } from "../../services";
 import { editors, inputName } from "../../editor/editors";
 import { statusbarItems } from "../../statusbar/statusbar";
+import { shown } from "../../ui/paths";
 import { viewContainers } from "../../views/views";
 
 let home: string;
@@ -45,7 +45,7 @@ const PROGRAM = `${RUNNER}
   };`;
 
 beforeAll(async () => {
-  home = await realpath(await mkdtemp(join(tmpdir(), "twominal-scm-")));
+  home = await temporaryFolder("scm");
   folder = join(home, "work");
   await writeFiles(folder, { "a.txt": "one\ntwo\nthree\n", "sub/b.txt": "b\n" });
   const item = (command: string, group: string, when = "scmProvider == toy") => ({ command: `toy.${command}`, group, when });
@@ -75,7 +75,7 @@ beforeAll(async () => {
 }, 60_000);
 afterAll(async () => {
   await opened?.dispose();
-  await rm(home, { recursive: true, force: true });
+  await removeFolder(home);
 });
 
 describe("source control of an extension", () => {
@@ -97,7 +97,7 @@ describe("source control of an extension", () => {
     await vi.waitFor(() => expect(texts(".scm-group-title")).toEqual(["Work", "Empty"]), settled);
     await vi.waitFor(() => expect(texts(".scm-name")).toEqual(["a.txt", "b.txt"]), settled);
     const [a, b] = [row("a.txt"), row("b.txt")];
-    expect(a.title).toBe(`${path("a.txt")} • Edited`);
+    expect(a.title).toBe(`${shown(path("a.txt"))} • Edited`);
     expect(a.querySelector(".scm-name")!.className).toContain("deleted");
     expect(a.querySelector(".scm-letter")!.className).toContain("codicon-edit");
     expect(b.className).toContain("faded");

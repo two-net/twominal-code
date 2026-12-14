@@ -52,13 +52,14 @@ pub fn pick_files_or_folders<R: Runtime>(
     app: &AppHandle<R>,
     done: impl FnOnce(Vec<PathBuf>) + Send + 'static,
 ) -> tauri::Result<()> {
+    use crate::platform::paths::as_on_disk;
     use tauri_plugin_dialog::DialogExt;
     app.dialog().file().pick_files(move |files| {
         done(
             files
                 .unwrap_or_default()
                 .into_iter()
-                .filter_map(|f| f.into_path().ok())
+                .filter_map(|f| Some(as_on_disk(&f.into_path().ok()?)))
                 .collect(),
         )
     });

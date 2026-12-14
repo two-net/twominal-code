@@ -7,7 +7,7 @@ import type { ComponentChildren } from "preact";
 import { monaco } from "../../editor-core/monaco";
 import { textFiles } from "../../editor-core/textFiles";
 import { BinaryFileError, type TextFile } from "../../editor-core/textFile";
-import { basename, extname } from "../../base/paths";
+import { basename, extname, samePath } from "../../base/paths";
 import { stat } from "../../platform/ipc";
 import {
   evenSizes,
@@ -122,6 +122,12 @@ export function inputPath(input: EditorInput): string | undefined {
     default:
       return input.path;
   }
+}
+
+/** Whether an editor shows the file at `path`. */
+function isAt(input: EditorInput, path: string): boolean {
+  const own = inputPath(input);
+  return own !== undefined && samePath(own, path);
 }
 
 /** The address of what it is about. */
@@ -413,7 +419,7 @@ class Editors {
   }
 
   private findInGroup(group: EditorGroup, path: string, type?: string): EditorEntry | undefined {
-    const found = group.editors.value.filter((e) => e.input.kind !== "diff" && inputPath(e.input) === path && (type === undefined || typeOf(e.input) === type));
+    const found = group.editors.value.filter((e) => e.input.kind !== "diff" && isAt(e.input, path) && (type === undefined || typeOf(e.input) === type));
     return found.find((e) => e === group.active.value) ?? found[0];
   }
 
@@ -814,7 +820,7 @@ class Editors {
     const result: { group: EditorGroup; entry: EditorEntry }[] = [];
     for (const group of this.groups.value) {
       for (const entry of group.editors.value) {
-        if (inputPath(entry.input) === path) result.push({ group, entry });
+        if (isAt(entry.input, path)) result.push({ group, entry });
       }
     }
     return result;

@@ -4,7 +4,7 @@
 
 import { computed, signal } from "@preact/signals";
 import { Emitter, type Disposable } from "../base/event";
-import { isEqualOrParent, join, relative } from "../base/paths";
+import { isEqualOrParent, join, relative, samePath } from "../base/paths";
 import { isPlatformError, type FileChange } from "../platform/ipc";
 import { onDidChangeLanguages } from "./languages";
 import { monaco } from "./monaco";
@@ -47,7 +47,7 @@ class TextFiles {
 
   /** The open file at `path`, if any. */
   get(path: string): TextFile | undefined {
-    return this.files.value.find((f) => f.path === path);
+    return this.files.value.find((f) => f.path !== undefined && samePath(f.path, path));
   }
 
   byUri(uri: string): TextFile | undefined {

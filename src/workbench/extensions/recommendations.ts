@@ -4,7 +4,7 @@
 import { effect, signal } from "@preact/signals";
 import { parse } from "jsonc-parser";
 import { t } from "../../base/l10n";
-import { join } from "../../base/paths";
+import { endsIn, join } from "../../base/paths";
 import { writeFileThroughEditor } from "../../editor-core/workspaceEdit";
 import { extensionKey, isExtensionId } from "../../extension-host/manifest/manifest";
 import { errorMessage, readTextFile } from "../../platform/ipc";
@@ -79,7 +79,7 @@ export async function configureRecommendations(): Promise<void> {
 
 export function watchRecommendations(): void {
   onDidFilesChange((changes) => {
-    if (changes.some((c) => c.path.endsWith("/.vscode/extensions.json") || c.path.endsWith("/.vscode"))) void refreshRecommendations();
+    if (changes.some((c) => endsIn(c.path, ".vscode/extensions.json") || endsIn(c.path, ".vscode"))) void refreshRecommendations();
   });
   // Folders added or removed, or the workspace file's "extensions" changed.
   effect(() => {

@@ -28,10 +28,13 @@ async function start(commands: string, options: Options = {}, manifest: Record<s
 }
 const run = (id: string, ...args: unknown[]) => host.rpc.remote.commands.run(id, args);
 
-const file = Uri.file("/w/a.ts");
+// Windows has no folder without a drive.
+const ROOT = process.platform === "win32" ? "c:" : "";
+const native = (path: string) => Uri.file(`${ROOT}${path}`).fsPath;
+const file = Uri.file(`${ROOT}/w/a.ts`);
 const document = (more: Partial<DocumentData> = {}): DocumentData => ({ uri: file, language: "typescript", version: 1, eol: "\n", lines: ["let one = 1;", "  two", ""], dirty: false, encoding: "utf8", ...more });
 const editor = (more: Partial<EditorData> = {}): EditorData => ({ id: "e1", uri: file, selections: [[0, 4, 0, 7]], visibleRanges: [[0, 0, 2, 0]], options: { tabSize: 2, insertSpaces: true, cursorStyle: 1, lineNumbers: 1 }, column: 1, ...more });
-const folder = { uri: Uri.file("/w"), name: "w" };
+const folder = { uri: Uri.file(`${ROOT}/w`), name: "w" };
 
 describe("documents", () => {
   it("are there when an extension starts, can be read, and follow what is typed", async () => {
@@ -49,7 +52,7 @@ describe("documents", () => {
       { open: (window) => window.documents.onOpened(document()) },
     );
     const found = JSON.parse(JSON.stringify(await run("read"))) as Record<string, unknown>;
-    expect(found).toMatchObject({ name: "/w/a.ts", language: "typescript", lines: 3, text: "let one = 1;\n  two\n", part: "= 1;\n  t", offset: 15, none: true, blank: 2 });
+    expect(found).toMatchObject({ name: native("/w/a.ts"), language: "typescript", lines: 3, text: "let one = 1;\n  two\n", part: "= 1;\n  t", offset: 15, none: true, blank: 2 });
     expect(found.position).toEqual({ line: 1, character: 2 });
     expect(found.beyond).toEqual({ line: 2, character: 0 });
     expect(found.inLineEnd).toEqual({ line: 1, character: 0 });
@@ -139,13 +142,13 @@ describe("editors", () => {
         },
       },
     );
-    expect(await run("active")).toEqual(["/w/a.ts", 7, 1, 2]);
+    expect(await run("active")).toEqual([file.path, 7, 1, 2]);
     await run("follow");
     const { editors } = host.rpc.remote;
     editors.onSelections("e1", [[1, 1, 1, 1]], 2);
     editors.onEditors([], undefined);
     editors.onEditors([editor()], "e1");
-    expect(await run("seen")).toEqual([["selection", 1, 2], ["active", undefined], ["active", "/w/a.ts"]]);
+    expect(await run("seen")).toEqual([["selection", 1, 2], ["active", undefined], ["active", file.path]]);
     expect(await run("edit")).toBe(true);
     expect(calls.pop()).toEqual(["edit", "e1", 1, [{ range: [0, 0, 0, 3], text: "var", forceMoveMarkers: false }, { range: [2, 0, 2, 0], text: "end", forceMoveMarkers: true }], { undoStopBefore: true, undoStopAfter: true }]);
     expect(await run("overlap")).toContain("Overlapping");
@@ -396,17 +399,17 @@ describe("files", () => {
   it("tells watchers of what matches, and asks before files are renamed", async () => {
     const watched: unknown[] = [];
     await start(
-      `watch: () => { for (const glob of ["**/*.ts", new vscode.RelativePattern("/w/sub", "*.js"), new vscode.RelativePattern("/other", "**/*")]) { const w = workspace.createFileSystemWatcher(glob, false, true); w.onDidCreate((uri) => seen.push(["created", uri.path])); w.onDidChange(() => seen.push("no")); w.onDidDelete((uri) => seen.push(["deleted", uri.path])); } },
+      `watch: () => { for (const glob of ["**/*.ts", new vscode.RelativePattern("${ROOT}/w/sub", "*.js"), new vscode.RelativePattern("${ROOT}/other", "**/*")]) { const w = workspace.createFileSystemWatcher(glob, false, true); w.onDidCreate((uri) => seen.push(["created", uri.path])); w.onDidChange(() => seen.push("no")); w.onDidDelete((uri) => seen.push(["deleted", uri.path])); } },
       rename: () => { workspace.onWillRenameFiles((e) => { const edit = new vscode.WorkspaceEdit(); edit.insert(e.files[0].newUri, new Position(0, 0), e.files[0].oldUri.path); e.waitUntil(Promise.resolve(edit)); }); },`,
       { init: { workspace: { folders: [folder], trusted: true } }, services: { files: { onWatch: (...args) => void watched.push(args) } } },
     );
     await run("watch");
-    expect(watched).toEqual([[expect.any(Number), "/other", true]]);
+    expect(watched).toEqual([[expect.any(Number), native("/other"), true]]);
     const { files } = host.rpc.remote;
-    files.onChanged([{ type: 2, uri: file }, { type: 1, uri: file }, { type: 3, uri: Uri.file("/w/sub/b.js") }, { type: 3, uri: Uri.file("/w/sub/deep/b.js") }, { type: 2, uri: Uri.file("/elsewhere/c.ts") }, { type: 2, uri: Uri.file("/other/d") }]);
-    expect(await run("seen")).toEqual([["created", "/w/a.ts"], ["deleted", "/w/sub/b.js"], ["created", "/other/d"]]);
+    files.onChanged([{ type: 2, uri: file }, { type: 1, uri: file }, { type: 3, uri: Uri.file(`${ROOT}/w/sub/b.js`) }, { type: 3, uri: Uri.file(`${ROOT}/w/sub/deep/b.js`) }, { type: 2, uri: Uri.file(`${ROOT}/elsewhere/c.ts`) }, { type: 2, uri: Uri.file(`${ROOT}/other/d`) }]);
+    expect(await run("seen")).toEqual([["created", file.path], ["deleted", Uri.file(`${ROOT}/w/sub/b.js`).path], ["created", Uri.file(`${ROOT}/other/d`).path]]);
     await run("rename");
-    expect(await files.willRun("rename", [{ from: file, to: Uri.file("/w/b.ts") }])).toMatchObject([{ kind: "text", range: [0, 0, 0, 0], text: "/w/a.ts" }]);
+    expect(await files.willRun("rename", [{ from: file, to: Uri.file(`${ROOT}/w/b.ts`) }])).toMatchObject([{ kind: "text", range: [0, 0, 0, 0], text: file.path }]);
   });
 });
 
@@ -414,13 +417,13 @@ describe("the workspace and the app", () => {
   it("knows its folders, what is in them, and when they are trusted", async () => {
     const edits: Parameters<WindowServices["documents"]["applyEdit"]>[] = [];
     await start(
-      `folders: () => [workspace.workspaceFolders.map((f) => f.name), workspace.getWorkspaceFolder(Uri.file("/w/sub/x")).name, workspace.getWorkspaceFolder(Uri.file("/no")) === undefined, workspace.asRelativePath("/w/sub/x"), workspace.asRelativePath(Uri.file("/w/y"), false), workspace.asRelativePath("/no/z"), workspace.isTrusted],
+      `folders: () => [workspace.workspaceFolders.map((f) => f.name), workspace.getWorkspaceFolder(Uri.file("${ROOT}/w/sub/x")).name, workspace.getWorkspaceFolder(Uri.file("${ROOT}/no")) === undefined, workspace.asRelativePath("${ROOT}/w/sub/x"), workspace.asRelativePath(Uri.file("${ROOT}/w/y"), false), workspace.asRelativePath("${ROOT}/no/z"), workspace.isTrusted],
       follow: () => { workspace.onDidChangeWorkspaceFolders((e) => seen.push([e.added.map((f) => f.name), e.removed.map((f) => f.name)])); workspace.onDidGrantWorkspaceTrust(() => seen.push(workspace.isTrusted)); },
-      apply: () => { const edit = new vscode.WorkspaceEdit(); edit.createFile(Uri.file("/w/n"), { contents: new Uint8Array([65]) }); edit.replace(Uri.file("/w/n"), new Range(0, 0, 0, 1), "B"); edit.renameFile(Uri.file("/w/n"), Uri.file("/w/m")); return workspace.applyEdit(edit); },
-      update: () => [workspace.updateWorkspaceFolders(0, 5), workspace.updateWorkspaceFolders(0, 0, { uri: Uri.file("/w") })],`,
-      { init: { workspace: { folders: [folder, { uri: Uri.file("/w/sub"), name: "sub" }], trusted: false } }, services: { documents: { applyEdit: async (...args) => (edits.push(args), true) } } },
+      apply: () => { const edit = new vscode.WorkspaceEdit(); edit.createFile(Uri.file("${ROOT}/w/n"), { contents: new Uint8Array([65]) }); edit.replace(Uri.file("${ROOT}/w/n"), new Range(0, 0, 0, 1), "B"); edit.renameFile(Uri.file("${ROOT}/w/n"), Uri.file("${ROOT}/w/m")); return workspace.applyEdit(edit); },
+      update: () => [workspace.updateWorkspaceFolders(0, 5), workspace.updateWorkspaceFolders(0, 0, { uri: Uri.file("${ROOT}/w") })],`,
+      { init: { workspace: { folders: [folder, { uri: Uri.file(`${ROOT}/w/sub`), name: "sub" }], trusted: false } }, services: { documents: { applyEdit: async (...args) => (edits.push(args), true) } } },
     );
-    expect(await run("folders")).toEqual([["w", "sub"], "sub", true, "sub/x", "y", "/no/z", false]);
+    expect(await run("folders")).toEqual([["w", "sub"], "sub", true, "sub/x", "y", `${ROOT}/no/z`, false]);
     await run("follow");
     host.rpc.remote.workspace.onFolders([folder]);
     host.rpc.remote.workspace.onTrusted();

@@ -2,9 +2,10 @@
 // file, add and remove folders (a folder window becomes an untitled
 // workspace), Save Workspace As, and open its configuration file.
 
-import { message, open, save } from "@tauri-apps/plugin-dialog";
+import { message } from "@tauri-apps/plugin-dialog";
 import { t } from "../../base/l10n";
 import { basename, dirname, join } from "../../base/paths";
+import { chooseOne, chooseSeveral, chooseTarget } from "../../platform/dialogs";
 import { deletePath, openPaths, readTextFile, recentAdd, setWindowFolder, writeTextFile } from "../../platform/ipc";
 import { registerCommand } from "../commands";
 import { dialogFolder } from "../editor/editorActions";
@@ -84,7 +85,7 @@ async function pickSaveTarget(): Promise<string | undefined> {
   const current = workspaceFile();
   const name = current && !isUntitledWorkspace() ? basename(current) : `${t("{0} (workspace)", workspaceFolders.peek()[0]?.name ?? t("workspace"))}.${WORKSPACE_EXTENSION}`;
   const folder = current && !isUntitledWorkspace() ? dirname(current) : (dialogFolder() ?? product.paths.homeDir ?? "");
-  const target = await save({ title: t("Save Workspace"), defaultPath: join(folder, name), filters: FILTERS });
+  const target = await chooseTarget({ title: t("Save Workspace"), defaultPath: join(folder, name), filters: FILTERS });
   if (!target) return undefined;
   return target.endsWith(`.${WORKSPACE_EXTENSION}`) ? target : `${target}.${WORKSPACE_EXTENSION}`;
 }
@@ -134,8 +135,8 @@ export function registerWorkspaceCommands(): void {
     title: t("Open Workspace from File..."),
     category: t("File"),
     run: async () => {
-      const file = await open({ multiple: false, directory: false, title: t("Open Workspace from File"), filters: FILTERS, defaultPath: dialogFolder() });
-      if (typeof file === "string") {
+      const file = await chooseOne({ title: t("Open Workspace from File"), filters: FILTERS, defaultPath: dialogFolder() });
+      if (file) {
         const { openTargetHere } = await import("./windowContribution");
         await openTargetHere(file);
       }
@@ -146,9 +147,7 @@ export function registerWorkspaceCommands(): void {
     title: t("Add Folder to Workspace..."),
     category: t("Workspaces"),
     run: async () => {
-      const chosen = await open({ directory: true, multiple: true, title: t("Add Folder to Workspace"), defaultPath: dialogFolder() });
-      const paths = chosen === null ? [] : Array.isArray(chosen) ? chosen : [chosen];
-      await addFoldersToWorkspace(paths);
+      await addFoldersToWorkspace(await chooseSeveral({ directory: true, title: t("Add Folder to Workspace"), defaultPath: dialogFolder() }));
     },
   });
   registerCommand({

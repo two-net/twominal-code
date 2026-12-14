@@ -5,6 +5,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { realpathSync } from "node:fs";
 import { sep } from "node:path";
 import type * as vscode from "vscode";
+import { spelled } from "../../base/paths";
 import type { ExtensionData, ExtensionStats } from "../protocol/services";
 import { extensionKey, readManifest, type ExtensionManifest } from "../manifest/manifest";
 import { Uri } from "./api/basics";
@@ -126,7 +127,7 @@ export class Extensions {
       // It is gone; starting it will say so.
     }
     // One inside another's folder comes first.
-    this.roots = [...this.roots, ...[...paths].map((path) => ({ path: path + sep, extension }))].sort((a, b) => b.path.length - a.path.length);
+    this.roots = [...this.roots, ...[...paths].map((path) => ({ path: spelled(path) + sep, extension }))].sort((a, b) => b.path.length - a.path.length);
     return extension;
   }
 
@@ -144,6 +145,7 @@ export class Extensions {
 
   /** The extension that a file belongs to. */
   ofFile(path: string): Extension | undefined {
-    return this.roots.find((root) => path.startsWith(root.path))?.extension;
+    const own = spelled(path);
+    return this.roots.find((root) => own.startsWith(root.path))?.extension;
   }
 }

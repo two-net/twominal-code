@@ -1,5 +1,6 @@
 // The changes of an extension's source control, in the Source Control view.
 
+import { isMac } from "../../base/os";
 import { t } from "../../base/l10n";
 import { basename } from "../../base/paths";
 import { fileDecoration } from "../decorations/decorations";
@@ -11,7 +12,7 @@ import { AnyIcon, FileIcon } from "../ui/FileIcon";
 import { IconLabel } from "../ui/labels";
 import { MenuActions } from "../ui/MenuActions";
 import { moveBetweenRows } from "../ui/rowKeys";
-import { folderOf, tildify } from "../ui/paths";
+import { folderOf, shown, tildify } from "../ui/paths";
 import { workspaceFolders } from "../workspace";
 import { action, GroupHeader, isCollapsed, MessageBox, SectionHeader } from "./parts";
 import { activeSource, changeCount, sourceContext, type ScmSource, type SourceChange, type SourceGroup } from "./sources";
@@ -71,7 +72,7 @@ function SourceInput({ source }: { source: ScmSource }) {
         value={source.message.value}
         disabled={!input.enabled}
         // "{0}" stands for the key, as in VS Code.
-        placeholder={input.placeholder.replace("{0}", keybindingLabel("scm.acceptInput") ?? "⌘Enter")}
+        placeholder={input.placeholder.replace("{0}", keybindingLabel("scm.acceptInput") ?? (isMac() ? "⌘Enter" : "Ctrl+Enter"))}
         onInput={source.setMessage}
         onFocus={() => (activeSource.value = source)}
       />
@@ -119,7 +120,7 @@ function Change({ source, group, change, context: outer }: { source: ScmSource; 
       aria-level={2}
       aria-label={[basename(path), folder !== "." && folder, tooltip ?? decoration?.tooltip].filter(Boolean).join(", ")}
       tabIndex={0}
-      title={tooltip ? `${path} • ${tooltip}` : path}
+      title={tooltip ? `${shown(path)} • ${tooltip}` : shown(path)}
       onClick={() => void open()}
       onKeyDown={(e) => {
         if (e.key !== "Enter" || e.target !== e.currentTarget) return;

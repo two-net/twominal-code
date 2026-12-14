@@ -31,7 +31,7 @@ use tauri::{AppHandle, Manager, Runtime, State, WebviewWindow};
 use super::child::{self, Ending, Signal};
 use super::env;
 use super::error::{Error, Result};
-use super::paths::AppPaths;
+use super::paths::{spelled, AppPaths};
 
 /// Where the process has to connect to: `<port>:<token>`. Other users of the
 /// computer can read a program's arguments, but not its environment.
@@ -268,6 +268,7 @@ fn programs<R: Runtime>(app: &AppHandle<R>) -> Result<(PathBuf, PathBuf)> {
     let resources = app
         .path()
         .resource_dir()
+        .map(spelled)
         .map_err(|e| Error::new("ENOENT", e.to_string()))?
         .join("resources");
     let node = resources

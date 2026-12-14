@@ -4,10 +4,10 @@
 // easy to be a little different from VS Code (SRS EXT-6).
 
 import { existsSync } from "node:fs";
-import { mkdtemp, readFile, realpath, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { removeFolder, temporaryFolder } from "../../../temporary.node";
 import { installedIn, RUNNER, startTestWindow, world, type TestWindow } from "./testWindow.node";
 import { makeExtension, writeFiles } from "../../../extension-host/node/testFiles.node";
 import { launchHost } from "../../../extension-host/node/testHost.node";
@@ -65,7 +65,7 @@ const PROGRAM = `${RUNNER}
 const seen = (what?: RegExp) => ext<unknown[][]>("return seen.splice(0)").then((all) => (what ? all.filter(([name]) => what.test(name as string)) : all));
 
 beforeAll(async () => {
-  home = await realpath(await mkdtemp(join(tmpdir(), "twominal-documents-")));
+  home = await temporaryFolder("documents");
   folder = join(home, "project");
   await writeFiles(folder, { "a.ts": "let a = 1;\n", "b.ts": "let b = 2;\n" });
   const { path } = await makeExtension(join(home, "extensions"), "one", { manifest: { activationEvents: ["*"], capabilities: { untrustedWorkspaces: { supported: true } } }, files: { "extension.js": PROGRAM } });
@@ -74,7 +74,7 @@ beforeAll(async () => {
 }, 40_000);
 afterAll(async () => {
   await opened?.dispose();
-  await rm(home, { recursive: true, force: true });
+  await removeFolder(home);
 });
 beforeEach(async () => {
   world.dialogs.length = world.answers.length = 0;

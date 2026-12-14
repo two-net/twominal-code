@@ -5,10 +5,9 @@
 // it; without it there is nothing to check here.
 
 import { existsSync } from "node:fs";
-import { mkdtemp, realpath, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { removeFolder, temporaryFolder } from "../../../temporary.node";
 import { installedIn, RUNNER, startTestWindow, type TestWindow } from "./testWindow.node";
 import { makeExtension, writeFiles } from "../../../extension-host/node/testFiles.node";
 import { launchHost } from "../../../extension-host/node/testHost.node";
@@ -43,7 +42,7 @@ const LANGUAGE = `
 
 describe.skipIf(!existsSync(EXTENSION))("the References view that comes with the app", () => {
   beforeAll(async () => {
-    home = await realpath(await mkdtemp(join(tmpdir(), "twominal-references-")));
+    home = await temporaryFolder("references");
     folder = join(home, "project");
     await writeFiles(folder, { "calls.txt": "function one() { two() }\nfunction two() { three() }\nfunction three() { }\nfunction four() { two() }\n" });
     const { path } = await makeExtension(join(home, "extensions"), "letters", { manifest: { activationEvents: ["*"] }, files: { "extension.js": RUNNER } });
@@ -55,7 +54,7 @@ describe.skipIf(!existsSync(EXTENSION))("the References view that comes with the
   }, 40_000);
   afterAll(async () => {
     await opened.dispose();
-    await rm(home, { recursive: true, force: true });
+    await removeFolder(home);
   });
 
   it("lists all references by file", async () => {

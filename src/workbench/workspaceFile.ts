@@ -3,7 +3,7 @@
 // `tasks`, `launch` and `extensions`. Edits keep comments and formatting.
 
 import { applyEdits, findNodeAtLocation, modify, parse, parseTree, type FormattingOptions, type ParseError } from "jsonc-parser";
-import { basename, dirname, isEqualOrParent, relativePath, resolvePath } from "../base/paths";
+import { basename, dirname, isEqualOrParent, relativePath, resolvePath, spelled } from "../base/paths";
 
 export const WORKSPACE_EXTENSION = "code-workspace";
 
@@ -31,12 +31,14 @@ export function isWorkspaceFile(path: string): boolean {
 
 /** A `file://` URI's path; undefined for other schemes (remote folders). */
 function uriPath(uri: string): string | undefined {
-  const match = /^file:\/\/[^/]*(\/.*)$/i.exec(uri);
+  const match = /^file:\/\/([^/]*)(\/.*)$/i.exec(uri);
   if (!match) return undefined;
-  let path = decodeURIComponent(match[1]!);
-  // file:///c:/x → c:/x
+  let path = decodeURIComponent(match[2]!);
+  // file://server/share/x → \\server\share\x
+  if (match[1] && match[1] !== "localhost") return spelled(`\\\\${match[1]}${path}`);
+  // file:///c:/x → c:\x
   if (/^\/[a-zA-Z]:/.test(path)) path = path.slice(1);
-  return path;
+  return spelled(path);
 }
 
 /** Where a folder entry points, or undefined if it is not a local folder. */

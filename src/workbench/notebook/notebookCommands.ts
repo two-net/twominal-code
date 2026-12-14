@@ -7,6 +7,7 @@ import { effect, untracked } from "@preact/signals";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { RedoCommand, SelectAllCommand, UndoCommand } from "monaco-editor/editor/browser/editorExtensions";
 import { CommandsRegistry } from "monaco-editor/platform/commands/common/commands";
+import { t } from "../../base/l10n";
 import { languageName } from "../../editor-core/languages";
 import { monaco } from "../../editor-core/monaco";
 import { Reference } from "../../extension-host/client/sharedTypes";
@@ -135,11 +136,11 @@ async function changeLanguage(target: Target): Promise<void> {
   if (!cell) return;
   const current = cell.language.peek();
   type Item = ReturnType<typeof languageItems>[number];
-  const item = (languageId: string): Item => ({ label: languageName(languageId), description: languageId === current ? `(${languageId}) - Current Language` : `(${languageId})`, languageId });
+  const item = (languageId: string): Item => ({ label: languageName(languageId), description: languageId === current ? t("({0}) - Current Language", languageId) : `(${languageId})`, languageId });
   const kernel = likelyKernel(target.notebook)?.data.languages ?? [];
   const top = [...new Set([...kernel, "markdown", ...target.notebook.cells.peek().map(({ language }) => language.peek())])].filter((id) => !PLAIN_TEXT.test(id)).map(item);
   const rest = languageItems(current).filter(({ languageId }) => !top.some((one) => one.languageId === languageId));
-  const chosen = await quickInput.pick<Item>([...top, { ...rest[0]!, separator: "languages (identifier)" }, ...rest.slice(1)], { placeholder: "Select Cell Language Mode", matchOnDescription: true });
+  const chosen = await quickInput.pick<Item>([...top, { ...rest[0]!, separator: t("languages (identifier)") }, ...rest.slice(1)], { placeholder: t("Select Cell Language Mode"), matchOnDescription: true });
   if (chosen) changeKind(chosen.languageId === "markdown" ? MARKUP : CODE, chosen.languageId)(target);
 }
 
@@ -231,30 +232,30 @@ const all = (key: string) => ({ mac: key, win: key, linux: key });
 const cmd = (key: string) => ({ mac: `cmd+${key}`, win: `ctrl+${key}`, linux: `ctrl+${key}` });
 
 export function startNotebookCommands(): void {
-  const add = (id: string, title: string, run: (...args: unknown[]) => unknown, more: Partial<CommandDescriptor> = {}) => registerCommand({ id, title, category: "Notebook", precondition: "activeNotebookType", run, ...more });
+  const add = (id: string, title: string, run: (...args: unknown[]) => unknown, more: Partial<CommandDescriptor> = {}) => registerCommand({ id, title, category: t("Notebook"), precondition: "activeNotebookType", run, ...more });
   const on = (run: (target: Target) => unknown) => (given?: unknown, of?: unknown) => {
     const target = targetOf(given, of);
     return target && run(target);
   };
 
-  add("notebook.cell.execute", "Execute Cell", on(execute));
-  add("notebook.cell.executeAndSelectBelow", "Execute Notebook Cell and Select Below", on((target) => {
+  add("notebook.cell.execute", t("Execute Cell"), on(execute));
+  add("notebook.cell.executeAndSelectBelow", t("Execute Notebook Cell and Select Below"), on((target) => {
     const running = execute(target);
     selectBelow(target);
     return running;
   }));
-  add("notebook.cell.executeAndInsertBelow", "Execute Notebook Cell and Insert Below", on((target) => {
+  add("notebook.cell.executeAndInsertBelow", t("Execute Notebook Cell and Insert Below"), on((target) => {
     const running = execute(target);
     if (target.view) newCell(target.view, target.cells.at(-1)?.kind ?? CODE, lastOf(target) + 1);
     return running;
   }));
-  add("notebook.cell.executeCellsAbove", "Execute Above Cells", on((target) => execute({ ...target, cells: target.notebook.cells.peek().slice(0, firstOf(target)) })));
-  add("notebook.cell.executeCellAndBelow", "Execute Cell and Below", on((target) => execute({ ...target, cells: target.notebook.cells.peek().slice(firstOf(target)) })));
-  add("notebook.execute", "Run All", on((target) => execute({ ...target, cells: [...target.notebook.cells.peek()] })));
-  add("notebook.renderAllMarkdownCells", "Render All Markdown Cells", on(({ notebook, view }) => view?.closeSource(notebook.cells.peek().filter((cell) => !cell.isCode))));
-  add("notebook.cell.cancelExecution", "Stop Cell Execution", on(({ notebook, cells }) => interrupt(notebook, cells)));
-  for (const id of ["notebook.cancelExecution", "notebook.interruptExecution"]) add(id, "Interrupt", on(({ notebook }) => interrupt(notebook)), { f1: id === "notebook.cancelExecution" });
-  add("notebook.selectKernel", "Select Notebook Kernel", async (given?: unknown) => {
+  add("notebook.cell.executeCellsAbove", t("Execute Above Cells"), on((target) => execute({ ...target, cells: target.notebook.cells.peek().slice(0, firstOf(target)) })));
+  add("notebook.cell.executeCellAndBelow", t("Execute Cell and Below"), on((target) => execute({ ...target, cells: target.notebook.cells.peek().slice(firstOf(target)) })));
+  add("notebook.execute", t("Run All"), on((target) => execute({ ...target, cells: [...target.notebook.cells.peek()] })));
+  add("notebook.renderAllMarkdownCells", t("Render All Markdown Cells"), on(({ notebook, view }) => view?.closeSource(notebook.cells.peek().filter((cell) => !cell.isCode))));
+  add("notebook.cell.cancelExecution", t("Stop Cell Execution"), on(({ notebook, cells }) => interrupt(notebook, cells)));
+  for (const id of ["notebook.cancelExecution", "notebook.interruptExecution"]) add(id, t("Interrupt"), on(({ notebook }) => interrupt(notebook)), { f1: id === "notebook.cancelExecution" });
+  add("notebook.selectKernel", t("Select Notebook Kernel"), async (given?: unknown) => {
     const target = targetOf(given);
     if (!target) return false;
     // An extension names one of its own: `{ id, extension }`.
@@ -264,93 +265,93 @@ export function startNotebookCommands(): void {
     return known ? true : !!(await pickKernel(target.notebook));
   });
 
-  add("notebook.cell.insertCodeCellAbove", "Insert Code Cell Above", insert(CODE, false));
-  add("notebook.cell.insertCodeCellBelow", "Insert Code Cell Below", insert(CODE, true));
-  add("notebook.cell.insertMarkdownCellAbove", "Insert Markdown Cell Above", insert(MARKUP, false));
-  add("notebook.cell.insertMarkdownCellBelow", "Insert Markdown Cell Below", insert(MARKUP, true));
-  add("notebook.cell.delete", "Delete Cell", on(remove));
-  add("notebook.cell.moveUp", "Move Cell Up", on(move(-1)));
-  add("notebook.cell.moveDown", "Move Cell Down", on(move(1)));
-  add("notebook.cell.copyUp", "Copy Cell Up", on((target) => put(target, firstOf(target), target.cells.map(copyOf))));
-  add("notebook.cell.copyDown", "Copy Cell Down", on((target) => put(target, lastOf(target) + 1, target.cells.map(copyOf))));
-  add("notebook.cell.copy", "Copy Cell", on(copy));
-  add("notebook.cell.cut", "Cut Cell", on(async (target) => {
+  add("notebook.cell.insertCodeCellAbove", t("Insert Code Cell Above"), insert(CODE, false));
+  add("notebook.cell.insertCodeCellBelow", t("Insert Code Cell Below"), insert(CODE, true));
+  add("notebook.cell.insertMarkdownCellAbove", t("Insert Markdown Cell Above"), insert(MARKUP, false));
+  add("notebook.cell.insertMarkdownCellBelow", t("Insert Markdown Cell Below"), insert(MARKUP, true));
+  add("notebook.cell.delete", t("Delete Cell"), on(remove));
+  add("notebook.cell.moveUp", t("Move Cell Up"), on(move(-1)));
+  add("notebook.cell.moveDown", t("Move Cell Down"), on(move(1)));
+  add("notebook.cell.copyUp", t("Copy Cell Up"), on((target) => put(target, firstOf(target), target.cells.map(copyOf))));
+  add("notebook.cell.copyDown", t("Copy Cell Down"), on((target) => put(target, lastOf(target) + 1, target.cells.map(copyOf))));
+  add("notebook.cell.copy", t("Copy Cell"), on(copy));
+  add("notebook.cell.cut", t("Cut Cell"), on(async (target) => {
     await copy(target);
     await remove(target);
   }));
-  add("notebook.cell.paste", "Paste Cell", on(paste(true)));
-  add("notebook.cell.pasteAbove", "Paste Cell Above", on(paste(false)));
-  add("notebook.cell.split", "Split Cell", on(split));
-  add("notebook.cell.joinAbove", "Join With Previous Cell", on(join(false)));
-  add("notebook.cell.joinBelow", "Join With Next Cell", on(join(true)));
-  add("notebook.cell.joinSelected", "Join Selected Cells", on(join(true)));
-  add("notebook.cell.changeToCode", "Change Cell to Code", on(changeKind(CODE)));
-  add("notebook.cell.changeToMarkdown", "Change Cell to Markdown", on(changeKind(MARKUP)));
-  add("notebook.cell.changeLanguage", "Change Cell Language", on(changeLanguage));
+  add("notebook.cell.paste", t("Paste Cell"), on(paste(true)));
+  add("notebook.cell.pasteAbove", t("Paste Cell Above"), on(paste(false)));
+  add("notebook.cell.split", t("Split Cell"), on(split));
+  add("notebook.cell.joinAbove", t("Join With Previous Cell"), on(join(false)));
+  add("notebook.cell.joinBelow", t("Join With Next Cell"), on(join(true)));
+  add("notebook.cell.joinSelected", t("Join Selected Cells"), on(join(true)));
+  add("notebook.cell.changeToCode", t("Change Cell to Code"), on(changeKind(CODE)));
+  add("notebook.cell.changeToMarkdown", t("Change Cell to Markdown"), on(changeKind(MARKUP)));
+  add("notebook.cell.changeLanguage", t("Change Cell Language"), on(changeLanguage));
 
-  add("notebook.cell.clearOutputs", "Clear Cell Outputs", on(({ notebook, cells }) => notebook.clearOutputs(cells)));
-  add("notebook.clearAllCellsOutputs", "Clear All Outputs", on(({ notebook }) => notebook.clearOutputs()));
-  add("notebook.cell.outputActions", "Show Cell Output Actions", on(({ cells }) => cells[0] && showContextMenu([...outputMenu(cells[0]), "-", { label: "Collapse Cell Output", command: "notebook.cell.collapseCellOutput" }, { label: "Clear Cell Outputs", command: "notebook.cell.clearOutputs" }])), { precondition: "notebookCellHasOutputs" });
+  add("notebook.cell.clearOutputs", t("Clear Cell Outputs"), on(({ notebook, cells }) => notebook.clearOutputs(cells)));
+  add("notebook.clearAllCellsOutputs", t("Clear All Outputs"), on(({ notebook }) => notebook.clearOutputs()));
+  add("notebook.cell.outputActions", t("Show Cell Output Actions"), on(({ cells }) => cells[0] && showContextMenu([...outputMenu(cells[0]), "-", { label: t("Collapse Cell Output"), command: "notebook.cell.collapseCellOutput" }, { label: t("Clear Cell Outputs"), command: "notebook.cell.clearOutputs" }])), { precondition: "notebookCellHasOutputs" });
 
   const hide = (what: "inputs" | "outputs", hidden: boolean, whole = false) => on(({ notebook, view, cells }) => view?.setHidden(what, (whole ? notebook.cells.peek() : cells).filter((cell) => (what === "inputs" ? cell.isCode : cell.outputs.peek().length)), hidden));
-  add("notebook.cell.collapseCellInput", "Collapse Cell Input", hide("inputs", true));
-  add("notebook.cell.expandCellInput", "Expand Cell Input", hide("inputs", false));
-  add("notebook.cell.collapseCellOutput", "Collapse Cell Output", hide("outputs", true));
-  add("notebook.cell.expandCellOutput", "Expand Cell Output", hide("outputs", false));
-  add("notebook.cell.collapseAllCellInputs", "Collapse All Cell Inputs", hide("inputs", true, true));
-  add("notebook.cell.expandAllCellInputs", "Expand All Cell Inputs", hide("inputs", false, true));
-  add("notebook.cell.collapseAllCellOutputs", "Collapse All Cell Outputs", hide("outputs", true, true));
-  add("notebook.cell.expandAllCellOutputs", "Expand All Cell Outputs", hide("outputs", false, true));
-  add("notebook.cell.toggleOutputs", "Toggle Outputs", on(({ view, cells }) => view?.setHidden("outputs", cells, !cells.every((cell) => view.hiddenOutputs.peek().has(cell)))));
-  add("notebook.toggleLineNumbers", "Toggle Notebook Line Numbers", () => configuration.update("notebook.lineNumbers", settingValue<string>("notebook.lineNumbers", "off") === "on" ? "off" : "on"));
+  add("notebook.cell.collapseCellInput", t("Collapse Cell Input"), hide("inputs", true));
+  add("notebook.cell.expandCellInput", t("Expand Cell Input"), hide("inputs", false));
+  add("notebook.cell.collapseCellOutput", t("Collapse Cell Output"), hide("outputs", true));
+  add("notebook.cell.expandCellOutput", t("Expand Cell Output"), hide("outputs", false));
+  add("notebook.cell.collapseAllCellInputs", t("Collapse All Cell Inputs"), hide("inputs", true, true));
+  add("notebook.cell.expandAllCellInputs", t("Expand All Cell Inputs"), hide("inputs", false, true));
+  add("notebook.cell.collapseAllCellOutputs", t("Collapse All Cell Outputs"), hide("outputs", true, true));
+  add("notebook.cell.expandAllCellOutputs", t("Expand All Cell Outputs"), hide("outputs", false, true));
+  add("notebook.cell.toggleOutputs", t("Toggle Outputs"), on(({ view, cells }) => view?.setHidden("outputs", cells, !cells.every((cell) => view.hiddenOutputs.peek().has(cell)))));
+  add("notebook.toggleLineNumbers", t("Toggle Notebook Line Numbers"), () => configuration.update("notebook.lineNumbers", settingValue<string>("notebook.lineNumbers", "off") === "on" ? "off" : "on"));
 
-  add("notebook.cell.edit", "Edit Cell", on(({ view, cells }) => {
+  add("notebook.cell.edit", t("Edit Cell"), on(({ view, cells }) => {
     const cell = cells.length === 1 ? cells[0] : view?.focused.peek();
     if (!cell) return;
     view?.focus(cell, { mode: "edit" });
     view?.takeFocus();
   }));
-  add("notebook.cell.quitEdit", "Stop Editing Cell", on(({ view, cells }) => {
+  add("notebook.cell.quitEdit", t("Stop Editing Cell"), on(({ view, cells }) => {
     const cell = cells[0] ?? view?.focused.peek();
     if (!cell || !view) return;
     view.closeSource([cell]);
     view.focus(cell);
     view.takeFocus();
   }));
-  add("notebook.cell.focusInOutput", "Focus Active Cell Output", on(({ view, cells }) => cells[0]?.outputs.peek().length && view?.page?.output.focusOutput(cells[0])));
-  add("notebook.cell.focusOutOutput", "Focus Out of Cell Output", on(({ view }) => view?.takeFocus()));
+  add("notebook.cell.focusInOutput", t("Focus Active Cell Output"), on(({ view, cells }) => cells[0]?.outputs.peek().length && view?.page?.output.focusOutput(cells[0])));
+  add("notebook.cell.focusOutOutput", t("Focus Out of Cell Output"), on(({ view }) => view?.takeFocus()));
   const ends = (last: boolean) => on(({ notebook, view }) => {
     const cell = notebook.cells.peek().at(last ? -1 : 0);
     if (cell) view?.focus(cell, { reveal: REVEAL.default });
     view?.takeFocus();
   });
-  add("notebook.focusTop", "Focus First Cell", ends(false));
-  add("notebook.focusBottom", "Focus Last Cell", ends(true));
+  add("notebook.focusTop", t("Focus First Cell"), ends(false));
+  add("notebook.focusBottom", t("Focus Last Cell"), ends(true));
   const go = (by: 1 | -1, extend = false) => () => void activeNotebookView()?.go(by, { extend });
   const find = (run: (view: NotebookView) => void) => () => {
     const view = untracked(activeNotebookView);
     if (view) run(view);
     return !!view;
   };
-  add("notebook.find", "Find in Notebook", find((view) => view.find.show()));
-  add("notebook.findNext", "Find Next in Notebook", find((view) => view.find.go(1)), { precondition: "notebookFindWidgetVisible" });
-  add("notebook.findPrevious", "Find Previous in Notebook", find((view) => view.find.go(-1)), { precondition: "notebookFindWidgetVisible" });
-  add("notebook.hideFind", "Hide Find in Notebook", find((view) => view.find.hide()), { precondition: "notebookFindWidgetVisible" });
-  add("twominal.notebook.find.toggleReplace", "Show or Hide Replace in Notebook Find", find((view) => (view.find.replacing.value = !view.find.replacing.peek())), { precondition: "notebookFindWidgetVisible" });
-  for (const [option, title] of [["matchCase", "Match Case"], ["wholeWord", "Match Whole Word"], ["regex", "Use Regular Expression"]] as const) {
-    add(`twominal.notebook.find.${option}`, `Toggle ${title} in Notebook Find`, find((view) => view.find.setOption(option)), { precondition: "notebookFindWidgetVisible" });
+  add("notebook.find", t("Find in Notebook"), find((view) => view.find.show()));
+  add("notebook.findNext", t("Find Next in Notebook"), find((view) => view.find.go(1)), { precondition: "notebookFindWidgetVisible" });
+  add("notebook.findPrevious", t("Find Previous in Notebook"), find((view) => view.find.go(-1)), { precondition: "notebookFindWidgetVisible" });
+  add("notebook.hideFind", t("Hide Find in Notebook"), find((view) => view.find.hide()), { precondition: "notebookFindWidgetVisible" });
+  add("twominal.notebook.find.toggleReplace", t("Show or Hide Replace in Notebook Find"), find((view) => (view.find.replacing.value = !view.find.replacing.peek())), { precondition: "notebookFindWidgetVisible" });
+  for (const [option, title] of [["matchCase", t("Match Case")], ["wholeWord", t("Match Whole Word")], ["regex", t("Use Regular Expression")]] as const) {
+    add(`twominal.notebook.find.${option}`, t("Toggle {0} in Notebook Find", title), find((view) => view.find.setOption(option)), { precondition: "notebookFindWidgetVisible" });
   }
-  add("twominal.notebook.find.replace", "Replace in Notebook", find((view) => view.find.replace()), { precondition: "notebookFindWidgetVisible" });
-  add("twominal.notebook.find.replaceAll", "Replace All in Notebook", find((view) => view.find.replaceAll()), { precondition: "notebookFindWidgetVisible" });
+  add("twominal.notebook.find.replace", t("Replace in Notebook"), find((view) => view.find.replace()), { precondition: "notebookFindWidgetVisible" });
+  add("twominal.notebook.find.replaceAll", t("Replace All in Notebook"), find((view) => view.find.replaceAll()), { precondition: "notebookFindWidgetVisible" });
   // The app's menu has those of texts, which do nothing without one.
   for (const [id, replacing] of [["actions.find", false], ["editor.action.startFindReplaceAction", true]] as const) {
     const ofTexts = CommandsRegistry.getCommand(id);
     CommandsRegistry.registerCommand(id, (accessor, ...args) => find((view) => view.find.show(replacing))() || ofTexts?.handler(accessor, ...args));
   }
-  add("notebook.focusNextCell", "Focus Next Cell", go(1));
-  add("notebook.focusPreviousCell", "Focus Previous Cell", go(-1));
-  add("notebook.selectNextCell", "Add Next Cell to Selection", go(1, true));
-  add("notebook.selectPreviousCell", "Add Previous Cell to Selection", go(-1, true));
+  add("notebook.focusNextCell", t("Focus Next Cell"), go(1));
+  add("notebook.focusPreviousCell", t("Focus Previous Cell"), go(-1));
+  add("notebook.selectNextCell", t("Add Next Cell to Selection"), go(1, true));
+  add("notebook.selectPreviousCell", t("Add Previous Cell to Selection"), go(-1, true));
   startOutputActions(() => untracked(() => activeNotebookView()?.focused.value));
 
   registerDefaultKeybindings([

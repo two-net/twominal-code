@@ -2,6 +2,7 @@
 // went, and what failed at the end of its line.
 
 import { effect } from "@preact/signals";
+import { plural, t } from "../../base/l10n";
 import { monaco } from "../../editor-core/monaco";
 import { textFiles } from "../../editor-core/textFiles";
 import type { ProfileKind } from "../../extension-host/protocol/tests";
@@ -32,7 +33,12 @@ function byLine(uri: monaco.Uri): Map<number, TestNode[]> {
 }
 
 /** What a button does to the tests of its line. */
-const VERBS: Record<string, string> = { run: "run", debug: "debug", runWithCoverage: "run with coverage", contextMenu: "see what can be done" };
+const HINTS: Record<string, (count: number) => string> = {
+  run: (count) => plural(count, "Click to run, right-click for more", "Click to run {0} tests, right-click for more"),
+  debug: (count) => plural(count, "Click to debug, right-click for more", "Click to debug {0} tests, right-click for more"),
+  runWithCoverage: (count) => plural(count, "Click to run with coverage, right-click for more", "Click to run {0} tests with coverage, right-click for more"),
+  contextMenu: () => t("Click to see what can be done"),
+};
 
 function marks(text: monaco.editor.ITextModel, version: string): monaco.editor.IModelDeltaDecoration[] {
   if (!settingValue("testing.gutterEnabled", true)) return [];
@@ -49,7 +55,7 @@ function marks(text: monaco.editor.ITextModel, version: string): monaco.editor.I
         options: {
           glyphMarginClassName: `codicon codicon-${name}${modifier ? ` codicon-modifier-${modifier}` : ""} glyph-button ${GLYPH} testing-${state ?? "run"}`,
           glyphMargin: { position: monaco.editor.GlyphMarginLane.Right },
-          glyphMarginHoverMessage: { value: `Click to ${VERBS[action] ?? "run"}${nodes.length > 1 ? ` ${nodes.length} tests` : ""}, right-click for more` },
+          glyphMarginHoverMessage: { value: (HINTS[action] ?? HINTS.run!)(nodes.length) },
           stickiness: monaco.editor.TrackedRangeStickiness.NeverGrowsWhenTypingAtEdges,
         },
       },
@@ -147,7 +153,7 @@ export function showTestMenu(): void {
   if (!editor || !model || !line) return;
   const nodes = testsAt(model, line);
   if (nodes.length) void showContextMenu(menuAt(editor, model, line, nodes));
-  else notifications.status("There is no test on this line.", 5000);
+  else notifications.status(t("There is no test on this line."), 5000);
 }
 
 export function startTestEditor(): void {

@@ -5,6 +5,7 @@
 
 import { signal } from "@preact/signals";
 import { Emitter } from "../../base/event";
+import { t } from "../../base/l10n";
 import { basename } from "../../base/paths";
 import { monaco } from "../../editor-core/monaco";
 import { resources, type Store, type Version } from "../../editor-core/resources";
@@ -26,7 +27,7 @@ export function setNotebookHost(find: typeof findHost): void {
 }
 export async function notebookHost(): Promise<NotebookHost> {
   const host = await findHost();
-  if (!host) throw new Error("Extensions do not run now, and one of them is needed for notebooks of this type.");
+  if (!host) throw new Error(t("Extensions do not run now, and one of them is needed for notebooks of this type."));
   return host;
 }
 

@@ -2,6 +2,7 @@
 // item for running tasks.
 
 import { effect } from "@preact/signals";
+import { plural, t } from "../../base/l10n";
 import { registerCommand } from "../commands";
 import { registerSettings } from "../config/schema";
 import { createContextKey } from "../context";
@@ -24,7 +25,7 @@ import {
   terminateCommand,
 } from "./taskService";
 
-const CATEGORY = "Tasks";
+const CATEGORY = t("Tasks");
 const SECTION = "Features › Tasks";
 
 function registerTaskSettings(): void {
@@ -34,8 +35,8 @@ function registerTaskSettings(): void {
       type: "string",
       default: "always",
       enum: ["always", "never", "prompt"],
-      enumDescriptions: ["Always saves all editors before running.", "Never saves editors before running.", "Prompts whether to save editors before running."],
-      description: "Save all dirty editors before running a task.",
+      enumDescriptions: [t("Always saves all editors before running."), t("Never saves editors before running."), t("Prompts whether to save editors before running.")],
+      description: t("Save all dirty editors before running a task."),
       category: SECTION,
     },
     {
@@ -43,7 +44,7 @@ function registerTaskSettings(): void {
       type: "integer",
       default: 60000,
       minimum: -1,
-      description: "Controls the minimum task runtime in milliseconds before showing an OS notification when the task finishes while the window is not in focus. Set to -1 to disable notifications. Set to 0 to always show notifications.",
+      description: t("Controls the minimum task runtime in milliseconds before showing an OS notification when the task finishes while the window is not in focus. Set to -1 to disable notifications. Set to 0 to always show notifications."),
       category: SECTION,
     },
     {
@@ -51,7 +52,7 @@ function registerTaskSettings(): void {
       type: "number",
       default: 30,
       minimum: 0,
-      description: "Controls the number of recent items tracked in task quick open dialog.",
+      description: t("Controls the number of recent items tracked in task quick open dialog."),
       category: SECTION,
     },
     {
@@ -59,8 +60,8 @@ function registerTaskSettings(): void {
       type: "string",
       default: "on",
       enum: ["on", "off"],
-      enumDescriptions: ["Ask once per workspace, then run tasks marked to run when the folder opens as answered.", "Never run automatic tasks."],
-      description: "Enable automatic tasks (`runOptions.runOn: folderOpen`). Twominal Code asks once per workspace before running them.",
+      enumDescriptions: [t("Ask once per workspace, then run tasks marked to run when the folder opens as answered."), t("Never run automatic tasks.")],
+      description: t("Enable automatic tasks (`runOptions.runOn: folderOpen`). Twominal Code asks once per workspace before running them."),
       scope: "application",
       category: SECTION,
     },
@@ -69,7 +70,7 @@ function registerTaskSettings(): void {
       type: "string",
       default: "auto",
       enum: ["auto", "npm", "yarn", "pnpm", "bun"],
-      description: "The package manager used to run npm tasks; `auto` follows the lock file.",
+      description: t("The package manager used to run npm tasks; `auto` follows the lock file."),
       scope: "resource",
       category: SECTION,
     },
@@ -79,20 +80,20 @@ function registerTaskSettings(): void {
 export function startTasks(): void {
   registerTaskSettings();
   const cmd = (id: string, title: string, run: (...args: unknown[]) => unknown, precondition?: string) => registerCommand({ id, title, category: CATEGORY, run, precondition });
-  cmd("workbench.action.tasks.runTask", "Run Task", (arg) => runTaskCommand(arg));
-  cmd("workbench.action.tasks.build", "Run Build Task", () => runGroup("build"));
-  cmd("workbench.action.tasks.test", "Run Test Task", () => runGroup("test"));
-  cmd("workbench.action.tasks.terminate", "Terminate Task", (arg) => terminateCommand(arg));
-  cmd("workbench.action.tasks.restartTask", "Restart Running Task", () => restartCommand());
-  cmd("workbench.action.tasks.reRunTask", "Rerun Last Task", () => rerunLastTask());
-  cmd("workbench.action.tasks.showTasks", "Show Running Tasks", () => showRunningTasks());
-  cmd("workbench.action.tasks.showLog", "Show Task Log", () => showTaskLog());
-  cmd("workbench.action.tasks.configureTaskRunner", "Configure Task", () => configureTasks());
-  cmd("workbench.action.tasks.configureDefaultBuildTask", "Configure Default Build Task", () => configureDefault("build"));
-  cmd("workbench.action.tasks.configureDefaultTestTask", "Configure Default Test Task", () => configureDefault("test"));
+  cmd("workbench.action.tasks.runTask", t("Run Task"), (arg) => runTaskCommand(arg));
+  cmd("workbench.action.tasks.build", t("Run Build Task"), () => runGroup("build"));
+  cmd("workbench.action.tasks.test", t("Run Test Task"), () => runGroup("test"));
+  cmd("workbench.action.tasks.terminate", t("Terminate Task"), (arg) => terminateCommand(arg));
+  cmd("workbench.action.tasks.restartTask", t("Restart Running Task"), () => restartCommand());
+  cmd("workbench.action.tasks.reRunTask", t("Rerun Last Task"), () => rerunLastTask());
+  cmd("workbench.action.tasks.showTasks", t("Show Running Tasks"), () => showRunningTasks());
+  cmd("workbench.action.tasks.showLog", t("Show Task Log"), () => showTaskLog());
+  cmd("workbench.action.tasks.configureTaskRunner", t("Configure Task"), () => configureTasks());
+  cmd("workbench.action.tasks.configureDefaultBuildTask", t("Configure Default Build Task"), () => configureDefault("build"));
+  cmd("workbench.action.tasks.configureDefaultTestTask", t("Configure Default Test Task"), () => configureDefault("test"));
   cmd(
     "workbench.action.tasks.openWorkspaceFileTasks",
-    "Open Workspace Tasks",
+    t("Open Workspace Tasks"),
     async () => {
       const file = workspaceFile();
       if (file) await editors.openFile(file, { preview: false });
@@ -110,11 +111,11 @@ export function startTasks(): void {
       return;
     }
     const icon = busy.length ? "$(sync~spin)" : "$(tools)";
-    const text = running.length === 1 ? `${icon} ${running[0]!.task.label}` : `${icon} ${running.length} tasks`;
+    const text = `${icon} ${running.length === 1 ? running[0]!.task.label : plural(running.length, "1 task", "{0} tasks")}`;
     setStatusbarItem({
       id: "status.tasks",
       text,
-      tooltip: running.map((r) => `${r.task.label}${r.task.isBackground && !r.busy.value ? " (watching)" : ""}`).join("\n"),
+      tooltip: running.map((r) => (r.task.isBackground && !r.busy.value ? t("{0} (watching)", r.task.label) : r.task.label)).join("\n"),
       command: "workbench.action.tasks.showTasks",
       alignment: "left",
       priority: 40,

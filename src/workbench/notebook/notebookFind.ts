@@ -3,6 +3,7 @@
 
 import { batch, computed, signal } from "@preact/signals";
 import { USUAL_WORD_SEPARATORS } from "monaco-editor/editor/common/core/wordHelper";
+import { t } from "../../base/l10n";
 import { monaco } from "../../editor-core/monaco";
 import { settingValue } from "../config/settingValue";
 import { buildReplacement } from "../search/searchPatterns";
@@ -40,7 +41,7 @@ export class NotebookFind {
   readonly current = signal(-1);
   readonly label = computed(() => {
     const { length } = this.matches.value;
-    return length ? `${this.current.value < 0 ? "?" : this.current.value + 1} of ${length}` : "No results";
+    return length ? t("{0} of {1}", this.current.value < 0 ? "?" : this.current.value + 1, length) : t("No results");
   });
   /** Goes up when the field is to have the focus. */
   readonly asked = signal(0);

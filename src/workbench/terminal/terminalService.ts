@@ -99,7 +99,7 @@ const host: TerminalHost = {
   exited(instance, code) {
     if (code !== null && code !== 0 && instance.exitCode.peek() !== -1 && settingValue("terminal.integrated.showExitAlert", true)) {
       const command = [instance.shell.peek() ?? instance.launch.shell ?? "shell", ...instance.args.map((a) => `'${a}'`)].join(" ");
-      notifications.warn(`The terminal process ${instance.launch.pseudo ? "" : `"${command}" `}terminated with exit code: ${code}.`);
+      notifications.warn(instance.launch.pseudo ? t("The terminal process terminated with exit code: {0}.", code) : t('The terminal process "{0}" terminated with exit code: {1}.', command, code));
     }
     removeTerminal(instance, "process");
   },
@@ -113,19 +113,19 @@ const host: TerminalHost = {
 function terminalMenu(instance: TerminalInstance) {
   return contextMenu("terminal/context", [
     { group: "1_create" },
-    { label: "New Terminal", command: "workbench.action.terminal.new" },
-    { label: "Split Terminal", command: "workbench.action.terminal.split" },
+    { label: t("New Terminal"), command: "workbench.action.terminal.new" },
+    { label: t("Split Terminal"), command: "workbench.action.terminal.split" },
     { group: "3_edit" },
-    { label: "Copy", command: "workbench.action.terminal.copySelection", enabled: instance.hasSelection.peek() },
-    { label: "Paste", command: "workbench.action.terminal.paste" },
-    { label: "Select All", command: "workbench.action.terminal.selectAll" },
+    { label: t("Copy"), command: "workbench.action.terminal.copySelection", enabled: instance.hasSelection.peek() },
+    { label: t("Paste"), command: "workbench.action.terminal.paste" },
+    { label: t("Select All"), command: "workbench.action.terminal.selectAll" },
     { group: "4_agents" },
-    { label: instance.hasSelection.peek() ? "Add Selection to Agent Thread" : "Add Output to Agent Thread", command: "twominal.agents.addTerminal" },
+    { label: instance.hasSelection.peek() ? t("Add Selection to Agent Thread") : t("Add Output to Agent Thread"), command: "twominal.agents.addTerminal" },
     { group: "5_clear" },
-    { label: "Clear Terminal", command: "workbench.action.terminal.clear" },
-    { label: "Rename…", command: "workbench.action.terminal.rename" },
+    { label: t("Clear Terminal"), command: "workbench.action.terminal.clear" },
+    { label: t("Rename…"), command: "workbench.action.terminal.rename" },
     { group: "7_kill" },
-    { label: "Kill Terminal", command: "workbench.action.terminal.kill" },
+    { label: t("Kill Terminal"), command: "workbench.action.terminal.kill" },
   ]);
 }
 
@@ -135,10 +135,10 @@ export function showTabMenu(instance: TerminalInstance): void {
   void showContextMenu(
     contextMenu("terminal/title/context", [
       { group: "1_create" },
-      { label: "Split Terminal", command: "workbench.action.terminal.split" },
-      { label: "Rename…", command: "workbench.action.terminal.rename" },
+      { label: t("Split Terminal"), command: "workbench.action.terminal.split" },
+      { label: t("Rename…"), command: "workbench.action.terminal.rename" },
       { group: "7_kill" },
-      { label: "Kill Terminal", command: "workbench.action.terminal.kill" },
+      { label: t("Kill Terminal"), command: "workbench.action.terminal.kill" },
     ]),
   );
 }
@@ -257,7 +257,7 @@ export async function createTerminal(options: CreateOptions = {}): Promise<Termi
       const opened = contributed && (await openContributed?.(contributed, options));
       if (opened) return opened;
     } catch (error) {
-      notifications.error(`The terminal profile "${wanted}" could not be opened: ${errorMessage(error)}`);
+      notifications.error(t('The terminal profile "{0}" could not be opened: {1}', wanted ?? "", errorMessage(error)));
     }
     // The extension does not run: the user still gets a terminal.
     if (contributed) options = { ...options, launch: {} };
@@ -374,10 +374,10 @@ export async function killTerminal(instance: TerminalInstance): Promise<void> {
 export async function mayKill(instance: TerminalInstance, place: "panel" | "editor"): Promise<boolean> {
   const confirm = settingValue<string>("terminal.integrated.confirmOnKill", "editor");
   if ((confirm !== place && confirm !== "always") || !hasChildProcess(instance)) return true;
-  const answer = await message("Do you want to terminate the active terminal and its running processes?", {
+  const answer = await message(t("Do you want to terminate the active terminal and its running processes?"), {
     title: product.name,
     kind: "warning",
-    buttons: { ok: "Terminate", cancel: "Cancel" },
+    buttons: { ok: t("Terminate"), cancel: t("Cancel") },
   });
   return answer === t("Terminate") || answer === "Ok";
 }
@@ -399,7 +399,7 @@ function defaultFolder(folder = activeWorkspaceFolder()?.path): string | undefin
  */
 export async function chooseTerminalFolder(): Promise<string | undefined | null> {
   if (workspaceFolders.peek().length <= 1) return undefined;
-  const picked = await pickWorkspaceFolder("Select current working directory for new terminal");
+  const picked = await pickWorkspaceFolder(t("Select current working directory for new terminal"));
   return picked ? picked.path : null;
 }
 
@@ -437,12 +437,12 @@ async function profileLaunch(name?: string): Promise<TerminalLaunch> {
   if (!wanted) return {};
   const entry = terminalProfiles().find((p) => p.name === wanted);
   if (!entry) {
-    notifications.warn(`The terminal profile "${wanted}" is not defined in terminal.integrated.profiles.${key}; using the default shell.`);
+    notifications.warn(t('The terminal profile "{0}" is not defined in terminal.integrated.profiles.{1}; using the default shell.', wanted, key));
     return {};
   }
   const found = (await terminalWhich(profileCandidates(entry.profile)).catch(() => [])).find((p) => p);
   if (!found) {
-    notifications.warn(`The terminal profile "${wanted}" could not be found on this machine; using the default shell.`);
+    notifications.warn(t('The terminal profile "{0}" could not be found on this machine; using the default shell.', wanted));
     return {};
   }
   return {

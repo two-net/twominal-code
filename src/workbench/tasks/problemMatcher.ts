@@ -6,6 +6,7 @@
 // background (watch) tasks.
 
 import { toDisposable, type Disposable } from "../../base/event";
+import { t } from "../../base/l10n";
 import { resolvePath } from "../../base/paths";
 
 export type FileLocation = "absolute" | "relative" | "autoDetect" | "search";
@@ -106,17 +107,17 @@ const named = (name: string, label: string, m: Omit<ProblemMatcher, "pattern"> &
 
 export const NAMED_MATCHERS: Record<string, NamedMatcher> = Object.fromEntries(
   [
-    named("msCompile", "Microsoft compiler problems", { owner: "msCompile", source: "cpp", applyTo: "allDocuments", fileLocation: "absolute", pattern: "msCompile" }),
-    named("lessCompile", "Less problems", { owner: "lessCompile", source: "less", applyTo: "allDocuments", fileLocation: "absolute", pattern: "lessCompile", severity: Severity.Error }),
-    named("gulp-tsc", "Gulp TSC Problems", { owner: "typescript", source: "ts", applyTo: "closedDocuments", fileLocation: "relative", filePrefix: "${workspaceFolder}", pattern: "gulp-tsc" }),
-    named("jshint", "JSHint problems", { owner: "jshint", source: "jshint", applyTo: "allDocuments", fileLocation: "absolute", pattern: "jshint" }),
-    named("jshint-stylish", "JSHint stylish problems", { owner: "jshint", source: "jshint", applyTo: "allDocuments", fileLocation: "absolute", pattern: "jshint-stylish" }),
-    named("eslint-compact", "ESLint compact problems", { owner: "eslint", source: "eslint", applyTo: "allDocuments", fileLocation: "absolute", filePrefix: "${workspaceFolder}", pattern: "eslint-compact" }),
-    named("eslint-stylish", "ESLint stylish problems", { owner: "eslint", source: "eslint", applyTo: "allDocuments", fileLocation: "absolute", pattern: "eslint-stylish" }),
-    named("go", "Go problems", { owner: "go", source: "go", applyTo: "allDocuments", fileLocation: "relative", filePrefix: "${workspaceFolder}", pattern: "go" }),
-    named("tsc", "TypeScript problems", { owner: "typescript", source: "ts", applyTo: "closedDocuments", fileLocation: "relative", filePrefix: "${cwd}", pattern: "tsc" }),
+    named("msCompile", t("Microsoft compiler problems"), { owner: "msCompile", source: "cpp", applyTo: "allDocuments", fileLocation: "absolute", pattern: "msCompile" }),
+    named("lessCompile", t("Less problems"), { owner: "lessCompile", source: "less", applyTo: "allDocuments", fileLocation: "absolute", pattern: "lessCompile", severity: Severity.Error }),
+    named("gulp-tsc", t("Gulp TSC Problems"), { owner: "typescript", source: "ts", applyTo: "closedDocuments", fileLocation: "relative", filePrefix: "${workspaceFolder}", pattern: "gulp-tsc" }),
+    named("jshint", t("JSHint problems"), { owner: "jshint", source: "jshint", applyTo: "allDocuments", fileLocation: "absolute", pattern: "jshint" }),
+    named("jshint-stylish", t("JSHint stylish problems"), { owner: "jshint", source: "jshint", applyTo: "allDocuments", fileLocation: "absolute", pattern: "jshint-stylish" }),
+    named("eslint-compact", t("ESLint compact problems"), { owner: "eslint", source: "eslint", applyTo: "allDocuments", fileLocation: "absolute", filePrefix: "${workspaceFolder}", pattern: "eslint-compact" }),
+    named("eslint-stylish", t("ESLint stylish problems"), { owner: "eslint", source: "eslint", applyTo: "allDocuments", fileLocation: "absolute", pattern: "eslint-stylish" }),
+    named("go", t("Go problems"), { owner: "go", source: "go", applyTo: "allDocuments", fileLocation: "relative", filePrefix: "${workspaceFolder}", pattern: "go" }),
+    named("tsc", t("TypeScript problems"), { owner: "typescript", source: "ts", applyTo: "closedDocuments", fileLocation: "relative", filePrefix: "${cwd}", pattern: "tsc" }),
     {
-      ...named("tsc-watch", "TypeScript problems (watch mode)", { owner: "typescript", source: "ts", applyTo: "closedDocuments", fileLocation: "relative", filePrefix: "${cwd}", pattern: "tsc" }),
+      ...named("tsc-watch", t("TypeScript problems (watch mode)"), { owner: "typescript", source: "ts", applyTo: "closedDocuments", fileLocation: "relative", filePrefix: "${cwd}", pattern: "tsc" }),
       watching: {
         activeOnStart: true,
         beginsPattern: {
@@ -128,7 +129,7 @@ export const NAMED_MATCHERS: Record<string, NamedMatcher> = Object.fromEntries(
       },
     },
     {
-      ...named("tsgo-watch", "TypeScript problems (tsgo watch mode)", { owner: "typescript", source: "ts", applyTo: "closedDocuments", fileLocation: "relative", filePrefix: "${cwd}", pattern: "tsc" }),
+      ...named("tsgo-watch", t("TypeScript problems (tsgo watch mode)"), { owner: "typescript", source: "ts", applyTo: "closedDocuments", fileLocation: "relative", filePrefix: "${cwd}", pattern: "tsc" }),
       watching: { activeOnStart: true, beginsPattern: { regexp: /^build starting at .*$/ }, endsPattern: { regexp: /^build finished in .*$/ } },
     },
   ].map((m) => [m.name, m]),
@@ -158,7 +159,7 @@ const matchers = new Names(NAMED_MATCHERS);
 
 /** An entry of `contributes.problemPatterns`: one pattern, or several lines under `patterns`. */
 export function contributePattern(entry: PatternConfig & { name?: unknown; patterns?: unknown }, report: (message: string) => void): Disposable | undefined {
-  if (typeof entry.name !== "string" || !entry.name) return void report("A problem pattern needs a name.");
+  if (typeof entry.name !== "string" || !entry.name) return void report(t("A problem pattern needs a name."));
   const pattern = patternOf(Array.isArray(entry.patterns) ? (entry.patterns as PatternConfig[]) : entry, report);
   return pattern && patterns.add(entry.name, pattern);
 }
@@ -166,7 +167,7 @@ export function contributePattern(entry: PatternConfig & { name?: unknown; patte
 /** An entry of `contributes.problemMatchers`. Tasks name it with a `$`. */
 export function contributeMatcher(entry: MatcherConfig & { name?: unknown; label?: unknown }, report: (message: string) => void): Disposable | undefined {
   const { name } = entry;
-  if (typeof name !== "string" || !name) return void report("A problem matcher needs a name.");
+  if (typeof name !== "string" || !name) return void report(t("A problem matcher needs a name."));
   const matcher = parseMatcher(entry, report);
   return matcher && matchers.add(name, { ...matcher, name, label: typeof entry.label === "string" ? entry.label : name });
 }
@@ -214,7 +215,7 @@ function regexpOf(value: unknown, report: (message: string) => void): RegExp | u
   try {
     return new RegExp(value);
   } catch {
-    report(`Error: The string ${value} is not a valid regular expression.`);
+    report(t("Error: The string {0} is not a valid regular expression.", value));
     return undefined;
   }
 }
@@ -222,7 +223,7 @@ function regexpOf(value: unknown, report: (message: string) => void): RegExp | u
 function parsePattern(value: PatternConfig, setDefaults: boolean, report: (message: string) => void): ProblemPattern | undefined {
   const regexp = regexpOf(value.regexp, report);
   if (!regexp) {
-    if (value.regexp === undefined) report("The problem pattern is missing a regular expression.");
+    if (value.regexp === undefined) report(t("The problem pattern is missing a regular expression."));
     return undefined;
   }
   const result: ProblemPattern = { regexp };
@@ -251,11 +252,11 @@ function validPatterns(values: ProblemPattern[], report: (message: string) => vo
   const kind = values[0]?.kind ?? "location";
   const has = (key: keyof ProblemPattern) => values.some((p) => p[key] !== undefined);
   if (!(has("file") && has("message"))) {
-    report("The problem pattern is invalid. It must have at least have a file and a message.");
+    report(t("The problem pattern is invalid. It must have at least have a file and a message."));
     return false;
   }
   if (kind === "location" && !(has("location") || has("line"))) {
-    report('The problem pattern is invalid. It must either have kind: "file" or have a line or location match group.');
+    report(t('The problem pattern is invalid. It must either have kind: "file" or have a line or location match group.'));
     return false;
   }
   return true;
@@ -264,7 +265,7 @@ function validPatterns(values: ProblemPattern[], report: (message: string) => vo
 function patternOf(value: MatcherConfig["pattern"], report: (message: string) => void): ProblemPattern | ProblemPattern[] | undefined {
   if (typeof value === "string") {
     const found = value.startsWith("$") ? patterns.get(value.slice(1)) : undefined;
-    if (!found) report(`Error: the pattern with the identifier ${value} doesn't exist.`);
+    if (!found) report(t("Error: the pattern with the identifier {0} doesn't exist.", value));
     return found;
   }
   if (Array.isArray(value)) {
@@ -274,7 +275,7 @@ function patternOf(value: MatcherConfig["pattern"], report: (message: string) =>
       if (!pattern) return undefined;
       if (i < value.length - 1 && pattern.loop) {
         pattern.loop = false;
-        report("The loop property is only supported on the last line matcher.");
+        report(t("The loop property is only supported on the last line matcher."));
       }
       lines.push(pattern);
     }
@@ -326,7 +327,7 @@ function watchingOf(value: BackgroundConfig | undefined, report: (message: strin
 export function parseMatcher(value: string | MatcherConfig, report: (message: string) => void = () => {}): ProblemMatcher | undefined {
   if (typeof value === "string") {
     const found = value.startsWith("$") ? matchers.get(value.slice(1)) : undefined;
-    if (!found) report(`Error: the problem matcher ${value} is unknown.`);
+    if (!found) report(t("Error: the problem matcher {0} is unknown.", value));
     return found ? { ...found } : undefined;
   }
   if (!value || typeof value !== "object") return undefined;
@@ -358,7 +359,7 @@ export function parseMatcher(value: string | MatcherConfig, report: (message: st
   const pattern = value.pattern !== undefined ? patternOf(value.pattern, report) : undefined;
   let severity = value.severity !== undefined ? severityOf(value.severity) : undefined;
   if (value.severity !== undefined && severity === undefined) {
-    report(`Info: unknown severity ${value.severity}. Valid values are error, warning and info.`);
+    report(t("Info: unknown severity {0}. Valid values are error, warning and info.", value.severity));
     severity = Severity.Error;
   }
   const watching = watchingOf(value.background ?? value.watching, report);
@@ -366,7 +367,7 @@ export function parseMatcher(value: string | MatcherConfig, report: (message: st
   if (typeof value.base === "string") {
     const base = value.base.startsWith("$") ? matchers.get(value.base.slice(1)) : undefined;
     if (!base) {
-      report(`Error: the problem matcher ${value.base} is unknown.`);
+      report(t("Error: the problem matcher {0} is unknown.", value.base));
       return undefined;
     }
     result = { ...base };
@@ -387,8 +388,8 @@ export function parseMatcher(value: string | MatcherConfig, report: (message: st
     if (filePrefix) result.filePrefix = filePrefix;
     if (severity) result.severity = severity;
   } else {
-    if (!pattern) report("Error: the problem matcher defines no valid pattern.");
-    if (!fileLocation) report("Error: the problem matcher defines no valid file location.");
+    if (!pattern) report(t("Error: the problem matcher defines no valid pattern."));
+    if (!fileLocation) report(t("Error: the problem matcher defines no valid file location."));
     return undefined;
   }
   if (watching) result.watching = watching;

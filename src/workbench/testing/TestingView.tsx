@@ -2,6 +2,7 @@
 // how they went, and buttons to run them.
 
 import { computed, effect, signal, untracked } from "@preact/signals";
+import { plural, t } from "../../base/l10n";
 import type { ProfileKind, TestKey, TestState } from "../../extension-host/protocol/tests";
 import { executeCommand, registerCommand } from "../commands";
 import { editors, inputPath } from "../editor/editors";
@@ -21,10 +22,10 @@ import { continuousFor } from "./runTests";
 import { anyProfile, canRun, compareTests, controllers, testsVersion, TestController, type TestNode } from "./tests";
 
 export const STATE_ICONS: Record<TestState | "none", string> = { passed: "pass", failed: "error", errored: "issues", queued: "history", running: "loading~spin", skipped: "debug-step-over", none: "circle-outline" };
-const STATE_TEXT: Record<TestState | "none", string> = { passed: "passed", failed: "failed", errored: "could not be run", queued: "waits", running: "is running", skipped: "was left out", none: "has not been run" };
+const STATE_TEXT: Record<TestState | "none", string> = { passed: t("passed"), failed: t("failed"), errored: t("could not be run"), queued: t("waits"), running: t("is running"), skipped: t("was left out"), none: t("has not been run") };
 
 /** What the icon of a test says. */
-export const stateText = (state: TestState | undefined, outdated?: boolean) => `${STATE_TEXT[state ?? "none"]}${outdated ? ", outdated" : ""}`;
+export const stateText = (state: TestState | undefined, outdated?: boolean) => (outdated ? t("{0}, outdated", STATE_TEXT[state ?? "none"]) : STATE_TEXT[state ?? "none"]);
 
 export function StateIcon({ state, faded }: { state: TestState | undefined; faded?: boolean }) {
   const shown = state ?? "none";
@@ -32,9 +33,9 @@ export function StateIcon({ state, faded }: { state: TestState | undefined; fade
 }
 
 export function durationText(ms: number): string {
-  if (ms < 10) return `${Math.round(ms * 10) / 10} ms`;
-  if (ms < 1000) return `${Math.round(ms)} ms`;
-  return ms < 60_000 ? `${(ms / 1000).toFixed(1)} s` : `${Math.floor(ms / 60_000)} min ${Math.round((ms % 60_000) / 1000)} s`;
+  if (ms < 10) return t("{0} ms", Math.round(ms * 10) / 10);
+  if (ms < 1000) return t("{0} ms", Math.round(ms));
+  return ms < 60_000 ? `${(ms / 1000).toFixed(1)} s` : t("{0} min {1} s", Math.floor(ms / 60_000), Math.round((ms % 60_000) / 1000));
 }
 
 // ---- What is shown ----
@@ -178,9 +179,9 @@ export const contextOfTest = (node: TestNode): MenuContext => ({
 });
 
 const RUN_ITEMS: readonly { kind: ProfileKind; label: string; icon: string; command: string }[] = [
-  { kind: "run", label: "Run Test", icon: "run", command: "testing.runAction" },
-  { kind: "debug", label: "Debug Test", icon: "debug-alt-small", command: "testing.debugAction" },
-  { kind: "coverage", label: "Run Test with Coverage", icon: "run-coverage", command: "testing.coverageAction" },
+  { kind: "run", label: t("Run Test"), icon: "run", command: "testing.runAction" },
+  { kind: "debug", label: t("Debug Test"), icon: "debug-alt-small", command: "testing.debugAction" },
+  { kind: "coverage", label: t("Run Test with Coverage"), icon: "run-coverage", command: "testing.coverageAction" },
 ];
 
 /** The items to run a test, for its menus here and in the editor. */
@@ -192,11 +193,11 @@ export function menuOf(node: TestNode): ContextMenuItem[] {
   const again = continuousFor(node.key);
   return [
     ...runItems(node),
-    ...(several ? [{ label: "Execute Using Profile...", command: "testing.runUsing", args: [node.key] }] : []),
-    ...(again || node.controller.profiles.some(({ continuous }) => continuous) ? [{ label: "Run Again When Something Changes", checked: !!again, command: "testing.toggleContinuousRunForTest", args: [node.key] }] : []),
+    ...(several ? [{ label: t("Execute Using Profile..."), command: "testing.runUsing", args: [node.key] }] : []),
+    ...(again || node.controller.profiles.some(({ continuous }) => continuous) ? [{ label: t("Run Again When Something Changes"), checked: !!again, command: "testing.toggleContinuousRunForTest", args: [node.key] }] : []),
     "-",
-    ...(node.info.uri ? [{ label: "Go to Test", command: "testing.editFocusedTest", args: [node.key] }, { label: "Reveal in Explorer View", command: "revealInExplorer", args: [node.info.uri] }] : []),
-    ...(lastOutcome(node.key) ? [{ label: "Show Output", command: "testing.showOutput", args: [node.key] }] : []),
+    ...(node.info.uri ? [{ label: t("Go to Test"), command: "testing.editFocusedTest", args: [node.key] }, { label: t("Reveal in Explorer View"), command: "revealInExplorer", args: [node.info.uri] }] : []),
+    ...(lastOutcome(node.key) ? [{ label: t("Show Output"), command: "testing.showOutput", args: [node.key] }] : []),
   ];
 }
 
@@ -230,49 +231,49 @@ function rowOf({ value: item }: TreeNode<Item>): TreeRow {
           </button>
         ))}
         <MenuActions menu="testing/item/context" shown="inline" hideMore context={contextOfTest(item)} args={[argumentOf(item)]} />
-        {continuousFor(item.key) && <Codicon name="eye" title="Runs again when something changes" />}
+        {continuousFor(item.key) && <Codicon name="eye" title={t("Runs again when something changes")} />}
       </>
     ),
     hover: () => error,
-    state: [busy ? "is being looked at" : stateText(state, isOutdated(item.key)), error && plainText(error), continuousFor(item.key) && "runs again when something changes"].filter(Boolean).join(", "),
+    state: [busy ? t("is being looked at") : stateText(state, isOutdated(item.key)), error && plainText(error), continuousFor(item.key) && t("runs again when something changes")].filter(Boolean).join(", "),
   };
 }
 
 const FILTERS = [
-  ["@failed", "Show Only Failed Tests"],
-  ["@executed", "Show Only Executed Tests"],
-  ["@doc", "Show Only Tests in the Active File"],
+  ["@failed", t("Show Only Failed Tests")],
+  ["@executed", t("Show Only Executed Tests")],
+  ["@doc", t("Show Only Tests in the Active File")],
 ] as const;
 
 export function registerFilterCommands(): void {
-  const add = (id: string, title: string, run: () => void) => registerCommand({ id, title, category: "Testing", run });
+  const add = (id: string, title: string, run: () => void) => registerCommand({ id, title, category: t("Testing"), run });
   for (const [mark, title] of FILTERS) {
     add(`twominal.testing.filter.${mark.slice(1)}`, title, () => {
       const text = filterText.peek();
       filterText.value = (text.includes(mark) ? text.replace(mark, "") : `${mark} ${text}`).replace(/\s+/g, " ").trim();
     });
   }
-  add("twominal.testing.clearFilter", "Clear Filter", () => (filterText.value = ""));
-  add("testing.sortByLocation", "Sort by Location", () => (sortOrder.value = "location"));
-  add("testing.sortByStatus", "Sort by Status", () => (sortOrder.value = "status"));
-  add("testing.sortByDuration", "Sort by Duration", () => (sortOrder.value = "duration"));
+  add("twominal.testing.clearFilter", t("Clear Filter"), () => (filterText.value = ""));
+  add("testing.sortByLocation", t("Sort by Location"), () => (sortOrder.value = "location"));
+  add("testing.sortByStatus", t("Sort by Status"), () => (sortOrder.value = "status"));
+  add("testing.sortByDuration", t("Sort by Duration"), () => (sortOrder.value = "duration"));
 }
 
 function FilterBox() {
   return (
     <div class="testing-filter">
-      <input type="text" class="input" data-autofocus placeholder="Filter (e.g. text, @failed, @tag:name)" aria-label="Filter tests" value={filterText.value} onInput={(e) => (filterText.value = e.currentTarget.value)} />
+      <input type="text" class="input" data-autofocus placeholder={t("Filter (e.g. text, @failed, @tag:name)")} aria-label={t("Filter tests")} value={filterText.value} onInput={(e) => (filterText.value = e.currentTarget.value)} />
       <button
         type="button"
         class="action-button"
-        title="More Filters..."
-        aria-label="More Filters"
+        title={t("More Filters...")}
+        aria-label={t("More Filters")}
         aria-haspopup="menu"
         onClick={() =>
           void showContextMenu([
             ...FILTERS.map(([mark, label]) => ({ label, checked: filterText.peek().includes(mark), command: `twominal.testing.filter.${mark.slice(1)}` })),
             "-" as const,
-            ...(["location", "status", "duration"] as const).map((order) => ({ label: `Sort by ${order[0]!.toUpperCase()}${order.slice(1)}`, checked: sortOrder.peek() === order, command: `testing.sortBy${order[0]!.toUpperCase()}${order.slice(1)}` })),
+            ...([["location", t("Sort by Location")], ["status", t("Sort by Status")], ["duration", t("Sort by Duration")]] as const).map(([order, label]) => ({ label, checked: sortOrder.peek() === order, command: `testing.sortBy${order[0]!.toUpperCase()}${order.slice(1)}` })),
           ])
         }
       >
@@ -286,12 +287,12 @@ function Summary() {
   void version();
   const { passed, failed, skipped, all } = summary(controllers.value.flatMap(({ nodes }) => [...nodes.values()]));
   const running = results.value.find(({ ended }) => !ended);
-  if (!running && !passed && !failed && !skipped) return <div class="testing-summary">{all === 1 ? "1 test" : `${all} tests`}</div>;
+  if (!running && !passed && !failed && !skipped) return <div class="testing-summary">{plural(all, "1 test", "{0} tests")}</div>;
   return (
     <div class="testing-summary">
       <StateIcon state={running ? "running" : failed ? "failed" : "passed"} />
       <span>
-        {passed}/{passed + failed} tests passed{skipped ? `, ${skipped} left out` : ""}
+        {skipped ? t("{0}/{1} tests passed, {2} left out", passed, passed + failed, skipped) : t("{0}/{1} tests passed", passed, passed + failed)}
       </span>
     </div>
   );
@@ -305,17 +306,17 @@ export function TestingView() {
       <Summary />
       {model.isEmpty && model.loaded.value ? (
         <div class="view-empty">
-          <p>{filterText.value ? "No tests match the filter." : "No tests have been found in this workspace yet."}</p>
+          <p>{filterText.value ? t("No tests match the filter.") : t("No tests have been found in this workspace yet.")}</p>
           {filterText.value && (
             <button type="button" class="button" onClick={() => void executeCommand("twominal.testing.clearFilter")}>
-              Clear Filter
+              {t("Clear Filter")}
             </button>
           )}
         </div>
       ) : (
         <Tree
           model={model}
-          label="Tests"
+          label={t("Tests")}
           row={rowOf}
           foldsOnClick={({ value }) => isController(value) || value.children.size > 0 || value.info.resolvable}
           onOpen={({ value }, keep) => {
@@ -341,29 +342,29 @@ export function TestingActions() {
   const running = results.value.some(({ ended }) => !ended) && resultsVersion.value >= 0;
   return (
     <>
-      {controllers.value.some(({ refreshable }) => refreshable) && button("refresh", "Refresh Tests", "testing.refreshTests")}
-      {running ? button("debug-stop", "Cancel Test Run", "testing.cancelRun") : anyProfile("run") && button("run-all", "Run All Tests", "testing.runAll")}
-      {!running && anyProfile("debug") && button("debug-alt", "Debug All Tests", "testing.debugAll")}
-      {!running && anyProfile("coverage") && button("run-all-coverage", "Run All Tests with Coverage", "testing.coverageAll")}
+      {controllers.value.some(({ refreshable }) => refreshable) && button("refresh", t("Refresh Tests"), "testing.refreshTests")}
+      {running ? button("debug-stop", t("Cancel Test Run"), "testing.cancelRun") : anyProfile("run") && button("run-all", t("Run All Tests"), "testing.runAll")}
+      {!running && anyProfile("debug") && button("debug-alt", t("Debug All Tests"), "testing.debugAll")}
+      {!running && anyProfile("coverage") && button("run-all-coverage", t("Run All Tests with Coverage"), "testing.coverageAll")}
       <button
         type="button"
         class="action-button"
-        title="More Actions..."
-        aria-label="More Actions"
+        title={t("More Actions...")}
+        aria-label={t("More Actions")}
         aria-haspopup="menu"
         onClick={() => {
           const item = (label: string, command: string, checked?: boolean): ContextMenuItem => ({ label, checked, command });
           void showContextMenu([
-            item("Run Failed Tests Again", "testing.reRunFailTests"),
-            item("Repeat the Last Run", "testing.reRunLastRun"),
-            ...(controllers.peek().some(({ profiles }) => profiles.some(({ continuous }) => continuous)) ? [item("Run Again When Something Changes", "testing.toggleContinuousRun", !!continuousFor(undefined))] : []),
+            item(t("Run Failed Tests Again"), "testing.reRunFailTests"),
+            item(t("Repeat the Last Run"), "testing.reRunLastRun"),
+            ...(controllers.peek().some(({ profiles }) => profiles.some(({ continuous }) => continuous)) ? [item(t("Run Again When Something Changes"), "testing.toggleContinuousRun", !!continuousFor(undefined))] : []),
             "-",
-            item("Select Default Test Profiles...", "testing.selectDefaultTestProfiles"),
-            item("Configure Test Profiles...", "testing.configureProfile"),
+            item(t("Select Default Test Profiles..."), "testing.selectDefaultTestProfiles"),
+            item(t("Configure Test Profiles..."), "testing.configureProfile"),
             "-",
-            item("Show Output", "testing.showMostRecentOutput"),
-            item("Clear All Results", "testing.clearTestResults"),
-            item("Collapse All Tests", "testing.collapseAll"),
+            item(t("Show Output"), "testing.showMostRecentOutput"),
+            item(t("Clear All Results"), "testing.clearTestResults"),
+            item(t("Collapse All Tests"), "testing.collapseAll"),
           ]);
         }}
       >

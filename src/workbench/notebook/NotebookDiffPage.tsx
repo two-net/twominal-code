@@ -4,6 +4,7 @@
 
 import { computed, effect, signal, untracked } from "@preact/signals";
 import { useEffect, useMemo, useState } from "preact/hooks";
+import { plural, t } from "../../base/l10n";
 import { languageName } from "../../editor-core/languages";
 import { monaco } from "../../editor-core/monaco";
 import type { CellContent, NotebookContent, Output } from "../../extension-host/protocol/notebooks";
@@ -38,8 +39,8 @@ export function comparesCells(input: DiffInput): string | undefined {
 
 export function startNotebookDiff(): void {
   registerSettings([
-    { key: "notebook.diff.ignoreOutputs", type: "boolean", default: false, description: "Whether comparisons of notebooks leave out what is different in the outputs.", category: CATEGORY },
-    { key: "notebook.diff.ignoreMetadata", type: "boolean", default: false, description: "Whether comparisons of notebooks leave out what is different in the metadata of cells.", category: CATEGORY },
+    { key: "notebook.diff.ignoreOutputs", type: "boolean", default: false, description: t("Whether comparisons of notebooks leave out what is different in the outputs."), category: CATEGORY },
+    { key: "notebook.diff.ignoreMetadata", type: "boolean", default: false, description: t("Whether comparisons of notebooks leave out what is different in the metadata of cells."), category: CATEGORY },
   ]);
   diffView.value = (input) => {
     const type = comparesCells(input);
@@ -62,8 +63,8 @@ export function startNotebookDiff(): void {
     else next.delete(input.id);
     asTexts.value = next;
   };
-  registerCommand({ id: "notebook.diff.switchToText", title: "Compare as Texts", category: "Notebook", icon: "file-code", precondition: "notebookDiff == 'cells'", run: show(true) });
-  registerCommand({ id: "notebook.diff.switchToNotebook", title: "Compare Cell by Cell", category: "Notebook", icon: "notebook", precondition: "notebookDiff == 'text'", run: show(false) });
+  registerCommand({ id: "notebook.diff.switchToText", title: t("Compare as Texts"), category: t("Notebook"), icon: "file-code", precondition: "notebookDiff == 'cells'", run: show(true) });
+  registerCommand({ id: "notebook.diff.switchToNotebook", title: t("Compare Cell by Cell"), category: t("Notebook"), icon: "notebook", precondition: "notebookDiff == 'text'", run: show(false) });
   registerMenuItems("editor/title", [
     { command: "notebook.diff.switchToText", when: "notebookDiff == 'cells'", group: "navigation", order: 100 },
     { command: "notebook.diff.switchToNotebook", when: "notebookDiff == 'text'", group: "navigation", order: 100 },
@@ -102,12 +103,12 @@ function NotebookDiff({ input, type }: { input: DiffInput; type: string }) {
     };
   }, [input, type]);
 
-  if (!read) return <div class="notebook-message" role="status"><Codicon name="loading~spin" /> Comparing the notebooks...</div>;
+  if (!read) return <div class="notebook-message" role="status"><Codicon name="loading~spin" /> {t("Comparing the notebooks...")}</div>;
   if ("problem" in read) {
     return (
       <div class="notebook-message" role="alert">
-        <p>The notebooks cannot be compared cell by cell: {read.problem}</p>
-        <button type="button" class="button" onClick={() => (asTexts.value = new Set(asTexts.peek()).add(input.id))}>Compare as Texts</button>
+        <p>{t("The notebooks cannot be compared cell by cell: {0}", read.problem)}</p>
+        <button type="button" class="button" onClick={() => (asTexts.value = new Set(asTexts.peek()).add(input.id))}>{t("Compare as Texts")}</button>
       </div>
     );
   }
@@ -140,29 +141,29 @@ function Cells({ changes, path }: { changes: readonly CellChange[]; path: string
         if (!next.delete(start)) next.add(start);
         setOpened(next);
       }}>
-        <Codicon name={open ? "chevron-down" : "chevron-right"} /> {count === 1 ? "1 cell is the same" : `${count} cells are the same`}
+        <Codicon name={open ? "chevron-down" : "chevron-right"} /> {plural(count, "1 cell is the same", "{0} cells are the same")}
       </button>,
     );
     if (open) for (let k = start; k <= i; k++) parts.push(<Cell key={k} change={seen[k]!} path={path} />);
   }
   return (
-    <div class="changes-page notebook-diff" role="region" tabIndex={0} data-autofocus aria-label="Difference of the notebooks">
+    <div class="changes-page notebook-diff" role="region" tabIndex={0} data-autofocus aria-label={t("Difference of the notebooks")}>
       <div class="changes-page-title">
-        <span>{changed ? `${changed} of ${seen.length === 1 ? "1 cell is" : `${seen.length} cells are`} different` : "The cells are the same"}</span>
+        <span>{changed ? plural(seen.length, "{1} of 1 cell is different", "{1} of {0} cells are different", changed) : t("The cells are the same")}</span>
       </div>
       {parts}
     </div>
   );
 }
 
-const numberOf = ({ before, after }: CellChange) => (before && after && before.index !== after.index ? `Cell ${before.index + 1} → ${after.index + 1}` : `Cell ${(after ?? before)!.index + 1}`);
+const numberOf = ({ before, after }: CellChange) => (before && after && before.index !== after.index ? t("Cell {0} → {1}", before.index + 1, after.index + 1) : t("Cell {0}", (after ?? before)!.index + 1));
 
 function Cell({ change, path }: { change: CellChange; path: string | undefined }) {
   const [folded, setFolded] = useState(false);
   const [metadata, setMetadata] = useState(false);
   const { before, after } = change;
   const { cell } = (after ?? before)!;
-  const state = !before ? "Added" : !after ? "Deleted" : "";
+  const state = !before ? t("Added") : !after ? t("Deleted") : "";
   const outputs = [before?.cell.outputs ?? [], after?.cell.outputs ?? []] as const;
   return (
     <section class="changes-file" aria-label={numberOf(change)}>
@@ -178,7 +179,7 @@ function Cell({ change, path }: { change: CellChange; path: string | undefined }
           {change.metadata && (
             <>
               <button type="button" class="notebook-diff-part" aria-expanded={metadata} onClick={() => setMetadata(!metadata)}>
-                <Codicon name={metadata ? "chevron-down" : "chevron-right"} /> Metadata
+                <Codicon name={metadata ? "chevron-down" : "chevron-right"} /> {t("Metadata")}
               </button>
               {metadata && <Texts name={`${numberOf(change)}, metadata`} before={metadataText(before?.cell)} after={metadataText(after?.cell)} languages={["json", "json"]} path={path} />}
             </>
@@ -210,12 +211,12 @@ function Outputs({ name, before, after, path }: { name: string; before: readonly
   const pictures = [before, after].map((outputs) => outputs.flatMap((output) => imageOf(output) ?? []));
   return (
     <>
-      <div class="notebook-diff-part">Outputs</div>
+      <div class="notebook-diff-part">{t("Outputs")}</div>
       <Texts name={name} before={textOf(before)} after={textOf(after)} languages={["plaintext", "plaintext"]} path={path} />
       {pictures.some(({ length }) => length) && (
         <div class="notebook-diff-pictures">
           {pictures.map((items, side) => (
-            <div key={side} role="group" aria-label={side ? "After" : "Before"}>
+            <div key={side} role="group" aria-label={side ? t("After") : t("Before")}>
               {items.map(({ mime, data }, i) => <Picture key={i} mime={mime} data={data} />)}
             </div>
           ))}

@@ -3,6 +3,7 @@
 
 import { signal } from "@preact/signals";
 import type { Disposable } from "../../base/event";
+import { t } from "../../base/l10n";
 import { isEqualOrParent } from "../../base/paths";
 import { monaco } from "../../editor-core/monaco";
 import { resources } from "../../editor-core/resources";
@@ -27,7 +28,7 @@ export interface NotebookType {
 export const notebookTypes = signal<readonly NotebookType[]>([]);
 export function typeNamed(type: string): NotebookType {
   const found = notebookTypes.peek().find((one) => one.type === type);
-  if (!found) throw new Error(`There is no type of notebook '${type}'.`);
+  if (!found) throw new Error(t("There is no type of notebook '{0}'.", type));
   return found;
 }
 

@@ -4,6 +4,7 @@
 
 import { effect, untracked } from "@preact/signals";
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
+import { t } from "../../base/l10n";
 import { CODE, MARKUP } from "../../extension-host/protocol/notebooks";
 import { announce } from "../accessibility/announce";
 import { executeCommand } from "../commands";
@@ -26,13 +27,13 @@ export function NotebookEditor({ input }: { input: NotebookInput }) {
   const view = input.view.value;
   const problem = input.problem.value;
   if (view) return <NotebookBody key={view.id} view={view} />;
-  if (problem === undefined) return <div class="notebook-message" role="status"><Codicon name="loading~spin" /> Opening the notebook...</div>;
+  if (problem === undefined) return <div class="notebook-message" role="status"><Codicon name="loading~spin" /> {t("Opening the notebook...")}</div>;
   return (
     <div class="notebook-message" role="alert">
-      <p>The notebook cannot be shown: {problem}</p>
+      <p>{t("The notebook cannot be shown: {0}", problem)}</p>
       <div class="notebook-message-actions">
-        <button type="button" class="button" data-autofocus onClick={() => void input.open()}>Try Again</button>
-        {input.resource.scheme === "file" && <button type="button" class="button secondary" onClick={() => void input.useOwnEditor()}>Open as Text</button>}
+        <button type="button" class="button" data-autofocus onClick={() => void input.open()}>{t("Try Again")}</button>
+        {input.resource.scheme === "file" && <button type="button" class="button secondary" onClick={() => void input.useOwnEditor()}>{t("Open as Text")}</button>}
       </div>
     </div>
   );
@@ -50,20 +51,20 @@ function Toolbar({ view }: { view: NotebookView }) {
     return focused ? cells.indexOf(focused) + 1 : cells.length;
   };
   return (
-    <div class="notebook-toolbar" role="toolbar" aria-label="Notebook">
-      <button type="button" class="action-button labelled" title="Add a code cell below the one that is selected" onClick={() => newCell(view, CODE, at())}><Codicon name="add" /> Code</button>
-      <button type="button" class="action-button labelled" title="Add a Markdown cell below the one that is selected" onClick={() => newCell(view, MARKUP, at())}><Codicon name="add" /> Markdown</button>
+    <div class="notebook-toolbar" role="toolbar" aria-label={t("Notebook")}>
+      <button type="button" class="action-button labelled" title={t("Add a code cell below the one that is selected")} onClick={() => newCell(view, CODE, at())}><Codicon name="add" /> {t("Code")}</button>
+      <button type="button" class="action-button labelled" title={t("Add a Markdown cell below the one that is selected")} onClick={() => newCell(view, MARKUP, at())}><Codicon name="add" /> {t("Markdown")}</button>
       <span class="notebook-toolbar-line" />
       {running ? (
-        <button type="button" class="action-button labelled" onClick={() => void executeCommand("notebook.cancelExecution")}><Codicon name="debug-stop" /> Interrupt</button>
+        <button type="button" class="action-button labelled" onClick={() => void executeCommand("notebook.cancelExecution")}><Codicon name="debug-stop" /> {t("Interrupt")}</button>
       ) : (
-        <button type="button" class="action-button labelled" onClick={() => void executeCommand("notebook.execute")}><Codicon name="run-all" /> Run All</button>
+        <button type="button" class="action-button labelled" onClick={() => void executeCommand("notebook.execute")}><Codicon name="run-all" /> {t("Run All")}</button>
       )}
-      <button type="button" class="action-button labelled" disabled={!outputs} onClick={() => void executeCommand("notebook.clearAllCellsOutputs")}><Codicon name="clear-all" /> Clear All Outputs</button>
+      <button type="button" class="action-button labelled" disabled={!outputs} onClick={() => void executeCommand("notebook.clearAllCellsOutputs")}><Codicon name="clear-all" /> {t("Clear All Outputs")}</button>
       <MenuActions menu="notebook/toolbar" args={[{ notebookEditor: { notebookUri: notebook.resource } }]} />
       <span class="notebook-toolbar-space" />
-      <button type="button" class="action-button labelled" title="Select Notebook Kernel" onClick={() => void pickKernel(notebook)}>
-        {looking ? <Codicon name="loading~spin" /> : <Codicon name="server-environment" />} {kernel ? kernel.data.label : looking ? "Looking for Kernels" : kernelsFor(notebook).length ? "Select Kernel" : "No Kernel"}
+      <button type="button" class="action-button labelled" title={t("Select Notebook Kernel")} onClick={() => void pickKernel(notebook)}>
+        {looking ? <Codicon name="loading~spin" /> : <Codicon name="server-environment" />} {kernel ? kernel.data.label : looking ? t("Looking for Kernels") : kernelsFor(notebook).length ? t("Select Kernel") : t("No Kernel")}
       </button>
     </div>
   );
@@ -159,7 +160,7 @@ function NotebookBody({ view }: { view: NotebookView }) {
     <div class="notebook-editor" ref={root}>
       <Toolbar view={view} />
       {view.find.open.value && <NotebookFindBar find={view.find} />}
-      <div class="notebook-scroll" ref={scroller} role="region" tabIndex={0} aria-label="Cells" onDragOver={onDragOver} onDrop={(e) => {
+      <div class="notebook-scroll" ref={scroller} role="region" tabIndex={0} aria-label={t("Cells")} onDragOver={onDragOver} onDrop={(e) => {
         if (!view.isDragging) return;
         e.preventDefault();
         e.stopPropagation();

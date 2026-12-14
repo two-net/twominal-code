@@ -9,6 +9,7 @@
 
 import { batch, computed, signal, type ReadonlySignal } from "@preact/signals";
 import { Emitter } from "../../base/event";
+import { t } from "../../base/l10n";
 import { applyModelOptions, monaco } from "../../editor-core/monaco";
 import { minimalLineEdit } from "../../editor-core/textEdits";
 import { changeOutputs, CODE, MARKUP, type CellContent, type CellKind, type ContentOptions, type Metadata, type NotebookContent, type Output, type OutputChange, type Summary } from "../../extension-host/protocol/notebooks";
@@ -421,5 +422,6 @@ export const textCell = (kind: CellKind, text = "", language = kind === MARKUP ?
 /** "Cell 3 of 12, code", as it is said. */
 export function nameOfCell(notebook: NotebookModel, cell: Cell): string {
   const cells = notebook.cells.value;
-  return `Cell ${cells.indexOf(cell) + 1} of ${cells.length}, ${cell.isCode ? "code" : "Markdown"}`;
+  const at = cells.indexOf(cell) + 1;
+  return cell.isCode ? t("Cell {0} of {1}, code", at, cells.length) : t("Cell {0} of {1}, Markdown", at, cells.length);
 }

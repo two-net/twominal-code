@@ -122,7 +122,7 @@ export async function loadTasks(): Promise<TaskSet> {
     if (text === undefined) continue;
     const errors: ParseError[] = [];
     const json = parse(text, errors, { allowTrailingComma: true });
-    if (errors.length) set.issues.push(`${path}: the file has syntax errors (${printParseErrorCode(errors[0]!.error)} at offset ${errors[0]!.offset}).`);
+    if (errors.length) set.issues.push(t("{0}: the file has syntax errors ({1} at offset {2}).", path, printParseErrorCode(errors[0]!.error), errors[0]!.offset));
     const file = parseTaskFile(json, { os, folder: { path: folder.path, name: folder.name }, inWorkspaceFile: false });
     set.tasks.push(...file.tasks);
     set.inputs.set(folder.path, file.inputs);
@@ -175,7 +175,7 @@ async function withProvided(task: Task): Promise<Task> {
   } catch (error) {
     throw new TaskFailed(`${task.label}: ${errorMessage(error)}`);
   }
-  if (!found) throw new TaskFailed(`There is no task provider registered for tasks of type "${task.type}".`);
+  if (!found) throw new TaskFailed(t('There is no task provider registered for tasks of type "{0}".', task.type));
   const { runtime, command, args, options, open, handle } = found;
   return {
     ...task,
@@ -198,10 +198,10 @@ async function withProvided(task: Task): Promise<Task> {
 async function loadForUser(): Promise<TaskSet> {
   const set = await loadTasks();
   if (set.issues.length) {
-    report(set.issues, "Tasks");
-    notifications.warn("There are task errors. See the output for details.", {
-      source: "Tasks",
-      actions: [{ label: "Show Output", run: () => showTaskLog() }],
+    report(set.issues, t("Tasks"));
+    notifications.warn(t("There are task errors. See the output for details."), {
+      source: t("Tasks"),
+      actions: [{ label: t("Show Output"), run: () => showTaskLog() }],
     });
   }
   return set;
@@ -251,7 +251,7 @@ function contextFor(folder: TaskFolder | undefined, inputs: readonly InputConfig
 
 async function askInput(id: string, inputs: readonly InputConfig[]): Promise<string | undefined> {
   const input = inputs.find((i) => i.id === id);
-  if (!input) throw new VariableError(`Undefined input variable '${id}' encountered. Remove or define '${id}' to continue.`);
+  if (!input) throw new VariableError(t("Undefined input variable '{0}' encountered. Remove or define '{0}' to continue.", id));
   switch (input.type) {
     case "promptString":
       return quickInput.input({ prompt: input.description, value: input.default, password: input.password });
@@ -262,12 +262,12 @@ async function askInput(id: string, inputs: readonly InputConfig[]): Promise<str
       return picked?.value;
     }
     case "command": {
-      if (!input.command) throw new VariableError(`Input '${id}' has no command.`);
+      if (!input.command) throw new VariableError(t("Input '{0}' has no command.", id));
       try {
         const value = await runForOthers(input.command, input.args);
         return value === undefined ? undefined : String(value);
       } catch (error) {
-        throw new VariableError(`Input '${id}' could not run the command ${input.command}: ${errorMessage(error)}`);
+        throw new VariableError(t("Input '{0}' could not run the command {1}: {2}", id, input.command, errorMessage(error)));
       }
     }
   }
@@ -307,8 +307,8 @@ function waitOnExit(task: Task): TerminalLaunch["waitOnExit"] {
   const p = task.presentation;
   if (p.close) return false;
   if (p.reveal === "never" && task.isBackground) return false;
-  if (p.panel === "new") return () => "Press any key to close the terminal.";
-  if (p.showReuseMessage) return () => "Terminal will be reused by tasks, press any key to close it.";
+  if (p.panel === "new") return () => t("Press any key to close the terminal.");
+  if (p.showReuseMessage) return () => t("Terminal will be reused by tasks, press any key to close it.");
   return () => true;
 }
 
@@ -347,7 +347,7 @@ async function findDependency(reference: TaskReference, from: Task, set: TaskSet
   const found = candidates.find((t) => sourceKey(t) === sourceKey(from)) ?? candidates.find((t) => t.folder?.path === from.folder?.path) ?? candidates[0] ?? (await findProvided(reference, from.folder?.path));
   if (found) return found;
   const name = typeof reference === "string" ? reference : JSON.stringify(reference);
-  throw new TaskFailed(`Couldn't resolve dependent task '${name}' in workspace folder '${from.folder?.name ?? ""}'.`);
+  throw new TaskFailed(t("Couldn't resolve dependent task '{0}' in workspace folder '{1}'.", name, from.folder?.name ?? ""));
 }
 
 /** One run of a task, with those it depends on. */
@@ -366,7 +366,7 @@ export async function runTask(task: Task, options: { set?: TaskSet; asked?: Map<
   if (unsaved.peek().length) {
     if (save === "always") await saveAll();
     else if (save === "prompt") {
-      const answer = await quickInput.pick([{ label: "Save All" }, { label: "Don't Save" }], { placeholder: "Save changes before running the task?" });
+      const answer = await quickInput.pick([{ label: t("Save All") }, { label: t("Don't Save") }], { placeholder: t("Save changes before running the task?") });
       if (!answer) return false;
       if (answer.label === t("Save All")) await saveAll();
     }
@@ -384,7 +384,7 @@ export async function runTask(task: Task, options: { set?: TaskSet; asked?: Map<
       return false;
     }
     if (error instanceof VariableError || error instanceof TaskFailed) {
-      notifications.error(error.message, { source: "Tasks" });
+      notifications.error(error.message, { source: t("Tasks") });
       channel().appendLine(error.message);
       return false;
     }
@@ -394,16 +394,16 @@ export async function runTask(task: Task, options: { set?: TaskSet; asked?: Map<
 
 async function execute(task: Task, run: Run, chain: readonly string[]): Promise<boolean> {
   const key = taskKey(task);
-  if (chain.includes(key)) throw new TaskFailed(`The task '${task.label}' depends on itself: ${[...chain, key].map((k) => k.split("::").pop()).join(" → ")}.`);
+  if (chain.includes(key)) throw new TaskFailed(t("The task '{0}' depends on itself: {1}.", task.label, [...chain, key].map((k) => k.split("::").pop()).join(" → ")));
   const running = runningTasks.peek().find((r) => r.key === key);
   if (running) {
     // A dependency that already runs: wait for it, as VS Code does.
     if (chain.length) return running.ready;
-    notifications.info(`The task '${task.label}' is already active.`, {
-      source: "Tasks",
+    notifications.info(t("The task '{0}' is already active.", task.label), {
+      source: t("Tasks"),
       actions: [
-        { label: "Terminate Task", run: () => terminate(running) },
-        { label: "Restart Task", run: () => restart(running) },
+        { label: t("Terminate Task"), run: () => terminate(running) },
+        { label: t("Restart Task"), run: () => restart(running) },
       ],
     });
     return false;
@@ -481,7 +481,7 @@ async function start(task: Task, key: string, { id, set, asked }: Run): Promise<
   let cwd = await resolveVariables(planned.cwd, context, asked);
   if (task.folder && !isAbsolute(cwd)) cwd = resolvePath(task.folder.path, cwd);
   const cwdStat = await stat(cwd).catch(() => undefined);
-  if (cwdStat?.kind !== "directory") throw new TaskFailed(`The terminal shell CWD "${cwd}" does not exist`);
+  if (cwdStat?.kind !== "directory") throw new TaskFailed(t('The terminal shell CWD "{0}" does not exist', cwd));
   const withCwd = { ...context, cwd };
   const resolved = await resolveVariables(
     { command: planned.command, args: planned.args, env: task.options.env ?? {}, shell: task.options.shell ?? {} },
@@ -495,12 +495,12 @@ async function start(task: Task, key: string, { id, set, asked }: Run): Promise<
   let echo: string;
   let pseudo: PseudoProgram | undefined;
   if (task.runtime === "custom") {
-    if (!task.open) throw new TaskFailed(`The task '${task.label}' does not say what it runs.`);
+    if (!task.open) throw new TaskFailed(t("The task '{0}' does not say what it runs.", task.label));
     const identity = await resolveVariables(task.identity ?? { type: task.type }, withCwd, asked);
     try {
       pseudo = await task.open(identity);
     } catch (error) {
-      throw new TaskFailed(`The task '${task.label}' could not be started: ${errorMessage(error)}`);
+      throw new TaskFailed(t("The task '{0}' could not be started: {1}", task.label, errorMessage(error)));
     }
     program = "";
     args = [];
@@ -520,7 +520,7 @@ async function start(task: Task, key: string, { id, set, asked }: Run): Promise<
   const multiRoot = workbenchState() === "workspace";
   const presentation = task.presentation;
   const preamble = presentation.echo
-    ? formatTerminalMessage(multiRoot && task.folder ? `Executing task in folder ${task.folder.name}: ${echo}` : `Executing task: ${echo}`, true)
+    ? formatTerminalMessage(multiRoot && task.folder ? t("Executing task in folder {0}: {1}", task.folder.name, echo) : t("Executing task: {0}", echo), true)
     : undefined;
   const launch: TerminalLaunch = {
     ...(pseudo ? { pseudo } : { shell: program, args }),
@@ -667,7 +667,7 @@ export async function runTaskForDebug(reference: TaskReference, folder: string |
   const candidates = set.tasks.filter((t) => refersTo(reference, t));
   const task = candidates.find((t) => t.folder?.path === folder && !t.inWorkspaceFile) ?? candidates.find((t) => t.inWorkspaceFile) ?? candidates[0] ?? (await findProvided(reference, folder));
   if (!task) {
-    throw new Error(typeof reference === "string" ? `Could not find the task '${reference}'.` : "Could not find the specified task.");
+    throw new Error(typeof reference === "string" ? t("Could not find the task '{0}'.", reference) : t("Could not find the specified task."));
   }
   const key = taskKey(task);
   const running = runningTasks.peek().find((r) => r.key === key);
@@ -738,10 +738,10 @@ async function pickTask(set: TaskSet, placeholder: string, { tasks = set.tasks.f
     });
     const isRecent = (task: Task) => recent.some((item) => "task" in item && item.task === task);
     const items: Choice[] = [
-      ...under("recently used", recent),
-      ...under("configured", [...tasks].filter((t) => !isRecent(t)).sort(byLabel).map(taskItem)),
-      ...under("contributed", others.filter((t) => !isRecent(t)).sort(byLabel).map(taskItem)),
-      ...under("contributed", [...known].sort().map((type): Choice => ({ label: type, icon: "folder", choose: () => pickTask(set, placeholder, { tasks: [], provided: providedTasks(type), empty: { label: `No ${type} tasks found.`, choose: () => undefined } }) }))),
+      ...under(t("recently used"), recent),
+      ...under(t("configured"), [...tasks].filter((t) => !isRecent(t)).sort(byLabel).map(taskItem)),
+      ...under(t("contributed"), others.filter((t) => !isRecent(t)).sort(byLabel).map(taskItem)),
+      ...under(t("contributed"), [...known].sort().map((type): Choice => ({ label: type, icon: "folder", choose: () => pickTask(set, placeholder, { tasks: [], provided: providedTasks(type), empty: { label: t("No {0} tasks found.", type), choose: () => undefined } }) }))),
     ];
     return items.length || !empty ? items : [empty];
   };
@@ -757,10 +757,10 @@ export async function runTaskCommand(arg?: unknown): Promise<void> {
   if (wanted !== undefined) {
     const task = set.tasks.find((t) => t.label === wanted) ?? (await findProvided(wanted, undefined));
     if (task) await runTask(task, { set });
-    else notifications.warn(`Task to execute is undefined`, { source: "Tasks" });
+    else notifications.warn(t("Task to execute is undefined"), { source: t("Tasks") });
     return;
   }
-  const task = await pickTask(set, "Select the task to run", { types: true, empty: { label: "No task to run found. Configure Tasks...", choose: () => configureTasks() } });
+  const task = await pickTask(set, t("Select the task to run"), { types: true, empty: { label: t("No task to run found. Configure Tasks..."), choose: () => configureTasks() } });
   if (task) await runTask(task, { set });
 }
 
@@ -774,12 +774,11 @@ export async function runGroup(kind: "build" | "test"): Promise<void> {
     await runTask(found, { set });
     return;
   }
-  const name = kind === "build" ? "Build" : "Test";
   const isIn = (task: Task) => task.group?.kind === kind && !task.hide;
-  const task = await pickTask(set, `Select the ${kind} task to run`, {
+  const task = await pickTask(set, kind === "build" ? t("Select the build task to run") : t("Select the test task to run"), {
     tasks: set.tasks.filter(isIn),
     provided: providedTasks().then((all) => all.filter(isIn)),
-    empty: { label: `No ${kind} task to run found. Configure ${name} Task...`, choose: () => configureDefault(kind) },
+    empty: { label: kind === "build" ? t("No build task to run found. Configure Build Task...") : t("No test task to run found. Configure Test Task..."), choose: () => configureDefault(kind) },
   });
   if (task) await runTask(task, { set });
 }
@@ -787,7 +786,7 @@ export async function runGroup(kind: "build" | "test"): Promise<void> {
 async function pickRunning(placeholder: string, all?: string): Promise<RunningTask | "all" | undefined> {
   const running = runningTasks.peek();
   if (running.length === 0) {
-    notifications.info("No task is currently running.", { source: "Tasks" });
+    notifications.info(t("No task is currently running."), { source: t("Tasks") });
     return undefined;
   }
   if (running.length === 1 && !all) return running[0];
@@ -810,24 +809,24 @@ export async function terminateCommand(arg?: unknown): Promise<void> {
     terminate(running[0]!);
     return;
   }
-  const picked = await pickRunning("Select a task to terminate", "All Running Tasks");
+  const picked = await pickRunning(t("Select a task to terminate"), t("All Running Tasks"));
   if (picked === "all") for (const r of runningTasks.peek()) terminate(r);
   else if (picked) terminate(picked);
 }
 
 export async function restartCommand(): Promise<void> {
-  const picked = await pickRunning("Select the task to restart");
+  const picked = await pickRunning(t("Select the task to restart"));
   if (picked && picked !== "all") await restart(picked);
 }
 
 export async function showRunningTasks(): Promise<void> {
-  const picked = await pickRunning("Select the task to show its output");
+  const picked = await pickRunning(t("Select the task to show its output"));
   if (picked && picked !== "all") revealTerminal(picked.terminal, true);
 }
 
 export async function rerunLastTask(): Promise<void> {
   if (!lastRun) {
-    notifications.info("There is no task to rerun.", { source: "Tasks" });
+    notifications.info(t("There is no task to rerun."), { source: t("Tasks") });
     return;
   }
   const set = await loadForUser();
@@ -855,14 +854,14 @@ const TEMPLATE = `{
 async function tasksFolder(): Promise<string | undefined> {
   const folders = workspaceFolders.peek();
   if (folders.length <= 1) return folders[0]?.path;
-  return (await pickWorkspaceFolder("Select a workspace folder"))?.path;
+  return (await pickWorkspaceFolder(t("Select a workspace folder")))?.path;
 }
 
 /** Configure Task: opens the folder's tasks.json, offering to create one from the template. */
 export async function configureTasks(): Promise<void> {
   const folder = await tasksFolder();
   if (!folder) {
-    if (workspaceFolders.peek().length === 0) notifications.info("Tasks are only available on a workspace folder.", { source: "Tasks" });
+    if (workspaceFolders.peek().length === 0) notifications.info(t("Tasks are only available on a workspace folder."), { source: t("Tasks") });
     return;
   }
   const path = join(folder, ".vscode", "tasks.json");
@@ -870,17 +869,17 @@ export async function configureTasks(): Promise<void> {
   if (providers?.types().length) {
     // What extensions know can be written into the file, to say more about it there.
     const items = providedTasks().then((all): (QuickPickItem & { task?: Task })[] => [
-      { label: exists ? "Open tasks.json file" : "Create tasks.json file from template" },
+      { label: exists ? t("Open tasks.json file") : t("Create tasks.json file from template") },
       ...under("contributed", all.filter((task) => task.folder?.path === folder).sort(byLabel).map(taskItem)),
     ]);
-    const picked = await quickInput.pick(items, { placeholder: "Select a task to configure", keepOrder: true });
+    const picked = await quickInput.pick(items, { placeholder: t("Select a task to configure"), keepOrder: true });
     if (!picked) return;
     if (picked.task) return void (await writeIntoFile(picked.task, path));
   }
   if (!exists) {
-    const picked = providers?.types().length || (await quickInput.pick([{ label: "Create tasks.json file from template" }], { placeholder: "Select a task to configure" }));
+    const picked = providers?.types().length || (await quickInput.pick([{ label: t("Create tasks.json file from template") }], { placeholder: t("Select a task to configure") }));
     if (!picked) return;
-    const template = await quickInput.pick([{ label: "Others", detail: "Example to run an arbitrary external command" }], { placeholder: "Select a Task Template" });
+    const template = await quickInput.pick([{ label: t("Others"), detail: t("Example to run an arbitrary external command") }], { placeholder: t("Select a Task Template") });
     if (!template) return;
     await writeFileThroughEditor(path, TEMPLATE);
   }
@@ -902,7 +901,7 @@ async function writeIntoFile(task: Task, path: string, group?: TaskGroup): Promi
   try {
     await writeFileThroughEditor(path, applyEdits(text, modify(text, ["tasks", length], JSON.parse(JSON.stringify(entry)), { formattingOptions, isArrayInsertion: true })));
   } catch (error) {
-    notifications.error(`Cannot write ${path}: ${errorMessage(error)}`);
+    notifications.error(t("Cannot write {0}: {1}", path, errorMessage(error)));
     return;
   }
   await editors.openFile(path, { preview: false });
@@ -917,7 +916,7 @@ export async function configureDefault(kind: "build" | "test"): Promise<void> {
     await configureTasks();
     return;
   }
-  const task = await pickTask(set, `Select the task to be used as the default ${kind} task`, { tasks: candidates, provided: types.length ? providedTasks() : undefined });
+  const task = await pickTask(set, t("Select the task to be used as the default {0} task", kind), { tasks: candidates, provided: types.length ? providedTasks() : undefined });
   if (!task) return;
   if (task.provided) {
     if (task.folder) await writeIntoFile(task, join(task.folder.path, ".vscode", "tasks.json"), { kind, isDefault: true });
@@ -936,7 +935,7 @@ export async function configureDefault(kind: "build" | "test"): Promise<void> {
   try {
     await writeFileThroughEditor(file.path, text);
   } catch (error) {
-    notifications.error(`Cannot write ${file.path}: ${errorMessage(error)}`);
+    notifications.error(t("Cannot write {0}: {1}", file.path, errorMessage(error)));
     return;
   }
   await editors.openFile(file.path, { preview: false });
@@ -960,18 +959,18 @@ export async function runAutomaticTasks(): Promise<void> {
   if (allowed === true) run();
   if (allowed !== undefined) return;
   const names = automatic.map((t) => `'${t.label}'`).join(", ");
-  notifications.notify("info", `This workspace has tasks (${names}) defined that run automatically when you open this workspace. Do you allow automatic tasks to run when you open this workspace?`, {
-    source: "Tasks",
+  notifications.notify("info", t("This workspace has tasks ({0}) defined that run automatically when you open this workspace. Do you allow automatic tasks to run when you open this workspace?", names), {
+    source: t("Tasks"),
     sticky: true,
     actions: [
       {
-        label: "Allow and Run",
+        label: t("Allow and Run"),
         run: () => {
           workspaceMemento.set(AUTOMATIC_KEY, true);
           run();
         },
       },
-      { label: "Disallow", run: () => workspaceMemento.set(AUTOMATIC_KEY, false) },
+      { label: t("Disallow"), run: () => workspaceMemento.set(AUTOMATIC_KEY, false) },
     ],
   });
 }

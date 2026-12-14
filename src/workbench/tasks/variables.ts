@@ -4,6 +4,7 @@
 // ${command:id} (a command that returns the value). An unknown variable is
 // left as it is, as in VS Code.
 
+import { t } from "../../base/l10n";
 import { basename, dirname, extname, relativePath } from "../../base/paths";
 
 export interface VariableFolder {
@@ -40,7 +41,7 @@ export class VariableError extends Error {}
 /** The person cancelled an input. */
 export class VariableCancelled extends Error {
   constructor() {
-    super("Cancelled");
+    super(t("Cancelled"));
   }
 }
 
@@ -65,7 +66,7 @@ async function collectInteractive(value: unknown, context: VariableContext, aske
       const [name, argument] = split(id);
       if (name === "input") {
         if (!argument) continue;
-        if (!context.input) throw new VariableError(`Variable ${id} can not be resolved: there are no inputs.`);
+        if (!context.input) throw new VariableError(t("Variable {0} can not be resolved: there are no inputs.", id));
         const result = await context.input(argument);
         if (result === undefined) throw new VariableCancelled();
         asked.set(id, result);
@@ -73,15 +74,15 @@ async function collectInteractive(value: unknown, context: VariableContext, aske
         if (!argument) continue;
         let result: unknown;
         try {
-          if (!context.command) throw new Error("commands cannot be run here");
+          if (!context.command) throw new Error(t("commands cannot be run here"));
           result = await context.command(argument, whole);
         } catch (error) {
           if (error instanceof VariableCancelled) throw error;
-          throw new VariableError(`Variable ${id} can not be resolved: ${error instanceof Error ? error.message : String(error)}`);
+          throw new VariableError(t("Variable {0} can not be resolved: {1}", id, error instanceof Error ? error.message : String(error)));
         }
         if (result === undefined) throw new VariableCancelled();
         if (typeof result !== "string" && typeof result !== "number" && typeof result !== "boolean") {
-          throw new VariableError(`Variable ${id} can not be resolved because the command has no value.`);
+          throw new VariableError(t("Variable {0} can not be resolved because the command has no value.", id));
         }
         asked.set(id, String(result));
       }
@@ -121,31 +122,31 @@ function resolveOne(id: string, context: VariableContext): string | undefined {
   const fail = (message: string): never => {
     throw new VariableError(message);
   };
-  const filePath = () => context.file ?? fail(`Variable ${id} can not be resolved. Please open an editor.`);
+  const filePath = () => context.file ?? fail(t("Variable {0} can not be resolved. Please open an editor.", id));
   const folderOf = (kind: string): string => {
     if (argument) {
       const folder = context.folders.find((f) => f.name === argument);
-      return folder?.path ?? fail(`Variable ${kind} can not be resolved. No such folder '${argument}'.`);
+      return folder?.path ?? fail(t("Variable {0} can not be resolved. No such folder '{1}'.", kind, argument));
     }
     if (context.folder) return context.folder.path;
-    if (context.folders.length > 1) fail(`Variable ${kind} can not be resolved in a multi folder workspace. Scope this variable using ':' and a workspace folder name.`);
-    return context.folders[0]?.path ?? fail(`Variable ${kind} can not be resolved. Please open a folder.`);
+    if (context.folders.length > 1) fail(t("Variable {0} can not be resolved in a multi folder workspace. Scope this variable using ':' and a workspace folder name.", kind));
+    return context.folders[0]?.path ?? fail(t("Variable {0} can not be resolved. Please open a folder.", kind));
   };
   const fileFolder = () => {
     const file = filePath();
     const folder = [...context.folders].sort((a, b) => b.path.length - a.path.length).find((f) => file === f.path || file.startsWith(f.path.replace(/[\\/]+$/, "") + (context.pathSeparator ?? "/")));
-    return folder?.path ?? fail(`Variable ${id}: can not find workspace folder of '${basename(file)}'.`);
+    return folder?.path ?? fail(t("Variable {0}: can not find workspace folder of '{1}'.", id, basename(file)));
   };
   const sep = context.pathSeparator ?? "/";
   switch (name) {
     case "env":
-      if (!argument) fail(`Variable ${id} can not be resolved because no environment variable name is given.`);
+      if (!argument) fail(t("Variable {0} can not be resolved because no environment variable name is given.", id));
       return context.env[argument!] ?? "";
     case "config": {
-      if (!argument) fail(`Variable ${id} can not be resolved because no settings name is given.`);
+      if (!argument) fail(t("Variable {0} can not be resolved because no settings name is given.", id));
       const value = context.config(argument!, context.folder?.path);
-      if (value === undefined) fail(`Variable ${id} can not be resolved because setting '${argument}' not found.`);
-      if (value !== null && typeof value === "object") fail(`Variable ${id} can not be resolved because '${argument}' is a structured value.`);
+      if (value === undefined) fail(t("Variable {0} can not be resolved because setting '{1}' not found.", id, argument!));
+      if (value !== null && typeof value === "object") fail(t("Variable {0} can not be resolved because '{1}' is a structured value.", id, argument!));
       return String(value);
     }
     case "input":
@@ -161,13 +162,13 @@ function resolveOne(id: string, context: VariableContext): string | undefined {
     case "cwd":
       return context.cwd ?? folderOf("cwd");
     case "userHome":
-      return context.userHome ?? fail(`Variable ${id} can not be resolved. UserHome path is not defined`);
+      return context.userHome ?? fail(t("Variable {0} can not be resolved. UserHome path is not defined", id));
     case "lineNumber":
-      return context.lineNumber ? String(context.lineNumber) : fail(`Variable ${id} can not be resolved. Make sure to have a line selected in the active editor.`);
+      return context.lineNumber ? String(context.lineNumber) : fail(t("Variable {0} can not be resolved. Make sure to have a line selected in the active editor.", id));
     case "columnNumber":
-      return context.columnNumber ? String(context.columnNumber) : fail(`Variable ${id} can not be resolved. Make sure to have a column selected in the active editor.`);
+      return context.columnNumber ? String(context.columnNumber) : fail(t("Variable {0} can not be resolved. Make sure to have a column selected in the active editor.", id));
     case "selectedText":
-      return context.selectedText || fail(`Variable ${id} can not be resolved. Make sure to have some text selected in the active editor.`);
+      return context.selectedText || fail(t("Variable {0} can not be resolved. Make sure to have some text selected in the active editor.", id));
     case "file":
       return filePath();
     case "fileWorkspaceFolder":

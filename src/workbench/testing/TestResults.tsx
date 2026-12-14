@@ -3,6 +3,7 @@
 
 import { signal } from "@preact/signals";
 import { useEffect, useLayoutEffect, useRef } from "preact/hooks";
+import { t } from "../../base/l10n";
 import { editorOptions, monaco } from "../../editor-core/monaco";
 import type { TestKey } from "../../extension-host/protocol/tests";
 import { executeCommand } from "../commands";
@@ -85,7 +86,7 @@ function rowOf({ value: { result, outcome, message } }: TreeNode<Item>): TreeRow
   return {
     label: result.name,
     text: result.name,
-    state: !result.ended ? "is running" : bad ? `${bad} failed` : "passed",
+    state: !result.ended ? t("is running") : bad ? t("{0} failed", bad) : t("passed"),
     icon: <StateIcon state={!result.ended ? "running" : bad ? "failed" : passed ? "passed" : undefined} />,
     description: `${passed}/${passed + bad}, ${result.startedAt.toLocaleTimeString()}`,
   };
@@ -104,7 +105,7 @@ function Output({ text }: { text: string }) {
     if (stick.current && element.current) element.current.scrollTop = element.current.scrollHeight;
   }, [text]);
   return (
-    <pre ref={element} class="testing-output" tabIndex={0} aria-label="Output of the tests" onScroll={({ currentTarget: pre }) => (stick.current = pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 4)}>
+    <pre ref={element} class="testing-output" tabIndex={0} aria-label={t("Output of the tests")} onScroll={({ currentTarget: pre }) => (stick.current = pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 4)}>
       {ansiParts(text).map(({ text: part, style }, i) => {
         const { color, background, bold, dim, italic, underline } = style;
         if (!Object.values(style).some((one) => one !== undefined)) return part;
@@ -124,7 +125,7 @@ function Difference({ expected, actual }: { expected: string; actual: string }) 
     // Beside each other also in a narrow panel: the titles above say which is which.
     const original = monaco.editor.createModel(expected, "plaintext");
     const modified = monaco.editor.createModel(actual, "plaintext");
-    const editor = monaco.editor.createDiffEditor(element.current!, { ...editorOptions(undefined), renderSideBySide: true, useInlineViewWhenSpaceIsLimited: false, enableSplitViewResizing: false, renderOverviewRuler: false, automaticLayout: true, readOnly: true, originalEditable: false, lineNumbers: "off", minimap: { enabled: false }, scrollBeyondLastLine: false, glyphMargin: false, folding: false, originalAriaLabel: "Expected", modifiedAriaLabel: "Actual" });
+    const editor = monaco.editor.createDiffEditor(element.current!, { ...editorOptions(undefined), renderSideBySide: true, useInlineViewWhenSpaceIsLimited: false, enableSplitViewResizing: false, renderOverviewRuler: false, automaticLayout: true, readOnly: true, originalEditable: false, lineNumbers: "off", minimap: { enabled: false }, scrollBeyondLastLine: false, glyphMargin: false, folding: false, originalAriaLabel: t("Expected"), modifiedAriaLabel: t("Actual") });
     editor.setModel({ original, modified });
     return () => {
       editor.dispose();
@@ -140,13 +141,13 @@ function Message({ message }: { message: TestMessage }) {
   const differs = expected !== undefined && actual !== undefined;
   const around: MenuContext = { testMessage: context ?? "" };
   return (
-    <div class={`testing-message${differs ? " differs" : ""}`} role="group" aria-label="What went wrong" tabIndex={0}>
+    <div class={`testing-message${differs ? " differs" : ""}`} role="group" aria-label={t("What went wrong")} tabIndex={0}>
       <div class="testing-message-text">
         <HoverText text={text} />
         <MenuActions menu="testing/message/content" shown="navigation" hideMore context={around} args={[message.argument]} />
       </div>
       {!!stack?.length && (
-        <ol class="testing-stack" aria-label="Where it happened">
+        <ol class="testing-stack" aria-label={t("Where it happened")}>
           {stack.map(({ label, uri, line, column }, i) => (
             <li key={i}>
               {uri ? (
@@ -163,8 +164,8 @@ function Message({ message }: { message: TestMessage }) {
       {differs && (
         <>
           <div class="testing-diff-titles" aria-hidden="true">
-            <span>Expected</span>
-            <span>Actual</span>
+            <span>{t("Expected")}</span>
+            <span>{t("Actual")}</span>
           </div>
           <Difference expected={expected} actual={actual} />
         </>
@@ -177,14 +178,14 @@ function Detail() {
   void resultsVersion.value;
   const now = chosen.value;
   const result = now && results.value.includes(now.result) ? now.result : results.value[0];
-  if (!result) return <div class="view-empty">No tests have been run yet.</div>;
+  if (!result) return <div class="view-empty">{t("No tests have been run yet.")}</div>;
   const outcome = now?.result === result && now.outcome ? result.tests.get(now.outcome.key) : undefined;
   const message = outcome?.messages[now?.index ?? 0];
   // Of one test first what it says is wrong, then what it printed.
   if (message) return <Message message={message} />;
   const own = outcome && result.textOf(outcome.key);
   const text = own || result.textOf();
-  if (!text) return <div class="view-empty">{result.ended ? "The tests printed nothing." : "The tests are running..."}</div>;
+  if (!text) return <div class="view-empty">{result.ended ? t("The tests printed nothing.") : t("The tests are running...")}</div>;
   return <Output text={text} />;
 }
 
@@ -201,7 +202,7 @@ export function TestResults() {
         <div class="testing-runs">
           <Tree
             model={model}
-            label="Test Runs"
+            label={t("Test Runs")}
             row={rowOf}
             onOpen={({ value: { message, outcome } }) => {
               const { uri, range } = message?.place ?? (outcome ? (findTest(outcome.key)?.info ?? {}) : {});
@@ -231,10 +232,10 @@ export function TestResultsActions() {
   );
   return (
     <>
-      {button("arrow-up", "Go to Previous Test Failure", "testing.goToPreviousMessage")}
-      {button("arrow-down", "Go to Next Test Failure", "testing.goToNextMessage")}
-      {running ? button("debug-stop", "Cancel Test Run", "testing.cancelRun") : button("debug-rerun", "Repeat the Last Run", "testing.reRunLastRun")}
-      {button("clear-all", "Clear All Results", "testing.clearTestResults")}
+      {button("arrow-up", t("Go to Previous Test Failure"), "testing.goToPreviousMessage")}
+      {button("arrow-down", t("Go to Next Test Failure"), "testing.goToNextMessage")}
+      {running ? button("debug-stop", t("Cancel Test Run"), "testing.cancelRun") : button("debug-rerun", t("Repeat the Last Run"), "testing.reRunLastRun")}
+      {button("clear-all", t("Clear All Results"), "testing.clearTestResults")}
     </>
   );
 }

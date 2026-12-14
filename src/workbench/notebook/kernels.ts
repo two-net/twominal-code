@@ -3,6 +3,7 @@
 // starts and ends and what comes out of it.
 
 import { signal } from "@preact/signals";
+import { t } from "../../base/l10n";
 import type { KernelData, RunState } from "../../extension-host/protocol/notebooks";
 import { errorMessage } from "../../platform/ipc";
 import { announce } from "../accessibility/announce";
@@ -97,13 +98,13 @@ export async function pickKernel(notebook: Notebook): Promise<Kernel | undefined
     (kernel): KernelItem => ({
       id: kernel.data.id,
       label: kernel.data.label,
-      description: [kernel.data.description, kernel === current && "Currently selected"].filter(Boolean).join(" • ") || undefined,
+      description: [kernel.data.description, kernel === current && t("Currently selected")].filter(Boolean).join(" • ") || undefined,
       detail: kernel.data.detail,
       icon: kernel.preferredFor.has(uri) ? "star-full" : undefined,
     }),
   );
-  items.push({ label: "Find Extensions for Kernels...", separator: items.length ? "" : undefined, icon: "extensions" });
-  const wanted = await quickInput.pick(items, { placeholder: items.length > 1 ? `Select a kernel for '${notebook.name.peek()}'` : "No extension that is running has a kernel for this notebook", activeItem: items.find(({ id }) => id === current?.data.id) ?? items[0] });
+  items.push({ label: t("Find Extensions for Kernels..."), separator: items.length ? "" : undefined, icon: "extensions" });
+  const wanted = await quickInput.pick(items, { placeholder: items.length > 1 ? t("Select a kernel for '{0}'", notebook.name.peek()) : t("No extension that is running has a kernel for this notebook"), activeItem: items.find(({ id }) => id === current?.data.id) ?? items[0] });
   if (!wanted) return undefined;
   if (!wanted.id) return void (await executeCommand("workbench.extensions.search", "notebook kernel"));
   selectKernel(notebook, wanted.id);
@@ -154,7 +155,7 @@ export async function runCells(notebook: Notebook, cells: readonly Cell[]): Prom
   const { languages } = kernel.data;
   const known = languages?.length ? code.filter((cell) => languages.includes(cell.language.peek())) : code;
   if (!known.length) {
-    notifications.warn(`The kernel “${kernel.data.label}” cannot run cells in ${[...new Set(code.map((cell) => cell.language.peek()))].join(", ")}.`);
+    notifications.warn(t("The kernel “{0}” cannot run cells in {1}.", kernel.data.label, [...new Set(code.map((cell) => cell.language.peek()))].join(", ")));
     return;
   }
   // They wait until the kernel says something about them, or is done without.
@@ -163,7 +164,7 @@ export async function runCells(notebook: Notebook, cells: readonly Cell[]): Prom
   try {
     await host.run(kernel, notebook, known);
   } catch (error) {
-    notifications.error(`The kernel “${kernel.data.label}” could not run the cells: ${errorMessage(error)}`);
+    notifications.error(t("The kernel “{0}” could not run the cells: {1}", kernel.data.label, errorMessage(error)));
   }
   for (const cell of known) if (cell.run.peek() === waiting) cell.run.value = undefined;
 }
@@ -177,7 +178,7 @@ export async function interrupt(notebook: Notebook, cells: readonly Cell[] = not
   try {
     await host.interrupt(kernel, notebook);
   } catch (error) {
-    notifications.error(`The kernel “${kernel.data.label}” could not be interrupted: ${errorMessage(error)}`);
+    notifications.error(t("The kernel “{0}” could not be interrupted: {1}", kernel.data.label, errorMessage(error)));
   }
 }
 
@@ -204,7 +205,7 @@ export function setRun(notebook: Notebook, cell: Cell, state: RunState): void {
       cell.run.value = undefined;
       notebook.setSummary(cell, { executionOrder, success: state.success, timing: startTime === undefined || state.time === undefined ? undefined : { startTime, endTime: state.time } });
       // When many ran, only the last and those that failed.
-      if (state.success !== undefined) announce(`${nameOfCell(notebook, cell)}: ${state.success ? "succeeded" : "failed"}`, { about: state.success ? "cells" : `cell ${cell.handle}` });
+      if (state.success !== undefined) announce(`${nameOfCell(notebook, cell)}: ${state.success ? t("succeeded") : t("failed")}`, { about: state.success ? "cells" : `cell ${cell.handle}` });
     }
   }
 }

@@ -15,6 +15,7 @@ import { WebglAddon } from "@xterm/addon-webgl";
 import { Terminal, type IBuffer, type ILink } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
 import { StandardKeyboardEvent } from "monaco-editor/base/browser/keyboardEvent";
+import { t } from "../../base/l10n";
 import { caretBlinks, motionLevel } from "../../base/motion";
 import { isMac } from "../../base/os";
 import { fontAdvance, joinedCells } from "../../editor-core/fontProbe";
@@ -182,7 +183,7 @@ export class TerminalInstance {
     configuration.version.value;
     const process = this.processName.value ?? this.launch.name ?? programName(this.shell.value ?? "");
     const template = settingValue<string>("terminal.integrated.tabs.title", "${process}");
-    return formatTitle(template, { process, cwd: this.cwd.value }) || process || "Terminal";
+    return formatTitle(template, { process, cwd: this.cwd.value }) || process || t("Terminal");
   });
 
   constructor(
@@ -365,8 +366,8 @@ export class TerminalInstance {
       this.pollProcess();
     } catch (err) {
       if (generation !== this.generation) return;
-      const program = shell ?? "the default shell";
-      this.xterm.write(`\x1b[31mThe terminal process failed to launch: ${errorMessage(err)} (${program}).\x1b[0m\r\n`);
+      const program = shell ?? t("the default shell");
+      this.xterm.write(`\x1b[31m${t("The terminal process failed to launch: {0} ({1}).", errorMessage(err), program)}\x1b[0m\r\n`);
       this.exitCode.value = -1;
       if (!this.launch.waitOnExit) this.launch.waitOnExit = true;
       for (const listener of [...this.exitListeners]) listener(-1);
@@ -456,11 +457,11 @@ export class TerminalInstance {
         // As VS Code's task terminals: the exit code when it failed, then the message.
         if (code !== null && code !== 0) {
           const commandLine = `${this.shell.peek() ?? launch.shell ?? ""}${this.args.map((a) => ` '${a}'`).join()}`;
-          this.xterm.write(formatTerminalMessage(`The terminal process ${launch.pseudo ? "" : `"${commandLine}" `}terminated with exit code: ${code}.`));
+          this.xterm.write(formatTerminalMessage(launch.pseudo ? t("The terminal process terminated with exit code: {0}.", code) : t('The terminal process "{0}" terminated with exit code: {1}.', commandLine, code)));
         }
         if (typeof wait === "string") this.xterm.write(formatTerminalMessage(wait, true));
       } else {
-        const message = typeof wait === "string" ? wait : "Press any key to close the terminal.";
+        const message = typeof wait === "string" ? wait : t("Press any key to close the terminal.");
         this.xterm.write(`\r\n\x1b[1m${message}\x1b[0m\r\n`);
       }
       this.xterm.options.cursorBlink = false;

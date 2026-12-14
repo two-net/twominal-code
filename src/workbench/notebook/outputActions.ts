@@ -3,6 +3,7 @@
 
 import { Image } from "@tauri-apps/api/image";
 import { writeImage, writeText } from "@tauri-apps/plugin-clipboard-manager";
+import { t } from "../../base/l10n";
 import { textFiles } from "../../editor-core/textFiles";
 import { isStream, type Output, type OutputItem } from "../../extension-host/protocol/notebooks";
 import { registerCommand } from "../commands";
@@ -72,8 +73,8 @@ async function given(value: unknown, focused: () => Cell | undefined): Promise<O
   const found = findOutput(id)?.output;
   const outputs = found ? [found] : (focused()?.outputs.peek() ?? []);
   if (outputs.length < 2) return outputs[0];
-  const items = outputs.map((output, i) => ({ label: `Output ${i + 1}`, description: formOf(output, options())?.item.mime, detail: outputText(output)?.trim().split("\n")[0]?.slice(0, 120), output }));
-  return (await quickInput.pick(items, { placeholder: "Choose an output of the cell", keepOrder: true }))?.output;
+  const items = outputs.map((output, i) => ({ label: t("Output {0}", i + 1), description: formOf(output, options())?.item.mime, detail: outputText(output)?.trim().split("\n")[0]?.slice(0, 120), output }));
+  return (await quickInput.pick(items, { placeholder: t("Choose an output of the cell"), keepOrder: true }))?.output;
 }
 
 const nameOf = ({ item, renderer }: Form) => `${item.mime}${renderer ? ` (${renderer.name})` : ""}`;
@@ -82,9 +83,9 @@ const sameForm = (a: Form, b: Form | undefined) => a.item === b?.item && a.rende
 async function changePresentation(output: Output | undefined): Promise<void> {
   if (!output) return;
   const now = formOf(output, options());
-  const items = formsOf(output, options()).map((form) => ({ label: nameOf(form), description: sameForm(form, now) ? "Now" : undefined, form }));
-  if (items.length < 2) return void notifications.info("This output can be shown in one way only.");
-  const picked = await quickInput.pick(items, { placeholder: "How to show the output", keepOrder: true });
+  const items = formsOf(output, options()).map((form) => ({ label: nameOf(form), description: sameForm(form, now) ? t("Now") : undefined, form }));
+  if (items.length < 2) return void notifications.info(t("This output can be shown in one way only."));
+  const picked = await quickInput.pick(items, { placeholder: t("How to show the output"), keepOrder: true });
   if (picked) chooseForm(output, picked.form);
 }
 
@@ -112,21 +113,21 @@ export function outputMenu(cell: Cell): ContextMenuItem[] {
     const now = formOf(output, options());
     const args = [output.id];
     const items: ContextMenuItem[] = [
-      ...(forms.length > 1 ? [{ label: "Change Presentation", items: forms.map((form): ContextMenuItem => ({ label: nameOf(form), checked: sameForm(form, now), choice: () => chooseForm(output, form) })) }] : []),
-      { label: imageOf(output) && now?.item.mime.startsWith("image/") ? "Copy Image" : "Copy Output", command: "notebook.cellOutput.copy", args },
-      ...(outputText(output) === undefined ? [] : [{ label: "Open Output in Text Editor", command: "notebook.cellOutput.openInTextEditor", args }]),
+      ...(forms.length > 1 ? [{ label: t("Change Presentation"), items: forms.map((form): ContextMenuItem => ({ label: nameOf(form), checked: sameForm(form, now), choice: () => chooseForm(output, form) })) }] : []),
+      { label: imageOf(output) && now?.item.mime.startsWith("image/") ? t("Copy Image") : t("Copy Output"), command: "notebook.cellOutput.copy", args },
+      ...(outputText(output) === undefined ? [] : [{ label: t("Open Output in Text Editor"), command: "notebook.cellOutput.openInTextEditor", args }]),
     ];
-    return several ? [{ label: `Output ${i + 1}`, items }] : items;
+    return several ? [{ label: t("Output {0}", i + 1), items }] : items;
   });
 }
 
 export function startOutputActions(focused: () => Cell | undefined): void {
-  registerCommand({ id: "notebook.cellOutput.copy", title: "Copy Cell Output", category: "Notebook", precondition: "notebookCellHasOutputs || webviewId == 'notebook.output'", run: async (value?: unknown) => copy(await given(value, focused)) });
-  registerCommand({ id: "twominal.notebook.changePresentation", title: "Change Presentation of Cell Output...", category: "Notebook", precondition: "notebookCellHasOutputs", run: async (value?: unknown) => changePresentation(await given(value, focused)) });
-  registerCommand({ id: "notebook.cellOutput.openInTextEditor", title: "Open Cell Output in Text Editor", category: "Notebook", precondition: "notebookCellHasOutputs || webviewId == 'notebook.output'", run: async (value?: unknown) => openText(await given(value, focused)) });
+  registerCommand({ id: "notebook.cellOutput.copy", title: t("Copy Cell Output"), category: t("Notebook"), precondition: "notebookCellHasOutputs || webviewId == 'notebook.output'", run: async (value?: unknown) => copy(await given(value, focused)) });
+  registerCommand({ id: "twominal.notebook.changePresentation", title: t("Change Presentation of Cell Output..."), category: t("Notebook"), precondition: "notebookCellHasOutputs", run: async (value?: unknown) => changePresentation(await given(value, focused)) });
+  registerCommand({ id: "notebook.cellOutput.openInTextEditor", title: t("Open Cell Output in Text Editor"), category: t("Notebook"), precondition: "notebookCellHasOutputs || webviewId == 'notebook.output'", run: async (value?: unknown) => openText(await given(value, focused)) });
   // Links in outputs that are too long to be shown whole.
-  registerCommand({ id: "workbench.action.openLargeOutput", title: "Open Large Output", f1: false, run: (id: unknown) => openText(findOutput(id)?.output) });
-  registerCommand({ id: "cellOutput.enableScrolling", title: "Scroll Cell Output", f1: false, run: (id: unknown) => {
+  registerCommand({ id: "workbench.action.openLargeOutput", title: t("Open Large Output"), f1: false, run: (id: unknown) => openText(findOutput(id)?.output) });
+  registerCommand({ id: "cellOutput.enableScrolling", title: t("Scroll Cell Output"), f1: false, run: (id: unknown) => {
     if (findOutput(id)) scrollableOutputs.value = new Set([...scrollableOutputs.peek(), id as string]);
   } });
   registerMenuItems("webview/context", [

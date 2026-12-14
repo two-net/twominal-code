@@ -6,6 +6,7 @@
 
 import type { WebglAddon } from "@xterm/addon-webgl";
 import type { Terminal } from "@xterm/xterm";
+import { t } from "../../base/l10n";
 
 /** The renderers of all open terminals. */
 export const renderers = new Set<WebglAddon>();
@@ -35,5 +36,5 @@ export function redrawNewAtlas(xterm: Terminal, webgl: WebglAddon): void {
  */
 export function fontWithFeatures(font: string, features: string): string {
   const name = features.replace(/[^\w]+/g, " ").trim();
-  return name ? `${font}, "features ${name}"` : font;
+  return name ? t('{0}, "features {1}"', font, name) : font;
 }

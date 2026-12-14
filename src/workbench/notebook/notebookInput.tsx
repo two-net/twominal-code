@@ -3,6 +3,7 @@
 
 import { effect, signal, untracked } from "@preact/signals";
 import type { ComponentChildren } from "preact";
+import { t } from "../../base/l10n";
 import { basename } from "../../base/paths";
 import { until } from "../../base/until";
 import { monaco } from "../../editor-core/monaco";
@@ -157,7 +158,7 @@ export function activeNotebookView(): NotebookView | undefined {
 async function openCell(address: monaco.Uri, options: OpenOptions): Promise<EditorEntry> {
   const uri = address.with({ fragment: address.fragment.replace(/\?.*$/, "") });
   const found = notebooks.withCell(monaco.editor.getModel(uri));
-  if (!found) throw new Error("The cell is not there any more.");
+  if (!found) throw new Error(t("The cell is not there any more."));
   const { notebook, cell } = found;
   // Links in errors name a line behind the cell.
   const line = Number(/\?line=(\d+)$/.exec(address.fragment)?.[1]);

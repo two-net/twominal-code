@@ -4,6 +4,7 @@
 
 import { untracked, useSignal } from "@preact/signals";
 import { useCallback, useEffect } from "preact/hooks";
+import { plural, t } from "../../base/l10n";
 import { languageName } from "../../editor-core/languages";
 import { Reference } from "../../extension-host/client/sharedTypes";
 import { CODE, MARKUP } from "../../extension-host/protocol/notebooks";
@@ -31,17 +32,17 @@ export function executionState(cell: Cell): ExecutionState {
   return success === undefined ? "idle" : success ? "succeeded" : "failed";
 }
 
-const SPOKEN_STATES: Record<ExecutionState, string> = { idle: "", pending: "waits", executing: "is running", succeeded: "succeeded", failed: "failed" };
+const SPOKEN_STATES: Record<ExecutionState, string> = { idle: "", pending: t("waits"), executing: t("is running"), succeeded: t("succeeded"), failed: t("failed") };
 
 /** What one sees of a cell at a glance, for those who do not see it. */
 export function spokenCell(view: NotebookView, cell: Cell): string {
   const { length } = cell.outputs.value;
   return [
     nameOfCell(view.notebook, cell),
-    cell.model.findNextMatch("\\S.{0,200}", { lineNumber: 1, column: 1 }, true, false, null, true)?.matches?.[0] ?? "empty",
+    cell.model.findNextMatch("\\S.{0,200}", { lineNumber: 1, column: 1 }, true, false, null, true)?.matches?.[0] ?? t("empty"),
     cell.isCode && SPOKEN_STATES[executionState(cell)],
-    length && (length === 1 ? "1 output" : `${length} outputs`),
-    view.selected.value.size > 1 && view.selected.value.has(cell) && "selected",
+    length && (plural(length, "1 output", "{0} outputs")),
+    view.selected.value.size > 1 && view.selected.value.has(cell) && t("selected"),
   ]
     .filter(Boolean)
     .join(", ");
@@ -83,11 +84,11 @@ export function Between({ view, at }: { view: NotebookView; at: number }) {
   return (
     <div class={`notebook-between${view.dropAt.value === at ? " drop" : ""}`} aria-hidden="true">
       <div class="notebook-between-buttons">
-        <button type="button" class="action-button labelled" tabIndex={-1} onClick={() => newCell(view, CODE, at)} title="Add a code cell here">
-          <Codicon name="add" /> Code
+        <button type="button" class="action-button labelled" tabIndex={-1} onClick={() => newCell(view, CODE, at)} title={t("Add a code cell here")}>
+          <Codicon name="add" /> {t("Code")}
         </button>
-        <button type="button" class="action-button labelled" tabIndex={-1} onClick={() => newCell(view, MARKUP, at)} title="Add a Markdown cell here">
-          <Codicon name="add" /> Markdown
+        <button type="button" class="action-button labelled" tabIndex={-1} onClick={() => newCell(view, MARKUP, at)} title={t("Add a Markdown cell here")}>
+          <Codicon name="add" /> {t("Markdown")}
         </button>
       </div>
     </div>
@@ -105,8 +106,8 @@ function RunButton({ view, cell }: { view: NotebookView; cell: Cell }) {
       <button
         type="button"
         class="action-button"
-        title={running ? "Stop Cell Execution" : "Execute Cell (Ctrl+Enter)"}
-        aria-label={running ? "Stop Cell Execution" : "Execute Cell"}
+        title={running ? t("Stop Cell Execution") : t("Execute Cell (Ctrl+Enter)")}
+        aria-label={running ? t("Stop Cell Execution") : t("Execute Cell")}
         onClick={() => {
           view.focus(cell);
           void (running ? interrupt(view.notebook, [cell]) : runCells(view.notebook, [cell]));
@@ -115,11 +116,11 @@ function RunButton({ view, cell }: { view: NotebookView; cell: Cell }) {
         <Codicon name={running ? "debug-stop" : "play"} />
       </button>
       {more.length > 0 && (
-        <button type="button" class="action-button narrow" title="More..." aria-label="More ways to run the cell" aria-haspopup="menu" onClick={() => void showContextMenu(asContextMenu(more, [cellArgument(view, cell)]))}>
+        <button type="button" class="action-button narrow" title={t("More...")} aria-label={t("More ways to run the cell")} aria-haspopup="menu" onClick={() => void showContextMenu(asContextMenu(more, [cellArgument(view, cell)]))}>
           <Codicon name="chevron-down" />
         </button>
       )}
-      <span class="cell-order" role="img" aria-label={running?.state === "running" ? "Is running" : order === undefined ? "Has not been run" : `Execution order ${order}`}>
+      <span class="cell-order" role="img" aria-label={running?.state === "running" ? t("Is running") : order === undefined ? t("Has not been run") : t("Execution order {0}", order)}>
         [{running?.state === "running" ? "*" : (order ?? " ")}]
       </span>
     </div>
@@ -130,23 +131,23 @@ function ownItems(view: NotebookView, cell: Cell): ContextMenuItem[] {
   const item = (label: string, command: string, enabled = true): ContextMenuItem => ({ label, command, args: [cellArgument(view, cell)], enabled });
   return [
     { group: "1_copy" },
-    item("Cut Cell", "notebook.cell.cut"),
-    item("Copy Cell", "notebook.cell.copy"),
-    item("Paste Cell", "notebook.cell.paste"),
-    item("Delete Cell", "notebook.cell.delete"),
+    item(t("Cut Cell"), "notebook.cell.cut"),
+    item(t("Copy Cell"), "notebook.cell.copy"),
+    item(t("Paste Cell"), "notebook.cell.paste"),
+    item(t("Delete Cell"), "notebook.cell.delete"),
     { group: "2_insert" },
-    item("Insert Code Cell Above", "notebook.cell.insertCodeCellAbove"),
-    item("Insert Code Cell Below", "notebook.cell.insertCodeCellBelow"),
-    item("Insert Markdown Cell Above", "notebook.cell.insertMarkdownCellAbove"),
-    item("Insert Markdown Cell Below", "notebook.cell.insertMarkdownCellBelow"),
+    item(t("Insert Code Cell Above"), "notebook.cell.insertCodeCellAbove"),
+    item(t("Insert Code Cell Below"), "notebook.cell.insertCodeCellBelow"),
+    item(t("Insert Markdown Cell Above"), "notebook.cell.insertMarkdownCellAbove"),
+    item(t("Insert Markdown Cell Below"), "notebook.cell.insertMarkdownCellBelow"),
     { group: "3_edit" },
-    item("Split Cell", "notebook.cell.split", view.editorOf(cell) !== undefined),
-    item("Join With Previous Cell", "notebook.cell.joinAbove"),
-    item("Join With Next Cell", "notebook.cell.joinBelow"),
-    cell.isCode ? item("Change Cell to Markdown", "notebook.cell.changeToMarkdown") : item("Change Cell to Code", "notebook.cell.changeToCode"),
+    item(t("Split Cell"), "notebook.cell.split", view.editorOf(cell) !== undefined),
+    item(t("Join With Previous Cell"), "notebook.cell.joinAbove"),
+    item(t("Join With Next Cell"), "notebook.cell.joinBelow"),
+    cell.isCode ? item(t("Change Cell to Markdown"), "notebook.cell.changeToMarkdown") : item(t("Change Cell to Code"), "notebook.cell.changeToCode"),
     { group: "4_collapse" },
-    ...(cell.isCode ? [view.hiddenInputs.peek().has(cell) ? item("Expand Cell Input", "notebook.cell.expandCellInput") : item("Collapse Cell Input", "notebook.cell.collapseCellInput")] : []),
-    ...(cell.outputs.peek().length ? [view.hiddenOutputs.peek().has(cell) ? item("Expand Cell Output", "notebook.cell.expandCellOutput") : item("Collapse Cell Output", "notebook.cell.collapseCellOutput"), item("Clear Cell Outputs", "notebook.cell.clearOutputs")] : []),
+    ...(cell.isCode ? [view.hiddenInputs.peek().has(cell) ? item(t("Expand Cell Input"), "notebook.cell.expandCellInput") : item(t("Collapse Cell Input"), "notebook.cell.collapseCellInput")] : []),
+    ...(cell.outputs.peek().length ? [view.hiddenOutputs.peek().has(cell) ? item(t("Expand Cell Output"), "notebook.cell.expandCellOutput") : item(t("Collapse Cell Output"), "notebook.cell.collapseCellOutput"), item(t("Clear Cell Outputs"), "notebook.cell.clearOutputs")] : []),
   ];
 }
 
@@ -158,15 +159,15 @@ function CellToolbar({ view, cell }: { view: NotebookView; cell: Cell }) {
     </button>
   );
   return (
-    <div class="cell-toolbar" role="toolbar" aria-label="Cell">
+    <div class="cell-toolbar" role="toolbar" aria-label={t("Cell")}>
       <MenuActions menu="notebook/cell/title" shown="inline" context={cellContext(view, cell)} args={[cellArgument(view, cell)]} hideMore>
-        {cell.isCode ? button("notebook.cell.executeCellsAbove", "Execute Above Cells", "run-above") : opened ? button("notebook.cell.quitEdit", "Stop Editing Cell", "check") : button("notebook.cell.edit", "Edit Cell", "edit")}
-        {cell.isCode && button("notebook.cell.executeCellAndBelow", "Execute Cell and Below", "run-below")}
-        {(cell.isCode || opened) && button("notebook.cell.split", "Split Cell", "split-vertical")}
-        <button type="button" class="action-button" title="More Actions..." aria-label="More Actions" aria-haspopup="menu" onClick={() => void showContextMenu(cellMenu(view, cell))}>
+        {cell.isCode ? button("notebook.cell.executeCellsAbove", t("Execute Above Cells"), "run-above") : opened ? button("notebook.cell.quitEdit", t("Stop Editing Cell"), "check") : button("notebook.cell.edit", t("Edit Cell"), "edit")}
+        {cell.isCode && button("notebook.cell.executeCellAndBelow", t("Execute Cell and Below"), "run-below")}
+        {(cell.isCode || opened) && button("notebook.cell.split", t("Split Cell"), "split-vertical")}
+        <button type="button" class="action-button" title={t("More Actions...")} aria-label={t("More Actions")} aria-haspopup="menu" onClick={() => void showContextMenu(cellMenu(view, cell))}>
           <Codicon name="ellipsis" />
         </button>
-        {button("notebook.cell.delete", "Delete Cell", "trash")}
+        {button("notebook.cell.delete", t("Delete Cell"), "trash")}
       </MenuActions>
     </div>
   );
@@ -192,12 +193,12 @@ function RunStatus({ cell }: { cell: Cell }) {
     const timer = setInterval(() => (now.value = Date.now()), 100);
     return () => clearInterval(timer);
   }, [since]);
-  if (run?.state === "waiting") return <span class="cell-status"><Codicon name="clock" /> Pending</span>;
+  if (run?.state === "waiting") return <span class="cell-status"><Codicon name="clock" /> {t("Pending")}</span>;
   if (since !== undefined) return <span class="cell-status"><Codicon name="sync~spin" /> {duration(Math.max(0, now.value - since))}</span>;
   if (success === undefined) return null;
   return (
     <span class={`cell-status ${success ? "succeeded" : "failed"}`}>
-      <Codicon name={success ? "check" : "error"} aria-label={success ? "Succeeded" : "Failed"} />
+      <Codicon name={success ? "check" : "error"} aria-label={success ? t("Succeeded") : t("Failed")} />
       {timing && <span>{duration(Math.max(0, timing.endTime - timing.startTime))}</span>}
     </span>
   );
@@ -220,7 +221,7 @@ function CellStatusBar({ view, cell }: { view: NotebookView; cell: Cell }) {
       {items.filter(({ right }) => !right).map((item, i) => <StatusItem key={i} item={item} />)}
       <span class="cell-status-space" />
       {items.filter(({ right }) => right).map((item, i) => <StatusItem key={i} item={item} />)}
-      <button type="button" class="cell-status-item" title="Select Cell Language Mode" onClick={() => run("notebook.cell.changeLanguage", view, cell)}>
+      <button type="button" class="cell-status-item" title={t("Select Cell Language Mode")} onClick={() => run("notebook.cell.changeLanguage", view, cell)}>
         {languageName(cell.language.value)}
       </button>
     </div>
@@ -292,7 +293,7 @@ export function CellView({ view, cell, page, layout, near, watch }: CellViewProp
           </div>
         )}
         {hiddenInput && (
-          <button type="button" class="cell-collapsed" onClick={() => (view.setHidden("inputs", [cell], false), view.takeFocus())} title="Expand Cell Input">
+          <button type="button" class="cell-collapsed" onClick={() => (view.setHidden("inputs", [cell], false), view.takeFocus())} title={t("Expand Cell Input")}>
             <Codicon name="chevron-right" /> <code>{cell.model.getLineContent(1)}</code>
           </button>
         )}
@@ -300,14 +301,14 @@ export function CellView({ view, cell, page, layout, near, watch }: CellViewProp
       {shown && <div ref={place} class="cell-space" />}
       {cell.outputs.value.length > 0 && (
         <div class="cell-output-gutter">
-          <button type="button" class="action-button" title="Output Actions..." aria-label="Output Actions" aria-haspopup="menu" onClick={() => void executeCommand("notebook.cell.outputActions", cellArgument(view, cell))}>
+          <button type="button" class="action-button" title={t("Output Actions...")} aria-label={t("Output Actions")} aria-haspopup="menu" onClick={() => void executeCommand("notebook.cell.outputActions", cellArgument(view, cell))}>
             <Codicon name="ellipsis" />
           </button>
         </div>
       )}
       {hiddenOutput && (
         <button type="button" class="cell-collapsed" onClick={() => (view.setHidden("outputs", [cell], false), view.takeFocus())}>
-          <Codicon name="chevron-right" /> Outputs are collapsed
+          <Codicon name="chevron-right" /> {t("Outputs are collapsed")}
         </button>
       )}
     </div>

@@ -5,6 +5,7 @@
 
 import { computed, effect, signal, untracked } from "@preact/signals";
 import { DisposableStore, Emitter, type Disposable } from "../../base/event";
+import { t } from "../../base/l10n";
 import { dirname } from "../../base/paths";
 import { monaco } from "../../editor-core/monaco";
 import type { Output } from "../../extension-host/protocol/notebooks";
@@ -102,7 +103,7 @@ function looks(): { settings: Record<string, unknown>; variables: Record<string,
       "--notebook-cell-output-max-height": `${lineHeight * lines}px`,
       "--notebook-markup-font-size": `${settingValue("notebook.markup.fontSize", 0) || settingValue("editor.fontSize", 14)}px`,
       "--notebook-markdown-min-height": "20px",
-      "--notebook-cell-markup-empty-content": "Empty Markdown cell. Double-click or press Enter to edit it.",
+      "--notebook-cell-markup-empty-content": t("Empty Markdown cell. Double-click or press Enter to edit it."),
       "--theme-font-family": "var(--vscode-font-family)",
       "--theme-input-focus-border-color": "var(--vscode-focusBorder)",
     },
@@ -192,7 +193,7 @@ export class OutputPage {
   /** Puts the page on the screen, where it starts anew. */
   show(element: HTMLElement): Disposable {
     this.reset();
-    return this.webview.show(element, "Cell outputs");
+    return this.webview.show(element, t("Cell outputs"));
   }
   private reset(): void {
     this.there = false;
@@ -239,7 +240,7 @@ export class OutputPage {
       const form = this.formOf(output);
       if (form) return { id: output.id, mime: form.item.mime, renderer: form.renderer?.id, data: form.item.data, metadata: metadataOf(output) };
       const kinds = output.items.map(({ mime }) => mime).join(", ");
-      return { id: output.id, mime: "text/plain", data: bytesOf(kinds ? `There is nothing that can show this output (${kinds}).` : "This output is empty."), metadata: undefined };
+      return { id: output.id, mime: "text/plain", data: bytesOf(kinds ? t("There is nothing that can show this output ({0}).", kinds) : t("This output is empty.")), metadata: undefined };
     });
   }
   /** The outputs or the text of the cell are in the page, and not hidden. */

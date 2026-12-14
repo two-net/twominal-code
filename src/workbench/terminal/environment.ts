@@ -3,6 +3,7 @@
 // for the workspace, as terminals are opened before the extensions run.
 
 import { signal } from "@preact/signals";
+import { t } from "../../base/l10n";
 import { isEqualOrParent } from "../../base/paths";
 import { os } from "../../base/os";
 import type { EnvironmentChange } from "../../platform/ipc";
@@ -45,7 +46,7 @@ export function changesFor(cwd: string | undefined, all: Iterable<EnvironmentCha
     if (!isName(name)) return [];
     if (inShell) return [`${SIGNS[kind]} ${name} ${escape(value)}`];
     // The system's files for login shells put other folders first again.
-    return atStart && kind === "prepend" && name === "PATH" && os() === "macos" ? [`~ PATH ${escape(value)}`] : [];
+    return atStart && kind === "prepend" && name === "PATH" && os() === "macos" ? [t("~ PATH {0}", escape(value))] : [];
   });
   return { changes: mutators.filter(({ atStart }) => atStart).map(({ name, kind, value }) => ({ name, kind, value })), script: lines.join("\n") };
 }

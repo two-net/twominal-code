@@ -3,6 +3,7 @@
 
 import { Fragment } from "preact";
 import { useEffect, useLayoutEffect, useRef } from "preact/hooks";
+import { t } from "../../base/l10n";
 import { executeCommand } from "../commands";
 import { settingValue } from "../config/settingValue";
 import { configuration } from "../config/configuration";
@@ -136,7 +137,7 @@ export const terminalRows = rowKind<TerminalInstance>("terminalTabsFocus");
 function TerminalTabs() {
   const active = activePanelTerminal.value;
   return (
-    <div class="terminal-tabs" role="list" aria-label="Terminals" data-vim-keys onKeyDown={(e) => moveBetweenRows(e, ".terminal-tab")} style={{ width: `${tabsWidth.value}px` }}>
+    <div class="terminal-tabs" role="list" aria-label={t("Terminals")} data-vim-keys onKeyDown={(e) => moveBetweenRows(e, ".terminal-tab")} style={{ width: `${tabsWidth.value}px` }}>
       {terminalGroups.value.map((group) => {
         const instances = group.instances.value;
         return instances.map((instance, i) => (
@@ -146,7 +147,7 @@ function TerminalTabs() {
             role="listitem"
             tabIndex={0}
             aria-current={instance === active}
-            aria-label={instances.length > 1 ? `${instance.title.value}, split ${i + 1} of ${instances.length}` : instance.title.value}
+            aria-label={instances.length > 1 ? t("{0}, split {1} of {2}", instance.title.value, i + 1, instances.length) : instance.title.value}
             class={`terminal-tab${instance === active ? " active" : ""}`}
             title={instance.title.value}
             onClick={() => {
@@ -177,7 +178,7 @@ function TerminalTabs() {
             <span class="terminal-tab-actions">
               <button
                 class="action-button"
-                title="Split Terminal"
+                title={t("Split Terminal")}
                 onClick={(e) => {
                   e.stopPropagation();
                   setActiveTerminal(instance);
@@ -188,7 +189,7 @@ function TerminalTabs() {
               </button>
               <button
                 class="action-button"
-                title="Kill Terminal"
+                title={t("Kill Terminal")}
                 onClick={(e) => {
                   e.stopPropagation();
                   setActiveTerminal(instance);
@@ -214,7 +215,7 @@ function FindWidget({ instance }: { instance: TerminalInstance }) {
   const options = instance.findOptions.value;
   const results = instance.findResults.value;
   const query = instance.findQuery.value;
-  const label = !query ? "No results" : !results || results.count === 0 ? "No results" : results.index < 0 ? `${results.count}+ results` : `${results.index + 1} of ${results.count}`;
+  const label = !query ? t("No results") : !results || results.count === 0 ? t("No results") : results.index < 0 ? `${results.count}+ results` : t("{0} of {1}", results.index + 1, results.count);
   useAnnounced(query ? label : undefined, "terminal find");
   return (
     <div
@@ -227,8 +228,8 @@ function FindWidget({ instance }: { instance: TerminalInstance }) {
           ref={input}
           class="input"
           type="text"
-          placeholder="Find"
-          aria-label="Find"
+          placeholder={t("Find")}
+          aria-label={t("Find")}
           value={query}
           onInput={(e) => {
             instance.findQuery.value = (e.target as HTMLInputElement).value;
@@ -246,24 +247,24 @@ function FindWidget({ instance }: { instance: TerminalInstance }) {
             }
           }}
         />
-        <button class={`search-toggle${options.caseSensitive ? " checked" : ""}`} title="Match Case" aria-pressed={options.caseSensitive} onClick={() => instance.toggleFindOption("caseSensitive")}>
+        <button class={`search-toggle${options.caseSensitive ? " checked" : ""}`} title={t("Match Case")} aria-pressed={options.caseSensitive} onClick={() => instance.toggleFindOption("caseSensitive")}>
           <Codicon name="case-sensitive" />
         </button>
-        <button class={`search-toggle${options.wholeWord ? " checked" : ""}`} title="Match Whole Word" aria-pressed={options.wholeWord} onClick={() => instance.toggleFindOption("wholeWord")}>
+        <button class={`search-toggle${options.wholeWord ? " checked" : ""}`} title={t("Match Whole Word")} aria-pressed={options.wholeWord} onClick={() => instance.toggleFindOption("wholeWord")}>
           <Codicon name="whole-word" />
         </button>
-        <button class={`search-toggle${options.regex ? " checked" : ""}`} title="Use Regular Expression" aria-pressed={options.regex} onClick={() => instance.toggleFindOption("regex")}>
+        <button class={`search-toggle${options.regex ? " checked" : ""}`} title={t("Use Regular Expression")} aria-pressed={options.regex} onClick={() => instance.toggleFindOption("regex")}>
           <Codicon name="regex" />
         </button>
       </div>
       <span class={`terminal-find-results${query && (!results || results.count === 0) ? " none" : ""}`}>{label}</span>
-      <button class="action-button" title="Previous Match" aria-label="Previous Match" onClick={() => instance.find(true)}>
+      <button class="action-button" title={t("Previous Match")} aria-label={t("Previous Match")} onClick={() => instance.find(true)}>
         <Codicon name="arrow-up" />
       </button>
-      <button class="action-button" title="Next Match" aria-label="Next Match" onClick={() => instance.find(false)}>
+      <button class="action-button" title={t("Next Match")} aria-label={t("Next Match")} onClick={() => instance.find(false)}>
         <Codicon name="arrow-down" />
       </button>
-      <button class="action-button" title="Close" onClick={() => instance.hideFind()}>
+      <button class="action-button" title={t("Close")} onClick={() => instance.hideFind()}>
         <Codicon name="close" />
       </button>
     </div>
@@ -276,16 +277,16 @@ export function TerminalActions() {
   return (
     <>
       {!tabListShown() && active && <span class="terminal-title">{active.title.value}</span>}
-      <button class="action-button" title="New Terminal" onClick={() => void executeCommand("workbench.action.terminal.new")}>
+      <button class="action-button" title={t("New Terminal")} onClick={() => void executeCommand("workbench.action.terminal.new")}>
         <Codicon name="add" />
       </button>
-      <button class="action-button" title="Launch Profile…" onClick={() => void executeCommand("workbench.action.terminal.newWithProfile")}>
+      <button class="action-button" title={t("Launch Profile…")} onClick={() => void executeCommand("workbench.action.terminal.newWithProfile")}>
         <Codicon name="chevron-down" />
       </button>
-      <button class="action-button" title="Split Terminal" disabled={!active} onClick={() => void executeCommand("workbench.action.terminal.split")}>
+      <button class="action-button" title={t("Split Terminal")} disabled={!active} onClick={() => void executeCommand("workbench.action.terminal.split")}>
         <Codicon name="split-horizontal" />
       </button>
-      <button class="action-button" title="Kill Terminal" disabled={!active} onClick={() => void executeCommand("workbench.action.terminal.kill")}>
+      <button class="action-button" title={t("Kill Terminal")} disabled={!active} onClick={() => void executeCommand("workbench.action.terminal.kill")}>
         <Codicon name="trash" />
       </button>
     </>

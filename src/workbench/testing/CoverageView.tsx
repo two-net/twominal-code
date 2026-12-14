@@ -2,6 +2,7 @@
 // tests of a run went through.
 
 import { effect, untracked } from "@preact/signals";
+import { t } from "../../base/l10n";
 import { textFiles } from "../../editor-core/textFiles";
 import { monaco } from "../../editor-core/monaco";
 import { editors } from "../editor/editors";
@@ -37,7 +38,7 @@ function tree(): CoverageNode[] {
 
 function rowOf({ value: node, expanded }: TreeNode<CoverageNode>): TreeRow {
   const part = percentOf(node, settingValue<Percent>("testing.displayedCoveragePercent", "totalCoverage"));
-  const line = (what: string, count: readonly [number, number] | undefined) => count && `${count[0]} of ${count[1]} ${what} covered (${percentText(count[1] ? count[0] / count[1] : 1)})`;
+  const line = (say: (covered: number, all: number, part: string) => string, count: readonly [number, number] | undefined) => count && say(count[0], count[1], percentText(count[1] ? count[0] / count[1] : 1));
   return {
     label: node.name,
     text: node.name,
@@ -48,14 +49,21 @@ function rowOf({ value: node, expanded }: TreeNode<CoverageNode>): TreeRow {
         <meter class="testing-coverage-bar" min={0} max={1} low={0.6} high={0.9} optimum={1} value={part} aria-hidden="true" />
       </span>
     ),
-    hover: () => [line("statements", node.statements), line("branches", node.branches), line("declarations", node.declarations)].filter(Boolean).join("\n"),
-    aria: `${node.name}, ${percentText(part)} covered`,
+    hover: () => 
+      [
+        line((...counts) => t("{0} of {1} statements covered ({2})", ...counts), node.statements),
+        line((...counts) => t("{0} of {1} branches covered ({2})", ...counts), node.branches),
+        line((...counts) => t("{0} of {1} declarations covered ({2})", ...counts), node.declarations),
+      ]
+        .filter(Boolean)
+        .join("\n"),
+    aria: t("{0}, {1} covered", node.name, percentText(part)),
   };
 }
 
 export function CoverageView() {
   void model.version.value;
-  return <Tree model={model} label="Test Coverage" row={rowOf} foldsOnClick={({ value }) => !value.file} onOpen={({ value: { file } }, keep) => file && void editors.openPlace(file.uri, { preserveFocus: keep })} />;
+  return <Tree model={model} label={t("Test Coverage")} row={rowOf} foldsOnClick={({ value }) => !value.file} onOpen={({ value: { file } }, keep) => file && void editors.openPlace(file.uri, { preserveFocus: keep })} />;
 }
 
 // ---- In the editor ----

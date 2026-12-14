@@ -2,6 +2,7 @@
 // folder, and line by line in the editor.
 
 import { signal } from "@preact/signals";
+import { plural, t } from "../../base/l10n";
 import type { CountData, CoverageDetail, Executed } from "../../extension-host/protocol/tests";
 import type { FileCoverage, TestResult } from "./results";
 
@@ -42,8 +43,7 @@ export function coveredLines(details: readonly CoverageDetail[]): LineCoverage[]
     one.texts.push(text);
     lines.set(line, one);
   };
-  const times = (executed: Executed) => (typeof executed === "number" ? (executed === 1 ? "1 time" : `${executed} times`) : "");
-  const said = (what: string, executed: Executed) => (ran(executed) ? `${what} was run${times(executed) && ` ${times(executed)}`}.` : `${what} was not run.`);
+  const said = (what: string, executed: Executed) => (!ran(executed) ? t("{0} was not run.", what) : typeof executed === "number" ? plural(executed, "{1} was run 1 time.", "{1} was run {0} times.", what) : t("{0} was run.", what));
   for (const detail of details) {
     const line = detail.range[0] + 1;
     if (detail.kind === "declaration") {
@@ -51,8 +51,8 @@ export function coveredLines(details: readonly CoverageDetail[]): LineCoverage[]
       continue;
     }
     // A statement may have others inside, which have lines of their own.
-    add(line, detail.executed, said("This statement", detail.executed));
-    for (const [i, branch] of detail.branches.entries()) add(branch.range ? branch.range[0] + 1 : line, branch.executed, said(`The branch ${branch.label ? `\`${branch.label}\`` : i + 1}`, branch.executed));
+    add(line, detail.executed, said(t("This statement"), detail.executed));
+    for (const [i, branch] of detail.branches.entries()) add(branch.range ? branch.range[0] + 1 : line, branch.executed, said(t("The branch {0}", branch.label ? `\`${branch.label}\`` : i + 1), branch.executed));
   }
   return [...lines].map(([line, one]) => ({ line, state: one.ran ? (one.missed ? ("partial" as const) : ("covered" as const)) : ("uncovered" as const), text: [...new Set(one.texts)].join("  \n") })).sort((a, b) => a.line - b.line);
 }

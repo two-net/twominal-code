@@ -2,6 +2,7 @@
 // and coverage, the commands with VS Code's ids and keys, and the settings.
 
 import { batch, effect, signal } from "@preact/signals";
+import { t } from "../../base/l10n";
 import { monaco } from "../../editor-core/monaco";
 import type { ProfileKind } from "../../extension-host/protocol/tests";
 import { errorMessage } from "../../platform/ipc";
@@ -33,7 +34,7 @@ const VIEW = "workbench.view.testing";
 const COVERAGE = "workbench.view.testCoverage";
 const PANEL = "workbench.panel.testResults";
 const SECTION = "Features › Testing";
-const CATEGORY = "Test";
+const CATEGORY = t("Test");
 
 function registerTestingSettings(): void {
   registerSettings([
@@ -41,31 +42,31 @@ function registerTestingSettings(): void {
       key: "testing.automaticallyOpenTestResults",
       type: "string",
       enum: ["neverOpen", "openOnTestStart", "openOnTestFailure", "openExplorerOnTestStart"],
-      enumDescriptions: ["Neither of them.", "The Test Results panel, when tests start.", "The Test Results panel, when a test fails.", "The Testing view, when tests start."],
+      enumDescriptions: [t("Neither of them."), t("The Test Results panel, when tests start."), t("The Test Results panel, when a test fails."), t("The Testing view, when tests start.")],
       default: "openOnTestStart",
-      description: "What opens by itself when tests run.",
+      description: t("What opens by itself when tests run."),
       category: SECTION,
     },
-    { key: "testing.gutterEnabled", type: "boolean", default: true, description: "Whether tests have a button beside their lines in the editor.", category: SECTION },
+    { key: "testing.gutterEnabled", type: "boolean", default: true, description: t("Whether tests have a button beside their lines in the editor."), category: SECTION },
     {
       key: "testing.defaultGutterClickAction",
       type: "string",
       enum: ["run", "debug", "runWithCoverage", "contextMenu"],
-      enumDescriptions: ["Runs the test.", "Debugs the test.", "Runs the test with coverage.", "Shows the menu with all that can be done."],
+      enumDescriptions: [t("Runs the test."), t("Debugs the test."), t("Runs the test with coverage."), t("Shows the menu with all that can be done.")],
       default: "run",
-      description: "What a click on the button of a test does.",
+      description: t("What a click on the button of a test does."),
       category: SECTION,
     },
-    { key: "testing.saveBeforeTest", type: "boolean", default: true, description: "Whether files with unsaved changes are saved before tests run.", category: SECTION },
-    { key: "testing.showInlineMessages", type: "boolean", default: true, description: "Whether the editor shows why a test failed, at the end of the line.", category: SECTION },
-    { key: "testing.countBadge", type: "string", enum: ["failed", "off", "passed", "skipped"], default: "failed", description: "Which tests the number on the Testing icon counts.", category: SECTION },
+    { key: "testing.saveBeforeTest", type: "boolean", default: true, description: t("Whether files with unsaved changes are saved before tests run."), category: SECTION },
+    { key: "testing.showInlineMessages", type: "boolean", default: true, description: t("Whether the editor shows why a test failed, at the end of the line."), category: SECTION },
+    { key: "testing.countBadge", type: "string", enum: ["failed", "off", "passed", "skipped"], default: "failed", description: t("Which tests the number on the Testing icon counts."), category: SECTION },
     {
       key: "testing.displayedCoveragePercent",
       type: "string",
       enum: ["totalCoverage", "statement", "minimum"],
-      enumDescriptions: ["Statements, functions and branches together.", "Statements only.", "The lowest of statements, functions and branches."],
+      enumDescriptions: [t("Statements, functions and branches together."), t("Statements only."), t("The lowest of statements, functions and branches.")],
       default: "totalCoverage",
-      description: "What the percentage of a file in the Test Coverage view counts.",
+      description: t("What the percentage of a file in the Test Coverage view counts."),
       category: SECTION,
     },
   ]);
@@ -94,11 +95,11 @@ async function report(what: () => Promise<unknown>): Promise<void> {
   try {
     await what();
   } catch (error) {
-    notifications.error(errorMessage(error), { source: "Testing" });
+    notifications.error(errorMessage(error), { source: t("Testing") });
   }
 }
 
-const KIND_NAMES: Record<ProfileKind, string> = { run: "Run", debug: "Debug", coverage: "Run with Coverage" };
+const KIND_NAMES: Record<ProfileKind, string> = { run: t("Run"), debug: t("Debug"), coverage: t("Run with Coverage") };
 
 async function pickProfiles(profiles: readonly Profile[], placeholder: string): Promise<Profile | undefined> {
   if (profiles.length < 2) return profiles[0];
@@ -125,9 +126,9 @@ async function refreshTests(): Promise<void> {
 async function selectDefaults(): Promise<void> {
   const all = controllers.peek().flatMap((controller) => profilesOf(controller));
   const kinds = [...new Set(all.map(({ kind }) => kind))];
-  const kind = kinds.length < 2 ? kinds[0] : (await quickInput.pick(kinds.map((one) => ({ label: KIND_NAMES[one], kind: one })), { placeholder: "Which way to run tests" }))?.kind;
+  const kind = kinds.length < 2 ? kinds[0] : (await quickInput.pick(kinds.map((one) => ({ label: KIND_NAMES[one], kind: one })), { placeholder: t("Which way to run tests") }))?.kind;
   if (!kind) return;
-  const chosen = await pickProfiles(all.filter((profile) => profile.kind === kind), "Choose what runs by default");
+  const chosen = await pickProfiles(all.filter((profile) => profile.kind === kind), t("Choose what runs by default"));
   if (!chosen) return;
   const { controller } = chosen;
   controller.profiles = controller.profiles.map((profile) => {
@@ -140,78 +141,104 @@ async function selectDefaults(): Promise<void> {
 
 // ---- Commands ----
 
+const TITLES: Record<ProfileKind, Record<"all" | "atCursor" | "inFile" | "selected" | "one" | "lastRun" | "failed", string>> = {
+  run: {
+    all: t("Run All Tests"),
+    atCursor: t("Run Test at Cursor"),
+    inFile: t("Run Tests in Current File"),
+    selected: t("Run the Selected Test"),
+    one: t("Run Test"),
+    lastRun: t("Repeat Last Test Run"),
+    failed: t("Rerun Failed Tests"),
+  },
+  debug: {
+    all: t("Debug All Tests"),
+    atCursor: t("Debug Test at Cursor"),
+    inFile: t("Debug Tests in Current File"),
+    selected: t("Debug the Selected Test"),
+    one: t("Debug Test"),
+    lastRun: t("Debug the Tests of the Last Run"),
+    failed: t("Debug Failed Tests"),
+  },
+  coverage: {
+    all: t("Run All Tests with Coverage"),
+    atCursor: t("Run Test at Cursor with Coverage"),
+    inFile: t("Run Tests in Current File with Coverage"),
+    selected: t("Run the Selected Test with Coverage"),
+    one: t("Run Test with Coverage"),
+    lastRun: t("Run the Tests of the Last Run with Coverage"),
+    failed: t("Run Failed Tests with Coverage"),
+  },
+};
+
 function registerCommands(): void {
   const add = (id: string, title: string, run: (...args: unknown[]) => unknown, f1 = true) => registerCommand({ id, title, category: CATEGORY, f1, run: (...args: unknown[]) => report(async () => run(...args)) });
-  for (const [kind, name, verb] of [
-    ["run", "run", "Run"],
-    ["debug", "debug", "Debug"],
-    ["coverage", "coverage", "Run"],
-  ] as const) {
-    const end = kind === "coverage" ? " with Coverage" : "";
-    add(`testing.${name}All`, `${verb} All Tests${end}`, () => runTests(kind));
-    add(`testing.${name}AtCursor`, `${verb} Test at Cursor${end}`, () => runTests(kind, atCursor()));
-    add(`testing.${name}CurrentFile`, `${verb} Tests in Current File${end}`, () => runTests(kind, inFile()));
-    add(`testing.${name}Selected`, `${verb} the Selected Test${end}`, () => runTests(kind, [testOf(undefined)].flatMap((one) => one ?? [])));
-    add(`testing.${name}Action`, `${verb} Test${end}`, (key) => runTests(kind, [testOf(key)].flatMap((one) => one ?? [])), false);
-    add(kind === "run" ? "testing.reRunLastRun" : `testing.${name}LastRun`, kind === "run" ? "Repeat Last Test Run" : `${verb} the Tests of the Last Run${end}`, () => runAgain(kind === "run" ? undefined : kind));
-    add(kind === "run" ? "testing.reRunFailTests" : `testing.${name}FailTests`, kind === "run" ? "Rerun Failed Tests" : `${verb} Failed Tests${end}`, () => {
+  for (const kind of ["run", "debug", "coverage"] as const) {
+    const titles = TITLES[kind];
+    add(`testing.${kind}All`, titles.all, () => runTests(kind));
+    add(`testing.${kind}AtCursor`, titles.atCursor, () => runTests(kind, atCursor()));
+    add(`testing.${kind}CurrentFile`, titles.inFile, () => runTests(kind, inFile()));
+    add(`testing.${kind}Selected`, titles.selected, () => runTests(kind, [testOf(undefined)].flatMap((one) => one ?? [])));
+    add(`testing.${kind}Action`, titles.one, (key) => runTests(kind, [testOf(key)].flatMap((one) => one ?? [])), false);
+    add(kind === "run" ? "testing.reRunLastRun" : `testing.${kind}LastRun`, titles.lastRun, () => runAgain(kind === "run" ? undefined : kind));
+    add(kind === "run" ? "testing.reRunFailTests" : `testing.${kind}FailTests`, titles.failed, () => {
       const failed = failedTests().flatMap((key) => findTest(key) ?? []);
-      return failed.length ? runTests(kind, failed) : void notifications.info("No tests have failed.", { source: "Testing" });
+      return failed.length ? runTests(kind, failed) : void notifications.info(t("No tests have failed."), { source: t("Testing") });
     });
   }
-  add("testing.cancelRun", "Cancel Test Run", () => results.peek().filter(({ ended }) => !ended).forEach((result) => result.cancel()));
-  add("testing.refreshTests", "Refresh Tests", refreshTests);
-  add("testing.cancelTestRefresh", "Cancel Test Refresh", () => refreshing.peek()?.());
-  add("testing.clearTestResults", "Clear All Results", () =>
+  add("testing.cancelRun", t("Cancel Test Run"), () => results.peek().filter(({ ended }) => !ended).forEach((result) => result.cancel()));
+  add("testing.refreshTests", t("Refresh Tests"), refreshTests);
+  add("testing.cancelTestRefresh", t("Cancel Test Refresh"), () => refreshing.peek()?.());
+  add("testing.clearTestResults", t("Clear All Results"), () =>
     batch(() => {
       clearResults();
       if (shownCoverage.peek()?.ended) shownCoverage.value = undefined;
     }),
   );
-  add("testing.collapseAll", "Collapse All Tests", () => model.collapseAll());
-  add("testing.runUsing", "Execute Using Profile...", async (key) => {
+  add("testing.collapseAll", t("Collapse All Tests"), () => model.collapseAll());
+  add("testing.runUsing", t("Execute Using Profile..."), async (key) => {
     const test = testOf(key);
     if (!test) return;
-    const profile = await pickProfiles(profilesOf(test.controller).filter((one) => canRun(test, one.kind)), "Choose how to run the test");
+    const profile = await pickProfiles(profilesOf(test.controller).filter((one) => canRun(test, one.kind)), t("Choose how to run the test"));
     if (profile) await runTests(profile.kind, [test], [profile]);
   });
-  add("testing.selectDefaultTestProfiles", "Select Default Profile", selectDefaults);
-  add("testing.configureProfile", "Configure Test Profiles", async () => {
+  add("testing.selectDefaultTestProfiles", t("Select Default Profile"), selectDefaults);
+  add("testing.configureProfile", t("Configure Test Profiles"), async () => {
     const all = controllers.peek().flatMap((controller) => profilesOf(controller).filter(({ configurable }) => configurable));
-    if (!all.length) return void notifications.info("None of the test profiles can be configured.", { source: "Testing" });
-    const profile = await pickProfiles(all, "Choose a profile to configure");
+    if (!all.length) return void notifications.info(t("None of the test profiles can be configured."), { source: t("Testing") });
+    const profile = await pickProfiles(all, t("Choose a profile to configure"));
     await profile?.controller.actions.configure(profile.handle);
   });
-  add("testing.toggleContinuousRun", "Run All Tests Again When Something Changes", () => toggleContinuous(undefined));
-  add("testing.toggleContinuousRunForTest", "Run the Selected Test Again When Something Changes", (key) => {
+  add("testing.toggleContinuousRun", t("Run All Tests Again When Something Changes"), () => toggleContinuous(undefined));
+  add("testing.toggleContinuousRunForTest", t("Run the Selected Test Again When Something Changes"), (key) => {
     const test = testOf(key);
     if (test) return toggleContinuous(test);
   });
-  add("testing.editFocusedTest", "Go to the Selected Test", async (key, keep) => {
+  add("testing.editFocusedTest", t("Go to the Selected Test"), async (key, keep) => {
     const test = testOf(key);
     if (test?.info.uri) await editors.openPlace(test.info.uri, { preserveFocus: keep === true, preview: true, selection: test.info.range && monaco.Range.fromPositions(test.info.range.getStartPosition()) });
   });
-  add("testing.showOutput", "Show Output of the Selected Test", async (key) => {
+  add("testing.showOutput", t("Show Output of the Selected Test"), async (key) => {
     const test = testOf(key);
     const last = test && lastOutcome(test.key);
     if (!last) return;
     openPanel(PANEL, false);
     await showResult(last.result, test.key);
   });
-  add("testing.showMostRecentOutput", "Show Output", async () => {
+  add("testing.showMostRecentOutput", t("Show Output"), async () => {
     openPanel(PANEL, true);
     const [last] = results.peek();
     if (last) await showResult(last);
   });
-  add("testing.goToNextMessage", "Go to Next Test Failure", () => goToFailure(1));
-  add("testing.goToPreviousMessage", "Go to Previous Test Failure", () => goToFailure(-1));
-  add("testing.coverage.close", "Close Coverage", () => void (shownCoverage.value = undefined));
-  add("testing.openCoverage", "Open Coverage", () => {
+  add("testing.goToNextMessage", t("Go to Next Test Failure"), () => goToFailure(1));
+  add("testing.goToPreviousMessage", t("Go to Previous Test Failure"), () => goToFailure(-1));
+  add("testing.coverage.close", t("Close Coverage"), () => void (shownCoverage.value = undefined));
+  add("testing.openCoverage", t("Open Coverage"), () => {
     shownCoverage.value = results.peek().find(({ coverage }) => coverage.size);
     if (shownCoverage.peek()) revealPane(COVERAGE);
   });
-  add("twominal.testing.showMenuAtCursor", "Show the Menu of the Test at Cursor", showTestMenu);
-  add("testing.goToRelatedTest", "Go to Test at Cursor in the Testing View", async () => {
+  add("twominal.testing.showMenuAtCursor", t("Show the Menu of the Test at Cursor"), showTestMenu);
+  add("testing.goToRelatedTest", t("Go to Test at Cursor in the Testing View"), async () => {
     const [test] = atCursor();
     if (!test) return;
     revealPane(VIEW, false);
@@ -258,7 +285,7 @@ export function startTesting(): void {
   const has = () => controllers.value.length > 0;
   registerViewContainer({
     id: CONTAINER,
-    title: "Testing",
+    title: t("Testing"),
     icon: "beaker",
     order: 6,
     available: has,
@@ -266,18 +293,18 @@ export function startTesting(): void {
     badge: () => badgeCount((void configuration.version.value, settingValue<string>("testing.countBadge", "failed"))),
     badgeLabel: (count) => `${count} ${settingValue<string>("testing.countBadge", "failed")} ${count === 1 ? "test" : "tests"}`,
   });
-  registerPane({ id: VIEW, container: CONTAINER, name: "Test Explorer", size: 3 });
-  registerPane({ id: COVERAGE, container: CONTAINER, name: "Test Coverage", when: "testing.isTestCoverageOpen", size: 2 });
+  registerPane({ id: VIEW, container: CONTAINER, name: t("Test Explorer"), size: 3 });
+  registerPane({ id: COVERAGE, container: CONTAINER, name: t("Test Coverage"), when: "testing.isTestCoverageOpen", size: 2 });
   setPaneContent(VIEW, { render: () => <TestingView />, actions: () => <TestingActions /> });
   setPaneContent(COVERAGE, {
     render: () => <CoverageView />,
     actions: () => (
-      <button type="button" class="action-button" title="Close Coverage" aria-label="Close Coverage" onClick={() => (shownCoverage.value = undefined)}>
+      <button type="button" class="action-button" title={t("Close Coverage")} aria-label={t("Close Coverage")} onClick={() => (shownCoverage.value = undefined)}>
         <Codicon name="close" />
       </button>
     ),
   });
-  registerPanelView({ id: PANEL, title: "Test Results", order: 45, render: () => <TestResults />, actions: () => <TestResultsActions />, available: () => has() || results.value.length > 0 }, { id: "workbench.action.testing.toggleResults", title: "Toggle Test Results", category: CATEGORY });
+  registerPanelView({ id: PANEL, title: t("Test Results"), order: 45, render: () => <TestResults />, actions: () => <TestResultsActions />, available: () => has() || results.value.length > 0 }, { id: "workbench.action.testing.toggleResults", title: t("Toggle Test Results"), category: CATEGORY });
 
   const keys = {
     canRefresh: createContextKey("testing.canRefresh", false),

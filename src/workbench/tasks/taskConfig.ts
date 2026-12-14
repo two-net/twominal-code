@@ -6,6 +6,7 @@
 // extensions run. What other kinds of tasks run, their extension says.
 
 import type { Disposable } from "../../base/event";
+import { t } from "../../base/l10n";
 import type { PseudoProgram } from "../terminal/terminalInstance";
 import { NAMED_MATCHERS, parseMatcher, type MatcherConfig, type ProblemMatcher } from "./problemMatcher";
 
@@ -144,7 +145,7 @@ function optionsOf(value: unknown, issues: string[]): CommandOptions | undefined
   const result: CommandOptions = {};
   if (value.cwd !== undefined) {
     if (typeof value.cwd === "string") result.cwd = value.cwd;
-    else issues.push(`Warning: options.cwd must be of type string. Ignoring value ${JSON.stringify(value.cwd)}`);
+    else issues.push(t("Warning: options.cwd must be of type string. Ignoring value {0}", JSON.stringify(value.cwd)));
   }
   if (isObject(value.env)) result.env = Object.fromEntries(Object.entries(value.env).map(([k, v]) => [k, String(v)]));
   if (isObject(value.shell)) {
@@ -215,7 +216,7 @@ function commandPart(value: Json, issues: string[]): CommandPart {
     for (const arg of value.args) {
       const converted = commandString(arg);
       if (converted !== undefined) result.args.push(converted);
-      else issues.push(`Error: command argument must either be a string or a quoted string. Provided value is:\n${JSON.stringify(arg, undefined, 4)}`);
+      else issues.push(t("Error: command argument must either be a string or a quoted string. Provided value is:\n{0}", JSON.stringify(arg, undefined, 4)));
     }
   }
   const options = optionsOf(value.options, issues);
@@ -317,7 +318,7 @@ export function parseTaskFile(json: unknown, context: ParseContext): TaskFile {
   const issues: string[] = [];
   if (!isObject(json)) return { tasks: [], inputs: [], issues };
   if (json.version !== undefined && json.version !== "2.0.0") {
-    issues.push(`Task version ${String(json.version)} is not supported; only version 2.0.0 tasks are read.`);
+    issues.push(t("Task version {0} is not supported; only version 2.0.0 tasks are read.", String(json.version)));
   }
   const globals = withOs(json, context.os, issues);
   const globalMatchers = matchersOf(json.problemMatcher, issues);
@@ -329,7 +330,7 @@ export function parseTaskFile(json: unknown, context: ParseContext): TaskFile {
     const type = part.type ?? (typeof item.isShellCommand === "boolean" ? (item.isShellCommand ? "shell" : "process") : undefined) ?? globals.type ?? "process";
     const label = asString(item.label) ?? asString(item.taskName) ?? providedLabel(type, item) ?? (typeof part.command === "string" ? part.command : undefined);
     if (!label) {
-      issues.push(`Error: a task must have a label. The task is ignored:\n${JSON.stringify(item, undefined, 4)}`);
+      issues.push(t("Error: a task must have a label. The task is ignored:\n{0}", JSON.stringify(item, undefined, 4)));
       continue;
     }
     // Top-level command, args and options are defaults for tasks.
@@ -362,7 +363,7 @@ export function parseTaskFile(json: unknown, context: ParseContext): TaskFile {
     };
     if (type === "npm") {
       const script = asString(item.script);
-      if (!script) task.unsupported = "An npm task needs a script.";
+      if (!script) task.unsupported = t("An npm task needs a script.");
       task.identity = { type, script, path: asString(item.path) ?? "" };
       // The npm extension's groups, by the script's name.
       if (item.group === undefined && script) {
@@ -371,7 +372,7 @@ export function parseTaskFile(json: unknown, context: ParseContext): TaskFile {
       }
     } else if (type === "typescript") {
       const tsconfig = asString(item.tsconfig);
-      if (!tsconfig) task.unsupported = "A typescript task needs a tsconfig.";
+      if (!tsconfig) task.unsupported = t("A typescript task needs a tsconfig.");
       const watch = item.option === "watch";
       task.identity = { type, tsconfig, option: asString(item.option) };
       // What the TypeScript extension gives its tasks, unless tasks.json says otherwise.
@@ -382,7 +383,7 @@ export function parseTaskFile(json: unknown, context: ParseContext): TaskFile {
       task.identity = identityOf(type, item);
       task.needsProvider = true;
     } else if (command === undefined && task.dependsOn.length === 0) {
-      issues.push(`Error: the task '${label}' neither specifies a command nor a dependsOn property. The task will be ignored.`);
+      issues.push(t("Error: the task '{0}' neither specifies a command nor a dependsOn property. The task will be ignored.", label));
       continue;
     }
     tasks.push(task);
@@ -391,7 +392,7 @@ export function parseTaskFile(json: unknown, context: ParseContext): TaskFile {
   for (const input of Array.isArray(json.inputs) ? json.inputs : []) {
     if (!isObject(input) || typeof input.id !== "string") continue;
     if (input.type !== "promptString" && input.type !== "pickString" && input.type !== "command") {
-      issues.push(`Input '${input.id}' has an unknown type.`);
+      issues.push(t("Input '{0}' has an unknown type.", input.id));
       continue;
     }
     inputs.push({

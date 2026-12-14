@@ -2,6 +2,7 @@
 // their extensions, and takes in what these say of it.
 
 import { signal } from "@preact/signals";
+import { plural, t } from "../../base/l10n";
 import { monaco } from "../../editor-core/monaco";
 import type { ProfileKind, TestKey, TestState } from "../../extension-host/protocol/tests";
 import { isCancelled } from "../../extension-host/protocol/rpc";
@@ -41,7 +42,7 @@ let nextRequest = 0;
 /** A run began, or a test failed: the views may come up. */
 export const hooks = { started: (_result: TestResult) => undefined as void, failed: (_result: TestResult) => undefined as void };
 
-const TITLES: Record<ProfileKind, string> = { run: "Run", debug: "Debug", coverage: "Run with Coverage" };
+const TITLES: Record<ProfileKind, string> = { run: t("Run"), debug: t("Debug"), coverage: t("Run with Coverage") };
 
 interface Part {
   profile: Profile;
@@ -68,8 +69,8 @@ async function mayRun(): Promise<boolean> {
 }
 
 function nameOf(kind: ProfileKind, tests: readonly TestNode[] | undefined): string {
-  if (!tests) return `${TITLES[kind]}: all tests`;
-  return tests.length === 1 ? `${TITLES[kind]}: ${tests[0]!.info.label}` : `${TITLES[kind]}: ${tests.length} tests`;
+  const what = !tests ? t("all tests") : tests.length === 1 ? tests[0]!.info.label : plural(tests.length, "1 test", "{0} tests");
+  return `${TITLES[kind]}: ${what}`;
 }
 
 async function ask({ profile, include }: Part, id: number, again: boolean, token: monaco.CancellationToken): Promise<void> {
@@ -80,7 +81,7 @@ async function ask({ profile, include }: Part, id: number, again: boolean, token
 export async function runTests(kind: ProfileKind, tests?: readonly TestNode[], profiles?: readonly Profile[]): Promise<TestResult | undefined> {
   const parts = partsOf(kind, tests, profiles);
   if (!parts.length) {
-    notifications.info(kind === "run" ? "No tests can be run here." : kind === "debug" ? "No tests can be debugged here." : "No tests can be run with coverage here.", { source: "Testing" });
+    notifications.info(kind === "run" ? t("No tests can be run here.") : kind === "debug" ? t("No tests can be debugged here.") : t("No tests can be run with coverage here."), { source: t("Testing") });
     return undefined;
   }
   if (!(await mayRun())) return undefined;
@@ -101,7 +102,7 @@ export async function runTests(kind: ProfileKind, tests?: readonly TestNode[], p
         // Its runs end when the extension is done with them.
         if (isCancelled(error)) return;
         result.print(`${errorMessage(error)}\r\n`);
-        notifications.error(`The tests of ${part.profile.controller.label} cannot be run: ${errorMessage(error)}`, { source: "Testing" });
+        notifications.error(t("The tests of {0} cannot be run: {1}", part.profile.controller.label, errorMessage(error)), { source: t("Testing") });
       }
       requests.delete(id);
     }),
@@ -129,7 +130,7 @@ export async function startContinuous(test?: TestNode): Promise<void> {
     const other = profilesOf(part.profile.controller, "run").find((profile) => profile.continuous);
     return other ? [{ ...part, profile: other }] : [];
   });
-  if (!parts.length) return void notifications.info("No tests here can be run again by themselves.", { source: "Testing" });
+  if (!parts.length) return void notifications.info(t("No tests here can be run again by themselves."), { source: t("Testing") });
   if (!(await mayRun())) return;
   const source = new monaco.CancellationTokenSource();
   const one: Continuous = {
@@ -141,7 +142,7 @@ export async function startContinuous(test?: TestNode): Promise<void> {
   };
   continuous.value = [...continuous.peek(), one];
   const each = () => {
-    const result = new TestResult(`${nameOf("run", test && [test])} (continuous)`, "run");
+    const result = new TestResult(t("{0} (continuous)", nameOf("run", test && [test])), "run");
     addResult(result);
     return result;
   };
@@ -151,7 +152,7 @@ export async function startContinuous(test?: TestNode): Promise<void> {
     source.token.onCancellationRequested(() => requests.delete(id));
     void ask(part, id, true, source.token).catch((error: unknown) => {
       if (isCancelled(error)) return;
-      notifications.error(`The tests of ${part.profile.controller.label} cannot be run: ${errorMessage(error)}`, { source: "Testing" });
+      notifications.error(t("The tests of {0} cannot be run: {1}", part.profile.controller.label, errorMessage(error)), { source: t("Testing") });
       one.stop();
     });
   }

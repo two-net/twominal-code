@@ -15,6 +15,7 @@ import { settingValue } from "../config/settingValue";
 import { holds, menusVersion } from "../menus";
 import { notifications } from "../notifications/notifications";
 import { quickInput } from "../quickinput/quickinput";
+import { workForAgent } from "./agentEdits";
 import { answerOf, tokenOf } from "./modelParts";
 
 export const TOOLS_SETTING = "twominal.agents.extensionTools";
@@ -60,7 +61,10 @@ export const extensionTools: ExtensionTools = {
     return usable.value.filter(({ name }) => !off.includes(name));
   }),
   preview: async (name, input, stop) => (await aiHost()).previewTool(name, input, tokenOf(stop)),
-  use: async (name, input, stop) => answerOf(await (await aiHost()).useTool(name, input, tokenOf(stop))),
+  use: async (name, input, stop, edits) => {
+    const ai = await aiHost();
+    return answerOf(await workForAgent(edits, (work) => ai.useTool(name, input, work, tokenOf(stop))));
+  },
 };
 
 /** Lets the user say which tools of extensions agents are offered. */

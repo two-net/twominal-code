@@ -11,11 +11,14 @@ import { changeLineEnds } from "../../../editor-core/textEdits";
 import { textFiles } from "../../../editor-core/textFiles";
 import type { HostRun } from "../../../extension-host/client/hostClient";
 import type { EditorData, EditorOptionsData, RangeData, SelectionData, TabGroupData, TabInputData, WindowServices } from "../../../extension-host/protocol/services";
+import { errorMessage } from "../../../platform/ipc";
+import { agentEdits } from "../../agents/agentEdits";
 import { closeEntries } from "../../editor/editorActions";
 import { editors, inputName, isDirty, type EditorEntry, type EditorGroup, type EditorInput } from "../../editor/editors";
 import { comparesCells } from "../../notebook/NotebookDiffPage";
 import { NotebookInput } from "../../notebook/notebookInput";
 import { notebooks } from "../../notebook/notebooks";
+import { mainLog } from "../../output/output";
 import { clipboardFor } from "../../snippets/snippets";
 import { Decorations } from "./decorations";
 import { monacoRange, monacoUri, rangeData, type HostDocuments } from "./documents";
@@ -257,6 +260,17 @@ export function editorServices(hostEditors: HostEditors): WindowServices["editor
   };
   const canEdit = ({ editor }: Visible) => !editor.getOption(monaco.editor.EditorOption.readOnly);
   const { decorations } = hostEditors;
+  /** What an extension types into an editor for an agent is saved and recorded as what the agent writes itself. */
+  const type = async (id: string, work: number | undefined, edit: () => boolean): Promise<boolean> => {
+    const file = textFiles.byUri(at(id)?.model.uri.toString() ?? "");
+    const forAgent = agentEdits(work);
+    if (!forAgent || file?.path === undefined) return edit();
+    return forAgent([file.path], async () => {
+      const done = edit();
+      if (done) await file.save({ reason: "explicit", skipParticipants: true }).catch((error: unknown) => mainLog.warn(`Cannot save ${file.name.peek()}: ${errorMessage(error)}`));
+      return done;
+    });
+  };
 
   return {
     show: async (given, { column, preserveFocus, preview, selection }) => {
@@ -274,25 +288,28 @@ export function editorServices(hostEditors: HostEditors): WindowServices["editor
       hostEditors.sync();
       return hostEditors.shownBy(group, file.model);
     },
-    edit: async (id, version, edits, { eol, undoStopBefore, undoStopAfter }) => {
-      const found = at(id, version);
-      if (!found || !canEdit(found)) return false;
-      const { editor, model } = found;
-      if (undoStopBefore) editor.pushUndoStop();
-      if (edits.length) editor.executeEdits("extension", edits.map(({ range, text, forceMoveMarkers }) => ({ range: monacoRange(range), text, forceMoveMarkers })));
-      if (eol) changeLineEnds(model, eol === "\r\n" ? monaco.editor.EndOfLineSequence.CRLF : monaco.editor.EndOfLineSequence.LF);
-      if (undoStopAfter) editor.pushUndoStop();
-      return true;
-    },
-    insertSnippet: async (id, version, snippet, ranges, { undoStopBefore, undoStopAfter, keepWhitespace }) => {
+    edit: (id, version, edits, { eol, undoStopBefore, undoStopAfter, work }) =>
+      type(id, work, () => {
+        const found = at(id, version);
+        if (!found || !canEdit(found)) return false;
+        const { editor, model } = found;
+        if (undoStopBefore) editor.pushUndoStop();
+        if (edits.length) editor.executeEdits("extension", edits.map(({ range, text, forceMoveMarkers }) => ({ range: monacoRange(range), text, forceMoveMarkers })));
+        if (eol) changeLineEnds(model, eol === "\r\n" ? monaco.editor.EndOfLineSequence.CRLF : monaco.editor.EndOfLineSequence.LF);
+        if (undoStopAfter) editor.pushUndoStop();
+        return true;
+      }),
+    insertSnippet: async (id, version, snippet, ranges, { undoStopBefore, undoStopAfter, keepWhitespace, work }) => {
       const clipboardText = await clipboardFor(snippet);
-      const found = at(id, version);
-      const controller = found && SnippetController2.get(found.editor);
-      if (!found || !controller || !canEdit(found)) return false;
-      found.editor.setSelections(ranges.map((range) => monaco.Selection.fromRange(monacoRange(range), monaco.SelectionDirection.LTR)));
-      controller.insert(snippet, { overwriteBefore: 0, overwriteAfter: 0, undoStopBefore, undoStopAfter, adjustWhitespace: !keepWhitespace, clipboardText });
-      found.editor.focus();
-      return true;
+      return type(id, work, () => {
+        const found = at(id, version);
+        const controller = found && SnippetController2.get(found.editor);
+        if (!found || !controller || !canEdit(found)) return false;
+        found.editor.setSelections(ranges.map((range) => monaco.Selection.fromRange(monacoRange(range), monaco.SelectionDirection.LTR)));
+        controller.insert(snippet, { overwriteBefore: 0, overwriteAfter: 0, undoStopBefore, undoStopAfter, adjustWhitespace: !keepWhitespace, clipboardText });
+        found.editor.focus();
+        return true;
+      });
     },
     onSetSelections: (id, selections) => at(id)?.editor.setSelections(selections.map(monacoSelection), "api"),
     setOptions: async (id, options) => {

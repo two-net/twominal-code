@@ -17,6 +17,7 @@ import type { DocumentData, RangeData, UriLike, WindowServices } from "../../../
 import { settingValue } from "../../config/settingValue";
 import { unsaved } from "../../editor/documents";
 import { saveAs, saveFile } from "../../editor/editorActions";
+import { agentEdits } from "../../agents/agentEdits";
 import { editors } from "../../editor/editors";
 import { CELL_SCHEME, type Cell } from "../../notebook/notebookModel";
 import { notebooks } from "../../notebook/notebooks";
@@ -317,7 +318,7 @@ export function documentServices({ host, store }: HostRun): WindowServices["docu
       versions.set(uri.toString(), (versions.get(uri.toString()) ?? 0) + 1);
       resources.changed([uri]);
     },
-    applyEdit: (edits, options) => tryEditData(edits, { ...options, editor: editors.activeCodeEditor() }),
+    applyEdit: (edits, { work, ...options }) => tryEditData(edits, { ...options, forAgent: agentEdits(work), editor: editors.activeCodeEditor() }),
     // UTF-16 has a mark in front, as without it nobody could tell.
     encode: async (text, options) => encode(text, encodingOf(options), true),
     decode: async (content, options) => {

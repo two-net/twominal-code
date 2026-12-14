@@ -4,7 +4,7 @@ import type * as vscode from "vscode";
 import { isEqualOrParent, relative } from "../../../base/paths";
 import type { FolderData, HostServices } from "../../protocol/services";
 import { asUri, fromWorkspaceEdit } from "../convert";
-import type { Extension } from "../extension";
+import { currentWork, type Extension } from "../extension";
 import type { Host } from "../host";
 import { isUri } from "./basics";
 import { ConfigurationPart } from "./configuration";
@@ -130,7 +130,7 @@ export class Workspace {
       save: async (uri: vscode.Uri) => ((await window.save(asUri(uri))) ? uri : undefined),
       saveAs: async (uri: vscode.Uri) => (await window.saveAs(asUri(uri))) as vscode.Uri | undefined,
       saveAll: (untitledToo = false) => window.saveAll(untitledToo),
-      applyEdit: async (edit: vscode.WorkspaceEdit, metadata?: vscode.WorkspaceEditMetadata) => window.applyEdit(await fromWorkspaceEdit(edit), { isRefactoring: metadata?.isRefactoring }),
+      applyEdit: async (edit: vscode.WorkspaceEdit, metadata?: vscode.WorkspaceEditMetadata) => window.applyEdit(await fromWorkspaceEdit(edit), { isRefactoring: metadata?.isRefactoring, work: currentWork() }),
       get textDocuments() {
         return documents.list;
       },

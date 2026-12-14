@@ -6,6 +6,7 @@ import { untracked } from "@preact/signals";
 import { message } from "@tauri-apps/plugin-dialog";
 import { SnippetController2 } from "monaco-editor/editor/contrib/snippet/browser/snippetController2";
 import { SnippetParser } from "monaco-editor/editor/contrib/snippet/browser/snippetParser";
+import type { AgentEdits } from "../../../agent-host/extensionTools";
 import { t } from "../../../base/l10n";
 import { monaco } from "../../../editor-core/monaco";
 import { resources } from "../../../editor-core/resources";
@@ -178,13 +179,35 @@ async function confirmed(edits: readonly EditData[], label: string | undefined):
 export interface EditOptions {
   isRefactoring?: boolean;
   label?: string;
+  /** The edit is for an agent. */
+  forAgent?: AgentEdits;
   /** Snippets are filled in here, if it shows their text. */
   editor?: CodeEditor;
 }
 
-/** Not applied if the user did not want it; it fails if it cannot be done. What was changed is not saved, except for a refactoring. */
-export async function applyEditData(edits: readonly EditData[], options: EditOptions = {}): Promise<{ applied: boolean; files: number; count: number }> {
+interface Applied {
+  applied: boolean;
+  files: number;
+  count: number;
+}
+
+/** Not applied if the user did not want it; it fails if it cannot be done. What was changed is not saved, except for a refactoring and for an agent. */
+export async function applyEditData(edits: readonly EditData[], options: EditOptions = {}): Promise<Applied> {
   if (!(await confirmed(edits, options.label))) return { applied: false, files: 0, count: 0 };
+  const change = () => changeAll(edits, options);
+  return options.forAgent ? options.forAgent(pathsIn(edits), change) : change();
+}
+
+/** The files on the disk that edits are about. */
+const pathsIn = (edits: readonly EditData[]): string[] =>
+  edits.flatMap((edit) => (edit.kind === "file" ? [edit.from, edit.to] : [edit.uri])).flatMap((given) => {
+    if (!given) return [];
+    const uri = monacoUri(given);
+    const file = notebooks.withCell(monaco.editor.getModel(uri))?.notebook.resource ?? uri;
+    return file.scheme === "file" ? [file.fsPath] : [];
+  });
+
+async function changeAll(edits: readonly EditData[], options: EditOptions): Promise<Applied> {
   const changed: Changed = { files: new Set(), notebooks: new Set() };
   const wasDirty = new Set<Unsaved>(unsaved.peek());
   let files = 0;
@@ -209,7 +232,7 @@ export async function applyEditData(edits: readonly EditData[], options: EditOpt
       await changeNotebooks(together.filter((one): one is NotebookData => one.kind === "notebook"), changed);
     }
   } finally {
-    await settle(changed, options.isRefactoring ? wasDirty : undefined);
+    await settle(changed, wasDirty, options);
   }
   return { applied: true, files: files + changed.files.size + changed.notebooks.size, count: edits.length };
 }
@@ -224,11 +247,17 @@ export async function tryEditData(edits: readonly EditData[], options: EditOptio
   }
 }
 
-/** Saves what a refactoring has changed, if it had no unsaved changes before, and shows the rest. */
-async function settle(changed: Changed, wasDirty: ReadonlySet<Unsaved> | undefined): Promise<void> {
+/**
+ * Saves what a refactoring or an agent has changed, if it had no unsaved
+ * changes before, and shows the rest. A text is saved for an agent in any
+ * case, as when it writes it itself: the agent goes on from what is on the disk.
+ */
+async function settle(changed: Changed, wasDirty: ReadonlySet<Unsaved>, { isRefactoring, forAgent }: EditOptions): Promise<void> {
   const open = [...changed.files].filter((file) => !file.model.isDisposed() && file.dirty.peek());
-  if (wasDirty && settingValue("files.refactoring.autoSave", true)) {
-    for (const file of [...open, ...[...changed.notebooks].filter((one) => one.dirty.peek())]) if (!wasDirty.has(file) && !file.isUntitled) await file.save().catch((error: unknown) => mainLog.warn(`Cannot save ${file.name.peek()}: ${errorMessage(error)}`));
+  const save = (one: TextFile | Notebook, saving: () => Promise<void>) => (one.isUntitled ? undefined : saving().catch((error: unknown) => mainLog.warn(`Cannot save ${one.name.peek()}: ${errorMessage(error)}`)));
+  if (forAgent) for (const file of open) await save(file, () => file.save({ reason: "explicit", skipParticipants: true }));
+  if (forAgent || (isRefactoring && settingValue("files.refactoring.autoSave", true))) {
+    for (const one of [...(forAgent ? [] : open), ...[...changed.notebooks].filter((notebook) => notebook.dirty.peek())]) if (!wasDirty.has(one)) await save(one, () => one.save());
   }
   showUnsaved(open);
 }

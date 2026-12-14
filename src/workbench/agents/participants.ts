@@ -16,6 +16,7 @@ import type { RangeData, UriLike } from "../../extension-host/protocol/services"
 import { errorMessage } from "../../platform/ipc";
 import { holds, menusVersion } from "../menus";
 import { mainLog } from "../output/output";
+import { workForAgent } from "./agentEdits";
 import { contributedTools, readyHost } from "./extensionAi";
 import { tokenOf } from "./modelParts";
 
@@ -198,8 +199,9 @@ class ParticipantConnection implements AgentConnection {
     }
     if (stop.aborted) return known.number;
     this.emit({ type: "options", options: this.options() });
-    await run.host.ai.answer(known.number, this.participant.id, questionIn(content, this.commands), this.model, earlier, tokenOf(stop));
-    return known.number;
+    const { number } = known;
+    await workForAgent(this.thread.editFiles, (work) => run.host.ai.answer(number, this.participant.id, questionIn(content, this.commands), this.model, earlier, work, tokenOf(stop)));
+    return number;
   }
 
   /** What the user can do once the answer is there. */

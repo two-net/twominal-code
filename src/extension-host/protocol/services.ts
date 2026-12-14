@@ -37,6 +37,9 @@ export interface FolderData {
   name: string;
 }
 
+/** What an extension does for an agent, by the number that the window gave with it (`HostAi`). Edits say it. */
+export type AgentWork = number;
+
 /** An address. Each side has the class of its own package. */
 export interface UriLike {
   readonly scheme: string;
@@ -446,7 +449,7 @@ export interface WindowServices {
     onContentProvider(id: number, scheme: string): void;
     onContentProviderGone(id: number): void;
     onContentChanged(id: number, uri: UriLike): void;
-    applyEdit(edits: EditData[], options: { isRefactoring?: boolean; label?: string }): Promise<boolean>;
+    applyEdit(edits: EditData[], options: { isRefactoring?: boolean; label?: string; work?: AgentWork }): Promise<boolean>;
     encode(text: string, options: { encoding?: string; uri?: UriLike }): Promise<Uint8Array>;
     decode(content: Uint8Array, options: { encoding?: string; uri?: UriLike }): Promise<string>;
   };
@@ -468,8 +471,8 @@ export interface WindowServices {
     /** Gives the editor's id, which the host knows by then. */
     show(uri: UriLike, options: { column?: number; preserveFocus?: boolean; preview?: boolean; selection?: RangeData }): Promise<string | undefined>;
     /** False if the document is another than `version` by now. */
-    edit(id: string, version: number, edits: (TextEditData & { forceMoveMarkers?: boolean })[], options: { eol?: string; undoStopBefore: boolean; undoStopAfter: boolean }): Promise<boolean>;
-    insertSnippet(id: string, version: number, snippet: string, ranges: RangeData[], options: { undoStopBefore: boolean; undoStopAfter: boolean; keepWhitespace: boolean }): Promise<boolean>;
+    edit(id: string, version: number, edits: (TextEditData & { forceMoveMarkers?: boolean })[], options: { eol?: string; undoStopBefore: boolean; undoStopAfter: boolean; work?: AgentWork }): Promise<boolean>;
+    insertSnippet(id: string, version: number, snippet: string, ranges: RangeData[], options: { undoStopBefore: boolean; undoStopAfter: boolean; keepWhitespace: boolean; work?: AgentWork }): Promise<boolean>;
     onSetSelections(id: string, selections: SelectionData[]): void;
     setOptions(id: string, options: Record<string, unknown>): Promise<void>;
     onReveal(id: string, range: RangeData, type: number): void;

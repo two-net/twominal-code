@@ -10,6 +10,7 @@ import { h, render } from "preact";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { installedIn, RUNNER, startTestWindow, world, type TestWindow } from "./testWindow.node";
 import { ipc, openLaneTokens } from "../../../agent-host/testing/platform.node";
+import { textFiles } from "../../../editor-core/textFiles";
 import { makeExtension, writeFiles } from "../../../extension-host/node/testFiles.node";
 import { launchHost } from "../../../extension-host/node/testHost.node";
 import type { AgentSession, PendingRequest } from "../../../agent-host/session";
@@ -61,6 +62,18 @@ const TOOLS = `
         invoke: async ({ input }) => { if (input.fail) throw new Error("Nothing to drop."); used.push("dropped"); return text("Gone."); },
         prepareInvocation: async () => ({ confirmationMessages: { title: "Drop it?", message: new vscode.MarkdownString("It is **gone** then.") } }),
       }),
+      vscode.lm.registerTool("toy_edit", {
+        invoke: async ({ input }) => {
+          const at = (name) => vscode.Uri.file(input.folder + "/" + name);
+          if (input.typed) return text(String(await vscode.window.activeTextEditor.edit((edit) => edit.insert(new vscode.Position(0, 0), input.typed))));
+          const edit = new vscode.WorkspaceEdit();
+          if (input.gone) edit.deleteFile(at(input.gone));
+          if (input.moved) edit.renameFile(at(input.moved[0]), at(input.moved[1]));
+          for (const [name, line] of input.lines ?? []) edit.insert(vscode.Uri.file(input.folder + "/" + name), new vscode.Position(0, 0), line + "\\n");
+          if (input.made) edit.createFile(vscode.Uri.file(input.folder + "/" + input.made), { contents: Buffer.from("made\\n") });
+          return text(String(await vscode.workspace.applyEdit(edit)));
+        },
+      }),
       vscode.lm.registerMcpServerDefinitionProvider("toy.servers", {
         provideMcpServerDefinitions: async () => [new vscode.McpStdioServerDefinition("Toy Server", "toy", ["--mcp"], { A: "1", B: 2, C: null }), new vscode.McpHttpServerDefinition("Toy Server", vscode.Uri.parse("https://example.com/mcp"), { X: "y" })],
         resolveMcpServerDefinition: async (server) => { if (server.command) { server.args.push("--resolved"); server.cwd = vscode.Uri.file("/some/where"); } return server; },
@@ -76,6 +89,7 @@ const PARTICIPANT = `
     const participant = vscode.chat.createChatParticipant("toy.guide", async (request, { history }, stream, token) => {
       const { prompt, command, references, model } = request;
       if (prompt === "fail") throw new Error("The guide is lost.");
+      if (prompt.startsWith("edit ")) { const edit = new vscode.WorkspaceEdit(); edit.insert(vscode.Uri.file(prompt.slice(5)), new vscode.Position(0, 0), "guided\\n"); stream.markdown(String(await vscode.workspace.applyEdit(edit))); return {}; }
       if (prompt === "wrong") return { errorDetails: { message: "The guide does not know." } };
       if (prompt === "wait") return new Promise((done) => token.onCancellationRequested(() => done({})));
       if (prompt === "history") { stream.markdown(history.map((turn) => turn instanceof vscode.ChatRequestTurn ? "Q:" + (turn.command ? "/" + turn.command + " " : "") + turn.prompt : "A:" + turn.response.map((part) => part.value.value ?? "?").join("")).join("|")); return {}; }
@@ -131,7 +145,7 @@ beforeAll(async () => {
       },
     }),
     makeExtension(extensions, "tools", {
-      manifest: { displayName: "Toys", activationEvents: [], contributes: { languageModelTools: [tool("toy_count"), tool("toy_drop"), tool("toy_hidden", { when: "toyKey" }), { name: "not good" }], mcpServerDefinitionProviders: [{ id: "toy.servers", label: "Toys" }] } },
+      manifest: { displayName: "Toys", activationEvents: [], contributes: { languageModelTools: [tool("toy_count"), tool("toy_drop"), tool("toy_edit"), tool("toy_hidden", { when: "toyKey" }), { name: "not good" }], mcpServerDefinitionProviders: [{ id: "toy.servers", label: "Toys" }] } },
       files: { "extension.js": TOOLS },
     }),
     makeExtension(extensions, "guide", {
@@ -234,7 +248,7 @@ describe("language models", () => {
 
 describe("tools", () => {
   it("are known to every extension, and start the one that has them", async () => {
-    expect(await ext("return vscode.lm.tools.map(({ name, description, tags }) => [name, description, tags])")).toEqual([["toy_count", "Does toy_count", ["toy"]], ["toy_drop", "Does toy_drop", ["toy"]], ["toy_hidden", "Does toy_hidden", ["toy"]], ["not good", "", []]]);
+    expect(await ext("return vscode.lm.tools.map(({ name, description, tags }) => [name, description, tags])")).toEqual([["toy_count", "Does toy_count", ["toy"]], ["toy_drop", "Does toy_drop", ["toy"]], ["toy_edit", "Does toy_edit", ["toy"]], ["toy_hidden", "Does toy_hidden", ["toy"]], ["not good", "", []]]);
     expect(await ext("const { content } = await vscode.lm.invokeTool('toy_count', { input: { of: 'a' }, toolInvocationToken: undefined }); return content.map((part) => part.value ?? part.mimeType)")).toEqual(["There are 42.", "image/png", "text/x-json"]);
     expect(asked()).toEqual([]);
     await opened.run("tools.used");
@@ -253,7 +267,7 @@ describe("tools", () => {
   it("go to agents in threads, and so do tool servers", async () => {
     const thread = agentHost().create("scripted", folder);
     await say(thread, "offered twominal-extensions");
-    expect(said(thread)).toBe("offered: toy_count (Does toy_count), toy_drop (Does toy_drop)\n");
+    expect(said(thread)).toBe("offered: toy_count (Does toy_count), toy_drop (Does toy_drop), toy_edit (Does toy_edit)\n");
     expect(thread.pending.value).toEqual([]);
 
     const request = await say(thread, 'sneak-use twominal-extensions toy_drop {"of":"it"}');
@@ -279,13 +293,13 @@ describe("tools", () => {
     const choosing = chooseTools();
     const session = await vi.waitFor(() => currentQuickInput.value ?? Promise.reject(new Error("not open")), settled);
     const items: readonly QuickPickItem[] = session.items.value;
-    expect(items.map(({ label }) => label)).toEqual(["Toy count", "Toy drop", "Toy hidden"]);
-    session.checked!.value = new Set([items[1]!, items[2]!]);
+    expect(items.map(({ label }) => label)).toEqual(["Toy count", "Toy drop", "Toy edit", "Toy hidden"]);
+    session.checked!.value = new Set([items[1]!, items[2]!, items[3]!]);
     session.onAccept(undefined, { sideways: false });
     await choosing;
     expect(configuration.get("twominal.agents.disabledTools")).toEqual(["toy_count"]);
     await say(thread, "offered twominal-extensions");
-    expect(said(thread)).toContain("offered: toy_drop (Does toy_drop)\n");
+    expect(said(thread)).toContain("offered: toy_drop (Does toy_drop), toy_edit (Does toy_edit)\n");
 
     await configuration.update("twominal.agents.extensionTools", false);
     expect((await extensionServers(folder, [])).servers).toEqual([]);
@@ -293,6 +307,85 @@ describe("tools", () => {
     await configuration.update("twominal.agents.disabledTools", undefined);
     thread.stop();
     expect(openLaneTokens()).toBe(0);
+  });
+});
+
+describe("what a tool edits for an agent (ARC-4)", () => {
+  const at = (name: string) => join(folder, name);
+  const reviewed = (thread: AgentSession) => thread.transcript.changes.files.value.map(({ path, base, last }) => [path, base, last]);
+  const use = async (thread: AgentSession, input: object) => {
+    await say(thread, `sneak-use twominal-extensions toy_edit ${JSON.stringify({ folder, ...input })}`);
+    await vi.waitFor(() => expect(thread.status.value).toBe("idle"), settled);
+    expect(said(thread)).toContain("used: true");
+  };
+
+  it("is reviewed as what the agent writes itself", async () => {
+    await writeFiles(folder, { "open.txt": "one\n", "closed.txt": "two\n" });
+    await ext(`await vscode.window.showTextDocument(vscode.Uri.file(args.folder + "/open.txt"))`);
+    const thread = agentHost().create("scripted", folder);
+    thread.setMode("bypass");
+    await use(thread, { lines: [["open.txt", "a"], ["closed.txt", "b"]], made: "made.txt" });
+    expect(reviewed(thread)).toEqual([
+      [at("open.txt"), "one\n", "a\none\n"],
+      [at("closed.txt"), "two\n", "b\ntwo\n"],
+      [at("made.txt"), null, "made\n"],
+    ]);
+    expect(of(thread, "access").filter(({ access }) => access === "write").map(({ target }) => target)).toEqual([at("open.txt"), at("closed.txt"), at("made.txt")]);
+    // It is saved: the agent goes on from what is on the disk.
+    expect(await Promise.all(["open.txt", "closed.txt"].map((name) => readFile(at(name), "utf8")))).toEqual(["a\none\n", "b\ntwo\n"]);
+
+    // The user can reject it, and undo it in the editor.
+    await thread.review.reject(at("closed.txt"));
+    expect(await readFile(at("closed.txt"), "utf8")).toBe("two\n");
+    await textFiles.get(at("open.txt"))!.model.undo();
+    expect(textFiles.get(at("open.txt"))!.model.getValue()).toBe("one\n");
+    await textFiles.saveAll();
+    thread.stop();
+  });
+
+  it("leaves out what the user had not saved, and knows files that are moved and deleted", async () => {
+    await writeFiles(folder, { "mine.txt": "one\n", "old.txt": "old\n", "gone.txt": "gone\r\n" });
+    const { model } = await textFiles.open(at("mine.txt"));
+    model.setValue("one\nmine\n");
+    const thread = agentHost().create("scripted", folder);
+    thread.setMode("bypass");
+    await use(thread, { gone: "gone.txt", moved: ["old.txt", "new.txt"], lines: [["mine.txt", "a"]] });
+    expect(reviewed(thread)).toEqual([
+      [at("gone.txt"), "gone\n", null],
+      [at("old.txt"), "old\n", null],
+      [at("new.txt"), null, "old\n"],
+      [at("mine.txt"), "one\nmine\n", "a\none\nmine\n"],
+    ]);
+    await thread.review.reject(at("gone.txt"));
+    expect(await readFile(at("gone.txt"), "utf8")).toBe("gone\r\n");
+    thread.stop();
+  });
+
+  it("is the same in an editor, and for a participant", async () => {
+    await writeFiles(folder, { "typed.txt": "one\n" });
+    await ext(`await vscode.window.showTextDocument(vscode.Uri.file(args.folder + "/typed.txt"))`);
+    const thread = agentHost().create("scripted", folder);
+    thread.setMode("bypass");
+    await use(thread, { typed: "typed\n" });
+    expect(reviewed(thread)).toEqual([[at("typed.txt"), "one\n", "typed\none\n"]]);
+    thread.stop();
+
+    const guide = agentHost().create(agentOfParticipant("toy.guide"), folder);
+    await say(guide, `edit ${at("typed.txt")}`);
+    expect(said(guide)).toBe("true");
+    expect(reviewed(guide)).toEqual([[at("typed.txt"), "typed\none\n", "guided\ntyped\none\n"]]);
+    guide.stop();
+  });
+
+  it("is an extension's own if it is for no agent: not saved, and in no review", async () => {
+    await writeFiles(folder, { "own.txt": "one\n" });
+    const thread = agentHost().create("scripted", folder);
+    await say(thread, "offered twominal-extensions");
+    expect(await ext("return (await vscode.lm.invokeTool('toy_edit', { input: { folder: args.folder, lines: [['own.txt', 'a']] }, toolInvocationToken: undefined })).content[0].value")).toBe("true");
+    expect(textFiles.get(at("own.txt"))!.model.getValue()).toBe("a\none\n");
+    expect([await readFile(at("own.txt"), "utf8"), reviewed(thread)]).toEqual(["one\n", []]);
+    await textFiles.saveAll();
+    thread.stop();
   });
 });
 

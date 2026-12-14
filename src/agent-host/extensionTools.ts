@@ -22,12 +22,15 @@ export interface ToolPreview {
   message?: string;
   confirm?: { title: string; message: string };
 }
+/** Has `change` change these files for the agent: that is saved, recorded and reviewed as what the agent writes itself (ARC-4). */
+export type AgentEdits = <T>(paths: readonly string[], change: () => Promise<T>) => Promise<T>;
 /** What the workbench has for it. */
 export interface ExtensionTools {
   /** Those that agents may be offered now. */
   readonly tools: ReadonlySignal<readonly ExtensionTool[]>;
   preview(name: string, input: object, signal: AbortSignal): Promise<ToolPreview>;
-  use(name: string, input: object, signal: AbortSignal): Promise<ToolAnswer>;
+  /** What the tool edits goes through `edits`. */
+  use(name: string, input: object, signal: AbortSignal, edits: AgentEdits): Promise<ToolAnswer>;
 }
 
 const describe = ({ name, title, description, schema, from }: ExtensionTool) => ({ name, title, description: description || `${title}, from the extension ${from}.`, inputSchema: { type: "object", properties: {}, ...schema } });

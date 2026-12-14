@@ -1,3 +1,5 @@
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { signal } from "@preact/signals";
 import { describe, expect, it, vi } from "vitest";
 
@@ -6,7 +8,7 @@ vi.mock("../editor-core/workspaceEdit", async () => (await import("./testing/pla
 
 import type { ExtensionTool, ExtensionTools } from "./extensionTools";
 import { entries, newHost, next, of, prompt, said, until } from "./testing/host.node";
-import { eachTestAnew, openLaneTokens, work } from "./testing/platform.node";
+import { committed, eachTestAnew, openLaneTokens, work } from "./testing/platform.node";
 
 eachTestAnew();
 
@@ -81,6 +83,48 @@ describe("tools of extensions in a thread", () => {
     expect(used).toHaveLength(1);
     await next(thread, { type: "once" });
     expect(used).toHaveLength(2);
+  });
+
+  it("change files as the agent does: each change is found once, also in a repository (ARC-4)", async () => {
+    const { tools } = toys();
+    const at = (name: string) => join(work, name);
+    for (const name of ["a", "b"]) {
+      writeFileSync(at(name), "one\n");
+      committed.set(at(name), "one\n");
+    }
+    tools.use = async (_name, _input, _signal, edits) => {
+      // As it tells of the first and not of the second.
+      await edits([at("a"), at("made"), work], async () => {
+        writeFileSync(at("a"), "two\n");
+        writeFileSync(at("made"), "new\n");
+      });
+      writeFileSync(at("b"), "two\n");
+      return [];
+    };
+    const thread = start(tools);
+    await prompt(thread, "sneak-use twominal-extensions count {}");
+    await next(thread, { type: "once" });
+    await thread.review.look(at("a"));
+    const [turn] = thread.transcript.changes.turns.value.values();
+    expect(turn!.files.map(({ path, steps }) => [path, steps])).toEqual([
+      [at("a"), [{ before: "one\n", after: "two\n" }]],
+      [at("made"), [{ before: null, after: "new\n" }]],
+      [at("b"), [{ before: "one\n", after: "two\n" }]],
+    ]);
+  });
+
+  it("have what they changed recorded when they fail, too", async () => {
+    const { tools } = toys();
+    tools.use = (_name, _input, _signal, edits) =>
+      edits([join(work, "a")], async () => {
+        writeFileSync(join(work, "a"), "half\n");
+        throw new Error("It failed.");
+      });
+    const thread = start(tools);
+    await prompt(thread, "sneak-use twominal-extensions count {}");
+    await next(thread, { type: "once" });
+    expect(said(thread)).toContain("failed: It failed.");
+    expect(thread.transcript.changes.files.value.map(({ path, base, last }) => [path, base, last])).toEqual([[join(work, "a"), null, "half\n"]]);
   });
 
   it("stop with the turn", async () => {

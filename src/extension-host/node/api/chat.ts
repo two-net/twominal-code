@@ -7,7 +7,7 @@ import type { ChatQuestion, EarlierTurn, FollowupData, HostAi, ReferenceData } f
 import type { UriLike } from "../../protocol/services";
 import { fromFileTree, fromPlace } from "../convertAi";
 import { toRange, tokenFor } from "../convert";
-import type { Extension } from "../extension";
+import { runWork, type Extension } from "../extension";
 import type { Host } from "../host";
 import type { KeptList, KeptLists } from "../kept";
 import { Location } from "./basics";
@@ -52,12 +52,12 @@ export class Chat {
   sessionOf = (token: unknown): number | undefined => (typeof token === "object" && token !== null ? this.tokens.get(token) : undefined);
 
   readonly service: Pick<HostAi, "answer" | "followups" | "onFeedback" | "onSessionClosed"> = {
-    answer: async (id, name, question, model, earlier, cancel) => {
+    answer: async (id, name, question, model, earlier, work, cancel) => {
       await this.host.activator.activateByEvent(`onChatParticipant:${name}`);
       const participant = this.participants.get(name);
       if (!participant) throw new Error("The extension does not answer. It may have failed to start: its log says more.");
       const session = this.sessions.get(id) ?? this.open(id, name, participant, earlier);
-      await this.answer(id, session, participant, question, model, tokenFor(cancel));
+      await runWork(work, () => this.answer(id, session, participant, question, model, tokenFor(cancel)));
     },
     followups: async (id, cancel) => {
       const session = this.sessions.get(id);

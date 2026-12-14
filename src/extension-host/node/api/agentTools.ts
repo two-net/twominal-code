@@ -3,7 +3,7 @@
 
 import type * as vscode from "vscode";
 import type { HostAi, ServerData, ServersData, ToolPreview } from "../../protocol/ai";
-import type { Extension } from "../extension";
+import { runWork, type Extension } from "../extension";
 import type { Host } from "../host";
 import { tokenFor } from "../convert";
 import { fromParts } from "../convertAi";
@@ -41,9 +41,9 @@ export class AgentTools {
 
   readonly service: Pick<HostAi, "previewTool" | "useTool" | "toolServers"> = {
     previewTool: async (name, input, cancel) => this.preview(await this.found(name), input as object, tokenFor(cancel)),
-    useTool: async (name, input, cancel) => {
+    useTool: async (name, input, work, cancel) => {
       const { extension, tool } = await this.found(name);
-      const result = await extension.run(() => tool.invoke({ input: input as object, toolInvocationToken: undefined }, tokenFor(cancel)));
+      const result = await runWork(work, () => extension.run(() => tool.invoke({ input: input as object, toolInvocationToken: undefined }, tokenFor(cancel))));
       return fromParts(result?.content ?? []);
     },
     toolServers: async (cancel) => {

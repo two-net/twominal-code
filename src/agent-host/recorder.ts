@@ -1,6 +1,7 @@
 // Finds out what an agent did to files (SRS AP-4). Agents write in three ways:
 //
-// - through this app, which then knows both texts;
+// - through this app, which then knows both texts (also with a tool that an
+//   extension has for agents);
 // - with tools of their own, which they ask for or tell about: the files are
 //   read before the request is answered, and again when the tool call ends;
 // - with commands, which say nothing of files: in a Git repository, the
@@ -11,7 +12,7 @@
 
 import { isEqualOrParent, join, relative } from "../base/paths";
 import type { FileText } from "../base/lines";
-import { comparableText, NotAFileError, NotComparableError, rereadText, type DiskText } from "../editor-core/workspaceEdit";
+import { comparableText, NotAFileError, NotComparableError, presentText, rereadText, type DiskText } from "../editor-core/workspaceEdit";
 import { errorMessage, gitRoot, gitSnapshot, gitSnapshotChanges, gitSnapshotDrop, gitSnapshotShow, isPlatformError, stat, type GitSnapshot } from "../platform/ipc";
 import type { ChangeLog, FileStep } from "./changes";
 
@@ -246,6 +247,37 @@ export class ChangeRecorder {
     const version = after === null ? null : { text: after, crlf: crlfOf(before) };
     this.known.note(path, version);
     this.add(turn, [stepOf(path, before, version)]);
+  }
+
+  /**
+   * This app is about to change these files for the agent in a way of its own.
+   * What this gives is to be called when that is done: it records what has
+   * become of them, and gives the paths of those that are another now.
+   */
+  async watch(paths: readonly string[]): Promise<() => Promise<string[]>> {
+    const turn = this.turn;
+    await this.settled();
+    const before = await Promise.all([...new Set(paths)].map(async (path) => ({ path, was: await this.present(path) })));
+    return async () => {
+      const steps: FileStep[] = [];
+      for (const { path, was } of before) {
+        const now = await this.present(path);
+        // A folder: what is in it is found in the working copy.
+        if (was === undefined || now === undefined || same(was, now)) continue;
+        this.known.note(path, now);
+        steps.push(stepOf(path, was, now));
+      }
+      if (turn !== undefined) this.add(turn, steps);
+      return steps.map(({ path }) => path);
+    };
+  }
+
+  /** As `read`, but with what the user has not saved: that is not the agent's doing. */
+  private async present(path: string): Promise<Version | undefined> {
+    const onDisk = await this.read(path);
+    if (onDisk === undefined || (onDisk !== null && "mark" in onDisk)) return onDisk;
+    const text = await presentText(path);
+    return text === null ? null : { text, crlf: crlfOf(onDisk) };
   }
 
   /** A tool call is done. Its diffs help if nobody knew of it before. */

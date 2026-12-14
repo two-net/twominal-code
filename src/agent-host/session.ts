@@ -13,7 +13,7 @@ import { closeRun, inText, newRun, openConnection, placeOf, type Run } from "./a
 import { AppendLog } from "./appendLog";
 import { changesFiles, operationOf, resolveTargets, type Boundary, type Operation, type Target } from "./operations";
 import { framed } from "./laneText";
-import { asksFor, serveExtensionTools, type ExtensionTool, type ExtensionTools } from "./extensionTools";
+import { type AgentEdits, asksFor, type ExtensionTool, type ExtensionTools, serveExtensionTools } from "./extensionTools";
 import type { OwnServer, ToolAnswer } from "./ownServer";
 import { allowedBy, choicesOf, PERMISSION_MODES, stricter, turnLabel, turnScope, type Choices } from "./permissions";
 import type { FileStep } from "./changes";
@@ -1279,10 +1279,21 @@ export class AgentSession {
         this.acted = true;
         // It may change files.
         await this.recorder.ready();
-        return tools.use(name, input, stopped);
+        return tools.use(name, input, stopped, this.editFiles);
       },
     });
   }
+
+  /** Has an extension change files for this agent, in a tool or as the participant that it is. */
+  readonly editFiles: AgentEdits = async (paths, change) => {
+    this.acted = true;
+    const changed = await this.recorder.watch(paths);
+    try {
+      return await change();
+    } finally {
+      for (const target of await changed()) this.transcript.add({ type: "access", access: "write", target });
+    }
+  };
 
   /**
    * Has the agent use a tool that this app has for it. Most agents ask before

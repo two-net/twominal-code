@@ -3,7 +3,7 @@
 import type * as vscode from "vscode";
 import type { DecorationData, EditorData, EditorOptionsData, HostServices, TabGroupData, TabInputData } from "../../protocol/services";
 import { eolText, fromIcon, fromMarkdowns, fromRange, fromSelection, snippetText, toRange, toSelection } from "../convert";
-import type { Extension } from "../extension";
+import { currentWork, type Extension } from "../extension";
 import type { Host } from "../host";
 import { isUri, Position, Range, Selection } from "./basics";
 import type { Document, Documents } from "./documents";
@@ -152,7 +152,7 @@ class Editor {
         const places = location === undefined ? editor.selections : Array.isArray(location) ? location : [location];
         const ranges = (places as (vscode.Position | vscode.Range)[]).map((place) => fromRange(Position.is(place) ? new Range(place, place) : editor.document.validRange(place as vscode.Range)));
         if (!ranges.length) return false;
-        return window.editors.insertSnippet(editor.id, editor.document.version, snippetText(snippet), ranges, { undoStopBefore: undo?.undoStopBefore ?? true, undoStopAfter: undo?.undoStopAfter ?? true, keepWhitespace: undo?.keepWhitespace ?? false });
+        return window.editors.insertSnippet(editor.id, editor.document.version, snippetText(snippet), ranges, { undoStopBefore: undo?.undoStopBefore ?? true, undoStopAfter: undo?.undoStopAfter ?? true, keepWhitespace: undo?.keepWhitespace ?? false, work: currentWork() });
       },
       setDecorations: (type, ranges) => {
         if (!editor.closed) window.editors.onDecorations(editor.id, type.key, editor.owner.decorations(type.key, ranges));
@@ -178,7 +178,7 @@ class Editor {
       this.id,
       version,
       builder.edits.map(({ range, text, forceMoveMarkers }) => ({ range: fromRange(range), text, forceMoveMarkers })),
-      { eol: eolText(builder.eol), undoStopBefore: undo.undoStopBefore, undoStopAfter: undo.undoStopAfter },
+      { eol: eolText(builder.eol), undoStopBefore: undo.undoStopBefore, undoStopAfter: undo.undoStopAfter, work: currentWork() },
     );
   }
 }

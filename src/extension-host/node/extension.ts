@@ -14,6 +14,11 @@ import { Disposable, reportError } from "./api/events";
 const running = new AsyncLocalStorage<Extension>();
 export const currentExtension = (): Extension | undefined => running.getStore();
 
+/** For which work of an agent code runs, if for any: what the window calls it (`useTool`, `answer`). */
+const working = new AsyncLocalStorage<number>();
+export const currentWork = (): number | undefined => working.getStore();
+export const runWork = <T>(work: number, what: () => T): T => working.run(work, what);
+
 /** Where the watchdog's thread sees which extension was let in last. */
 let mark: (extension: Extension | undefined) => void = () => undefined;
 export function setCurrentMark(set: typeof mark): void {

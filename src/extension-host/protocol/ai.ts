@@ -4,7 +4,7 @@
 
 import type { CommandData } from "./languages";
 import type { Token } from "./rpc";
-import type { RangeData, UriLike } from "./services";
+import type { AgentWork, RangeData, UriLike } from "./services";
 
 // ---- Language models ----
 
@@ -115,12 +115,13 @@ export interface HostAi {
 
   /** What is to be said and asked before a tool is used. Starts its extension. */
   previewTool(name: string, input: unknown, cancel?: Token): Promise<ToolPreview>;
-  useTool(name: string, input: unknown, cancel?: Token): Promise<ModelPart[]>;
+  /** `work`: what its edits are to say that they are for. */
+  useTool(name: string, input: unknown, work: AgentWork, cancel?: Token): Promise<ModelPart[]>;
   /** The tool servers that extensions have now. */
   toolServers(cancel?: Token): Promise<ServersData[]>;
 
   /** Has a participant answer. What it says comes as `WindowAi.onAnswer`. Fails with the participant's words if it cannot. */
-  answer(session: number, participant: string, question: ChatQuestion, model: string | undefined, earlier: EarlierTurn[], cancel?: Token): Promise<void>;
+  answer(session: number, participant: string, question: ChatQuestion, model: string | undefined, earlier: EarlierTurn[], work: AgentWork, cancel?: Token): Promise<void>;
   /** What the user could say next. */
   followups(session: number, cancel?: Token): Promise<FollowupData[]>;
   /** What the user thought of the last answer. */

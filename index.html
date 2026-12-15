@@ -390,6 +390,29 @@
     }
     .platforms p { margin: 0; font-size: 0.9375rem; }
     .feature .after { margin-top: 2rem; }
+
+    .downloads {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      margin: 1rem 0 0;
+      padding: 0;
+      list-style: none;
+    }
+    .downloads a {
+      display: inline-flex;
+      align-items: baseline;
+      gap: 0.6rem;
+      padding: 0.45rem 0.8rem;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: var(--raised);
+      color: var(--strong);
+      font: 500 0.875rem/1.4 var(--mono);
+      text-decoration: none;
+    }
+    .downloads a:hover { border-color: var(--accent); color: var(--strong); }
+    .downloads .size { font: 400 0.8125rem var(--ui); color: var(--muted); }
     .closing { grid-template-columns: minmax(0, 1fr); }
     .command.wide { max-width: 56rem; margin-top: 1.5rem; }
 
@@ -442,7 +465,7 @@
 
   <main id="main">
     <section class="wrap hero" aria-labelledby="title">
-      <p class="status">Before version 1.0 · <a href="https://github.com/two-net/twominal-code/blob/main/LICENSE">MIT License</a> · macOS, Windows and Linux</p>
+      <p class="status"><a href="https://github.com/two-net/twominal-code/releases/tag/v0.1.0" data-release>Version <span data-version>0.1.0</span></a> · <a href="https://github.com/two-net/twominal-code/blob/main/LICENSE">MIT License</a> · macOS, Windows and Linux</p>
       <h1 id="title">
         <span class="line">A code editor for</span>
         <span class="line">VS Code extensions,</span>
@@ -592,17 +615,28 @@
           <li>
             <h3>macOS</h3>
             <p>The app is not signed by Apple, so macOS blocks a <code>.dmg</code> that a browser downloaded. The command above uses curl, so the app opens.</p>
+            <ul class="downloads">
+              <li><a href="https://github.com/two-net/twominal-code/releases/download/v0.1.0/Twominal-Code_0.1.0_aarch64.dmg" data-asset="_aarch64\.dmg$"><span class="sr-only">Download the </span>.dmg<span class="size">57 MB</span></a></li>
+            </ul>
           </li>
           <li>
             <h3>Windows</h3>
             <p>An <code>.exe</code> for the current user, without administrator rights. It is not signed either: choose <b>More info › Run anyway</b>.</p>
+            <ul class="downloads">
+              <li><a href="https://github.com/two-net/twominal-code/releases/download/v0.1.0/Twominal-Code_0.1.0_x64-setup.exe" data-asset="_x64-setup\.exe$"><span class="sr-only">Download the </span>.exe<span class="size">38 MB</span></a></li>
+            </ul>
           </li>
           <li>
             <h3>Linux</h3>
-            <p><code>.deb</code>, <code>.rpm</code> and <code>.AppImage</code>, for x64. They need glibc 2.39 and WebKitGTK 4.1.</p>
+            <p>For x64. The packages need glibc 2.39 and WebKitGTK 4.1.</p>
+            <ul class="downloads">
+              <li><a href="https://github.com/two-net/twominal-code/releases/download/v0.1.0/Twominal-Code_0.1.0_amd64.deb" data-asset="_amd64\.deb$"><span class="sr-only">Download the </span>.deb<span class="size">67 MB</span></a></li>
+              <li><a href="https://github.com/two-net/twominal-code/releases/download/v0.1.0/Twominal-Code-0.1.0-1.x86_64.rpm" data-asset="\.x86_64\.rpm$"><span class="sr-only">Download the </span>.rpm<span class="size">67 MB</span></a></li>
+              <li><a href="https://github.com/two-net/twominal-code/releases/download/v0.1.0/Twominal-Code_0.1.0_amd64.AppImage" data-asset="_amd64\.AppImage$"><span class="sr-only">Download the </span>.AppImage<span class="size">139 MB</span></a></li>
+            </ul>
           </li>
         </ul>
-        <p class="after">All installers are on the <a href="https://github.com/two-net/twominal-code/releases/latest">releases page</a>. To build it yourself, see <a href="https://github.com/two-net/twominal-code#develop">Develop</a> in the README.</p>
+        <p class="after">The <a href="https://github.com/two-net/twominal-code/releases/latest">release page</a> has the release notes and <code>SHA256SUMS</code>. To build it yourself, see <a href="https://github.com/two-net/twominal-code#develop">Develop</a> in the README.</p>
       </div>
     </section>
   </main>
@@ -638,6 +672,21 @@
         button.reset = setTimeout(() => { button.textContent = "Copy"; }, 2000);
       });
     }
+
+    // The links name the files of 0.1.0. A newer release takes their place, so the page need not change with each one.
+    fetch("https://api.github.com/repos/two-net/twominal-code/releases/latest")
+      .then((response) => response.ok ? response.json() : Promise.reject(response.status))
+      .then((release) => {
+        for (const link of document.querySelectorAll("[data-asset]")) {
+          const asset = release.assets.find(({ name }) => new RegExp(link.dataset.asset).test(name));
+          if (!asset) continue;
+          link.href = asset.browser_download_url;
+          link.querySelector(".size").textContent = `${Math.round(asset.size / 1e6)} MB`;
+        }
+        for (const version of document.querySelectorAll("[data-version]")) version.textContent = release.tag_name.replace(/^v/, "");
+        for (const link of document.querySelectorAll("[data-release]")) link.href = release.html_url;
+      })
+      .catch(() => {});
   </script>
 </body>
 </html>

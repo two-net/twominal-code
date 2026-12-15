@@ -4,6 +4,8 @@
 
 Twominal Code is a local-first desktop code editor. It runs VS Code extensions, works with AI coding agents through the [Agent Client Protocol](https://agentclientprotocol.com), and has Vim editing built in.
 
+**Website:** [two-net.github.io/twominal-code](https://two-net.github.io/twominal-code/)
+
 **Status:** before version 1.0. [docs/acceptance.md](docs/acceptance.md) says what is still open. [SRS.md](SRS.md) says what it will do, and the issues say how far along it is.
 
 - Editor with splits and tabs, the command palette, the file explorer, Quick Open, search and replace, and a References view

@@ -75,6 +75,12 @@ jobs:
           {
             echo "The installers are not signed by a company that macOS and Windows know, so both warn about them. \`SHA256SUMS\` has their checksums."
             echo
+            echo "On macOS, install with this, as macOS blocks the app when a browser downloaded the \`.dmg\`:"
+            echo
+            echo '```sh'
+            echo "curl -fsSL https://raw.githubusercontent.com/$GITHUB_REPOSITORY/main/install.sh | sh"
+            echo '```'
+            echo
             echo "- [Which extensions work]($pages/docs/compatibility.md)"
             echo "- [What was tested, and how]($pages/docs/acceptance.md)"
             echo

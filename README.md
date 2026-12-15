@@ -15,6 +15,18 @@ Twominal Code is a local-first desktop code editor. It runs VS Code extensions, 
 - Vim on by default, notebooks such as `.ipynb`, and snippets
 - Workspace trust, session restore, and import of settings from VS Code, VS Code Insiders or VSCodium
 
+## Install
+
+On a Mac with Apple silicon:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/two-net/twominal-code/main/install.sh | sh
+```
+
+It puts the latest release in Applications, after comparing it with the release's `SHA256SUMS`. Run it again to update. The app is not signed by Apple, so macOS blocks it when a browser downloaded the `.dmg`. curl does not mark what it downloads, so this copy opens.
+
+The installers for Windows and Linux are on the [releases page](https://github.com/two-net/twominal-code/releases/latest). Windows warns about its installer as it is not signed either: **More info › Run anyway**.
+
 ## The `twc` command
 
 `twc` opens files and folders, and starts the app if it is not running:

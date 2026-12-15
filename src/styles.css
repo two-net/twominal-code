@@ -30,14 +30,14 @@
   --tc-amber-300: #ffd27a;
   --tc-amber-500: #ffb547;
   --tc-cream: #fff1da;
-  --tc-paper: #fbf8f3;
+  --tc-paper: #ffffff;
 
-  /* Roles, light */
+  /* Roles, light: those of the shipped light theme */
   --tc-bg: var(--tc-paper);
-  --tc-surface: #f1ebe2;
-  --tc-fg: #1b1830;
-  --tc-fg-muted: #5b5470;
-  --tc-accent: var(--tc-ember-700);
+  --tc-surface: #ececec;
+  --tc-fg: #202020;
+  --tc-fg-muted: #5d5d5d;
+  --tc-accent: #2c8500;
 
   --tc-font-ui: system-ui, -apple-system, "Segoe UI", Ubuntu, Cantarell, "Noto Sans", sans-serif;
   /* Wherever code is shown. Both follow the editor's font settings once those
@@ -48,11 +48,11 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --tc-bg: #17142b;
-    --tc-surface: #231e3d;
-    --tc-fg: #f4eee4;
-    --tc-fg-muted: #b7afc9;
-    --tc-accent: var(--tc-amber-500);
+    --tc-bg: #121314;
+    --tc-surface: #242526;
+    --tc-fg: #bfbfbf;
+    --tc-fg-muted: #a9a9a9;
+    --tc-accent: #72ce53;
   }
 }
 

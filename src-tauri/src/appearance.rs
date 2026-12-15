@@ -22,8 +22,8 @@ use crate::platform::session;
 
 const MODE_SETTING: &str = "twominal.appearance.mode";
 /// The page's background before a theme colours it: `index.html` has the same two.
-const PAPER: Color = Color(0xfb, 0xf8, 0xf3, 0xff);
-const INK: Color = Color(0x17, 0x14, 0x2b, 0xff);
+const PAPER: Color = Color(0xff, 0xff, 0xff, 0xff);
+const INK: Color = Color(0x12, 0x13, 0x14, 0xff);
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -126,6 +126,17 @@ fn paint_menu_bars(back: Color, letters: Color) {
 pub fn appearance_set_mode<R: Runtime>(app: AppHandle<R>, mode: Mode) {
     if app.state::<Appearance>().set(mode) {
         app.set_theme(mode.theme());
+        // Linux and Windows tell each window of this change (ThemeChanged);
+        // macOS tells them only when the system's appearance changes. Its
+        // title bar shows the window's background, so without this it would
+        // keep the old mode until the window is opened again. This command
+        // runs on the main thread, where the theme is set at once.
+        #[cfg(target_os = "macos")]
+        for window in app.webview_windows().values() {
+            if let Ok(theme) = window.theme() {
+                paint(window, theme);
+            }
+        }
         crate::menu::refresh(&app);
     }
 }

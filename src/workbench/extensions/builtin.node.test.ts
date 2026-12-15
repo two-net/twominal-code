@@ -92,7 +92,7 @@ describe.skipIf(!entries.length)("the extensions that come with the app (EXT-5)"
     const found = await colours("typescript", "// note", 'const answer: Thing = run("a\\n", 42);', "return `x${y}`;");
     const colour = (piece: string) => found.find(([text]) => text.trim() === piece)?.[1];
     expect([colour("// note"), colour("const"), colour("Thing"), colour("run"), colour('"a'), colour("\\n"), colour("42"), colour("return"), colour("y")]).toEqual([
-      "#6d945c", "#569cd6", "#4ec9b0", "#dcdcaa", "#ce9178", "#d7ba7d", "#b5cea8", "#c586c0", "#9cdcfe",
+      "#8b949e", "#ff7b72", "#4ec9b0", "#d2a8ff", "#a5d6ff", "#d7ba7d", "#b5cea8", "#c586c0", "#ffa657",
     ]);
     // Text that nothing says anything about has the editor's colour.
     expect(found.filter(([text]) => text === ";").every(([, c]) => c === twominalDark.colors["editor.foreground"])).toBe(true);

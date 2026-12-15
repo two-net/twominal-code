@@ -53,19 +53,19 @@ The same tokens are defined as CSS custom properties in [`src/styles.css`](../sr
 | `--tc-amber-300` / `--tc-amber-500` | `#FFD27A` / `#FFB547` | Second chevron; accent text on dark backgrounds |
 | `--tc-ember-700` | `#B8441C` | Accent text on light backgrounds |
 | `--tc-cream` | `#FFF1DA` | Cursor |
-| `--tc-paper` | `#FBF8F3` | Light background |
+| `--tc-paper` | `#FFFFFF` | Light background |
 
 Interface roles, with their contrast against the background:
 
 | Role | Light | Dark |
 |---|---|---|
-| `--tc-bg` | `#FBF8F3` | `#17142B` |
-| `--tc-fg` (body text) | `#1B1830`, 16.3:1 | `#F4EEE4`, 15.5:1 |
-| `--tc-fg-muted` | `#5B5470`, 6.7:1 | `#B7AFC9`, 8.5:1 |
-| `--tc-accent` | `#B8441C`, 5.1:1 | `#FFB547`, 10.2:1 |
-| `--tc-surface` (code, chips) | `#F1EBE2` | `#231E3D` |
+| `--tc-bg` | `#FFFFFF` | `#121314` |
+| `--tc-fg` (body text) | `#202020`, 16.3:1 | `#BFBFBF`, 10.1:1 |
+| `--tc-fg-muted` | `#5D5D5D`, 6.6:1 | `#A9A9A9`, 7.9:1 |
+| `--tc-accent` | `#2C8500`, 4.7:1 | `#72CE53`, 9.5:1 |
+| `--tc-surface` (code, chips) | `#ECECEC` | `#242526` |
 
-These are the colours of the page before a theme loads. The workbench, editor and terminal take theirs from the two shipped themes, [`twominalDark.ts`](../src/workbench/themes/twominalDark.ts) and [`twominalLight.ts`](../src/workbench/themes/twominalLight.ts), which build on the same palette.
+These are the colours of the page before a theme loads. The workbench, editor and terminal take theirs from the two shipped themes, [`twominalDark.ts`](../src/workbench/themes/twominalDark.ts) and [`twominalLight.ts`](../src/workbench/themes/twominalLight.ts), and these roles are theirs: the colours of VS Code's Light 2026 and Dark 2026, with a green accent in place of the blue one.
 
 The bright ember and amber are for the mark and other graphics. Don't use them for text on light backgrounds: they fall below 4.5:1.
 

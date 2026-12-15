@@ -23,6 +23,7 @@ const WINDOW: Record<string, string> = {
   "extension-host/node/api/terminals.ts": RUNNING,
   "extension-host/node/debugAdapter.ts": RUNNING,
   "extension-host/node/replace.ts": "files that somebody has open cannot be replaced on Windows",
+  "perf/features.ts": `${CTRL}, and ${RUNNING}`,
   "perf/measure.ts": RUNNING,
   "workbench/agents/Composer.tsx": CTRL,
   "workbench/agents/QueueView.tsx": CTRL,

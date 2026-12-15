@@ -15,7 +15,8 @@
     "compat": "node scripts/compat/run.mjs",
     "perf": "node scripts/perf/run.mjs",
     "crash": "node scripts/crash/run.mjs",
-    "access": "node scripts/access/run.mjs"
+    "access": "node scripts/access/run.mjs",
+    "features": "node scripts/features/run.mjs"
   },
   "dependencies": {
     "@preact/signals": "^2.12.0",

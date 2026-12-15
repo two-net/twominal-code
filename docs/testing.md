@@ -9,13 +9,15 @@ Part of the [architecture](architecture.md).
 
 `npm run check`, `npm test`, `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` and `cargo test` must all pass before each commit.
 
-`.github/workflows/check.yml` runs them on macOS, Windows and Linux, as well as `npm run crash` and `npm run access` with the app that the installer has put there (`TWOMINAL_APP`). It keeps pictures of the screen and the installers with each run, and the log of the app if a check fails. A `*.test.ts` file has a window that is only simulated, where the editor takes the system for macOS. What depends on the system belongs into a `*.node.test.ts` file, or sets the system itself.
+`.github/workflows/check.yml` runs them on macOS, Windows and Linux, as well as `npm run crash`, `features` and `access` with the app that the installer has put there (`TWOMINAL_APP`). It keeps pictures of the screen and the installers with each run, and the log of the app if a check fails. A `*.test.ts` file has a window that is only simulated, where the editor takes the system for macOS. What depends on the system belongs into a `*.node.test.ts` file, or sets the system itself.
 
 On Linux without a screen, `scripts/on-a-screen.sh npm run crash` gives the app one in memory.
 
 `npm run perf` (`scripts/perf/`) measures the targets of SRS 5.1 in the real app. `run.mjs` builds it with `VITE_PERF`, under a name and with folders of its own. For each scenario it makes a project, settings and sessions (`data.mjs`), starts the app with a `perf.json` in the project that says what to do, and judges what comes back (`report.mjs`). `app.mjs` has what starts and ends that app. In the window, `src/perf/` does what a user does: it opens files, presses keys, turns the wheel, and notes when each frame was drawn. `main.tsx` loads it only in that build, so the released app has nothing of it. A key counts from when a worker says it is due, not from when the page gets to it, so a page that is busy cannot hide how late it is. Use at rest is counted from outside, as the processor time of all processes that belong to the app.
 
 `npm run crash` (`scripts/crash/run.mjs`) uses the same build to check SRS 5.2. The page (`src/perf/crash.ts`) works as a user does, and the script ends the app with `SIGKILL`, or a process of it that the page names. Then the app starts again, or the page is loaded again, and says what it has. After a `SIGKILL` the system still writes what it was given, so this says nothing about a power loss. For REL-3, the app starts with no way to another computer: in `sandbox-exec` on macOS, and in a network namespace of its own on Linux. Windows has nothing that is as simple, so this is left out there. The system then refuses a route at once, as it does without a network; a network that comes and goes is tried in `network.test.tsx` only.
+
+`npm run features` (`scripts/features/run.mjs`, `src/perf/features.ts`) tries in the same build what a simulated window cannot show: sizes, places, colours and fonts as they are drawn, folders and Git as they are on the disk, terminals, and motion. The page uses commands, keys and the mouse, and looks at what is drawn. The script looks at the disk and at Git afterwards.
 
 ## Speed
 

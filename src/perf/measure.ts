@@ -19,6 +19,7 @@ import { createTerminal } from "../workbench/terminal/terminalService";
 import { workspaceFolder } from "../workbench/workspace";
 import { access, type AccessTask } from "./access";
 import { crash } from "./crash";
+import { features } from "./features";
 import { blocks, during, moving, painted, sleep, type, until, type Frames } from "./frames";
 
 interface Task {
@@ -272,6 +273,7 @@ export async function measure(started: Started): Promise<void> {
   if (task.scenario.startsWith("crash-")) return crash(task, open);
   if (task.scenario.startsWith("access-")) return access(task as AccessTask, open);
   const say = (result: object) => writeFile(task.result, new TextEncoder().encode(JSON.stringify({ started, ...result })));
+  if (task.scenario.startsWith("features-")) return features(task, open, say);
   try {
     // A window that is covered, or a computer that saves power, draws less often.
     let still = task.scenario === "start" ? undefined : await during(1000, () => undefined);

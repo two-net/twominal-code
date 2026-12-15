@@ -104,11 +104,17 @@ export function transcript(count) {
   return `${records.map((record) => JSON.stringify(record)).join("\n")}\n`;
 }
 
-/** An extension with a program, as a VSIX file: a zip archive whose files are not made smaller. */
-export function makeVsix(file) {
-  const manifest = { name: "toy", publisher: "perf", version: "1.0.0", displayName: "Toy", engines: { vscode: "^1.80.0" }, main: "./main.js", activationEvents: ["onCommand:toy.greet"], contributes: { commands: [{ command: "toy.greet", title: "Greet" }] } };
-  const program = 'const vscode = require("vscode");\nexports.activate = ({ subscriptions }) => subscriptions.push(vscode.commands.registerCommand("toy.greet", (name) => `Hello ${name}, from ${process.platform}`));\n';
-  const files = { "extension.vsixmanifest": "<PackageManifest/>", "extension/package.json": JSON.stringify(manifest), "extension/main.js": program };
+/** An extension that greets. */
+const TOY = {
+  name: "toy",
+  contributes: { commands: [{ command: "toy.greet", title: "Greet" }] },
+  program: 'const vscode = require("vscode");\nexports.activate = ({ subscriptions }) => subscriptions.push(vscode.commands.registerCommand("toy.greet", (name) => `Hello ${name}, from ${process.platform}`));\n',
+};
+
+/** An extension with a program, as a VSIX file: a zip archive whose files are not made smaller. `more`: other files of it. */
+export function makeVsix(file, { name, contributes, program, more = {} } = TOY) {
+  const manifest = { name, publisher: "perf", version: "1.0.0", displayName: name[0].toUpperCase() + name.slice(1), engines: { vscode: "^1.80.0" }, main: "./main.js", activationEvents: contributes.commands.map(({ command }) => `onCommand:${command}`), contributes };
+  const files = { "extension.vsixmanifest": "<PackageManifest/>", "extension/package.json": JSON.stringify(manifest), "extension/main.js": program, ...Object.fromEntries(Object.entries(more).map(([name, text]) => [`extension/${name}`, text])) };
   const parts = [];
   const list = [];
   let at = 0;

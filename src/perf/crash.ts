@@ -34,7 +34,7 @@ const said = () => notificationList.peek().map(({ message }) => message);
 const size = () => `${innerWidth} × ${innerHeight}`;
 
 /** Has the script end something, and goes on when it has. */
-async function ask(task: CrashTask, what: string): Promise<void> {
+export async function ask(task: CrashTask, what: string): Promise<void> {
   const file = `${task.result}.ask`;
   await write(file, what);
   while (await stat(file).then(() => true, () => false)) await sleep(50);

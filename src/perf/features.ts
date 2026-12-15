@@ -1,0 +1,699 @@
+// What `npm run features` has the app do: the parts of the workbench, its looks
+// and its motion (SRS WB, TH, FNT and ANI), where only a real window shows
+// whether they are there. The page does it with the commands and the keys that
+// a user has, and looks at what is drawn. The script (scripts/features/run.mjs)
+// makes the project, changes files from outside, and looks at the disk and at Git.
+
+import { motionLevel } from "../base/motion";
+import { isMac, isWindows } from "../base/os";
+import { join } from "../base/paths";
+import { fontFamilies } from "../editor-core/fontFeatures";
+import { fontFeatures, joinedCells } from "../editor-core/fontProbe";
+import { monaco } from "../editor-core/monaco";
+import { textFiles } from "../editor-core/textFiles";
+import { appQuit, readTextFile, stat } from "../platform/ipc";
+import { agentHost, openThreads, showThread } from "../workbench/agents/agentsService";
+import { openHarness } from "../workbench/agents/harness/harnessService";
+import { executeCommand, titledCommands } from "../workbench/commands";
+import { configuration } from "../workbench/config/configuration";
+import { launchChoices, refreshLaunchChoices } from "../workbench/debug/debugService";
+import { editors, inputPath } from "../workbench/editor/editors";
+import { explorer } from "../workbench/explorer/explorer";
+import { installFromVsix } from "../workbench/extensions/extensionsService";
+import { recommendations } from "../workbench/extensions/recommendations";
+import { deleteFiles } from "../workbench/files/fileOperations";
+import { sendKey } from "../workbench/keybindings/dispatcher";
+import { notifications } from "../workbench/notifications/notifications";
+import { product } from "../workbench/product";
+import { SLOT_SETTINGS } from "../workbench/themes/themeService";
+import { currentQuickInput } from "../workbench/quickinput/quickinput";
+import { repositoryFor } from "../workbench/scm/scmService";
+import { loadTasks } from "../workbench/tasks/taskService";
+import { allTerminals, createTerminal } from "../workbench/terminal/terminalService";
+import { workspaceFolder } from "../workbench/workspace";
+import { ask, type CrashTask } from "./crash";
+import { painted, sleep, until } from "./frames";
+
+type Open = (path: string, line?: number) => Promise<monaco.editor.ICodeEditor>;
+interface Doing {
+  task: CrashTask;
+  open: Open;
+}
+
+const run = (command: string, ...args: unknown[]) => executeCommand(command, ...args);
+const file = (path: string) => join(workspaceFolder()!, path);
+const all = (selector: string, within: ParentNode = document) => [...within.querySelectorAll<HTMLElement>(selector)].filter((element) => element.getBoundingClientRect().width > 0 && !element.closest("[data-leaving]"));
+const one = (selector: string, within?: ParentNode) => all(selector, within)[0];
+const box = (selector: string) => one(selector)?.getBoundingClientRect();
+const there = (selector: string) => until(() => one(selector), `${selector} is there`);
+
+function check(holds: unknown, what: string, found?: unknown): asserts holds {
+  if (!holds) throw new Error(`${what}${found === undefined ? "" : `: ${JSON.stringify(found)}`}`);
+}
+const same = (found: unknown, wanted: unknown, what: string) => check(JSON.stringify(found) === JSON.stringify(wanted), what, { found, wanted });
+
+/** Whether a file can be edited now: its tab is there a moment before its editor. */
+const isEdited = (path: string) => editors.activeCodeEditor()?.getModel()?.uri.fsPath === file(path);
+
+/** Writes in a box as somebody does, and presses Enter. */
+async function answer(input: HTMLInputElement, text: string, enter = true): Promise<void> {
+  input.focus();
+  input.value = text;
+  input.dispatchEvent(new InputEvent("input", { bubbles: true }));
+  await painted();
+  if (enter) sendKey(input, "Enter");
+}
+/** Presses a key in the window, for the keybindings. */
+function press(key: string, modifiers: KeyboardEventInit, target: Element = document.activeElement ?? document.body): void {
+  const event = new KeyboardEvent("keydown", { key, code: `Key${key.toUpperCase()}`, ...modifiers, bubbles: true, cancelable: true, composed: true });
+  Object.defineProperty(event, "keyCode", { value: key.toUpperCase().charCodeAt(0) });
+  target.dispatchEvent(event);
+}
+
+// ---- The window (WB-1) ----
+
+const PARTS = [
+  { part: "activitybar", toggle: "workbench.action.toggleActivityBarVisibility" },
+  { part: "sidebar", toggle: "workbench.action.toggleSidebarVisibility", sash: "vertical", size: "width", towards: 1 },
+  { part: "panel", toggle: "workbench.action.togglePanel", sash: "horizontal", size: "height", towards: -1 },
+  { part: "statusbar", toggle: "workbench.action.toggleStatusbarVisibility" },
+] as const;
+
+async function parts({ open }: Doing) {
+  await open("src/files.ts");
+  await run("workbench.view.explorer");
+  await run("workbench.actions.view.problems");
+  await sleep(500);
+  const shown = () => ["activitybar", "sidebar", "editor", "panel", "statusbar"].filter((part) => box(`[data-part="${part}"]`));
+  same(shown(), ["activitybar", "sidebar", "editor", "panel", "statusbar"], "Not every part is there");
+  for (const { part, toggle, ...resizable } of PARTS) {
+    const at = `[data-part="${part}"]`;
+    const editor = () => box('[data-part="editor"]')!;
+    const before = editor();
+    await run(toggle);
+    await until(() => !box(at), `${part} is hidden`);
+    await sleep(300);
+    check(editor().width * editor().height > before.width * before.height, `The editor does not take the place of ${part}`);
+    await run(toggle);
+    await until(() => box(at), `${part} is shown again`);
+    await sleep(300);
+    if (!("sash" in resizable)) continue;
+    // With the mouse, as far as it goes: 60 pixels.
+    const { size, towards } = resizable;
+    const first = box(at)![size];
+    const sash = all(`.sash-${resizable.sash}`).find((one) => {
+      const [line, place] = [one.getBoundingClientRect(), box(at)!];
+      return size === "width" ? Math.abs(line.left - place.right) < 8 : Math.abs(line.top - place.top) < 8;
+    });
+    check(sash, `${part} has nothing to drag`);
+    const { left, top } = sash.getBoundingClientRect();
+    const pointer = (type: string, by: number) => sash.dispatchEvent(new PointerEvent(type, { bubbles: true, button: 0, pointerId: 1, clientX: left + (size === "width" ? by : 0), clientY: top + (size === "height" ? by : 0) }));
+    // Only a real pointer can be captured.
+    sash.setPointerCapture = sash.releasePointerCapture = () => undefined;
+    pointer("pointerdown", 0);
+    pointer("pointermove", 60 * towards);
+    pointer("pointerup", 60 * towards);
+    await painted();
+    check(Math.abs(box(at)![size] - first - 60) < 2, `${part} has not become larger`, { before: first, after: box(at)![size] });
+  }
+  return `${shown().length} parts are shown, hidden and shown again, and two of them resized`;
+}
+
+// ---- The editor (WB-4) ----
+
+async function editor({ open }: Doing) {
+  const write = (into: monaco.editor.ICodeEditor, text: string) => into.trigger("keyboard", "type", { text });
+  const tabs = () => all(".tab").map((tab) => tab.textContent!.trim());
+  await open("src/files.ts");
+  await open("src/big.ts");
+  same(tabs().length, 2, "Two files do not have two tabs");
+  // Beside each other, and one above the other.
+  await run("workbench.action.splitEditorRight");
+  await run("workbench.action.splitEditorDown");
+  await until(() => all(".editor-group").length === 3, "there are three groups");
+  await sleep(300);
+  const [first, second, third] = all(".editor-group").map((group) => group.getBoundingClientRect());
+  check(second!.left >= first!.right - 1 && third!.top >= second!.bottom - 1 && Math.abs(third!.left - second!.left) < 2, "The groups are not beside and beneath each other", [first, second, third]);
+  while (editors.groups.peek().length > 1) await run("workbench.action.closeGroup");
+
+  const code = await open("scratch.ts");
+  const model = code.getModel()!;
+  const set = (text: string) => (model.setValue(text), code.setPosition({ lineNumber: 1, column: 1 }), code.focus());
+  // Several cursors: one for each place with the same word.
+  set("one two\none two\none two\n");
+  for (let i = 0; i < 3; i++) await run("editor.action.addSelectionToNextFindMatch");
+  same(code.getSelections()!.length, 3, "There are not three cursors");
+  write(code, "1");
+  same(model.getValue(), "1 two\n1 two\n1 two\n", "Not every cursor writes");
+
+  // Find and replace with a regular expression, in the widget.
+  set("a1 b22\nc333\n");
+  await run("editor.action.startFindReplaceAction");
+  await there(".find-widget.visible");
+  const [find, replace] = all(".find-widget textarea") as HTMLTextAreaElement[];
+  check(find && replace, "There are no boxes to find and replace");
+  const regex = one('.find-widget .codicon-regex')!;
+  if (regex.getAttribute("aria-checked") !== "true") regex.click();
+  const put = (into: HTMLTextAreaElement, text: string) => (into.focus(), (into.value = text), into.dispatchEvent(new InputEvent("input", { bubbles: true })));
+  put(find, "([a-z])(\\d+)");
+  put(replace, "$2$1");
+  await sleep(400);
+  await run("editor.action.replaceAll");
+  same(model.getValue(), "1a 22b\n333c\n", "It does not replace with a regular expression");
+  await run("closeFindWidget");
+
+  // Folding, and brackets that belong together.
+  set("function f() {\n  if (true) {\n    f();\n  }\n}\nf();\n");
+  await sleep(1500);
+  const lines = () => all(".editor-group.active .view-line").length;
+  const unfolded = lines();
+  await run("editor.foldAll");
+  await until(() => lines() < unfolded, "the function is folded");
+  await run("editor.unfoldAll");
+  await until(() => lines() === unfolded, "it is unfolded");
+  code.setPosition({ lineNumber: 1, column: 14 });
+  await until(() => one(".bracket-match"), "the brackets are marked");
+  await run("editor.action.jumpToBracket");
+  same([code.getPosition()!.lineNumber, code.getPosition()!.column], [5, 1], "It does not go to the other bracket");
+  // A new line begins where the one before does, and one more within a block.
+  set("function g() {");
+  code.setPosition({ lineNumber: 1, column: 15 });
+  write(code, "\n");
+  write(code, "g();");
+  same(model.getLineContent(2), `${" ".repeat(model.getOptions().indentSize)}g();`, "A new line is not indented");
+
+  // Undo has no end: a step for each of a thousand changes, and back again.
+  set("");
+  for (let i = 0; i < 1000; i++) {
+    // One character: a space after a word begins a step of its own.
+    write(code, String(i % 10));
+    code.pushUndoStop();
+  }
+  const written = model.getValue();
+  for (let i = 0; i < 1000; i++) code.trigger("keyboard", "undo", null);
+  same([written.length, model.getValue().length], [1000, 0], "Not everything is undone");
+  for (let i = 0; i < 1000; i++) code.trigger("keyboard", "redo", null);
+  check(model.getValue() === written, "Not everything is done again");
+  code.setValue("");
+  await run("workbench.action.files.save");
+  return "tabs, splits, three cursors, replacing, folding, brackets, indentation, and 1000 changes undone";
+}
+
+// ---- Files (WB-2, WB-5) and finding them (WB-6) ----
+
+async function files({ task, open }: Doing) {
+  const rows = () => all('[role="tree"] [role="treeitem"]').map((row) => row.textContent!.trim());
+  const row = (name: string) => until(() => rows().some((one) => one.startsWith(name)), `the Explorer has ${name}`);
+  const gone = (name: string) => until(() => !rows().some((one) => one.startsWith(name)), `${name} is gone from the Explorer`);
+  const select = async (path: string) => explorer.select([(await explorer.model!.reveal(file(path)))!]);
+  await run("workbench.view.explorer");
+  same(product.target?.kind, "folder", "The folder is not open as a workspace");
+  await row("src");
+
+  // Made, renamed, moved and deleted in the Explorer.
+  await explorer.startNew(true, explorer.model!.root);
+  await there(".explorer-input");
+  await answer(one(".explorer-input") as HTMLInputElement, "made");
+  await row("made");
+  await select("made");
+  await explorer.startNew(false);
+  await there(".explorer-input");
+  await answer(one(".explorer-input") as HTMLInputElement, "first.txt");
+  await until(() => isEdited("made/first.txt"), "the new file is open");
+  const opened = textFiles.byUri(editors.activeCodeEditor()!.getModel()!.uri.toString())!;
+  opened.model.setValue("kept");
+  await select("made/first.txt");
+  explorer.startRename();
+  await there(".explorer-input");
+  await answer(one(".explorer-input") as HTMLInputElement, "second.txt");
+  await row("second.txt");
+  await explorer.drop([file("made/second.txt")], explorer.model!.find(file("src"))!, false);
+  await until(() => isEdited("src/second.txt"), "the editor goes with its file");
+  same(editors.activeCodeEditor()!.getModel()!.getValue(), "kept", "What was not saved is lost with the move");
+  await run("workbench.action.files.save");
+  same(await readTextFile(file("src/second.txt")), "kept", "The moved file was not saved");
+  // For good, so that nothing of this is left in the user's trash.
+  same(await deleteFiles([file("made")], false), [], "The folder was not deleted");
+  await gone("made");
+
+  // Changed by somebody else.
+  const shown = await open("outside.txt");
+  await ask(task, "outside");
+  await row("from-outside.txt");
+  await gone("goes-outside.txt");
+  await until(() => shown.getModel()!.getValue() === "changed outside\n", "the open file has its new text");
+
+  // Found by name, by command, by line and by symbol.
+  const quick = async (command: string) => {
+    void run(command);
+    await there(".quick-input input");
+    return one(".quick-input input") as HTMLInputElement;
+  };
+  const choices = () => all(".quick-input [role=option]").map((option) => option.textContent!);
+  await answer(await quick("workbench.action.quickOpen"), "bigts", false);
+  await until(() => choices()[0]?.includes("big.ts"), "the file is found by some of its letters");
+  sendKey(document.activeElement!, "Enter");
+  // It takes the focus a frame later, which would close a box that is open by then.
+  await until(() => isEdited("src/big.ts") && !editors.activeGroup.peek().focusRequested, "the file is open");
+  await answer(await quick("workbench.action.gotoLine"), ":42");
+  await until(() => editors.activeCodeEditor()!.getPosition()!.lineNumber === 42, "the cursor is in line 42");
+  await answer(await quick("workbench.action.quickOpen"), "@collect3", false);
+  await until(() => choices().some((text) => text.includes("collect3")), "the symbol is found");
+  sendKey(document.activeElement!, "Enter");
+  await until(() => /function collect3\b/.test(editors.activeCodeEditor()!.getModel()!.getLineContent(editors.activeCodeEditor()!.getPosition()!.lineNumber)), "the cursor is at the symbol");
+  await quick("workbench.action.showCommands");
+  await until(() => currentQuickInput.peek()?.items.peek().length, "commands are listed");
+  const listed = new Set(currentQuickInput.peek()!.items.peek().map(({ label }) => label));
+  const missing = titledCommands().filter(({ title }) => ![...listed].some((label) => label.includes(title)));
+  // Some are only there while what they are for is.
+  check(listed.size > 300, "The palette has too few commands", { listed: listed.size, missing: missing.length });
+  await run("workbench.action.closeQuickOpen");
+  return `files are made, renamed, moved and deleted, changes from outside are seen, and ${listed.size} commands are listed`;
+}
+
+// ---- The terminal (WB-8) ----
+
+async function terminal() {
+  const first = await createTerminal();
+  await sleep(2500);
+  await run("workbench.action.terminal.focus");
+  await run("workbench.action.terminal.split");
+  await until(() => all(".terminal-pane").length === 2, "there are two panes");
+  await sleep(1000);
+  const [left, right] = all(".terminal-pane").map((pane) => pane.getBoundingClientRect());
+  check(right!.left >= left!.right - 2 && Math.abs(left!.top - right!.top) < 2, "The panes are not beside each other", [left, right]);
+  await run("workbench.action.terminal.new");
+  await until(() => allTerminals.peek().length === 3 && all(".terminal-tab").length === 3, "there are three terminals");
+  await sleep(2500);
+  // Each is a shell of its own.
+  const mark = isWindows() ? "Set-Content -Encoding ascii" : "echo";
+  for (const [i, one] of allTerminals.peek().entries()) one.sendText(isWindows() ? `${mark} shell-${i}.txt $PID` : `${mark} $$ > shell-${i}.txt`, true);
+  const numbers: string[] = [];
+  for (let i = 0; i < 3; i++) {
+    const path = file(`shell-${i}.txt`);
+    for (let n = 0; n < 200 && !(await stat(path).then(({ size }) => size > 0, () => false)); n++) await sleep(100);
+    numbers.push(((await readTextFile(path)) ?? "").trim());
+  }
+  check(new Set(numbers).size === 3 && numbers.every((number) => /^\d+$/.test(number)), "The terminals are not three shells", numbers);
+  const { shell } = first;
+  await run("workbench.action.terminal.killAll");
+  await until(() => !allTerminals.peek().length, "the terminals are closed");
+  return { shell: shell.peek(), text: "three terminals, two of them side by side, each with a shell of its own" };
+}
+
+// ---- Source control (WB-9) ----
+
+async function git({ open }: Doing) {
+  const code = await open("src/files.ts");
+  await until(() => repositoryFor(file("src/files.ts")), "the repository is known");
+  const repository = repositoryFor(file("src/files.ts"))!;
+  code.executeEdits("features", [{ range: new monaco.Range(1, 1, 1, 1), text: "// looked at\n" }]);
+  await run("workbench.action.files.save");
+  await run("workbench.view.scm");
+  const rows = () => all('[data-part="sidebar"] [role="treeitem"]').map((row) => row.textContent!.trim());
+  await until(() => rows().some((row) => /files\.ts.*M$/.test(row)), "the view shows the changed file");
+  // What changed, line by line.
+  await run("git.openChange", monaco.Uri.file(file("src/files.ts")));
+  await there(".monaco-diff-editor .line-insert, .monaco-diff-editor .insert-sign");
+  await repository.stage(["src/files.ts"]);
+  await until(() => repository.groups.peek().index.length === 1, "it is staged");
+  await until(() => rows().some((row) => /^Staged Changes/.test(row)), "the view has the staged change");
+  // Only this: something else has changed as well.
+  check(await repository.commit("Looked at"), "It was not committed");
+  check(await repository.createBranch("other"), "There is no new branch");
+  await until(() => one('[data-part="statusbar"]')!.textContent!.includes("other"), "the status bar has the new branch");
+  check(await repository.checkout("main"), "It does not switch back");
+  await until(() => repository.head.peek().branch === "main", "the branch is main");
+  return "a change is shown, compared, staged and committed, and the branch switched";
+}
+
+// ---- Settings, keys and a project of VS Code's (WB-10 to WB-12) ----
+
+async function settings({ task, open }: Doing) {
+  const code = await open("src/files.ts");
+  const indent = () => code.getModel()!.getOptions().tabSize;
+  // `.vscode/settings.json` counts, over the user's.
+  same([indent(), configuration.get("editor.tabSize")], [3, 3], "The workspace's settings do not count");
+  await refreshLaunchChoices();
+  check(launchChoices.peek().some(({ name }) => name === "Start the program"), "launch.json is not read", launchChoices.peek());
+  check((await loadTasks()).tasks.some(({ label }) => label === "say hello"), "tasks.json is not read");
+  await until(() => recommendations.peek().some(({ id }) => id.toLowerCase() === "nobody.nothing"), "extensions.json is read");
+  await run("workbench.action.tasks.runTask", "say hello");
+  for (let i = 0; i < 200 && !(await stat(file("task.txt")).then(({ size }) => size > 0, () => false)); i++) await sleep(100);
+  check((await readTextFile(file("task.txt")))?.includes("hello"), "The task did not run");
+
+  // In the settings screen, for the user.
+  const screen = async (key: string) => {
+    await run("workbench.action.openSettings2");
+    await there(".setting-item");
+    await answer(one(".settings-editor input, [data-part=editor] input[type=text], [data-part=editor] input[type=search]") as HTMLInputElement, key, false);
+    await there(`.setting-item[data-key="${key}"]`);
+    return one(`.setting-item[data-key="${key}"]`)!;
+  };
+  const key = "editor.formatOnPaste";
+  const value = configuration.get<boolean>(key);
+  (await screen(key)).querySelector<HTMLInputElement>("input[type=checkbox]")!.click();
+  await until(() => configuration.get(key) === !value, "the setting has changed");
+  same(JSON.parse((await readTextFile(join(product.paths.userDir, "settings.json")))!)[key], !value, "The setting is not in the user's file");
+  // As text, also when somebody else writes it. Nothing has to start again.
+  const shown = await open("src/files.ts");
+  check(shown.getOption(monaco.editor.EditorOption.lineNumbers).renderType !== 0, "There are no line numbers");
+  await ask(task, "settings");
+  await until(() => shown.getOption(monaco.editor.EditorOption.lineNumbers).renderType === 0, "the new setting applies");
+  await until(() => shown.getModel()!.getOptions().tabSize === 5, "the workspace's new setting applies");
+
+  // A key that VS Code has, and the same for something else.
+  shown.focus();
+  const palette = { shiftKey: true, [isMac() ? "metaKey" : "ctrlKey"]: true };
+  press("p", palette, document.body);
+  await there(".quick-input input");
+  await run("workbench.action.closeQuickOpen");
+  await ask(task, "keys");
+  await sleep(1000);
+  const visible = !!box('[data-part="sidebar"]');
+  press("p", palette, document.body);
+  await until(() => !!box('[data-part="sidebar"]') !== visible, "the key does what the user wants now");
+  check(!one(".quick-input input"), "The key still does what it did");
+  return ".vscode has a say, settings change in the screen and as text at once, and a key does something else";
+}
+
+// ---- The looks (TH-4) ----
+
+/** How light a colour is, from 0 to 1. */
+function lightness(colour: string): number {
+  const [r = 0, g = 0, b = 0] = (colour.match(/[\d.]+/g) ?? []).map(Number);
+  return (0.2126 * r + 0.7152 * g + 0.0722 * b) / (colour.startsWith("color(") ? 1 : 255);
+}
+/** What is behind an element: the first thing around it that is not seen through. */
+function behind(element: Element): string {
+  for (let at: Element | null = element; at; at = at.parentElement) {
+    const { backgroundColor } = getComputedStyle(at);
+    if (!/^transparent$|, 0\)$|\/ 0\)$/.test(backgroundColor)) return backgroundColor;
+  }
+  throw new Error("There is nothing behind it.");
+}
+
+async function looks({ task, open }: Doing) {
+  await installFromVsix(`${task.result}.looks.vsix`);
+  await open("src/files.ts");
+  await run("workbench.view.explorer");
+  await createTerminal();
+  const agents = agentHost();
+  await until(() => agents.catalog.entry("scripted"), "the agent is known");
+  const thread = agents.create("scripted", workspaceFolder()!);
+  await thread.submit([{ type: "text", text: "say hello" }]);
+  showThread(thread);
+  openThreads();
+  showThread(thread);
+  const page = async () => lightness(String(await run("looks.background")));
+  const at = async (selector: string) => (await there(selector), lightness(behind(one(selector)!)));
+  // Without the status bar: it is violet in both of the app's own themes.
+  const surfaces: Record<string, () => Promise<number>> = {
+    "the activity bar": () => at('[data-part="activitybar"]'),
+    "the side bar": () => at('[data-part="sidebar"]'),
+    "the tabs": () => at(".tab.active"),
+    "the panel": () => at('[data-part="panel"]'),
+    "the terminal": async () => lightness(hex((allTerminals.peek()[0] as unknown as { xterm: { options: { theme: { background: string } } } }).xterm.options.theme.background)),
+    "the Agents view": () => at(".agent-transcript"),
+    "the editor": async () => (await open("src/files.ts"), at(".editor-group.active .monaco-editor .view-lines")),
+    "the Harness": async () => (openHarness(), at(".harness")),
+    "Settings": async () => (await run("workbench.action.openSettings2"), at(".setting-item")),
+    "the palette": async () => {
+      void run("workbench.action.showCommands");
+      const found = await at(".quick-input input");
+      await run("workbench.action.closeQuickOpen");
+      return found;
+    },
+    "a notification": async () => {
+      notifications.info("A test");
+      const found = await at(".notification");
+      await run("notifications.clearAll");
+      return found;
+    },
+    "a page of an extension": page,
+    // The system draws its dialogs as it says here.
+    "dialogs of the system": async () => (matchMedia("(prefers-color-scheme: dark)").matches ? 0 : 1),
+    "the splash screen": async () => {
+      const screen = document.body.appendChild(Object.assign(document.createElement("div"), { id: "splash" }));
+      const found = lightness(behind(screen));
+      screen.remove();
+      return found;
+    },
+  };
+  const times: number[] = [];
+  for (const mode of ["light", "dark", "light"] as const) {
+    const before = performance.now();
+    await run(`twominal.appearance.use${mode === "dark" ? "Dark" : "Light"}`);
+    await until(() => (lightness(behind(one('[data-part="sidebar"]')!)) < 0.5) === (mode === "dark"), `the window is ${mode}`);
+    times.push(Math.round(performance.now() - before));
+    await sleep(800);
+    for (const [name, look] of Object.entries(surfaces)) {
+      const found = await look();
+      check(mode === "dark" ? found < 0.35 : found > 0.65, `In ${mode}, ${name} has another colour`, found);
+    }
+  }
+  check(Math.max(...times) < 1000, "It takes longer than a second, in milliseconds", times);
+  return `${Object.keys(surfaces).length} places follow the appearance, after at most ${Math.max(...times)} ms`;
+}
+const hex = (colour: string) => (/^#([\da-f]{2})([\da-f]{2})([\da-f]{2})/i.test(colour) ? `rgb(${[1, 3, 5].map((i) => parseInt(colour.slice(i, i + 2), 16)).join(", ")})` : colour);
+
+// ---- Ligatures (FNT-1, FNT-2, FNT-4) ----
+
+const LINE = "const f = (a) => a !== 1 && a >= 0;";
+
+async function fonts({ open }: Doing) {
+  // Does the font that an element has, with the features that it has, join the characters?
+  const joins = (element: Element, text = "=>") => {
+    const { fontFamily, fontFeatureSettings } = getComputedStyle(element);
+    return joinedCells(fontFamily, fontFeatureSettings, text).some(Boolean);
+  };
+  const ligatures = (on: boolean, key = "editor.fontLigatures") => configuration.update(key, on, "user").then(() => sleep(500));
+  const code = await open("ligatures.ts");
+  same(code.getModel()!.getLineContent(1), LINE, "The line is another one");
+  const line = () => one(".editor-group.active .view-line")!;
+  check(fontFamilies(getComputedStyle(line()).fontFamily)[0] === "Cascadia Code", "The font is another one", getComputedStyle(line()).fontFamily);
+  /** Where each character is drawn, and where the cursor would be. */
+  const places = () => {
+    const found: number[] = [];
+    const walker = document.createTreeWalker(line(), NodeFilter.SHOW_TEXT);
+    const range = document.createRange();
+    for (let node = walker.nextNode(); node; node = walker.nextNode())
+      for (let i = 0; i < node.textContent!.length; i++) {
+        range.setStart(node, i);
+        range.setEnd(node, i + 1);
+        found.push(range.getBoundingClientRect().left);
+      }
+    return { drawn: found, cursor: [...LINE].map((_, i) => code.getScrolledVisiblePosition({ lineNumber: 1, column: i + 1 })!.left) };
+  };
+  const steps = async () => {
+    const found: string[] = [];
+    code.setPosition({ lineNumber: 1, column: 1 });
+    code.focus();
+    for (let i = 0; i < LINE.length; i++) {
+      await run("cursorRightSelect");
+      found.push(code.getModel()!.getValueInRange(code.getSelection()!));
+      await run("cursorRight");
+    }
+    return found.join("");
+  };
+  check(joins(line()), "The editor has no ligatures");
+  const withThem = places();
+  same(withThem.drawn.length, LINE.length, "Not every character can be found");
+  same(await steps(), LINE, "The cursor does not stop at every character");
+  await ligatures(false);
+  check(!joins(line()), "The editor still has ligatures");
+  const offered = fontFeatures("Cascadia Code");
+  check(["zero", "ss19"].every((tag) => offered.includes(tag)), "What the font can do is not found", offered);
+  const without = places();
+  const off = [...withThem.drawn.map((x, i) => x - without.drawn[i]!), ...withThem.cursor.map((x, i) => x - without.cursor[i]!)].map(Math.abs);
+  check(Math.max(...off) < 1, "With ligatures something is elsewhere, in pixels", Math.max(...off));
+  await ligatures(true);
+
+  // In the terminal: what it draws as one.
+  const shell = await createTerminal();
+  await sleep(2500);
+  shell.sendText(isWindows() ? `Write-Output '${LINE}'` : `echo '${LINE}'`, true);
+  const { xterm } = shell as unknown as { xterm: { buffer: { active: { length: number; getLine(y: number): { translateToString(trim: boolean): string } | undefined } }; _core: { _characterJoinerService: { getJoinedCharacters(row: number): [number, number][] } } } };
+  const row = () => Array.from({ length: xterm.buffer.active.length }, (_, y) => y).find((y) => xterm.buffer.active.getLine(y)!.translateToString(true) === LINE);
+  await until(() => row() !== undefined, "the terminal shows the line");
+  const joined = () => xterm._core._characterJoinerService.getJoinedCharacters(row()!).map(([from, to]) => LINE.slice(from, to));
+  same(joined(), ["=>", "!==", "&&", ">="], "The terminal joins other characters");
+  // A switch of its own.
+  await ligatures(false, "terminal.integrated.fontLigatures.enabled");
+  same([joined(), joins(line())], [[], true], "The switch for the terminal does not only count there");
+  await ligatures(true, "terminal.integrated.fontLigatures.enabled");
+
+  // In what an agent writes and in the diff of what it changes, and in the editor's diff.
+  const agents = agentHost();
+  await until(() => agents.catalog.entry("scripted"), "the agent is known");
+  const thread = agents.create("scripted", workspaceFolder()!);
+  showThread(thread);
+  void thread.submit([{ type: "text", text: `say \`a => b\`\nwrite ligatures.ts ${LINE.replace("1", "2")}` }]);
+  await until(() => thread.status.peek() === "permission", "the agent asks", 60_000);
+  for (const [where, selector] of [["a transcript", ".agent-transcript code"], ["a diff of an agent", ".agent-diff-text"]] as const) {
+    await there(selector);
+    check(joins(one(selector)!), `${where} has no ligatures`);
+  }
+  thread.pending.peek()[0]!.answer({ type: "reject" });
+  code.executeEdits("features", [{ range: new monaco.Range(1, 12, 1, 13), text: "b" }]);
+  await run("workbench.action.files.save");
+  await until(() => repositoryFor(file("ligatures.ts"))?.groups.peek().workingTree.length, "Git has the change");
+  await run("git.openChange", monaco.Uri.file(file("ligatures.ts")));
+  await there(".monaco-diff-editor .view-line");
+  check(all(".monaco-diff-editor .view-line").every((one) => joins(one)), "The editor's diff has no ligatures");
+  return "ligatures are drawn in the editor, the terminal, a transcript and diffs, and nothing is elsewhere for them";
+}
+
+// ---- Motion (ANI-1 to ANI-3) ----
+
+async function motion({ open }: Doing) {
+  await open("src/files.ts");
+  await open("src/changed.ts");
+  await open("src/big.ts");
+  await run("workbench.view.explorer");
+  await run("workbench.actions.view.problems");
+  await sleep(1500);
+  const changes: [what: string, act: () => unknown, where: string][] = [
+    ["closing the side bar", () => run("workbench.action.toggleSidebarVisibility"), ".part-sidebar"],
+    ["opening the side bar", () => run("workbench.action.toggleSidebarVisibility"), ".part-sidebar"],
+    ["closing the panel", () => run("workbench.action.togglePanel"), ".part-panel"],
+    ["opening the panel", () => run("workbench.action.togglePanel"), ".part-panel"],
+    ["switching tabs", () => run("workbench.action.previousEditor"), ".tab"],
+    ["reordering tabs", () => run("workbench.action.moveEditorLeftInGroup"), ".tab"],
+    ["creating a split", () => run("workbench.action.splitEditorRight"), ".editor-group"],
+    ["closing a split", () => run("workbench.action.closeGroup"), ".motion-cover"],
+    ["opening the palette", () => void run("workbench.action.showCommands"), ".quick-input"],
+    ["a notification", () => (void run("workbench.action.closeQuickOpen"), notifications.info("A test")), ".notification"],
+    ["switching the appearance", () => run("twominal.appearance.useLight"), ".motion-cover"],
+  ];
+  /** Whether something moves there, in the frames after `act`. */
+  const moves = async (act: () => unknown, where: string) => {
+    const seen = new Set<string>();
+    void act();
+    for (let i = 0; i < 12; i++) {
+      await painted();
+      for (const animation of document.getAnimations()) {
+        const { target } = animation.effect as KeyframeEffect;
+        if (animation.playState === "running" && target && !/infinite/i.test(String(animation.effect!.getTiming().iterations))) seen.add(target.closest(where) || target.querySelector(where) ? where : target.className);
+      }
+    }
+    await sleep(400);
+    return seen;
+  };
+  for (const [what, act, where] of changes) {
+    const seen = await moves(act, where);
+    check(seen.has(where), `Nothing moves for ${what}`, [...seen]);
+  }
+  await run("twominal.appearance.useDark");
+  await run("notifications.clearAll");
+
+  // Scrolling has a smooth way, which can be switched (ANI-2).
+  const code = await open("src/big.ts");
+  const scrolled = async () => {
+    code.setScrollTop(0);
+    await sleep(400);
+    code.setScrollTop(4000, monaco.editor.ScrollType.Smooth);
+    const seen = new Set<number>();
+    for (let i = 0; i < 15; i++) (await painted(), seen.add(code.getScrollTop()));
+    return seen.size;
+  };
+  await configuration.update("editor.smoothScrolling", true, "user");
+  await sleep(300);
+  check((await scrolled()) > 3, "Smooth scrolling has no steps");
+  await configuration.update("editor.smoothScrolling", false, "user");
+  await sleep(300);
+  check((await scrolled()) === 1, "Scrolling has steps without the setting");
+  // And so has the caret.
+  for (const value of ["on", "off"] as const) {
+    await configuration.update("editor.cursorSmoothCaretAnimation", value, "user");
+    // Not with `one`: a caret may have no width.
+    const caret = () => document.querySelector(".editor-group.active .monaco-editor .cursors-layer > .cursor");
+    const glides = () => parseFloat(getComputedStyle(caret() ?? document.body).transitionDuration) > 0;
+    check(caret(), "There is no caret");
+    await until(() => glides() === (value === "on"), `the caret ${value === "on" ? "glides" : "jumps"}`);
+  }
+
+  // What an agent says comes bit by bit, and each of its states has a shape of its own (ANI-3).
+  const agents = agentHost();
+  await until(() => agents.catalog.entry("scripted"), "the agent is known");
+  const thread = agents.create("scripted", workspaceFolder()!);
+  showThread(thread);
+  const shapes: Record<string, string> = {};
+  /** The sign that is drawn for a state: the character of the icon's font, and whether it moves. */
+  const note = async (state: string) => {
+    await until(() => thread.status.peek() === state && one(`[data-part="auxiliarybar"] .agent-status-${state}`), `the state is ${state}`);
+    const sign = one(`[data-part="auxiliarybar"] .agent-status-${state}`)!;
+    shapes[state] = getComputedStyle(sign, "::before").content;
+    return sign.getAnimations({ subtree: true }).length > 0;
+  };
+  void thread.submit([{ type: "text", text: "stream 4\nwrite made.txt Hello" }]);
+  check(await note("busy"), "The sign of an agent at work does not move");
+  const lengths = new Set<number>();
+  for (const last = Date.now() + 2500; Date.now() < last; await painted()) lengths.add(one(".agent-transcript")?.textContent?.length ?? 0);
+  check(lengths.size > 20, "The text does not come bit by bit", lengths.size);
+  check(await note("permission"), "The sign of an agent that asks does not move");
+  thread.pending.peek()[0]!.answer({ type: "reject" });
+  await note("idle");
+  same(new Set(Object.values(shapes)).size, 3, "Two states have the same sign");
+
+  // And with motion off, nothing of it moves.
+  await configuration.update("twominal.motion.level", "off", "user");
+  await until(() => motionLevel.peek() === "off", "motion is off");
+  same([...(await moves(() => run("workbench.action.toggleSidebarVisibility"), ".part-sidebar"))], [], "Something moves with motion off");
+  return `${changes.length} changes are animated, text streams in ${lengths.size} steps, and each state has its own sign`;
+}
+
+// ---- The next start (WB-16, TH-7) ----
+
+async function leave({ task, open }: Doing) {
+  // It brings a theme, "Quiet", in which the editor is a light red.
+  await installFromVsix(`${task.result}.looks.vsix`);
+  await open("src/files.ts");
+  const code = await open("src/changed.ts", 20);
+  await run("workbench.action.splitEditorRight");
+  await open("src/big.ts", 300);
+  code.getModel()!.applyEdits([{ range: new monaco.Range(1, 1, 1, 1), text: "// not saved\n" }]);
+  await run("twominal.appearance.useLight");
+  await configuration.update(SLOT_SETTINGS.light, "Quiet", "user");
+  await until(() => now().colour === "rgb(255, 238, 238)", "the theme is used");
+  // One from here, and one as `twc` asks for it while the app runs.
+  await run("workbench.action.newWindow");
+  await ask(task, "folder");
+  await sleep(4000);
+  return now();
+}
+function now() {
+  return {
+    groups: editors.groups.peek().map((group) => group.editors.peek().map(({ input }) => inputPath(input)!.split(/[\\/]/).at(-1))),
+    line: editors.activeCodeEditor()?.getPosition()?.lineNumber,
+    unsaved: textFiles.files.peek().filter(({ dirty }) => dirty.peek()).map(({ model }) => model.getLineContent(1)),
+    colour: behind(one(".editor-group.active .monaco-editor .view-lines")!),
+    mode: configuration.get("twominal.appearance.mode"),
+  };
+}
+
+const SCENARIOS: Record<string, (doing: Doing) => unknown> = {
+  parts,
+  editor,
+  files,
+  terminal,
+  git,
+  settings,
+  looks,
+  fonts,
+  motion,
+  leave,
+  back: () => sleep(1500).then(now),
+};
+
+/** Does what the folder's `perf.json` says. */
+export async function features(task: CrashTask, open: Open, say: (result: object) => Promise<unknown>): Promise<void> {
+  try {
+    // Extensions come after the window.
+    await sleep(2000);
+    await say({ result: await SCENARIOS[task.scenario.replace("features-", "")]!({ task, open }) });
+    if (task.scenario === "features-leave") await appQuit();
+  } catch (error) {
+    await say({ error: error instanceof Error ? `${error.message}\n${error.stack}` : String(error) });
+  }
+}

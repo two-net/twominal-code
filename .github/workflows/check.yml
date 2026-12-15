@@ -84,7 +84,7 @@ jobs:
         if: ${{ !cancelled() }}
 
   # The app as somebody has it who installs it: from the package, started with
-  # `twc`, and used (scripts/crash/run.mjs, scripts/access/run.mjs).
+  # `twc`, and used (run.mjs in scripts/crash, features and access).
   app:
     name: App (${{ matrix.os }})
     strategy:
@@ -146,6 +146,10 @@ jobs:
       - name: Use it
         shell: bash
         run: ${{ runner.os == 'Linux' && 'scripts/on-a-screen.sh' || '' }} npm run crash -- --no-build
+      - name: Try what it can do
+        if: ${{ !cancelled() && env.TWOMINAL_APP }}
+        shell: bash
+        run: ${{ runner.os == 'Linux' && 'scripts/on-a-screen.sh' || '' }} npm run features -- --no-build
       - name: Look at each view
         if: ${{ !cancelled() && env.TWOMINAL_APP }}
         shell: bash

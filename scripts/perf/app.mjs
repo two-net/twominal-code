@@ -42,7 +42,9 @@ if (!PLACES[platform]) throw new Error(`This does not run on ${platform}.`);
 const { bundles, resources, user, data, logs, others, ...built } = PLACES[platform]();
 /** The app. `TWOMINAL_APP` names one that was installed from the packages of this build (.github/workflows/check.yml). */
 const binary = env.TWOMINAL_APP || built.binary;
-export { binary, data, logs };
+/** Where its settings and keys are. */
+const userFolder = join(user, "User");
+export { binary, data, logs, userFolder };
 const windows = platform === "win32";
 
 export const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
@@ -163,6 +165,9 @@ const OFFLINE = {
 };
 export const canBeOffline = platform in OFFLINE;
 
+/** Runs its command for the terminal. */
+export const command = (...args) => execFileSync(join(dirname(binary), windows ? "twc.exe" : "twc"), args);
+
 /**
  * Starts it with a folder, as `twc` does, or with `opened` instead of that.
  * `task` is for src/perf/measure.ts in the window with the folder. `offline`:
@@ -174,7 +179,7 @@ export function open(project, task, { opened = project, offline = false, twc = f
   writeFileSync(join(project, "perf.json"), JSON.stringify(task));
   const before = new Set(platform === "darwin" ? processes().filter(isWebKit).map(({ pid }) => pid) : []);
   const paths = again ? [] : [opened];
-  if (twc) execFileSync(join(dirname(binary), windows ? "twc.exe" : "twc"), paths);
+  if (twc) command(...paths);
   else if (platform === "darwin" && !offline) execFileSync("/usr/bin/open", ["-n", dirname(dirname(dirname(binary))), "--args", ...paths]);
   else {
     const [program, ...args] = [...(offline ? OFFLINE[platform] : []), binary, ...paths];
@@ -228,7 +233,7 @@ export const AGENT = { name: "Scripted", command: process.execPath, args: [join(
 export async function fresh(project, settings = {}, size) {
   await end();
   clear();
-  mkdirSync(join(user, "User"), { recursive: true });
+  mkdirSync(userFolder, { recursive: true });
   mkdirSync(data, { recursive: true });
   const all = {
     "extensions.autoCheckUpdates": false,
@@ -239,7 +244,7 @@ export async function fresh(project, settings = {}, size) {
     "twominal.agents.servers": { scripted: AGENT },
     ...settings,
   };
-  writeFileSync(join(user, "User/settings.json"), JSON.stringify(all, null, 2));
+  writeFileSync(join(userFolder, "settings.json"), JSON.stringify(all, null, 2));
   writeFileSync(join(data, "state.json"), JSON.stringify({ firstRunCompleted: true, ...(size && { openedWindows: [{ workspaceId: storageId(project), target: { path: project, kind: "folder" }, bounds: { x: 0, y: 40, ...size } }] }) }));
   writeFileSync(join(data, "trust.json"), JSON.stringify({ folders: [project] }));
 }

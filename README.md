@@ -632,13 +632,15 @@ cargo test
 
 `npm run compat` tries the 100 extensions that are downloaded most from Open VSX (SRS EXT-13), and writes the result into [docs/compatibility.md](docs/compatibility.md): each is started in a window without a screen, and its languages and views are used. It needs Docker, because these are the programs of many publishers: each runs in a container with no network, an empty home folder and none of your files. `npm run compat -- <id>` tries only those you name, and shows the log. `scripts/compat/extensions.json` has the list with its versions, and `npm run compat -- --list` makes it anew.
 
-GitHub runs these checks with every change, on macOS, Windows and Linux (`.github/workflows/check.yml`). It also builds the installers, which you find with each run, and tries the installed app with the last two of the programs below.
+GitHub runs these checks with every change, on macOS, Windows and Linux (`.github/workflows/check.yml`). It also builds the installers, which you find with each run, and tries the installed app with the programs below, except for `npm run perf`.
 
 `npm run perf` measures the app against the targets of SRS 5.1, and says which are met: how long it takes to start, typing, scrolling, animations, four agents at work, a text of 50 MB, and what it uses at rest. It builds the app as it is released, but under another name and with folders of its own, so your settings and the app you use stay as they are. This takes some 15 minutes, in which the window has to stay in front and the computer should be left alone. `npm run perf -- typing` runs only what you name, and `npm run perf -- --docs` writes the result into [docs/performance.md](docs/performance.md).
 
 `npm run crash` ends the same build of the app, or parts of it, while it works, and looks at what is left (SRS 5.2): unsaved text, files that are being saved, the extension host, agents and the page of a window. It also starts the app without a network, except on Windows; your computer stays online. First of all, `day` does what somebody does in a day. All of it takes a few minutes. `npm run crash -- typing` runs only what you name.
 
 `npm run access` opens each view in the same build of the app, and checks what the keyboard and screen readers need (SRS 5.4): names, roles and contrast, with axe-core; whether Tab and the arrow keys lead everywhere and the focus shows; whether all is in sight at high zoom; and whether every text can be translated. It needs the screen for a few minutes. `npm run access -- keys` runs only the checks you name, and `--view=Search` only looks at one view.
+
+`npm run features` uses the same build as somebody does who tries it out: the parts of the window, the editor, files, terminals, Git, settings and keys, light and dark, fonts and ligatures, and motion. It looks at what is drawn, and at your disk. It needs the screen for a few minutes, too. `npm run features -- git` runs only what you name.
 
 [docs/architecture.md](docs/architecture.md) shows on one page how the code is laid out, and links to what there is to know about each part.
 

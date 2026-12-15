@@ -19,7 +19,7 @@ Twominal Code is a local-first desktop code editor. It runs VS Code extensions, 
 
 ![The splash screen while Twominal Code starts: the logo, the name, the version and what it is doing, here opening the workspace.](docs/screenshots/splash.webp)
 
-![Twominal Code in the dark appearance. Claude has added a comment to a file. The editor marks it with Accept and Reject, and the Agents view beside it has the thread that made the change.](docs/screenshots/agent-review.webp)
+![Twominal Code in the dark appearance. Claude has added a comment to a file. The editor marks it with Accept and Reject, and the Agents view beside it has the thread that made the change. A white fox from the VS Code Pets extension runs along the bottom of the Explorer.](docs/screenshots/agent-review.webp)
 
 ## Install
 
@@ -132,7 +132,7 @@ The mode belongs to one thread. New threads, and threads you open again after a 
 | Accept Edits | allowed, except files that can run something or change what agents may do, such as `.git` and `.vscode` | asks | asks |
 | Bypass (only in a folder you trust) | allowed | allowed | asks |
 
-![Claude asks to change a file. The request shows the diff, with Allow Once, Allow Edits for This Turn and Reject.](docs/screenshots/agent-permission.webp)
+![Claude asks to change a file. The request shows the diff, with Allow Once, Allow Edits for This Turn and Reject. A white fox from the VS Code Pets extension runs in the Explorer.](docs/screenshots/agent-permission.webp)
 
 **Allow Once**, **Allow … for This Turn** and **Reject** answer a request. The transcript has every tool call the agent reports, every decision, and every file, command and tool used through Twominal Code. It is written at once. Deleting a thread deletes the transcript.
 

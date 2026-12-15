@@ -169,6 +169,10 @@ jobs:
       - name: Build the installers
         if: ${{ !cancelled() }}
         run: npm run tauri -- build
+      # macOS calls an app damaged if its seal does not fit what is in it.
+      - name: Is the app sealed? (macOS)
+        if: ${{ !cancelled() && runner.os == 'macOS' }}
+        run: codesign --verify --deep --strict --verbose=2 "src-tauri/target/release/bundle/macos/Twominal Code.app"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
         with:

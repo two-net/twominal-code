@@ -519,5 +519,5 @@ How each is checked. A result counts only for the version it was made with. [doc
 | Q2 | What is the reference hardware for the targets in 5.1? **Answered** for macOS: a MacBook Pro 14" of 2023 with an M2 Pro and 32 GB, and its own display. **Open** for Windows and Linux, where `npm run perf` runs as well ([#21](https://github.com/two-net/twominal-code/issues/21)). |
 | Q3 | Do all three platforms in A1 ship together, or one first? **Answered:** all three together ([#22](https://github.com/two-net/twominal-code/issues/22)). |
 | Q4 | What is the command-line launcher called? **Answered:** `twc` ([#23](https://github.com/two-net/twominal-code/issues/23)). |
-| Q5 | Is the product open source, and under which license? |
+| Q5 | Is the product open source, and under which license? **Answered:** open source, under the MIT License ([#24](https://github.com/two-net/twominal-code/issues/24)). The name and the mark are not covered by it (branding/README.md). |
 | Q6 | Should Vim mode be on by default (A3), given the keyboard-first goal? |

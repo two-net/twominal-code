@@ -688,9 +688,15 @@ A tag such as `v1.0.0` makes a draft of a release on GitHub. [docs/acceptance.md
 
 The app's icons are generated from [`branding/app-icon.svg`](branding/app-icon.svg). See the [brand guide](branding/README.md).
 
+## License
+
+Twominal Code is open source, under the [MIT License](LICENSE). What you send to this repository is under it too.
+
+The license is for the code. It does not cover the name **Twominal Code** or its `»_` mark, in `branding/`, `src/assets/logo.svg` and `src-tauri/icons/`. If you give others a version that you changed, give it a name and an icon of its own. Saying that it is based on Twominal Code is fine. The [brand guide](branding/README.md#using-the-name-and-the-mark) says more.
+
 ## Third-party software
 
-Twominal Code includes open-source software, such as the Monaco editor and xterm.js. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+Twominal Code includes open-source software, such as the Monaco editor and xterm.js. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). The installed app has that file and `LICENSE` beside its `resources` folder.
 
 ## Trademarks
 

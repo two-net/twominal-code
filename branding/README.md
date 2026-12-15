@@ -9,6 +9,14 @@ How Twominal Code names and presents itself (SRS §3.1, ID-1 and ID-2).
 - Twominal Code runs VS Code extensions, and it may say so: "runs VS Code extensions" and "compatible with Visual Studio Code extensions" are fine. Never present Visual Studio Code's name or logo as our own, and never call Twominal Code "VS Code" or "a version of VS Code" (SRS C3).
 - Visual Studio Code is a trademark of Microsoft Corporation. Twominal Code is not affiliated with or endorsed by Microsoft.
 
+## Using the name and the mark
+
+The code is under the [MIT License](../LICENSE). The name **Twominal Code** and the `»_` mark are not: that is the files in this folder, [`src/assets/logo.svg`](../src/assets/logo.svg) and the icons in `src-tauri/icons/`.
+
+- A version that you change for yourself may keep them.
+- A version that you give to others needs a name and an icon of its own, so that nobody takes it for this app.
+- Saying what it is based on, such as "based on Twominal Code", is fine, and so is naming Twominal Code when you write about it.
+
 ## Logo
 
 The mark is a double prompt and a cursor, `»_`: two chevrons in ember and amber, followed by a cream cursor, on a dark ink tile.

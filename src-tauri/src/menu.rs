@@ -53,6 +53,8 @@ const MENU_RECENT: usize = 10;
 const COPYRIGHT: &str = "© 2026 Two";
 const AUTHOR: &str = "Two";
 const WEBSITE: &str = "https://github.com/two-net/twominal-code";
+/// From Cargo.toml, as the installers have it (LICENSE, SRS Q5).
+const LICENSE: &str = env!("CARGO_PKG_LICENSE");
 
 /// Commands that work with no window open: Rust handles them itself.
 const NEW_WINDOW: &str = "workbench.action.newWindow";
@@ -261,6 +263,9 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
             )),
             website: Some(WEBSITE.into()),
             website_label: Some(t!("Source code")),
+            // Windows and Linux show the license; macOS shows only the credits.
+            license: Some(LICENSE.into()),
+            credits: Some(t!("Released under the {0} License.", LICENSE)),
             icon: app.default_window_icon().cloned(),
             ..Default::default()
         }),

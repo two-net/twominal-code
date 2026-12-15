@@ -30,7 +30,7 @@
     "homepage": "https://github.com/two-net/twominal-code",
     "shortDescription": "A local-first code editor with AI agents and Vim",
     "longDescription": "Twominal Code is a local-first desktop code editor. It runs VS Code extensions, works with AI coding agents from several vendors through the Agent Client Protocol (ACP), and has Vim editing built in.",
-    "resources": { "resources/": "resources/" },
+    "resources": { "resources/": "resources/", "../LICENSE": "LICENSE", "../THIRD_PARTY_NOTICES.md": "THIRD_PARTY_NOTICES.md" },
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",

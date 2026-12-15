@@ -4,8 +4,8 @@
        The 824×824 tile with 100 px margins follows the macOS icon grid. -->
   <defs>
     <linearGradient id="tile" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#2E2650"/>
-      <stop offset="1" stop-color="#151229"/>
+      <stop offset="0" stop-color="#2C2E33"/>
+      <stop offset="1" stop-color="#131416"/>
     </linearGradient>
     <linearGradient id="ember" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0" stop-color="#FF9A5A"/>

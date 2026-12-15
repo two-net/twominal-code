@@ -19,7 +19,7 @@ The code is under the [MIT License](../LICENSE). The name **Twominal Code** and 
 
 ## Logo
 
-The mark is a double prompt and a cursor, `»_`: two chevrons in ember and amber, followed by a cream cursor, on a dark ink tile.
+The mark is a double prompt and a cursor, `»_`: two chevrons in ember and amber, followed by a cream cursor, on a dark graphite tile.
 
 | File | Use |
 |---|---|
@@ -47,8 +47,8 @@ The same tokens are defined as CSS custom properties in [`src/styles.css`](../sr
 
 | Token | Hex | Use |
 |---|---|---|
-| `--tc-ink-900` | `#151229` | Tile gradient, dark end |
-| `--tc-ink-800` | `#2E2650` | Tile gradient, light end |
+| `--tc-ink-900` | `#131416` | Tile gradient, dark end |
+| `--tc-ink-800` | `#2C2E33` | Tile gradient, light end |
 | `--tc-ember-400` / `--tc-ember-500` | `#FF9A5A` / `#FF6B3D` | First chevron |
 | `--tc-amber-300` / `--tc-amber-500` | `#FFD27A` / `#FFB547` | Second chevron; accent text on dark backgrounds |
 | `--tc-ember-700` | `#B8441C` | Accent text on light backgrounds |

@@ -15,6 +15,10 @@ Twominal Code is a local-first desktop code editor. It runs VS Code extensions, 
 - Vim on by default, notebooks such as `.ipynb`, and snippets
 - Workspace trust, session restore, and import of settings from VS Code, VS Code Insiders or VSCodium
 
+![The splash screen while Twominal Code starts: the logo, the name, the version and what it is doing, here opening the workspace.](docs/screenshots/splash.webp)
+
+![Twominal Code in the dark appearance. Claude has added a comment to a file. The editor marks it with Accept and Reject, and the Agents view beside it has the thread that made the change.](docs/screenshots/agent-review.webp)
+
 ## Install
 
 On a Mac with Apple silicon:
@@ -126,6 +130,8 @@ The mode belongs to one thread. New threads, and threads you open again after a 
 | Accept Edits | allowed, except files that can run something or change what agents may do, such as `.git` and `.vscode` | asks | asks |
 | Bypass (only in a folder you trust) | allowed | allowed | asks |
 
+![Claude asks to change a file. The request shows the diff, with Allow Once, Allow Edits for This Turn and Reject.](docs/screenshots/agent-permission.webp)
+
 **Allow Once**, **Allow … for This Turn** and **Reject** answer a request. The transcript has every tool call the agent reports, every decision, and every file, command and tool used through Twominal Code. It is written at once. Deleting a thread deletes the transcript.
 
 An agent is an ordinary program with your rights. Twominal Code decides what the agent asks for, and what it reads, writes and runs through Twominal Code. It also holds the agent in a mode that asks, when the agent has one. Beyond that:
@@ -154,6 +160,8 @@ Agents in threads can use tools that extensions provide for language models. The
 
 The Harness shows several threads of one project side by side, as lanes. Open it with <kbd>⌃⇧⌘I</kbd> (<kbd>Ctrl+Shift+Alt+I</kbd>), or from the Agents view. A lane is a thread: the Agents view shows the same one, and closing a lane only takes it off this page.
 
+![The Harness with two Claude lanes side by side, each answering its own question about the code.](docs/screenshots/harness.webp)
+
 Lanes can list each other and send a message. Sending asks for permission, except in Bypass, and the turn that follows uses the stricter mode of the two. **Let Another Lane Review the Changes...** sends the diff since the last commit. **Save Handoff** asks the agent for a summary you can send to another lane, or to a fresh context.
 
 ## Editing
@@ -174,6 +182,8 @@ Lanes can list each other and send a message. Sending asks for permission, excep
 **Notebooks.** `.ipynb` files open as cells. Running one needs a kernel from an extension, and asks first in a folder you do not trust yet. With a cell selected, Enter edits it and Esc leaves it. Then A and B add a cell, M and Y change its kind, and D D deletes it.
 
 **Terminal.** **View › Terminal** opens your login shell. In bash, zsh, fish and PowerShell the app can see which command ran, in which folder, and how it ended. It does that by running a script of its own after your shell files, and it changes none of them. `"terminal.integrated.shellIntegration.enabled": false` turns that off.
+
+![The light appearance: Source Control with one changed file, its diff side by side, and Git in the terminal below.](docs/screenshots/light.webp)
 
 **Fonts and motion.** Code is drawn in Cascadia Code. `editor.fontFamily`, `editor.fontLigatures` and `twominal.font.features` choose another font, ligatures, and OpenType features such as `ss01`. **Preferences: Motion** sets `twominal.motion.level` to `system` (the default), `full`, `reduced` or `off`. Animations stay under 200 ms, and nothing waits for one.
 

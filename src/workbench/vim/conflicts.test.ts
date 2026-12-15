@@ -19,18 +19,21 @@ const other = { id: "esbenp.prettier-vscode", name: "Prettier" };
 beforeEach(async () => {
   enabledExtensionsChanged([]);
   notifications.clearAll();
-  await settings({ [VIM_ENABLED]: true });
+  await settings({});
 });
 
 describe("Vim mode", () => {
-  it("is off until it is turned on (A3)", async () => {
+  it("is on until it is turned off (A3)", async () => {
     expect(vimActive.value).toBe(true);
-    await settings({});
+    await settings({ [VIM_ENABLED]: false });
     expect(vimActive.value).toBe(false);
   });
 
-  it("cannot be turned on, or given keys, by a workspace", async () => {
-    await settings({});
+  it("cannot be turned on or off, or given keys, by a workspace", async () => {
+    files.set("/w.json", JSON.stringify({ [VIM_ENABLED]: false }));
+    await configuration.loadWorkspace("/w.json");
+    expect(vimActive.value).toBe(true);
+    await settings({ [VIM_ENABLED]: false });
     files.set("/w.json", JSON.stringify({ [VIM_ENABLED]: true }));
     await configuration.loadWorkspace("/w.json");
     expect(vimActive.value).toBe(false);
@@ -55,8 +58,8 @@ describe("an extension with a Vim mode (VIM-11)", () => {
     expect(messages().at(-1)).toContain("on again");
   });
 
-  it("says nothing to someone who does not use Vim mode", async () => {
-    await settings({});
+  it("says nothing to someone who turned Vim mode off", async () => {
+    await settings({ [VIM_ENABLED]: false });
     enabledExtensionsChanged([vim]);
     expect(messages()).toEqual([]);
   });
@@ -65,5 +68,27 @@ describe("an extension with a Vim mode (VIM-11)", () => {
     enabledExtensionsChanged([other]);
     expect(vimActive.value).toBe(true);
     expect(messages()).toEqual([]);
+  });
+
+  it("is said at the start of a window only to someone who turned Vim mode on", async () => {
+    /** The modules of a window whose extension host has not said anything yet. */
+    async function starting(value: object) {
+      vi.resetModules();
+      const window = {
+        ...(await import("../config/configuration")),
+        ...(await import("../notifications/notifications")),
+        ...(await import("./conflicts")),
+        ...(await import("./vimMode")),
+      };
+      files.set("/s.json", JSON.stringify(value));
+      await window.configuration.loadUser("/s.json");
+      return window;
+    }
+    const byDefault = await starting({});
+    byDefault.enabledExtensionsChanged([other, vim]);
+    expect([byDefault.vimActive.value, byDefault.notificationList.value]).toEqual([false, []]);
+    const chosen = await starting({ [VIM_ENABLED]: true });
+    chosen.enabledExtensionsChanged([other, vim]);
+    expect(chosen.notificationList.value.map((n) => n.message)).toEqual([expect.stringContaining("off because the extension Vim is enabled")]);
   });
 });

@@ -137,6 +137,8 @@ async function animations(): Promise<Record<string, Frames>> {
 
 async function typing(): Promise<unknown> {
   const result: Record<string, unknown> = {};
+  // Typing without Vim mode first, which is on by default (A3).
+  await configuration.update("twominal.vim.enabled", false);
   for (const [path, times] of [["src/big.ts", 2], ["src/changed.ts", 1]] as const) {
     const editor = await open(path, 5001);
     // The language's program reads the project first.
@@ -166,6 +168,8 @@ async function large(): Promise<unknown> {
     return performance.now() - from;
   });
   const after = await blocks(() => sleep(8000));
+  // It was opened as the app comes, with Vim mode (A3). The text is typed without it.
+  await configuration.update("twominal.vim.enabled", false);
   const editor = editors.activeCodeEditor()!;
   const model = editor.getModel()!;
   const line = Math.floor(model.getLineCount() / 2);

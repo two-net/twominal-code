@@ -16,8 +16,8 @@ import { suspendedBy, VIM_ENABLED, vimActive, vimWanted } from "./vimMode";
 
 async function toggleVim(): Promise<void> {
   const on = !vimWanted.peek();
-  // Off is the default, so it needs no entry in the settings file.
-  await configuration.update(VIM_ENABLED, on || undefined);
+  // On is the default (A3), so only off needs an entry in the settings file.
+  await configuration.update(VIM_ENABLED, on ? undefined : false);
   const extension = suspendedBy.peek();
   if (on && extension) notifications.info(suspendedMessage(extension));
 }

@@ -242,6 +242,9 @@ export async function fresh(project, settings = {}, size) {
     "twominal.motion.level": "full",
     "editor.smoothScrolling": false,
     "twominal.agents.servers": { scripted: AGENT },
+    // Vim mode is on by default (A3). The runs type text as somebody does who
+    // turned it off; what is about Vim mode turns it on.
+    "twominal.vim.enabled": false,
     ...settings,
   };
   writeFileSync(join(userFolder, "settings.json"), JSON.stringify(all, null, 2));

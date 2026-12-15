@@ -75,7 +75,9 @@ async function launch(scenario, stays, limit = 480_000) {
 async function fresh({ extensions = false, thread = false } = {}) {
   await end();
   project = makeProject(cache);
-  await freshApp(project, ownSettings);
+  // The targets are for the app as it comes, with Vim mode on (A3). Typing
+  // text turns it off where the scenario says so (src/perf/measure.ts).
+  await freshApp(project, { "twominal.vim.enabled": true, ...ownSettings });
   if (extensions) cpSync(await makeExtensions(cache, EXTENSIONS), join(data, "extensions"), { recursive: true });
   if (thread) {
     const folder = join(data, "workspaceStorage", storageId(project), "agents");

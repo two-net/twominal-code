@@ -154,13 +154,14 @@ describe("modes", () => {
     await settings({});
     press("x");
     expect(text()).toBe("xe");
-    // The command writes the setting.
+    // The command writes the setting. On is the default (A3), so only off needs an entry.
+    const written = () => JSON.parse(disk.get("/user/settings.json")!) as Record<string, unknown>;
     await commandService().executeCommand("twominal.vim.toggle");
     await settled();
-    expect([controllerOf(editor()), JSON.parse(disk.get("/user/settings.json")!)["twominal.vim.enabled"] ?? false]).toEqual([undefined, false]);
+    expect([controllerOf(editor()), written()["twominal.vim.enabled"]]).toEqual([undefined, false]);
     await commandService().executeCommand("twominal.vim.toggle");
     await settled();
-    expect(controller().mode).toBe("normal");
+    expect(["twominal.vim.enabled" in written(), controller().mode]).toEqual([false, "normal"]);
   });
 
   it("goes back to Normal mode with another tab, and repeats the last change there", async () => {

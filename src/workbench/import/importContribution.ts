@@ -1,7 +1,7 @@
 // The first-run setup and the "Import Settings from VS Code…" command
-// (SRS WB-15). On the first launch, one window offers Vim mode (A3) and, when
-// it finds VS Code's settings, to import them; choosing or closing the tab
-// ends the first run (`firstRunCompleted` in state.json).
+// (SRS WB-15). On the first launch, one window lets you turn Vim mode off (A3)
+// and, when it finds VS Code's settings, offers to import them; choosing or
+// closing the tab ends the first run (`firstRunCompleted` in state.json).
 
 import { effect } from "@preact/signals";
 import { h } from "preact";

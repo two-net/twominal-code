@@ -154,7 +154,7 @@ describe("Vim's keys in a list (VIM-10)", () => {
   it("do nothing elsewhere, or with Vim mode off", async () => {
     root.querySelector<HTMLElement>("#outside")!.focus();
     press("j");
-    await settings({});
+    await settings({ [VIM_ENABLED]: false });
     root.querySelector<HTMLElement>(".row")!.focus();
     press("j");
     expect(seen).toEqual(["j", "j"]);

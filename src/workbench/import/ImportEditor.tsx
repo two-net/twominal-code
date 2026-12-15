@@ -1,6 +1,7 @@
 // The "Import from VS Code" editor tab, which is also the first-run setup:
 // choose where to import from and what, then see what was brought over. The
-// first run asks about Vim mode, too, with or without a VS Code to import from.
+// first run shows Vim mode, too, which is on until it is unticked, with or
+// without a VS Code to import from.
 
 import { signal } from "@preact/signals";
 import { useEffect, useState } from "preact/hooks";
@@ -47,7 +48,8 @@ export function ImportEditor({ onClose }: { onClose: () => void }) {
   };
   const applyVim = async () => {
     if (!firstRun || vim === vimWanted.peek()) return;
-    await configuration.update(VIM_ENABLED, vim || undefined).catch((err) => notifications.error(t("Cannot change Vim mode: {0}", errorMessage(err))));
+    // On is the default (A3), so only off needs an entry.
+    await configuration.update(VIM_ENABLED, vim ? undefined : false).catch((err) => notifications.error(t("Cannot change Vim mode: {0}", errorMessage(err))));
   };
   const runImport = async () => {
     if (!source || !chosen.length) return;

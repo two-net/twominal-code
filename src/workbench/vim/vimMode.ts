@@ -19,7 +19,8 @@ registerSettings(
     {
       key: VIM_ENABLED,
       type: "boolean" as const,
-      default: false,
+      // On for the keyboard-first; the first run lets you turn it off (A3).
+      default: true,
       description: t("Edit with Vim's modes and keys. Lists, the explorer and the palettes take Vim's keys for moving, too."),
     },
     {

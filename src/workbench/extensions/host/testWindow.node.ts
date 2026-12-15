@@ -206,7 +206,8 @@ export async function startTestWindow({ home, folder, extensions, settings = {},
   const { setEditorSettings } = await import("../../../editor-core/settings");
   setEditorSettings(configuration);
   await mkdir(join(home, "user"), { recursive: true });
-  await writeFile(join(home, "user", "settings.json"), JSON.stringify({ "editor.minimap.enabled": false, ...settings }));
+  // The window has no Vim mode (src/workbench/vim/), which is on by default (A3).
+  await writeFile(join(home, "user", "settings.json"), JSON.stringify({ "editor.minimap.enabled": false, "twominal.vim.enabled": false, ...settings }));
   await configuration.loadUser(join(home, "user", "settings.json"));
   await (await import("../../workspace")).startWorkspace();
   await (await import("../../trust/trust")).startTrust();

@@ -95,7 +95,7 @@ These fill gaps in the request. Each can change without restructuring the docume
 |---|---|
 | A1 | Twominal Code is a desktop application for macOS, Windows and Linux. |
 | A2 | All AI features go through ACP agents. The product ships no model access of its own. |
-| A3 | Vim mode is built in and off by default. First-run setup offers it. |
+| A3 | Vim mode is built in and on by default. First-run setup lets the user turn it off. |
 | A4 | Font ligatures are on by default. |
 | A5 | The Gemini profile defaults to Google Antigravity, because Gemini CLI stopped serving consumer Google sign-ins on 18 June 2026. |
 | A6 | Extensions come from an Open VSX-compatible registry and from VSIX files. |
@@ -520,4 +520,4 @@ How each is checked. A result counts only for the version it was made with. [doc
 | Q3 | Do all three platforms in A1 ship together, or one first? **Answered:** all three together ([#22](https://github.com/two-net/twominal-code/issues/22)). |
 | Q4 | What is the command-line launcher called? **Answered:** `twc` ([#23](https://github.com/two-net/twominal-code/issues/23)). |
 | Q5 | Is the product open source, and under which license? **Answered:** open source, under the MIT License ([#24](https://github.com/two-net/twominal-code/issues/24)). The name and the mark are not covered by it (branding/README.md). |
-| Q6 | Should Vim mode be on by default (A3), given the keyboard-first goal? |
+| Q6 | Should Vim mode be on by default (A3), given the keyboard-first goal? **Answered:** on by default, for the keyboard-first goal. The first-run setup lets the user turn it off ([#25](https://github.com/two-net/twominal-code/issues/25)). |

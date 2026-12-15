@@ -23,7 +23,7 @@ Twominal Code is a local-first desktop code editor. It runs VS Code extensions, 
 - Run and Debug from `.vscode/launch.json`: breakpoints (with conditions, hit counts and logpoints, plus function and exception breakpoints), stepping, variables, watch expressions, the call stack and the Debug Console, with `preLaunchTask` and `postDebugTask`. It uses lldb-dap (C, C++, Rust, Swift), debugpy (Python) or Delve (Go) when they are installed, the debuggers of extensions, and any other debug adapter you add to the `twominal.debug.adapters` setting
 - AI coding agents over ACP, such as Claude, Codex, Grok and Google Antigravity: installed from the public registry, each thread with its own process, and asking before they change something. You review what they changed in the editor, undo a whole turn, or let one work in a Git worktree of its own; see [Agents](#agents)
 - the Harness: several agents at work on one project, side by side, with one box to write in. They can ask each other, review each other's changes and hand work over; see [The Harness](#the-harness)
-- Vim mode, built in and off by default: modes, motions, operators, text objects, registers, macros and `:` commands, with Vim keys for the editor's language features and for moving in lists; see [Vim mode](#vim-mode)
+- Vim mode, built in and on by default: modes, motions, operators, text objects, registers, macros and `:` commands, with Vim keys for the editor's language features and for moving in lists; see [Vim mode](#vim-mode)
 - notebooks, such as Jupyter's `.ipynb` files: code and Markdown cells with their outputs, run by the kernels that extensions bring; see [Notebooks](#notebooks)
 - snippets from your snippet files and `.vscode/*.code-snippets`
 - workspace trust: a folder runs nothing of its own until you say that you trust it; see [Workspace trust](#workspace-trust)
@@ -428,7 +428,7 @@ Parts also have a size of their own:
 
 ## Vim mode
 
-**Toggle Vim Mode** in the Command Palette turns it on and off, at once and in every window. The first launch offers it, too. No extension is needed. If you enable a Vim extension one day, the built-in mode steps aside and says so.
+Vim mode is on from the start. To edit without it, untick it on the Welcome tab of the first launch. **Toggle Vim Mode** in the Command Palette turns it on and off later, at once and in every window. No extension is needed. If you enable a Vim extension one day, the built-in mode steps aside and says so.
 
 The status bar shows the mode, the keys of a command that has only begun, and the register a macro is recorded to. The cursor shows the mode as well: a block in Normal and Visual mode, half a block while an operator waits for its motion, an underline in Replace mode, and your usual caret in Insert mode.
 
@@ -453,7 +453,7 @@ In the explorer, search results, source control, problems and other lists, `j` `
 
 | Setting | What it does | Default |
 | --- | --- | --- |
-| `twominal.vim.enabled` | Vim mode is on | `false` |
+| `twominal.vim.enabled` | Vim mode is on | `true` |
 | `twominal.vim.useSystemClipboard` | Yank to and put from the system clipboard when no register is named. `"+` and `"*` are the clipboard either way | `false` |
 | `twominal.vim.leader` | The key that `<leader>` stands for | `\` |
 | `twominal.vim.keymap` | Your mappings, for each mode | `{}` |
@@ -477,6 +477,8 @@ The modes are `normal`, `visual`, `operatorPending` and `insert`. These settings
 
 Good to know:
 
+- On macOS, a key held down repeats while Vim mode is on, so that `j` held down keeps moving. The menu of accented letters comes back when you turn Vim mode off.
+- A file opened at a selection, such as a search result, puts the cursor at its start in Normal mode, instead of selecting it.
 - <kbd>⌘</kbd> shortcuts work as always. On Windows and Linux, <kbd>Ctrl+N</kbd> and <kbd>Ctrl+P</kbd> stay New File and Quick Open in Normal mode, unless `handleKeys` gives them to Vim.
 - A macro does not record keys that are mapped to commands, such as `gd`.
 - `.vimrc` files are not read.

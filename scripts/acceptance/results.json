@@ -75,7 +75,7 @@
   "perf": {
     "darwin": {
       "version": "0.1.0",
-      "commit": "a57ea63",
+      "commit": "47994ba, with changes",
       "date": "2026-12-15",
       "computer": "Mac14,9, macOS 27.2.1 (Darwin 27.2.0)",
       "missed": [],

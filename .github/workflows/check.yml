@@ -2,18 +2,11 @@
 name: Check
 
 on:
-  push:
-    branches: [main]
-  pull_request:
-  # release.yml does all of this first.
+  # Only from release.yml, which does all of this first.
   workflow_call:
 
 permissions:
   contents: read
-
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 env:
   # A newer one may have more to say about the same code. Change it on purpose.

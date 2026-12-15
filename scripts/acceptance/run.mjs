@@ -23,10 +23,10 @@ const release = args.includes("--release");
 const tag = valued("--release");
 
 const problems = [];
-if (release) {
-  // Without a tag it is only tried.
-  const wanted = tag ? tag.replace(/^v/, "") : version();
-  if (tag && !/^v\d+\.\d+\.\d+$/.test(tag)) problems.push(`${tag} is no tag for a release: it has to look like v1.0.0.`);
+if (release && !tag) problems.push("--release needs the tag, as v1.0.0.");
+else if (release) {
+  const wanted = tag.replace(/^v/, "");
+  if (!/^v\d+\.\d+\.\d+$/.test(tag)) problems.push(`${tag} is no tag for a release: it has to look like v1.0.0.`);
   const cargo = /^version = "(.+)"$/m.exec(readFileSync(join(root, "src-tauri/Cargo.toml"), "utf8"))?.[1];
   for (const [name, has] of Object.entries({ "package.json": version(), "src-tauri/Cargo.toml": cargo })) if (has !== wanted) problems.push(`${name} says ${has}, and the tag ${wanted}.`);
 }

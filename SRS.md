@@ -458,7 +458,7 @@ Two limits. What an extension writes with `workspace.fs` or with its own Node.js
 | PORT-1 | The product shall run on current versions of macOS, Windows and Linux (A1). | M |
 | PORT-2 | Features, settings and file formats shall be the same on every platform. | M |
 
-How each is checked. `.github/workflows/check.yml` runs with every change, on a computer with each system. There a program plays the user.
+How each is checked. `.github/workflows/check.yml` runs before each release, on a computer with each system. There a program plays the user.
 
 | ID | Checked as | Met if |
 |---|---|---|

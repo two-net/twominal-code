@@ -1,19 +1,13 @@
 # Makes a draft of a release from a tag such as v1.0.0 (SRS §7). How to
 # release is in docs/acceptance.md.
-#
-# Started by hand, it does everything but that: the files it would release
-# are then kept with the run, under "release".
 name: Release
 
 on:
   push:
     tags: ["v*"]
-  workflow_dispatch:
 
 permissions:
   contents: read
-
-# No concurrency here: check.yml has one, and would take this one's name for it.
 
 jobs:
   # Whether this version may be released at all. Before the rest, as it takes a minute.
@@ -32,7 +26,7 @@ jobs:
       - run: npm ci
       - name: Is something open?
         env:
-          TAG: ${{ github.event_name == 'push' && github.ref_name || '' }}
+          TAG: ${{ github.ref_name }}
         run: npm run accept -- --notes open.md --release $TAG
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -93,10 +87,9 @@ jobs:
           path: release
           if-no-files-found: error
 
-  # Only this one may write to the repository, and only for a tag.
+  # Only this one may write to the repository.
   draft:
     name: Draft
-    if: github.event_name == 'push'
     needs: pack
     runs-on: ubuntu-24.04
     timeout-minutes: 15

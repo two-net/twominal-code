@@ -124,7 +124,8 @@ interface Shown {
   menu?: () => void;
 }
 
-const MIN_HEIGHT = 60;
+/** As in VS Code: a header of 22px and at least 120px of what is under it. */
+const MIN_HEIGHT = 22 + 120;
 
 export function Panes({ container, own = [] }: { container: string; own?: readonly OwnPane[] }) {
   const root = useRef<HTMLDivElement>(null);
@@ -177,7 +178,7 @@ export function Panes({ container, own = [] }: { container: string; own?: readon
       {list.map((pane, i) => {
         const before = list.slice(0, i).findLast((other) => other.expanded);
         return (
-          <section key={pane.id} class={`pane${pane.expanded ? " expanded" : ""}`} data-pane={pane.id} style={pane.expanded ? { flexGrow: pane.size } : undefined} aria-label={pane.title}>
+          <section key={pane.id} class={`pane${pane.expanded ? " expanded" : ""}`} data-pane={pane.id} style={pane.expanded ? { flexGrow: pane.size, minHeight: `${MIN_HEIGHT}px` } : undefined} aria-label={pane.title}>
             {pane.expanded && before && <Sash orientation="horizontal" {...drag(before.id, pane.id)} />}
             <div
               class="pane-header"

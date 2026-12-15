@@ -156,8 +156,10 @@ describe("views of extensions (EXT-5)", () => {
     act(() => void ((title.value = "Other"), (message.value = undefined), (isEmpty.value = true)));
     expect(headers()[0]).toBe("Other (2)");
     expect(root.querySelector(".pane-body")!.textContent).toContain("Nothing yet");
-    const panes = [...root.querySelectorAll(".pane")];
+    const panes = [...root.querySelectorAll<HTMLElement>(".pane")];
     expect(panes.map((p) => p.classList.contains("expanded"))).toEqual([true, false]);
+    // As in VS Code, an open one keeps its header and 120px under it; a folded one is only its header.
+    expect(panes.map((p) => p.style.minHeight)).toEqual(["142px", ""]);
     expect(panes[0]!.querySelector(".pane-actions button")?.getAttribute("title")).toBe("Refresh");
     act(() => panes[1]!.querySelector<HTMLElement>(".pane-header")!.click());
     expect(root.querySelectorAll(".pane.expanded")).toHaveLength(2);

@@ -3,15 +3,15 @@
 Part of the [architecture](architecture.md). What version 1.0 has to meet is in [SRS.md](../SRS.md#7-acceptance). This page says what of it holds, and where each requirement is tested.
 
 <!-- status -->
-For version 0.1.0:
+For version 0.2.0:
 
 | | Criterion | macOS | Windows | Linux |
 | --- | --- | --- | --- | --- |
 | 1 | Every **M** requirement has a test that passes | holds | holds | holds |
-| 2 | At least 95 of 100 extensions work | holds | holds | holds |
-| 3 | Each agent profile is installed, signed in, prompted, and its edit approved, reviewed and accepted | open: Gemini, not shown: signed in | open: not tried | open: not tried |
-| 4 | Two lanes of different agents exchange a message | holds | open: not tried | open: not tried |
-| 5 | The performance targets are met | holds | open: not tried | open: not tried |
+| 2 | At least 95 of 100 extensions work | open: not tried with 0.2.0 | open: not tried with 0.2.0 | open: not tried with 0.2.0 |
+| 3 | Each agent profile is installed, signed in, prompted, and its edit approved, reviewed and accepted | open: not tried with 0.2.0, only with 0.1.0 | open: not tried | open: not tried |
+| 4 | Two lanes of different agents exchange a message | open: not tried with 0.2.0, only with 0.1.0 | open: not tried | open: not tried |
+| 5 | The performance targets are met | open: not tried with 0.2.0, only with 0.1.0 | open: not tried | open: not tried |
 <!-- /status -->
 
 A result counts only for the version that it was made with. Runs in the app, with agents and on the reference hardware cannot be repeated by a test, so they are written down in `scripts/acceptance/results.json`.

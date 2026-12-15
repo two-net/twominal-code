@@ -12,7 +12,7 @@ import { textFiles } from "../../editor-core/textFiles";
 import { registerCommand } from "../commands";
 import { editors, inputPath } from "../editor/editors";
 import { relativeLabel } from "../workspace";
-import { quickInput, registerQuickAccessProvider, type CancellationToken, type QuickPickItem } from "./quickinput";
+import { currentQuickInput, quickInput, registerQuickAccessProvider, type CancellationToken, type QuickPickItem } from "./quickinput";
 import { registerCommandSource } from "./commandsQuickAccess";
 
 // ---- Previewing in the active editor ----
@@ -147,12 +147,32 @@ export async function documentSymbols(model: monaco.editor.ITextModel, token?: m
   return result;
 }
 
+let waiting: monaco.IDisposable | undefined;
+
+/** Asks again once something knows the document's language: that may come after the first file that is in it. */
+export function askOnceKnown(model: monaco.editor.ITextModel, token: CancellationToken): void {
+  waiting?.dispose();
+  const registry = StandaloneServices.get(ILanguageFeaturesService).documentSymbolProvider;
+  const mine = registry.onDidChange(() => {
+    const over = token.cancelled || model.isDisposed();
+    if (!over && !registry.has(model)) return;
+    mine.dispose();
+    const session = currentQuickInput.peek();
+    if (!over) session?.onValueChange(session.value.peek());
+  });
+  waiting = mine;
+}
+
 async function provideSymbols(filter: string, token: CancellationToken): Promise<SymbolItem[]> {
   const editor = activeEditor();
   if (!editor) return [{ label: t("To go to a symbol, first open a text editor with symbol information.") }];
-  const symbols = await documentSymbols(editor.getModel()!);
+  const model = editor.getModel()!;
+  const symbols = await documentSymbols(model);
   if (token.cancelled) return [];
-  if (!symbols) return [{ label: t("The active text editor does not provide symbol information.") }];
+  if (!symbols) {
+    askOnceKnown(model, token);
+    return [{ label: t("The active text editor does not provide symbol information.") }];
+  }
   // "@:" groups by kind.
   const byKind = filter.startsWith(":");
   const query = (byKind ? filter.slice(1) : filter).trim();

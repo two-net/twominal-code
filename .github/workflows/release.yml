@@ -1,0 +1,114 @@
+# Makes a draft of a release from a tag such as v1.0.0 (SRS §7). How to
+# release is in docs/acceptance.md.
+#
+# Started by hand, it does everything but that: the files it would release
+# are then kept with the run, under "release".
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# No concurrency here: check.yml has one, and would take this one's name for it.
+
+jobs:
+  # Whether this version may be released at all. Before the rest, as it takes a minute.
+  accept:
+    name: Acceptance
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Is something open?
+        env:
+          TAG: ${{ github.event_name == 'push' && github.ref_name || '' }}
+        run: npm run accept -- --notes open.md --release $TAG
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: open
+          path: open.md
+
+  check:
+    name: Check
+    needs: accept
+    uses: ./.github/workflows/check.yml
+
+  pack:
+    name: Files
+    needs: [accept, check]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: installers-*
+          path: installers
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: open
+          path: open
+      - name: Put them together
+        env:
+          REF: ${{ github.ref_name }}
+        run: |
+          version=$(node -p 'require("./package.json").version')
+          mkdir -p release/files
+          # GitHub changes spaces in names, and the checksums would not fit any more.
+          find installers -type f -print0 | while IFS= read -r -d '' file; do
+            name=$(basename "$file")
+            cp "$file" "release/files/${name// /-}"
+          done
+          for kind in .dmg -setup.exe .deb .rpm .AppImage; do
+            compgen -G "release/files/Twominal-Code[_-]$version*$kind" > /dev/null || { echo "There is no $kind of version $version."; exit 1; }
+          done
+          cp docs/compatibility.md docs/acceptance.md release/files/
+          (cd release/files && sha256sum -- * > "$RUNNER_TEMP/SHA256SUMS" && mv "$RUNNER_TEMP/SHA256SUMS" .)
+          pages="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$REF"
+          {
+            echo "The installers are not signed by a company that macOS and Windows know, so both warn about them. \`SHA256SUMS\` has their checksums."
+            echo
+            echo "- [Which extensions work]($pages/docs/compatibility.md)"
+            echo "- [What was tested, and how]($pages/docs/acceptance.md)"
+            echo
+            cat open/open.md
+          } > release/notes.md
+          cat release/notes.md release/files/SHA256SUMS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: release
+          if-no-files-found: error
+
+  # Only this one may write to the repository, and only for a tag.
+  draft:
+    name: Draft
+    if: github.event_name == 'push'
+    needs: pack
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: release
+      # Nobody sees it until somebody publishes it.
+      - run: gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --draft --title "Twominal Code ${TAG#v}" --notes-file release/notes.md release/files/*
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}

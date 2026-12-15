@@ -684,6 +684,8 @@ This builds the installers for the system it runs on, in `src-tauri/target/relea
 
 A Linux package needs at least the glibc of the system it was built on. Those from GitHub need glibc 2.39 and WebKitGTK 4.1, as Ubuntu 24.04 has them. The installers are not signed yet, so macOS and Windows warn about them.
 
+A tag such as `v1.0.0` makes a draft of a release on GitHub. [docs/acceptance.md](docs/acceptance.md#how-to-release) says what has to be done before.
+
 The app's icons are generated from [`branding/app-icon.svg`](branding/app-icon.svg). See the [brand guide](branding/README.md).
 
 ## Third-party software

@@ -218,7 +218,8 @@ export function ansiTheme(scheme: "light" | "dark"): AnsiTheme {
 
 /**
  * Moves the border after pane `index` by `delta` (fractions of the whole),
- * keeping every pane at least `min`. Sizes sum to 1.
+ * keeping every pane at least `min`. Sizes sum to 1. Only the two beside it
+ * move, as with VS Code's command; a dragged one pushes on (moveDivider).
  */
 export function resizePanes(sizes: readonly number[], index: number, delta: number, min: number): number[] {
   const next = [...sizes];

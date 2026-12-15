@@ -1,5 +1,5 @@
-// How views under one another share out the height when a divider between
-// them is dragged, as VS Code's SplitView does.
+// How views side by side or under one another share out the room when a
+// divider between them is dragged, as VS Code's SplitView does.
 
 /**
  * Moves the divider before view `index` by `delta`. The views it moves into

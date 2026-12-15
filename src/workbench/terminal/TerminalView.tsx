@@ -7,6 +7,7 @@ import { t } from "../../base/l10n";
 import { executeCommand } from "../commands";
 import { settingValue } from "../config/settingValue";
 import { configuration } from "../config/configuration";
+import { moveDivider } from "../layout/dividers";
 import { Sash } from "../layout/Sash";
 import { AnyIcon, type ItemIcon } from "../ui/FileIcon";
 import { Codicon } from "../ui/labels";
@@ -15,7 +16,7 @@ import { useAnnounced } from "../accessibility/useAnnounced";
 import { moveBetweenRows } from "../ui/rowKeys";
 import { rowKind } from "../ui/rowKind";
 import type { TerminalInstance } from "./terminalInstance";
-import { evenSizes, resizePanes } from "./terminalModel";
+import { evenSizes } from "./terminalModel";
 import {
   activeGroup,
   activePanelTerminal,
@@ -91,7 +92,7 @@ function GroupView({ group }: { group: TerminalGroup }) {
               }}
               onDrag={(delta) => {
                 const { sizes, width } = drag.current;
-                group.sizes.value = resizePanes(sizes, i - 1, delta / width, Math.min(0.45, MIN_PANE / width));
+                group.sizes.value = moveDivider(sizes, i, delta / width, Math.min(0.45, MIN_PANE / width));
               }}
               onReset={() => (group.sizes.value = evenSizes(instances.length))}
             />

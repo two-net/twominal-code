@@ -7,12 +7,12 @@ import type { ComponentChildren } from "preact";
 import { useLayoutEffect, useRef } from "preact/hooks";
 import { t } from "../../base/l10n";
 import { followCommandLink } from "../commands";
+import { moveDivider } from "../layout/dividers";
 import { Sash } from "../layout/Sash";
 import { holds, menusVersion } from "../menus";
 import { showContextMenu } from "../ui/contextMenu";
 import { Codicon, IconLabel } from "../ui/labels";
 import { MenuActions } from "../ui/MenuActions";
-import { moveDivider } from "./paneSizes";
 import { commandOfLink, contentOf, isBusy, isCollapsed, isHidden, panesIn, paneShown, paneStates, paneTitle, parseWelcome, possiblePanes, setPaneState, welcomesFor, type Pane, type Welcome } from "./paneRegistry";
 
 /** A part of a container that is the app's own. */

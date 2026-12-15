@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { moveDivider } from "./paneSizes";
+import { moveDivider } from "./dividers";
 
 const sum = (sizes: readonly number[]) => sizes.reduce((a, b) => a + b, 0);
 
@@ -24,6 +24,12 @@ describe("a divider between views", () => {
 
   it("does not make one that is already too small give", () => {
     expect(moveDivider([100, 200, 300], 2, -100, 142)).toEqual([100, 142, 358]);
+  });
+
+  it("works as well in fractions of the whole, as terminals beside one another are sized", () => {
+    const sizes = moveDivider([0.25, 0.25, 0.25, 0.25], 1, 0.4, 0.1);
+    [0.65, 0.1, 0.1, 0.15].forEach((size, i) => expect(sizes[i]).toBeCloseTo(size));
+    expect(sum(sizes)).toBeCloseTo(1);
   });
 
   it("leaves the sizes as they are where there is no such divider", () => {

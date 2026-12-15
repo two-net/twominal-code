@@ -1,0 +1,643 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <title>Twominal Code: a code editor for VS Code extensions, AI agents and Vim</title>
+  <meta name="description" content="Twominal Code is a local-first desktop code editor. It runs VS Code extensions, works with AI coding agents through the Agent Client Protocol, and has Vim editing built in.">
+  <link rel="canonical" href="https://two-net.github.io/twominal-code/">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Twominal Code">
+  <meta property="og:description" content="A local-first code editor for VS Code extensions, AI agents and Vim.">
+  <meta property="og:url" content="https://two-net.github.io/twominal-code/">
+  <meta property="og:image" content="https://two-net.github.io/twominal-code/assets/og.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="theme-color" content="#121314" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="assets/favicon-32.png" sizes="32x32" type="image/png">
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+  <link rel="preload" href="assets/fonts/CascadiaCode.woff2" as="font" type="font/woff2" crossorigin>
+  <style>
+    /* Colours are the brand tokens of branding/README.md in the app's repository. */
+    @font-face {
+      font-family: "Cascadia Code";
+      src: url("assets/fonts/CascadiaCode.woff2") format("woff2");
+      font-weight: 200 700;
+      font-display: swap;
+    }
+
+    :root {
+      --bg: #121314;
+      --raised: #1a1b1d;
+      --line: #2c2e33;
+      --fg: #bfbfbf;
+      --strong: #fff1da;
+      --muted: #aaaaaa;
+      --accent: #ffb547;
+      --accent-soft: #ffd27a;
+      --cursor: #ffb547;
+      --shadow: 0 30px 80px -30px rgb(0 0 0 / 0.85), 0 0 0 1px rgb(255 255 255 / 0.07);
+
+      --ui: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      --mono: "Cascadia Code", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+
+      --page: 72rem;
+      --gutter: clamp(1.25rem, 4vw, 3rem);
+    }
+
+    @media (prefers-color-scheme: light) {
+      :root {
+        --bg: #ffffff;
+        --raised: #f4f4f4;
+        --line: #e2e2e2;
+        --fg: #202020;
+        --strong: #131416;
+        --muted: #5d5d5d;
+        --accent: #b8441c;
+        --accent-soft: #b8441c;
+        --cursor: #ff6b3d;
+        --shadow: 0 30px 70px -35px rgb(19 20 22 / 0.45), 0 0 0 1px rgb(19 20 22 / 0.08);
+      }
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+
+    html {
+      background: var(--bg);
+      color: var(--fg);
+      font: 400 1.0625rem/1.6 var(--ui);
+      -webkit-text-size-adjust: 100%;
+      text-rendering: optimizeLegibility;
+    }
+
+    body { margin: 0; }
+
+    img { display: block; max-width: 100%; height: auto; }
+
+    a { color: var(--accent); text-underline-offset: 0.18em; text-decoration-thickness: 1px; }
+    a:hover { color: var(--accent-soft); text-decoration-thickness: 2px; }
+
+    :focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 3px;
+      border-radius: 4px;
+    }
+
+    code, kbd, pre { font-family: var(--mono); font-size: 0.9em; }
+
+    p code, li code, td code {
+      background: var(--raised);
+      border: 1px solid var(--line);
+      border-radius: 5px;
+      padding: 0.05em 0.35em;
+      color: var(--strong);
+      white-space: nowrap;
+    }
+
+    .sr-only {
+      position: absolute;
+      width: 1px; height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+
+    .skip {
+      position: absolute;
+      left: var(--gutter);
+      top: -4rem;
+      background: var(--strong);
+      color: var(--bg);
+      padding: 0.5rem 0.9rem;
+      border-radius: 6px;
+      z-index: 2;
+    }
+    .skip:focus { top: 1rem; color: var(--bg); }
+
+    .wrap {
+      max-width: var(--page);
+      margin-inline: auto;
+      padding-inline: var(--gutter);
+    }
+
+    /* Top bar */
+
+    .bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+      padding-block: 1.25rem;
+    }
+
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.65rem;
+      color: var(--strong);
+      font-weight: 600;
+      font-size: 1.0625rem;
+      text-decoration: none;
+    }
+    .brand:hover { color: var(--strong); }
+    .brand img { width: 2rem; height: 2rem; }
+
+    .bar nav ul {
+      display: flex;
+      gap: clamp(0.9rem, 2.5vw, 1.75rem);
+      margin: 0;
+      padding: 0;
+      list-style: none;
+      font-size: 0.9375rem;
+    }
+    .bar nav a { color: var(--fg); text-decoration: none; }
+    .bar nav a:hover { color: var(--strong); text-decoration: underline; }
+
+    /* Hero */
+
+    .hero { padding-block: clamp(3rem, 9vw, 6.5rem) clamp(3rem, 7vw, 5rem); }
+
+    .status {
+      margin: 0 0 1.75rem;
+      font: 400 0.8125rem/1.4 var(--mono);
+      color: var(--muted);
+      letter-spacing: 0.02em;
+    }
+    .status a { color: inherit; }
+
+    h1 {
+      margin: 0;
+      font: 350 clamp(1.6rem, (100vw - 2 * var(--gutter)) / 11.8, 4.9rem)/1.08 var(--mono);
+      letter-spacing: -0.035em;
+      color: var(--strong);
+      text-wrap: balance;
+    }
+    h1 .line { display: block; white-space: nowrap; }
+
+    /* The one moving thing on the page: the prompt's cursor. */
+    .cursor {
+      display: inline-block;
+      width: 0.56em;
+      height: 0.13em;
+      margin-left: 0.06em;
+      border-radius: 0.04em;
+      background: var(--cursor);
+      vertical-align: baseline;
+      animation: blink 1.1s steps(1, end) infinite;
+    }
+    @keyframes blink { 50% { opacity: 0; } }
+
+    .lede {
+      max-width: 36rem;
+      margin: 2rem 0 0;
+      font-size: clamp(1.0625rem, 1rem + 0.3vw, 1.1875rem);
+      line-height: 1.55;
+    }
+
+    .install { margin-top: 2.5rem; max-width: 56rem; }
+
+    .command {
+      display: flex;
+      align-items: stretch;
+      background: var(--raised);
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      overflow: hidden;
+    }
+    .command pre {
+      flex: 1;
+      min-width: 0;
+      margin: 0;
+      padding: 0.95rem 1.1rem;
+      overflow-x: auto;
+      font-size: 0.875rem;
+      line-height: 1.5;
+      color: var(--strong);
+      scrollbar-width: thin;
+    }
+    .command pre::before {
+      content: "$ ";
+      color: var(--muted);
+      user-select: none;
+    }
+    .copy {
+      flex: none;
+      border: 0;
+      border-left: 1px solid var(--line);
+      background: transparent;
+      color: var(--fg);
+      font: 500 0.875rem var(--ui);
+      padding-inline: 1.1rem;
+      min-width: 5.5rem;
+      cursor: pointer;
+    }
+    .copy:hover { background: var(--line); color: var(--strong); }
+    .copy:focus-visible { outline-offset: -3px; border-radius: 0 9px 9px 0; }
+
+    .install-note {
+      margin: 0.85rem 0 0;
+      font-size: 0.9375rem;
+      color: var(--muted);
+    }
+
+    .shot { margin: 0; }
+    .shot img {
+      width: 100%;
+      border-radius: 10px;
+      box-shadow: var(--shadow);
+      background: #121314;
+    }
+    .shot figcaption {
+      margin-top: 1rem;
+      max-width: 40rem;
+      font-size: 0.875rem;
+      color: var(--muted);
+    }
+
+    .hero .shot { margin-top: clamp(3rem, 7vw, 4.5rem); }
+
+    /* Features: a rail that says how to get there, then what is there. */
+
+    .feature {
+      display: grid;
+      grid-template-columns: minmax(10rem, 14rem) minmax(0, 1fr);
+      gap: 1.5rem clamp(2rem, 5vw, 4rem);
+      padding-block: clamp(3rem, 7vw, 5.5rem);
+      border-top: 1px solid var(--line);
+    }
+
+    .way {
+      align-self: start;
+      position: sticky;
+      top: 2rem;
+      display: grid;
+      gap: 0.4rem;
+      font-size: 0.8125rem;
+      color: var(--muted);
+    }
+    .way kbd, .way code {
+      justify-self: start;
+      font: 400 1.25rem/1.3 var(--mono);
+      color: var(--strong);
+      background: none;
+      border: 0;
+      padding: 0;
+      white-space: normal;
+    }
+    .way kbd { font-family: var(--ui); font-weight: 500; letter-spacing: 0.12em; }
+    .way code { font-size: 0.9375rem; overflow-wrap: anywhere; }
+
+    .feature h2 {
+      margin: 0 0 1.1rem;
+      font: 450 clamp(1.5rem, 1.1rem + 1.4vw, 2.1rem)/1.2 var(--mono);
+      letter-spacing: -0.025em;
+      color: var(--strong);
+    }
+    .feature p { max-width: 38rem; margin: 0 0 1rem; }
+    .feature .shot { margin-top: 2.5rem; }
+
+    .files {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      margin: 1.5rem 0 1.75rem;
+      padding: 0;
+      list-style: none;
+    }
+    .files li code { font-size: 0.8125rem; padding: 0.3em 0.6em; }
+
+    /* The table of what an agent may do */
+
+    .modes {
+      width: 100%;
+      max-width: 44rem;
+      margin: 1.75rem 0 1rem;
+      border-collapse: collapse;
+      font-size: 0.9375rem;
+    }
+    .modes th, .modes td {
+      padding: 0.7rem 1rem 0.7rem 0;
+      border-bottom: 1px solid var(--line);
+      text-align: left;
+      vertical-align: top;
+    }
+    .modes thead th {
+      font-weight: 500;
+      font-size: 0.8125rem;
+      color: var(--muted);
+    }
+    .modes tbody th {
+      font: 500 0.875rem var(--mono);
+      color: var(--strong);
+      white-space: nowrap;
+    }
+    .modes .yes { color: var(--accent); }
+    .table-scroll { overflow-x: auto; }
+
+    .aside {
+      font-size: 0.9375rem;
+      color: var(--muted);
+    }
+
+    /* Vim keys and terminal */
+
+    .keys {
+      display: grid;
+      grid-template-columns: max-content 1fr;
+      gap: 0.55rem 1.5rem;
+      max-width: 34rem;
+      margin: 1.75rem 0 0;
+    }
+    .keys dt {
+      font-family: var(--mono);
+      color: var(--strong);
+    }
+    .keys dd { margin: 0; }
+
+    .terminal {
+      margin: 1.75rem 0 0;
+      max-width: 44rem;
+      padding: 1.1rem 1.25rem;
+      background: var(--raised);
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      overflow-x: auto;
+      font-size: 0.875rem;
+      line-height: 1.75;
+      color: var(--strong);
+    }
+    .terminal .p { color: var(--muted); user-select: none; }
+    .terminal .c { color: var(--muted); }
+
+    /* Install */
+
+    .platforms {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+      gap: 2rem;
+      margin: 2.5rem 0 0;
+      padding: 0;
+      list-style: none;
+    }
+    .platforms h3 {
+      margin: 0 0 0.5rem;
+      font: 500 1rem var(--mono);
+      color: var(--strong);
+    }
+    .platforms p { margin: 0; font-size: 0.9375rem; }
+    .feature .after { margin-top: 2rem; }
+    .closing { grid-template-columns: minmax(0, 1fr); }
+    .command.wide { max-width: 56rem; margin-top: 1.5rem; }
+
+    /* Footer */
+
+    footer {
+      border-top: 1px solid var(--line);
+      padding-block: 2.5rem 3.5rem;
+      font-size: 0.875rem;
+      color: var(--muted);
+    }
+    footer p { max-width: 44rem; margin: 0 0 0.75rem; }
+    footer a { color: inherit; }
+
+    @media (max-width: 52rem) {
+      .feature { grid-template-columns: minmax(0, 1fr); }
+      .way { position: static; grid-auto-flow: row; }
+      .bar nav .wide { display: none; }
+    }
+
+    @media (max-width: 22rem) {
+      h1 .line { white-space: normal; }
+    }
+
+    @media (max-width: 30rem) {
+      .copy { min-width: 4.75rem; padding-inline: 0.8rem; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .cursor { animation: none; }
+    }
+  </style>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to the content</a>
+
+  <header class="wrap bar">
+    <a class="brand" href="./" aria-label="Twominal Code, home">
+      <img src="assets/logo.svg" alt="" width="32" height="32">
+      <span>Twominal Code</span>
+    </a>
+    <nav aria-label="Site">
+      <ul>
+        <li><a href="#install">Install</a></li>
+        <li class="wide"><a href="https://github.com/two-net/twominal-code/releases">Releases</a></li>
+        <li><a href="https://github.com/two-net/twominal-code">GitHub</a></li>
+      </ul>
+    </nav>
+  </header>
+
+  <main id="main">
+    <section class="wrap hero" aria-labelledby="title">
+      <p class="status">Before version 1.0 · <a href="https://github.com/two-net/twominal-code/blob/main/LICENSE">MIT License</a> · macOS, Windows and Linux</p>
+      <h1 id="title">
+        <span class="line">A code editor for</span>
+        <span class="line">VS Code extensions,</span>
+        <span class="line">AI agents and Vim.<span class="cursor" aria-hidden="true"></span></span>
+      </h1>
+      <p class="lede">Twominal Code runs on your computer and sends none of your code or prompts. Bring Claude, Codex, Gemini or Grok with your own account. Each agent works in its own process, and its edits wait for you to accept them.</p>
+
+      <div class="install">
+        <div class="command">
+          <pre id="cmd-hero">curl -fsSL https://raw.githubusercontent.com/two-net/twominal-code/main/install.sh | sh</pre>
+          <button class="copy" type="button" data-copy="cmd-hero">Copy</button>
+        </div>
+        <p class="install-note">For Macs with Apple silicon. <a href="#install">Windows and Linux installers</a></p>
+      </div>
+
+      <figure class="shot">
+        <img src="screenshots/agent-review.webp" width="2000" height="1229" fetchpriority="high"
+             alt="Twominal Code in the dark appearance. Claude has added a comment to a file. The editor marks it with Accept and Reject, and the Agents view beside it has the thread that made the change.">
+        <figcaption>Claude has added a comment to a file. The editor marks it with Accept and Reject, and the Agents view has the thread that made the change.</figcaption>
+      </figure>
+    </section>
+
+    <section class="wrap feature" aria-labelledby="agents">
+      <aside class="way" aria-label="How to open it">
+        <span>Show the Agents view</span>
+        <kbd>⌃⌘I</kbd>
+        <span>Ctrl+Alt+I on Windows and Linux</span>
+      </aside>
+      <div>
+        <h2 id="agents">Agents start in Ask</h2>
+        <p>Twominal Code has no AI of its own. Agents are other companies’ programs, and you use them with your own accounts. Install Claude, Codex, Gemini, Grok or any agent in the <a href="https://github.com/agentclientprotocol/registry">ACP registry</a>, then sign in with the agent’s own sign-in. Twominal Code never sees, asks for or keeps your credentials.</p>
+        <p>Every thread starts in Ask, and the mode belongs to that one thread.</p>
+        <div class="table-scroll">
+          <table class="modes">
+            <thead>
+              <tr>
+                <th scope="col">Mode</th>
+                <th scope="col">Edits in the workspace</th>
+                <th scope="col">Commands and other tools</th>
+                <th scope="col">Outside the workspace</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><th scope="row">Ask</th><td>asks</td><td>asks</td><td>asks</td></tr>
+              <tr><th scope="row">Accept Edits</th><td class="yes">allowed, except files such as <code>.git</code> and <code>.vscode</code></td><td>asks</td><td>asks</td></tr>
+              <tr><th scope="row">Bypass</th><td class="yes">allowed</td><td class="yes">allowed</td><td>asks</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>Edits stay marked until you accept or reject them, and <b>Undo Turn</b> takes a whole turn back. The transcript has every tool call the agent reports and every decision. Bypass is only for a folder you trust.</p>
+        <p class="aside">An agent that uses tools of its own and does not ask is outside this. <a href="https://github.com/two-net/twominal-code#what-an-agent-may-do">What an agent may do</a> says where the limits are.</p>
+        <figure class="shot">
+          <img src="screenshots/agent-permission.webp" width="2000" height="1229" loading="lazy"
+               alt="Claude asks to change a file. The request shows the diff, with Allow Once, Allow Edits for This Turn and Reject.">
+          <figcaption>Claude asks to change a file. The request shows the diff, with Allow Once, Allow Edits for This Turn and Reject.</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section class="wrap feature" aria-labelledby="harness">
+      <aside class="way" aria-label="How to open it">
+        <span>Open the Harness</span>
+        <kbd>⌃⇧⌘I</kbd>
+        <span>Ctrl+Shift+Alt+I on Windows and Linux</span>
+      </aside>
+      <div>
+        <h2 id="harness">Several agents, side by side</h2>
+        <p>The Harness shows threads of one project as lanes. Lanes can send each other a message, and the turn that follows uses the stricter mode of the two. <b>Let Another Lane Review the Changes</b> sends the diff since the last commit.</p>
+        <p><b>Save Handoff</b> asks an agent for a summary you can send to another lane, or to a fresh context.</p>
+        <figure class="shot">
+          <img src="screenshots/harness.webp" width="2000" height="1229" loading="lazy"
+               alt="The Harness with two Claude lanes side by side, each answering its own question about the code.">
+          <figcaption>Two Claude lanes side by side, each answering its own question about the code.</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section class="wrap feature" aria-labelledby="vscode">
+      <aside class="way" aria-label="How to open it">
+        <span>Show Extensions</span>
+        <kbd>⇧⌘X</kbd>
+        <span>Ctrl+Shift+X on Windows and Linux</span>
+      </aside>
+      <div>
+        <h2 id="vscode">Your VS Code project, as it is</h2>
+        <p>Twominal Code reads the files VS Code uses, with the same setting names, command ids, <code>when</code> clauses and key bindings. It writes one only when you change a setting through it, and keeps your comments and formatting.</p>
+        <ul class="files" aria-label="Files it reads">
+          <li><code>settings.json</code></li>
+          <li><code>keybindings.json</code></li>
+          <li><code>.vscode/tasks.json</code></li>
+          <li><code>.vscode/launch.json</code></li>
+          <li><code>.vscode/extensions.json</code></li>
+          <li><code>*.code-snippets</code></li>
+          <li><code>*.code-workspace</code></li>
+        </ul>
+        <p>The terminal, Git with the <code>git</code> you have installed, tasks, and Run and Debug with lldb-dap, debugpy or Delve are there from the start.</p>
+        <p>Extensions come from <a href="https://open-vsx.org">Open VSX</a> or a VSIX file. Of the 100 extensions downloaded most from Open VSX, 96 pass with version 0.1.0. <a href="https://github.com/two-net/twominal-code/blob/main/docs/compatibility.md">How well each one works</a></p>
+        <figure class="shot">
+          <img src="screenshots/light.webp" width="2000" height="1229" loading="lazy"
+               alt="The light appearance: Source Control with one changed file, its diff side by side, and Git in the terminal below.">
+          <figcaption>The light appearance: Source Control with one changed file, its diff side by side, and Git in the terminal below.</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section class="wrap feature" aria-labelledby="vim">
+      <aside class="way" aria-label="The setting">
+        <span>Setting</span>
+        <code>"twominal.vim.enabled": true</code>
+      </aside>
+      <div>
+        <h2 id="vim">Vim from the first key</h2>
+        <p>Vim is on from the start, with Neovim’s defaults where it has them. Turn it off on the Welcome tab, or with <b>Toggle Vim Mode</b>. If you enable a Vim extension, the built-in mode steps aside.</p>
+        <dl class="keys">
+          <dt>gd  K</dt><dd>Go to the definition, show the hover</dd>
+          <dt>gc</dt><dd>Comment</dd>
+          <dt>ys  cs  ds</dt><dd>Add, change and delete surroundings</dd>
+          <dt>:w  :q  :e  :sp</dt><dd>The usual window and Ex commands</dd>
+        </dl>
+      </div>
+    </section>
+
+    <section class="wrap feature" aria-labelledby="twc">
+      <aside class="way" aria-label="The command">
+        <span>In a terminal</span>
+        <code>twc</code>
+      </aside>
+      <div>
+        <h2 id="twc">Open from the terminal</h2>
+        <p><code>twc</code> opens files and folders, and starts the app if it is not running. Each folder or workspace has its own window, and opening it again brings that window to the front.</p>
+<pre class="terminal"><span class="p">$ </span>twc .                     <span class="c"># the current folder</span>
+<span class="p">$ </span>twc ~/src/project         <span class="c"># a folder</span>
+<span class="p">$ </span>twc notes.md              <span class="c"># a file, which may not exist yet</span>
+<span class="p">$ </span>twc team.code-workspace   <span class="c"># a multi-root workspace</span></pre>
+      </div>
+    </section>
+
+    <section class="wrap feature closing" aria-labelledby="install">
+      <div>
+        <h2 id="install">Install</h2>
+        <p>On a Mac with Apple silicon, run this in Terminal. It puts the latest release in Applications after comparing it with the release’s <code>SHA256SUMS</code>. Run it again to update.</p>
+        <div class="command wide">
+          <pre id="cmd-install">curl -fsSL https://raw.githubusercontent.com/two-net/twominal-code/main/install.sh | sh</pre>
+          <button class="copy" type="button" data-copy="cmd-install">Copy</button>
+        </div>
+        <ul class="platforms">
+          <li>
+            <h3>macOS</h3>
+            <p>The app is not signed by Apple, so macOS blocks a <code>.dmg</code> that a browser downloaded. The command above uses curl, so the app opens.</p>
+          </li>
+          <li>
+            <h3>Windows</h3>
+            <p>An <code>.exe</code> for the current user, without administrator rights. It is not signed either: choose <b>More info › Run anyway</b>.</p>
+          </li>
+          <li>
+            <h3>Linux</h3>
+            <p><code>.deb</code>, <code>.rpm</code> and <code>.AppImage</code>, for x64. They need glibc 2.39 and WebKitGTK 4.1.</p>
+          </li>
+        </ul>
+        <p class="after">All installers are on the <a href="https://github.com/two-net/twominal-code/releases/latest">releases page</a>. To build it yourself, see <a href="https://github.com/two-net/twominal-code#develop">Develop</a> in the README.</p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="wrap">
+    <p>Twominal Code is open source, under the <a href="https://github.com/two-net/twominal-code/blob/main/LICENSE">MIT License</a>. The license does not cover the name or the <span aria-label="double chevron and cursor">»_</span> mark: see the <a href="https://github.com/two-net/twominal-code/blob/main/branding/README.md">brand guide</a>.</p>
+    <p>Visual Studio Code is a trademark of Microsoft Corporation. Twominal Code is not affiliated with or endorsed by Microsoft.</p>
+    <p>Cascadia Code is © Microsoft Corporation, under the <a href="assets/fonts/OFL.txt">SIL Open Font License</a>.</p>
+  </footer>
+
+  <p class="sr-only" aria-live="polite" id="announce"></p>
+
+  <script>
+    const announce = document.getElementById("announce");
+    for (const button of document.querySelectorAll("[data-copy]")) {
+      button.addEventListener("click", async () => {
+        const source = document.getElementById(button.dataset.copy);
+        let done = false;
+        try {
+          await navigator.clipboard.writeText(source.textContent);
+          done = true;
+        } catch {
+          // No clipboard access, as on a page opened from a file: select it instead.
+          const range = document.createRange();
+          range.selectNodeContents(source);
+          const selection = getSelection();
+          selection.removeAllRanges();
+          selection.addRange(range);
+        }
+        button.textContent = done ? "Copied" : "Selected";
+        announce.textContent = done ? "Copied the install command." : "Selected the install command. Copy it with your keyboard.";
+        clearTimeout(button.reset);
+        button.reset = setTimeout(() => { button.textContent = "Copy"; }, 2000);
+      });
+    }
+  </script>
+</body>
+</html>

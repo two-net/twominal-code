@@ -23,6 +23,7 @@ import { openSync, readFileSync, writeFileSync } from "node:fs";
 import { availableParallelism } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { keep, tried, writePage } from "../acceptance/status.mjs";
 import { cache, fetchVsix, json, key, NOT_TRIED, pathOf, REGISTRY } from "./download.mjs";
 
 const COUNT = 100;
@@ -170,6 +171,7 @@ function print(one) {
 }
 
 async function run(ids) {
+  const what = tried();
   const list = JSON.parse(readFileSync(listFile, "utf8"));
   const all = new Map([...list.extensions, ...list.needed].map((one) => [key(one.id), one]));
   const wanted = ids.length ? ids.map((id) => all.get(key(id)) ?? (console.error(`${id} is not in ${listFile}.`), process.exit(1))) : list.extensions;
@@ -189,7 +191,8 @@ async function run(ids) {
     return found;
   });
   if (ids.length) return;
-  writeFileSync(resultsFile, `${JSON.stringify({ date: new Date().toISOString().slice(0, 10), results }, null, 2)}\n`);
+  writeFileSync(resultsFile, `${JSON.stringify({ date: new Date().toISOString().slice(0, 10), version: what.version, results }, null, 2)}\n`);
+  keep("compat", what, { passed: results.filter(passed).length, of: results.length }, "linux");
   console.log(`\n${results.filter(passed).length} of ${results.length} pass, and ${results.filter((one) => one.activated).length} activate. All that was found is in ${resultsFile}.`);
   writeDocs();
 }
@@ -200,7 +203,7 @@ const docs = join(root, "docs/compatibility.md");
 
 /** Puts the last results into docs/compatibility.md, between the marks there. */
 function writeDocs() {
-  const { date, results } = JSON.parse(readFileSync(resultsFile, "utf8"));
+  const { date, version, results } = JSON.parse(readFileSync(resultsFile, "utf8"));
   const cell = (text) => plain(text).replace(/[|\\<>]/g, "\\$&");
   const outcome = (one) => (passed(one) ? "passes" : refused.has(key(one.id)) ? "**cannot work**" : one.failure?.endsWith(NOT_TRIED) ? "**not tried**" : "**does not pass**");
   const row = (one, index) => {
@@ -209,7 +212,7 @@ function writeDocs() {
     return `| ${index + 1} | [${cell(one.id)}](https://open-vsx.org/extension/${pathOf(one.id)}) | ${cell(one.version)} | ${outcome(one)} | ${cell(words)} |`;
   };
   const parts = {
-    result: `**${results.filter(passed).length} of ${results.length} pass** (${date}). ${results.filter((one) => passed(one) && !one.errors.length).length} of them do so without any error, and ${results.filter((one) => passed(one) && one.errors.length).length} with errors that the remarks explain.`,
+    result: `**${results.filter(passed).length} of ${results.length} pass** with version ${version} (${date}). ${results.filter((one) => passed(one) && !one.errors.length).length} of them do so without any error, and ${results.filter((one) => passed(one) && one.errors.length).length} with errors that the remarks explain.`,
     table: ["| | Extension | Version | Result | Remarks |", "| --- | --- | --- | --- | --- |", ...results.map(row)].join("\n"),
     incompatible: Object.entries(Object.groupBy(incompatible, ({ reason }) => reason))
       .map(([reason, ones]) => `**${REASONS[reason]}**\n\n${ones.map(({ id, name, instead }) => `- ${name} (\`${id}\`)${instead.length ? `. Similar: ${instead.map((other) => `\`${other}\``).join(", ")}` : ""}`).join("\n")}`)
@@ -223,6 +226,7 @@ function writeDocs() {
     text = `${text.slice(0, start + from.length)}\n${value}\n${text.slice(end)}`;
   }
   writeFileSync(docs, text);
+  writePage();
   console.log(`${docs} has the result.`);
 }
 

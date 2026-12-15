@@ -30,9 +30,6 @@ const ROWS = {
   large: [{ target: "PERF-6", what: "Opening a text of 50 MB", limit: "≤ 3 s", value: (r) => r.openMs, met: (n) => n <= 3000, show: ms, worst: Math.max }, ...as("PERF-6", typed("Typing in it", (r) => r.typing)), { target: "PERF-6", what: "Saving it", limit: "", value: (r) => r.saveMs, met: () => true, show: ms, worst: Math.max }],
 };
 
-/** In docs/performance.md, what follows this is written by hand, and stays. */
-export const BY_HAND = "<!-- What follows is written by hand, and stays. -->";
-
 export function report({ machine, date, scenarios }) {
   const rows = Object.entries(ROWS).flatMap(([name, list]) => {
     const runs = scenarios[name];
@@ -48,17 +45,13 @@ export function report({ machine, date, scenarios }) {
   const columns = ["target", "what", "limit", "value", "outcome"];
   const widths = columns.map((column) => Math.max(...rows.map((row) => row[column].length)));
   const table = rows.map((row) => columns.map((column, i) => row[column].padEnd(widths[i])).join("  ").trimEnd()).join("\n");
+  // What docs/performance.md has for the system it was measured on.
   const markdown = [
-    "# Performance",
-    "",
-    "Written by `npm run perf -- --docs`. The targets and how they are measured are in [SRS.md](../SRS.md#51-performance).",
-    "",
     `Measured on ${date} with ${machine.model} (${machine.processor}, ${machine.memory} GB), ${machine.system}, at commit ${machine.commit}. Where a scenario ran several times, the worst run counts.`,
     "",
     "| Target | What | Wanted | Measured | |",
     "| --- | --- | --- | --- | --- |",
     ...rows.map((row) => `| ${row.target} | ${row.what} | ${row.limit} | ${row.value} | ${row.outcome === "MISSED" ? "**missed**" : row.outcome} |`),
-    "",
   ].join("\n");
-  return { table, markdown, missed: rows.some(({ outcome }) => outcome === "MISSED") };
+  return { table, markdown, missed: [...new Set(rows.filter(({ outcome }) => outcome === "MISSED").map(({ target }) => target))] };
 }

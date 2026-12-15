@@ -7,7 +7,7 @@
 //   npm run perf -- --times 3          each scenario so many times; the worst one counts
 //   npm run perf -- --purge            also starts with nothing in the system's file cache (asks for your password)
 //   npm run perf -- --settings '{"editor.cursorBlinking": "solid"}' idle   to find out what a setting costs
-//   npm run perf -- --docs             writes the result into docs/performance.md
+//   npm run perf -- --docs             writes the result into this system's part of docs/performance.md, and keeps it for docs/acceptance.md
 //
 // It builds the app under another name and with folders of its own (app.mjs).
 //
@@ -18,10 +18,11 @@ import { execFileSync, spawn } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { cpus, totalmem } from "node:os";
 import { join } from "node:path";
+import { keep, tried, writePage } from "../acceptance/status.mjs";
 import { build, cache, clear, data, end, fresh as freshApp, isOurs, isWebKit, logs, open, ours, processes, root, sleep, storageId } from "./app.mjs";
 import { makeExtensions, makeProject, transcript } from "./data.mjs";
 import { thisComputer } from "./computer.mjs";
-import { BY_HAND, report } from "./report.mjs";
+import { report } from "./report.mjs";
 
 const resultsFile = join(cache, "results.json");
 const THREAD = "perf-long";
@@ -156,6 +157,7 @@ const RUN = {
 
 // ---- All of it ----
 
+const what = tried();
 build(noBuild);
 
 const computer = thisComputer();
@@ -165,7 +167,7 @@ const machine = {
   processor: cpus()[0].model.trim(),
   memory: Math.round(totalmem() / 2 ** 30),
   system: computer.system,
-  commit: execFileSync("git", ["-C", root, "describe", "--always", "--dirty"], { encoding: "utf8" }).trim(),
+  commit: what.commit,
 };
 
 // Nobody touches the computer meanwhile, and a window on a display that is off draws nothing.
@@ -191,16 +193,23 @@ try {
   await end();
   clear({ keepLogs: true });
 }
-// What was measured before stays for the scenarios that were left out.
-const known = existsSync(resultsFile) ? JSON.parse(readFileSync(resultsFile, "utf8")) : {};
+// What was measured before stays for the scenarios that were left out, if it was the same app.
+const before = existsSync(resultsFile) ? JSON.parse(readFileSync(resultsFile, "utf8")) : {};
+const known = before.machine?.commit === what.commit ? before : {};
 if (!Object.keys(ownSettings).length) known.scenarios = { ...known.scenarios, ...results };
-const all = { machine, date: new Date().toLocaleDateString("sv"), scenarios: known.scenarios };
+const all = { machine, date: new Date().toLocaleDateString("sv"), scenarios: known.scenarios ?? {} };
 writeFileSync(resultsFile, `${JSON.stringify(all, null, 2)}\n`);
 const { table, missed } = report({ ...all, scenarios: results });
 console.log(`\n${table}\n\nAll numbers are in ${resultsFile}.`);
 if (docs) {
+  const full = report(all);
   const page = join(root, "docs/performance.md");
-  const [, byHand = "\n"] = existsSync(page) ? readFileSync(page, "utf8").split(BY_HAND) : [];
-  writeFileSync(page, `${report(all).markdown}\n${BY_HAND}${byHand}`);
+  const text = readFileSync(page, "utf8");
+  // Only this system's part: the others were measured on other computers.
+  const [from, to] = [`<!-- ${process.platform} -->`, `<!-- /${process.platform} -->`].map((mark) => [text.indexOf(mark), mark.length]);
+  if (from[0] < 0 || to[0] < from[0]) throw new Error(`${page} has no place for ${process.platform}.`);
+  writeFileSync(page, `${text.slice(0, from[0] + from[1])}\n${full.markdown}\n${text.slice(to[0])}`);
+  keep("perf", what, { computer: `${machine.model}, ${machine.system}`, missed: full.missed, scenarios: Object.keys(all.scenarios).filter((name) => all.scenarios[name]?.length) });
+  writePage();
 }
-process.exit(failed || missed ? 1 : 0);
+process.exit(failed || missed.length ? 1 : 0);

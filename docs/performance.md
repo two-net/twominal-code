@@ -1,7 +1,10 @@
 # Performance
 
-Written by `npm run perf -- --docs`. The targets and how they are measured are in [SRS.md](../SRS.md#51-performance).
+The targets and how they are measured are in [SRS.md](../SRS.md#51-performance). `npm run perf -- --times 3 --docs` writes the part of the system that it runs on.
 
+## macOS
+
+<!-- darwin -->
 Measured on 2026-12-14 with Mac14,9 (Apple M2 Pro, 32 GB), macOS 27.2.1 (Darwin 27.2.0), at commit d9472dd. Where a scenario ran several times, the worst run counts.
 
 | Target | What | Wanted | Measured | |
@@ -46,17 +49,25 @@ Measured on 2026-12-14 with Mac14,9 (Apple M2 Pro, 32 GB), macOS 27.2.1 (Darwin 
 | PERF-6 | Typing in it, median | ≤ 16 ms | 6 ms | met |
 | PERF-6 | Typing in it, 99th percentile | ≤ 50 ms | 33 ms | met |
 | PERF-6 | Saving it |  | 72 ms |  |
+<!-- /darwin -->
 
-<!-- What follows is written by hand, and stays. -->
+## Windows
 
-The table has the worst of three full runs. All three met every target.
+<!-- win32 -->
+Not measured yet.
+<!-- /win32 -->
+
+## Linux
+
+<!-- linux -->
+Not measured yet.
+<!-- /linux -->
 
 ## What the numbers leave out
 
 - **A text box that is in view and has the focus** still costs some 3% of a processor at rest, for example the one for a message to an agent. WebKit animates its caret, and an app cannot turn that off. Use at rest is measured with the focus in the editor.
 - **VoiceOver:** while it is on, the caret in the editor and the terminal is left alone, at the same cost.
 - **A start after which the system's own file cache is empty** is slower. `npm run perf -- start --purge` measures it, and needs an administrator's password.
-- **Windows and Linux** are not measured yet.
 
 ## Before the work on it
 

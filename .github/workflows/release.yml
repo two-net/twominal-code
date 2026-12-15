@@ -1,4 +1,4 @@
-# Makes a draft of a release from a tag such as v1.0.0 (SRS §7). How to
+# Makes a release from a tag such as v1.0.0 (SRS §7). How to
 # release is in docs/acceptance.md.
 name: Release
 
@@ -88,8 +88,8 @@ jobs:
           if-no-files-found: error
 
   # Only this one may write to the repository.
-  draft:
-    name: Draft
+  publish:
+    name: Publish
     needs: pack
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -100,8 +100,7 @@ jobs:
         with:
           name: release
           path: release
-      # Nobody sees it until somebody publishes it.
-      - run: gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --draft --title "Twominal Code ${TAG#v}" --notes-file release/notes.md release/files/*
+      - run: gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --title "Twominal Code ${TAG#v}" --notes-file release/notes.md release/files/*
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}

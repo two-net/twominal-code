@@ -31,8 +31,7 @@ A result counts only for the version that it was made with. Runs in the app, wit
 
 1. Set the version in `package.json` and `src-tauri/Cargo.toml`. Run `npm install` and `cargo check`, which take it over into the lock files. Read [architecture.md](architecture.md) again, and set it there too.
 2. Make the results for that version, as above, on each system. Commit them.
-3. Push a tag, as `v1.0.0`. The workflow makes a draft of the release, with the installers, their checksums, and this page. From 1.0.0 on it refuses while anything is open.
-4. Look at the draft, and publish it.
+3. Push a tag, as `v1.0.0`. The workflow publishes the release, with the installers, their checksums, and this page. From 1.0.0 on it refuses while anything is open.
 
 ## What tests what
 

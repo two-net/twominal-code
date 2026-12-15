@@ -492,13 +492,13 @@ How each is checked. A result counts only for the version it was made with. [doc
 
 | | How | Passes if |
 |---|---|---|
-| 1 | `npm test` reads the requirements in this document, and which tests, checks and runs name them (`scripts/acceptance/matrix.mjs`). With every change all of them run on each system, but for the runs in 2 to 5. | No **M** requirement is without a test, and all pass |
+| 1 | `npm test` reads the requirements in this document, and which tests, checks and runs name them (`scripts/acceptance/matrix.mjs`). Before each release all of them run on each system, but for the runs in 2 to 5. | No **M** requirement is without a test, and all pass |
 | 2 | `npm run compat`, as EXT-13 says. It runs in containers, so once for all systems. | 95 of 100 extensions pass |
 | 3 | `npm run agents` on each system, with the real agents. A person signs in. The app allows only the edit that it asked for. | Each agent has done every step |
-| 4 | The same run, with lanes of two of these agents. With every change, `npm run agents -- scripted` does it with agents that are no model. | One lane asks, waits and gets the answer |
+| 4 | The same run, with lanes of two of these agents. Before each release, `npm run agents -- scripted` does it with agents that are no model. | One lane asks, waits and gets the answer |
 | 5 | `npm run perf -- --times 3` on the reference hardware of each system, as 5.1 says. | Every target is met in the worst of three runs |
 
-`.github/workflows/release.yml` makes a draft of a release from a tag. From version 1.0.0 on it refuses while anything is open.
+`.github/workflows/release.yml` makes a release from a tag. From version 1.0.0 on it refuses while anything is open.
 
 ## 8. Risks and open questions
 

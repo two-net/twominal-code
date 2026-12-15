@@ -56,7 +56,7 @@ Known limits:
 
 - Extensions get VS Code's stable API, version 1.150. Proposed API is not available, so an extension that needs it does not run. **Output › Extension Host** names what an extension asks for.
 - In [safe mode](#starting), TypeScript, JavaScript, JSON, CSS and HTML have only what the Monaco editor knows, without type checks.
-- On Windows and Linux the app is tested with every change, and no person has used it there yet. Input methods, scaled screens and screen readers are what those tests cannot judge.
+- On Windows and Linux the app is tested before each release, and no person has used it there yet. Input methods, scaled screens and screen readers are what those tests cannot judge.
 - Windows PowerShell 5.1 may forbid scripts. The terminal respects that, and then it cannot tell where a command begins and ends.
 - On macOS, the first time a debugger starts a program, the system asks for permission to use the developer tools. Until that is allowed, a C, C++, Rust or Swift session waits at the start.
 
@@ -277,7 +277,7 @@ Installers are written to `src-tauri/target/release/bundle`, for the system the 
 
 A Linux package needs at least the glibc of the system it was built on. Those from GitHub need glibc 2.39 and WebKitGTK 4.1. The installers are not signed yet, so macOS and Windows warn about them.
 
-A tag such as `v1.0.0` opens a draft release on GitHub. [docs/acceptance.md](docs/acceptance.md#how-to-release) says what to finish first.
+A tag such as `v1.0.0` publishes a release on GitHub. [docs/acceptance.md](docs/acceptance.md#how-to-release) says what to finish first.
 
 Icons are generated from [`branding/app-icon.svg`](branding/app-icon.svg). See the [brand guide](branding/README.md).
 

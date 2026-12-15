@@ -144,8 +144,8 @@ A test names its requirements in its title, as `"… (WB-5)"`, or in Rust in a c
 | ACP-2 | M | [session.node.test.ts](../src/agent-host/session.node.test.ts) |
 | ACP-3 | M | [session.node.test.ts](../src/agent-host/session.node.test.ts) |
 | ACP-4 | S | [architecture.node.test.ts](../src/architecture.node.test.ts) |
-| ACP-5 | M | [catalog.test.ts](../src/agent-host/catalog.test.ts) |
-| ACP-6 | M | [catalog.test.ts](../src/agent-host/catalog.test.ts), [mod.rs](../src-tauri/src/platform/agents/mod.rs), [registry.rs](../src-tauri/src/platform/agents/registry.rs) |
+| ACP-5 | M | `npm run agents -- profiles`, [catalog.test.ts](../src/agent-host/catalog.test.ts) |
+| ACP-6 | M | `npm run agents -- profiles`, [catalog.test.ts](../src/agent-host/catalog.test.ts), [mod.rs](../src-tauri/src/platform/agents/mod.rs), [registry.rs](../src-tauri/src/platform/agents/registry.rs) |
 | ACP-7 | M | [catalog.test.ts](../src/agent-host/catalog.test.ts) |
 | ACP-8 | M | [session.node.test.ts](../src/agent-host/session.node.test.ts) |
 | ACP-9 | M | [session.node.test.ts](../src/agent-host/session.node.test.ts), [agent_process.rs](../src-tauri/src/platform/agent_process.rs) |
@@ -166,7 +166,7 @@ A test names its requirements in its title, as `"… (WB-5)"`, or in Rust in a c
 | AP-1 | M | [views.test.ts](../src/workbench/views/views.test.ts) |
 | AP-2 | M | [session.node.test.ts](../src/agent-host/session.node.test.ts) |
 | AP-3 | M | [context.test.tsx](../src/workbench/agents/context.test.tsx) |
-| AP-4 | M | [review.test.tsx](../src/workbench/agents/review/review.test.tsx) |
+| AP-4 | M | `npm run agents -- scripted`, [review.test.tsx](../src/workbench/agents/review/review.test.tsx) |
 | AP-5 | S | [review.test.tsx](../src/workbench/agents/review/review.test.tsx) |
 | AP-6 | S | [follow.test.ts](../src/workbench/agents/follow.test.ts) |
 | AP-7 | S | [session.node.test.ts](../src/agent-host/session.node.test.ts), [worktrees.test.ts](../src/agent-host/worktrees.test.ts) |
@@ -186,7 +186,7 @@ A test names its requirements in its title, as `"… (WB-5)"`, or in Rust in a c
 | HAR-5 | M | [harness.test.tsx](../src/workbench/agents/harness/harness.test.tsx) |
 | HAR-6 | M | [queue.node.test.ts](../src/agent-host/queue.node.test.ts), [agentsView.test.tsx](../src/workbench/agents/agentsView.test.tsx) |
 | HAR-7 | M | [harness.test.tsx](../src/workbench/agents/harness/harness.test.tsx) |
-| HAR-8 | S | [laneMessages.node.test.ts](../src/agent-host/laneMessages.node.test.ts), [harness.test.tsx](../src/workbench/agents/harness/harness.test.tsx) |
+| HAR-8 | S | `npm run agents -- scripted`, `npm run agents -- lanes`, [laneMessages.node.test.ts](../src/agent-host/laneMessages.node.test.ts), [harness.test.tsx](../src/workbench/agents/harness/harness.test.tsx) |
 | HAR-9 | S | [laneWork.node.test.ts](../src/agent-host/laneWork.node.test.ts), [harness.test.tsx](../src/workbench/agents/harness/harness.test.tsx) |
 | HAR-10 | S | [laneWork.node.test.ts](../src/agent-host/laneWork.node.test.ts), [harness.test.tsx](../src/workbench/agents/harness/harness.test.tsx) |
 | HAR-11 | S | [harness.node.test.ts](../src/agent-host/harness.node.test.ts), [harness.test.tsx](../src/workbench/agents/harness/harness.test.tsx) |

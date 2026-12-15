@@ -38,5 +38,10 @@
     "motion": ["ANI-1", "ANI-2", "ANI-3"],
     "again": ["WB-16", "TH-7"]
   },
+  "agents": {
+    "scripted": ["AP-4", "HAR-8"],
+    "profiles": ["ACP-5", "ACP-6"],
+    "lanes": ["HAR-8"]
+  },
   "compat": { "": ["EXT-13"] }
 }

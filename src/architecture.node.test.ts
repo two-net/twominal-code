@@ -185,6 +185,7 @@ describe("one way to change files (ARC-4)", () => {
     "workbench/window/workspaceCommands.ts": "workspace files that are made or replaced",
     "workbench/workspace.ts": "the workspace file of the window",
     "perf/access.ts": "what it measured",
+    "perf/agents.ts": "the file that agents are asked to change, as it is before",
     "perf/crash.ts": "what it measured",
     "perf/measure.ts": "what it measured",
   };

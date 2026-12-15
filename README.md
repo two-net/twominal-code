@@ -632,7 +632,7 @@ cargo test
 
 `npm run compat` tries the 100 extensions that are downloaded most from Open VSX (SRS EXT-13), and writes the result into [docs/compatibility.md](docs/compatibility.md): each is started in a window without a screen, and its languages and views are used. It needs Docker, because these are the programs of many publishers: each runs in a container with no network, an empty home folder and none of your files. `npm run compat -- <id>` tries only those you name, and shows the log. `scripts/compat/extensions.json` has the list with its versions, and `npm run compat -- --list` makes it anew.
 
-GitHub runs these checks with every change, on macOS, Windows and Linux (`.github/workflows/check.yml`). It also builds the installers, which you find with each run, and tries the installed app with the programs below, except for `npm run perf`.
+GitHub runs these checks with every change, on macOS, Windows and Linux (`.github/workflows/check.yml`). It also builds the installers, which you find with each run, and tries the installed app with the programs below, except for `npm run perf` and the agents that need an account.
 
 `npm run perf` measures the app against the targets of SRS 5.1, and says which are met: how long it takes to start, typing, scrolling, animations, four agents at work, a text of 50 MB, and what it uses at rest. It builds the app as it is released, but under another name and with folders of its own, so your settings and the app you use stay as they are. This takes some 15 minutes, in which the window has to stay in front and the computer should be left alone. `npm run perf -- typing` runs only what you name, and `npm run perf -- --docs` writes the result into [docs/performance.md](docs/performance.md).
 
@@ -641,6 +641,8 @@ GitHub runs these checks with every change, on macOS, Windows and Linux (`.githu
 `npm run access` opens each view in the same build of the app, and checks what the keyboard and screen readers need (SRS 5.4): names, roles and contrast, with axe-core; whether Tab and the arrow keys lead everywhere and the focus shows; whether all is in sight at high zoom; and whether every text can be translated. It needs the screen for a few minutes. `npm run access -- keys` runs only the checks you name, and `--view=Search` only looks at one view.
 
 `npm run features` uses the same build as somebody does who tries it out: the parts of the window, the editor, files, terminals, Git, settings and keys, light and dark, fonts and ligatures, and motion. It looks at what is drawn, and at your disk. It needs the screen for a few minutes, too. `npm run features -- git` runs only what you name.
+
+`npm run agents` has Claude, Gemini, GPT and Grok each make one small change in a folder made for it, and two of them send each other a message (SRS §7). **It uses your accounts:** it installs the agents, and you sign in to each when it asks for that. Each has a folder of its own for that, which is deleted at the end. Only Antigravity, which is used for Gemini, takes the sign-in that you have already. `npm run agents -- claude grok` runs only those you name, and `npm run agents -- scripted` does the same with two agents that need no account.
 
 `npm run accept` says what is still open for version 1.0, and `npm run accept -- WB-5` which tests there are for a requirement.
 

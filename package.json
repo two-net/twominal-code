@@ -17,6 +17,7 @@
     "crash": "node scripts/crash/run.mjs",
     "accept": "node scripts/acceptance/run.mjs",
     "access": "node scripts/access/run.mjs",
+    "agents": "node scripts/agents/run.mjs",
     "features": "node scripts/features/run.mjs"
   },
   "dependencies": {

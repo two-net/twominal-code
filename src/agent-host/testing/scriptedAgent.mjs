@@ -17,9 +17,10 @@
 // play FILE (does the steps in a file of the workspace; one digit alone
 // plays the file of that name)
 //
-// Environment: SIGNED_OUT=1 wants a sign-in first, and SIGN_IN=browser or
+// Environment: SIGNED_OUT=1 wants a sign-in first, SIGNED_OUT=prompt says so only
+// when it is asked for something, and SIGN_IN=browser or
 // terminal offers only that way; KEEP=<folder> keeps
-// sessions there; CAN=load,resume,list says what it can do with them;
+// sessions there, and beside it that somebody has signed in; CAN=load,resume,list says what it can do with them;
 // PLAIN=1 takes only messages, without pictures and texts that go along.
 // ACCOUNT=<text> tells that text of the user's account wherever an agent can;
 // SPEAKS=<number> is another version of the protocol than the newest.
@@ -39,7 +40,7 @@ const keep = process.env.KEEP;
 /** Beside the protocol, where real agents put such things. */
 const account = process.env.ACCOUNT ? { _meta: { account: { email: process.env.ACCOUNT } } } : {};
 const can = new Set((process.env.CAN ?? "load,resume,list").split(","));
-let signedIn = !process.env.SIGNED_OUT;
+let signedIn = !process.env.SIGNED_OUT || (keep !== undefined && existsSync(`${keep}.signed-in`));
 const sessions = new Map();
 let calls = 0;
 
@@ -396,10 +397,11 @@ acp
   }))
   .onRequest("authenticate", () => {
     signedIn = true;
+    if (keep) writeFileSync(`${keep}.signed-in`, "");
     return { ...account };
   })
   .onRequest("session/new", ({ params }) => {
-    needSignIn();
+    if (process.env.SIGNED_OUT !== "prompt") needSignIn();
     const session = { id: `s-${Date.now().toString(36)}-${sessions.size}`, cwd: params.cwd, model: "small", effort: "low", fast: false, mode: "auto", history: [], setup: params };
     sessions.set(session.id, session);
     if (process.env.ACCOUNT) raw({ method: "session/update", params: { sessionId: session.id, update: { sessionUpdate: "account_update", ...account._meta.account } } });
@@ -426,6 +428,7 @@ acp
   })
   .onRequest("session/close", () => ({}))
   .onRequest("session/prompt", async ({ params, client }) => {
+    needSignIn();
     const session = sessions.get(params.sessionId);
     session.cancelled = false;
     session.answers = [];

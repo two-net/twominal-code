@@ -61,7 +61,7 @@ Interface roles, with their contrast against the background:
 |---|---|---|
 | `--tc-bg` | `#FFFFFF` | `#121314` |
 | `--tc-fg` (body text) | `#202020`, 16.3:1 | `#BFBFBF`, 10.1:1 |
-| `--tc-fg-muted` | `#5D5D5D`, 6.6:1 | `#A9A9A9`, 7.9:1 |
+| `--tc-fg-muted` | `#5D5D5D`, 6.6:1 | `#AAAAAA`, 8.0:1 |
 | `--tc-accent` | `#2C8500`, 4.7:1 | `#72CE53`, 9.5:1 |
 | `--tc-surface` (code, chips) | `#ECECEC` | `#242526` |
 

@@ -13,8 +13,8 @@ function rgba(hex: string): Rgba {
   return [part(1), part(3), part(5), hex.length === 9 ? part(7) / 255 : 1];
 }
 
-/** `top` drawn on the opaque `bottom`. */
-const over = (top: Rgba, bottom: Rgba): Rgba => [0, 1, 2].map((i) => top[i] * top[3] + bottom[i] * (1 - top[3])).concat(1) as Rgba;
+/** `top` drawn on the opaque `bottom`, in whole steps as the screen and axe draw it: 4.517:1 in fractions can be 4.495:1 there. */
+const over = (top: Rgba, bottom: Rgba): Rgba => [0, 1, 2].map((i) => Math.round(top[i] * top[3] + bottom[i] * (1 - top[3]))).concat(1) as Rgba;
 
 /** WCAG 2's relative luminance. */
 function luminance([r, g, b]: Rgba): number {
@@ -68,7 +68,7 @@ for (const [theme, base] of [
         for (const background of ["--wb-editor-bg", "--wb-sidebar-bg", "--wb-panel-bg", "--wb-widget-bg"]) expectReadable(text, background);
       }
       for (const background of [["--wb-widget-bg"], ["--wb-widget-bg", "--wb-list-active"]]) expectReadable("--wb-highlight", ...background);
-      const git = ["added", "modified", "deleted", "renamed", "untracked", "stageModified", "stageDeleted", "conflicting"].map((s) => `--wb-git-${s}`);
+      const git = ["added", "modified", "deleted", "renamed", "untracked", "ignored", "stageModified", "stageDeleted", "conflicting"].map((s) => `--wb-git-${s}`);
       const debug = ["name", "string", "number", "boolean"].map((s) => `--wb-debug-${s}`);
       for (const text of [...git, ...debug]) {
         for (const selection of [[], ["--wb-list-inactive"], ["--wb-list-active"]]) expectReadable(text, "--wb-sidebar-bg", ...selection);

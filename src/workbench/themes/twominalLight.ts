@@ -126,7 +126,7 @@ export const twominalLight: ColorTheme = {
     "gitDecoration.deletedResourceForeground": "#ad0707",
     "gitDecoration.renamedResourceForeground": "#006d00",
     "gitDecoration.untrackedResourceForeground": "#476700",
-    "gitDecoration.ignoredResourceForeground": "#8e8e90",
+    "gitDecoration.ignoredResourceForeground": "#5d5d5f",
     "gitDecoration.stageModifiedResourceForeground": "#586300",
     "gitDecoration.stageDeletedResourceForeground": "#ad0707",
     "gitDecoration.conflictingResourceForeground": "#ad0707",

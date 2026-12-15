@@ -12,7 +12,7 @@ import type { ColorTheme } from "./colorTheme";
 import { syntaxColors } from "./syntax";
 
 const FG = "#bfbfbf";
-const MUTED = "#a9a9a9";
+const MUTED = "#aaaaaa";
 const EDITOR = "#121314";
 const CHROME = "#191a1b";
 const WIDGET = "#202122";
@@ -127,7 +127,7 @@ export const twominalDark: ColorTheme = {
     "gitDecoration.deletedResourceForeground": "#f48771",
     "gitDecoration.renamedResourceForeground": "#73c991",
     "gitDecoration.untrackedResourceForeground": "#73c991",
-    "gitDecoration.ignoredResourceForeground": "#8c8c8c",
+    "gitDecoration.ignoredResourceForeground": "#a2a2a2",
     "gitDecoration.stageModifiedResourceForeground": "#e5ba7d",
     "gitDecoration.stageDeletedResourceForeground": "#f48771",
     "gitDecoration.conflictingResourceForeground": "#f48771",
@@ -141,10 +141,10 @@ export const twominalDark: ColorTheme = {
     "debugIcon.startForeground": "#89d185",
     "debugIcon.stepOverForeground": "#75beff",
     "debugIcon.stopForeground": "#f48771",
-    "debugTokenExpression.name": "#cc8cc6",
-    "debugTokenExpression.string": "#d09379",
+    "debugTokenExpression.name": "#cd8dc7",
+    "debugTokenExpression.string": "#d1947a",
     "debugTokenExpression.number": "#b5cea8",
-    "debugTokenExpression.boolean": "#61a7e2",
+    "debugTokenExpression.boolean": "#62a8e3",
   },
   semanticHighlighting: true,
   tokenColors: syntaxColors({

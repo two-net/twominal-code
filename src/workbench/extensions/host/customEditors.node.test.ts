@@ -119,7 +119,7 @@ beforeEach(async () => {
   await vi.waitFor(() => ext("kept.refuse = false; seen.length = 0;"), settled);
 });
 
-describe("an editor for a text", () => {
+describe("an editor for a text (EXT-9)", () => {
   it("opens the file, and edits the text that text editors have as well", async () => {
     await editors.openFile(at("one.box"));
     await shows("one.box");

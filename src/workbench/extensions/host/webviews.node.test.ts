@@ -105,7 +105,7 @@ beforeEach(async () => {
   await ext("kept.panel = undefined; seen.length = 0;");
 });
 
-describe("a page in an editor", () => {
+describe("a page in an editor (EXT-9)", () => {
   it("is served with what the extension allows", async () => {
     await panel(`{ enableScripts: true, localResourceRoots: [vscode.Uri.file(folder)] }`.replace("folder", "args.folder"), "<!DOCTYPE html><p>one</p>");
     const { served, frame, token } = await page("<p>one</p>");

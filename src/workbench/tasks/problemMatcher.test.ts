@@ -29,7 +29,7 @@ async function run(matcher: ProblemMatcher, lines: string[], s = sink()) {
   return s;
 }
 
-describe("problem matchers", () => {
+describe("problem matchers (WB-14)", () => {
   it("$tsc reads tsc's two formats, relative to the cwd", async () => {
     const s = await run(withPrefix(NAMED_MATCHERS.tsc!, "/w/app"), [
       "src/a.ts(3,7): error TS2322: Type 'string' is not assignable to type 'number'.",

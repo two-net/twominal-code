@@ -673,6 +673,7 @@ mod tests {
         assert_eq!(spans(&dash, "a -x b-xc"), vec![(0, 2, 0, 4)]);
     }
 
+    // WB-7
     #[test]
     fn regex_lines_and_anchors() {
         let text = "let a = 1;\r\nlet bb = 22;\n";
@@ -797,6 +798,7 @@ mod tests {
         (files, summary)
     }
 
+    // WB-7
     #[test]
     fn honours_ignore_files_excludes_and_includes() {
         let dir = folder();

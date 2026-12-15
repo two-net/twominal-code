@@ -1,0 +1,42 @@
+{
+  "perf": {
+    "start": ["PERF-1"],
+    "start-extensions": ["PERF-1"],
+    "typing": ["PERF-2"],
+    "scrolling": ["PERF-3"],
+    "animations": ["PERF-3"],
+    "idle": ["PERF-4"],
+    "lanes": ["PERF-5"],
+    "large": ["PERF-6"]
+  },
+  "crash": {
+    "day": ["PORT-1"],
+    "typing": ["REL-1"],
+    "saving": ["REL-1"],
+    "windows": ["REL-1"],
+    "host": ["REL-2"],
+    "agent": ["REL-2"],
+    "page": ["REL-2"],
+    "offline": ["REL-3"]
+  },
+  "access": {
+    "keys": ["ACC-1"],
+    "dark": ["ACC-3"],
+    "light": ["ACC-3"],
+    "zoom": ["ACC-4"],
+    "texts": ["ACC-5"]
+  },
+  "features": {
+    "parts": ["WB-1"],
+    "editor": ["WB-4"],
+    "files": ["WB-2", "WB-5", "WB-6"],
+    "terminal": ["WB-8"],
+    "git": ["WB-9"],
+    "settings": ["WB-10", "WB-11", "WB-12"],
+    "looks": ["TH-4"],
+    "fonts": ["FNT-1", "FNT-2", "FNT-3", "FNT-4"],
+    "motion": ["ANI-1", "ANI-2", "ANI-3"],
+    "again": ["WB-16", "TH-7"]
+  },
+  "compat": { "": ["EXT-13"] }
+}

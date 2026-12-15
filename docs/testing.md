@@ -19,6 +19,8 @@ On Linux without a screen, `scripts/on-a-screen.sh npm run crash` gives the app 
 
 `npm run features` (`scripts/features/run.mjs`, `src/perf/features.ts`) tries in the same build what a simulated window cannot show: sizes, places, colours and fonts as they are drawn, folders and Git as they are on the disk, terminals, and motion. The page uses commands, keys and the mouse, and looks at what is drawn. The script looks at the disk and at Git afterwards.
 
+**Every M requirement has a test** (SRS §7). A test names what it is for at the end of its title, as `"… (WB-5)"`, or in Rust in a comment right above `#[test]`. `scripts/acceptance/runs.json` says it for the programs above. `npm run accept -- WB-5` lists them, and `src/acceptance.node.test.ts` fails if a requirement has none or if [acceptance.md](acceptance.md) is out of date. Then run `npm run accept -- --docs`.
+
 ## Speed
 
 The targets are in SRS 5.1, and `npm run perf` measures them (see [Tests](#tests)). The last results are in [performance.md](performance.md). What keeps the window quick:

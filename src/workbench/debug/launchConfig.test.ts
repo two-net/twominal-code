@@ -3,7 +3,7 @@ import { configProblem, forPlatform, parseLaunchFile, taskName, visibleAndSorted
 
 const source = { folder: { path: "/w/app", name: "app" }, inWorkspaceFile: false };
 
-describe("launch.json", () => {
+describe("launch.json (WB-12)", () => {
   it("reads configurations, compounds and inputs", () => {
     const file = parseLaunchFile(
       {

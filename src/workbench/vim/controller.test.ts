@@ -124,7 +124,7 @@ afterEach(async () => {
 });
 
 describe("modes", () => {
-  it("edits, and shows the mode in the status bar, the cursor and a context key", async () => {
+  it("edits, and shows the mode in the status bar, the cursor and a context key (VIM-2, VIM-7)", async () => {
     await open("/a.txt", "one two\nthree");
     expect(status("status.vim.mode")).toBe("NORMAL");
     expect(editor().getRawOptions().cursorStyle).toBe("block");
@@ -143,7 +143,7 @@ describe("modes", () => {
     press("q");
   });
 
-  it("is off when it is turned off, with the file open, and on again", async () => {
+  it("is off when it is turned off, with the file open, and on again (VIM-1)", async () => {
     await open("/a.txt", "one");
     press("x");
     expect(text()).toBe("ne");
@@ -154,6 +154,13 @@ describe("modes", () => {
     await settings({});
     press("x");
     expect(text()).toBe("xe");
+    // The command writes the setting.
+    await commandService().executeCommand("twominal.vim.toggle");
+    await settled();
+    expect([controllerOf(editor()), JSON.parse(disk.get("/user/settings.json")!)["twominal.vim.enabled"] ?? false]).toEqual([undefined, false]);
+    await commandService().executeCommand("twominal.vim.toggle");
+    await settled();
+    expect(controller().mode).toBe("normal");
   });
 
   it("goes back to Normal mode with another tab, and repeats the last change there", async () => {
@@ -249,8 +256,77 @@ describe("text that does not come as keys", () => {
   });
 });
 
+describe("what extensions offer", () => {
+  it("has keys as in Vim, in Normal and Visual mode (VIM-8)", async () => {
+    await open("/a.txt", "one two\none");
+    const ran: string[] = [];
+    const { executeCommand } = commandService();
+    const listening = vi.spyOn(commandService(), "executeCommand").mockImplementation((id, ...args) => (/^editor\.action\./.test(id) && ran.push(id), executeCommand.call(commandService(), id, ...args)));
+    const pressed = async (keys: string) => {
+      ran.length = 0;
+      press(keys);
+      await settled();
+      return ran.slice();
+    };
+    try {
+      for (const [keys, command] of [
+        ["gd", "editor.action.revealDefinition"],
+        ["gD", "editor.action.revealDeclaration"],
+        ["K", "editor.action.showHover"],
+        ["gra", "editor.action.quickFix"],
+        ["grn", "editor.action.rename"],
+        ["grr", "editor.action.goToReferences"],
+        ["gri", "editor.action.goToImplementation"],
+      ]) expect(await pressed(keys!), keys).toEqual([command]);
+      expect([text(), controller().mode]).toEqual(["one two\none", "normal"]);
+      expect(await pressed("vgra")).toEqual(["editor.action.quickFix"]);
+    } finally {
+      listening.mockRestore();
+      press("<Esc>");
+    }
+  });
+
+  it("completes in Insert mode, with what a language's provider knows (VIM-8)", async () => {
+    await open("/a.txt", "");
+    const provided = monaco.languages.registerCompletionItemProvider("*", {
+      provideCompletionItems: (model, at) => {
+        const { startColumn, endColumn } = model.getWordUntilPosition(at);
+        const range = new monaco.Range(at.lineNumber, startColumn, at.lineNumber, endColumn);
+        return { suggestions: ["another", "answer"].map((label) => ({ label, insertText: label, kind: monaco.languages.CompletionItemKind.Text, range })) };
+      },
+    });
+    const shown = () => (contextOf(editor()) as unknown as { getContextKeyValue(key: string): unknown }).getContextKeyValue("suggestWidgetVisible");
+    try {
+      press("ian<C-n>");
+      await vi.waitFor(() => expect(shown()).toBe(true), { timeout: 5000 });
+      press("<C-n>");
+      await settled();
+      press("<C-y>");
+      await settled();
+      expect([text(), controller().mode]).toEqual(["answer", "insert"]);
+    } finally {
+      provided.dispose();
+      press("<Esc>");
+    }
+  });
+
+  it("is what a language's provider says: gd goes there, and Vim goes on from it (VIM-8)", async () => {
+    await open("/a.txt", "use it\n\nthe place");
+    const uri = editor().getModel()!.uri;
+    const provided = monaco.languages.registerDefinitionProvider("*", { provideDefinition: () => ({ uri, range: new monaco.Range(3, 5, 3, 10) }) });
+    try {
+      press("gd");
+      await vi.waitFor(() => expect(cursor()).toEqual([3, 5]));
+      press("cwend<Esc>");
+      expect([text(), controller().mode]).toEqual(["use it\n\nthe end", "normal"]);
+    } finally {
+      provided.dispose();
+    }
+  });
+});
+
 describe("the clipboard", () => {
-  it("is the registers + and *, and keys typed while it answers wait", async () => {
+  it("is the registers + and *, and keys typed while it answers wait (VIM-5)", async () => {
     await open("/a.txt", "one\ntwo");
     press('"+yyj"+pIx<Esc>');
     await settled();
@@ -282,7 +358,7 @@ describe("the clipboard", () => {
 });
 
 describe("mappings", () => {
-  it("run commands and keys, in each mode", async () => {
+  it("run commands and keys, in each mode (VIM-9)", async () => {
     const run = vi.fn();
     registerCommand({ id: "test.run", title: "Run", run });
     await settings({
@@ -359,7 +435,7 @@ describe("the command line", () => {
     press("<Esc>");
   });
 
-  it("saves, and closes only what is saved", async () => {
+  it("saves, and closes only what is saved (VIM-6)", async () => {
     await open("/a.txt", "one");
     await open("/b.txt", "two");
     press("x");
@@ -384,7 +460,7 @@ describe("the command line", () => {
     expect([disk.get("/home/c.txt"), inputFile(editors.activeInput!)?.path]).toEqual(["one", "/work/a.txt"]);
   });
 
-  it("opens, goes back to what is saved, and moves between tabs", async () => {
+  it("opens, goes back to what is saved, and moves between tabs (VIM-6)", async () => {
     await open("/work/a.txt", "one");
     disk.set("/work/b.txt", "two");
     await ex("e b.txt");
@@ -402,7 +478,7 @@ describe("the command line", () => {
     expect(text()).toBe("one");
   });
 
-  it("splits and closes groups", async () => {
+  it("splits and closes groups (VIM-6)", async () => {
     // A new group has the keyboard once it is drawn, which takes as long as it takes.
     const focused = () => vi.waitFor(() => expect(editor().hasTextFocus()).toBe(true), { timeout: 5000 });
     await open("/work/a.txt", "one");

@@ -523,6 +523,7 @@ mod tests {
         assert!(damaged.with_extension("bad").exists());
     }
 
+    // WB-16
     #[test]
     fn backups_lead_to_their_windows() {
         let dir = tempfile::tempdir().unwrap();

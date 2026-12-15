@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { collectServers, describeServer, parseServers, type ToolServerHost } from "./toolServers";
-import { countChanges, diffLines, fileOfLink, revealHidden, splitCommandLine } from "./agentText";
+import { countChanges, diffLines, fileOfLink, revealHidden, splitCommandLine, STATUS } from "./agentText";
 
-describe("tool servers", () => {
+describe("tool servers (ACP-15)", () => {
   const user = `{ // mine
     "servers": { "db": { "command": "db-server", "args": ["--port", 1], "env": { "KEY": "\${input:key}" } }, "web": { "url": "https://example.com/mcp", "headers": { "Authorization": "x" } } },
     "inputs": [{ "id": "key", "type": "promptString", "password": true }],
@@ -62,6 +62,14 @@ describe("tool servers", () => {
       return undefined;
     };
     expect(await collect(value)).toEqual({ servers: [], skipped: [expect.stringContaining("not given"), expect.stringContaining("no such variable")] });
+  });
+});
+
+describe("the states of an agent", () => {
+  it("each have a sign and a name of their own, not only a colour (ANI-3)", () => {
+    const all = Object.values(STATUS);
+    expect(new Set(all.map(({ icon }) => icon)).size).toBe(all.length);
+    expect(new Set(all.map(({ label }) => label)).size).toBe(all.length);
   });
 });
 

@@ -32,7 +32,7 @@ afterEach(() => {
   root.remove();
 });
 
-it("changed lines have stripes and new ones do not, unless the user wants it otherwise", () => {
+it("changed lines have stripes and new ones do not, unless the user wants it otherwise (ACC-2)", () => {
   const classOf = (kind: "added" | "modified" | "deleted") => decoration({ kind, startLine: 2, endLine: 3 } as Parameters<typeof decoration>[0], "all").options.linesDecorationsClassName;
   expect([classOf("added"), classOf("modified")]).toEqual(["dirty-diff-glyph dirty-diff-added", "dirty-diff-glyph dirty-diff-modified dirty-diff-pattern"]);
   registerSettings([{ key: "scm.diffDecorationsGutterPattern", type: "object", default: { added: true, modified: false }, description: "", category: "Test" }]);
@@ -40,11 +40,11 @@ it("changed lines have stripes and new ones do not, unless the user wants it oth
   expect([classOf("added"), classOf("modified")]).toEqual(["dirty-diff-glyph dirty-diff-added dirty-diff-pattern", "dirty-diff-glyph dirty-diff-modified"]);
 });
 
-it("a breakpoint that is off is cut through, as its sign is the same", () => {
+it("a breakpoint that is off is cut through, as its sign is the same (ACC-2)", () => {
   expect(/([^}]*debug-disabled[^}]*)\{[^}]*mask-image/.exec(styles)?.[1]).toContain(".debug-glyph");
 });
 
-it("a warning in the status bar has a sign, unless it has one of its own", () => {
+it("a warning in the status bar has a sign, unless it has one of its own (ACC-2)", () => {
   setStatusbarItem({ id: "bare", text: "Out of date", alignment: "left", priority: 1, kind: "warning" });
   setStatusbarItem({ id: "own", text: "$(flame) Hot", alignment: "left", priority: 0, kind: "error" });
   draw(<StatusBar />);
@@ -54,7 +54,7 @@ it("a warning in the status bar has a sign, unless it has one of its own", () =>
   removeStatusbarItem("own");
 });
 
-it("what a program prints as an error says so in the Debug Console", () => {
+it("what a program prints as an error says so in the Debug Console (ACC-2)", () => {
   repl.output(undefined, { category: "stdout", output: "fine\n" });
   repl.output(undefined, { category: "stderr", output: "bad\n" });
   draw(<ReplView />);

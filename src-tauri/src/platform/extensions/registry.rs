@@ -480,6 +480,7 @@ mod tests {
         }
     }
 
+    // EXT-3
     #[test]
     fn microsofts_marketplace_is_refused() {
         for bad in [

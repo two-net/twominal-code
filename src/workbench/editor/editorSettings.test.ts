@@ -11,7 +11,7 @@ describe("editor settings", () => {
     expect(settingSchema("editor.autoIndent")?.default).toBe("full");
   });
 
-  it("shows ligatures, in the font that comes with the app", () => {
+  it("shows ligatures, in the font that comes with the app (FNT-3, FNT-5)", () => {
     registerEditorSettings();
     expect(settingSchema("editor.fontLigatures")?.default).toBe(true);
     expect(settingSchema("editor.fontFamily")?.default).toMatch(/^'Cascadia Code', .*monospace$/);

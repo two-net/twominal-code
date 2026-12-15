@@ -367,6 +367,7 @@ mod tests {
         paths.iter().map(|p| p.to_string()).collect()
     }
 
+    // WB-6
     #[test]
     fn file_names_outrank_folders() {
         let list = files(&["main/other.ts", "src/main.ts", "docs/domain.md"]);

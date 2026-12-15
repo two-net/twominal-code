@@ -366,6 +366,27 @@ mod tests {
         );
     }
 
+    // ACP-9
+    #[test]
+    fn an_agent_is_a_process_in_the_project_folder() {
+        let project = tempfile::tempdir().unwrap();
+        let mut launch = shell("pwd -P; echo $$");
+        launch.cwd = project.path().to_path_buf();
+        let (started, events) = run(&launch);
+        let said: Vec<_> = until_exit(&events)
+            .into_iter()
+            .filter_map(|event| match event {
+                AgentEvent::Message { body } => Some(body),
+                _ => None,
+            })
+            .collect();
+        let folder = project.path().canonicalize().unwrap();
+        assert_eq!(said[0], folder.to_string_lossy());
+        assert_ne!(said[1], std::process::id().to_string());
+        drop(started);
+    }
+
+    // ACP-9
     #[test]
     fn a_crash_reports_its_signal() {
         let (_started, events) = run(&shell("kill -SEGV $$"));

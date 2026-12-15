@@ -1042,6 +1042,7 @@ mod tests {
         .collect()
     }
 
+    // WB-16
     #[test]
     fn restore_modes_choose_windows() {
         assert_eq!(restored("all", false, &[], &[]), ["a", "b"]);

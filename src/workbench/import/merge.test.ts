@@ -10,7 +10,7 @@ const THEIR_SETTINGS = `{
 	"[python]": { "editor.tabSize": 4, "editor.formatOnSave": true },
 }`;
 
-describe("mergeObjectFile", () => {
+describe("mergeObjectFile (WB-15)", () => {
   it("copies theirs whole into an empty or missing file", () => {
     for (const ours of [undefined, "", "{}", "{\n}\n"]) {
       const result = mergeObjectFile(ours, THEIR_SETTINGS, "settings.json");
@@ -54,7 +54,7 @@ describe("mergeObjectFile", () => {
   });
 });
 
-describe("mergeKeybindingsFile", () => {
+describe("mergeKeybindingsFile (WB-15)", () => {
   const theirs = `// Place your key bindings in this file to override the defaults
 [
 	{ "key": "cmd+k cmd+t", "command": "workbench.action.selectTheme" },

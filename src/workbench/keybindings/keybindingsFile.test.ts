@@ -36,7 +36,7 @@ describe("keybindings.json", () => {
     expect(normalizeKey("ctrl++")).toBe("ctrl++");
   });
 
-  it("changes a default binding with an addition and a removal", () => {
+  it("changes a default binding with an addition and a removal (WB-11)", () => {
     const text = defineKeybinding("", { command: "x.run", key: "cmd+r", when: "editorFocus", isDefault: true }, "cmd+e");
     expect(text.startsWith("// Place your key bindings")).toBe(true);
     expect(list(text)).toEqual([

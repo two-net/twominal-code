@@ -112,6 +112,8 @@ These fill gaps in the request. Each can change without restructuring the docume
 
 ## 3. Functional requirements
 
+Which test is for which requirement is in [docs/acceptance.md](docs/acceptance.md).
+
 ### 3.1 Product identity
 
 | ID | Requirement | P |
@@ -485,6 +487,18 @@ Version 1.0 is accepted when all of the following hold on every platform in A1:
 3. Each of the four agent profiles completes this scenario: install from the registry, sign in, send a prompt, approve an edit, review it and accept it.
 4. Two lanes of different agents run at once in the Harness and exchange one message (HAR-8), if HAR-8 is in the release.
 5. The performance targets in 5.1 are met on the reference hardware.
+
+How each is checked. A result counts only for the version it was made with. [docs/acceptance.md](docs/acceptance.md) has the matrix, and says what is open.
+
+| | How | Passes if |
+|---|---|---|
+| 1 | `npm test` reads the requirements in this document, and which tests, checks and runs name them (`scripts/acceptance/matrix.mjs`). With every change all of them run on each system, but for the runs in 2 to 5. | No **M** requirement is without a test, and all pass |
+| 2 | `npm run compat`, as EXT-13 says. It runs in containers, so once for all systems. | 95 of 100 extensions pass |
+| 3 | `npm run agents` on each system, with the real agents. A person signs in. The app allows only the edit that it asked for. | Each agent has done every step |
+| 4 | The same run, with lanes of two of these agents. With every change, `npm run agents -- scripted` does it with agents that are no model. | One lane asks, waits and gets the answer |
+| 5 | `npm run perf -- --times 3` on the reference hardware of each system, as 5.1 says. | Every target is met in the worst of three runs |
+
+`.github/workflows/release.yml` makes a draft of a release from a tag. From version 1.0.0 on it refuses while anything is open.
 
 ## 8. Risks and open questions
 

@@ -143,6 +143,26 @@ describe("the Harness", () => {
     expect(document.activeElement).toBe(box());
   });
 
+  it("shows lanes of different agents side by side, each with its state and what was said (HAR-1)", async () => {
+    const [one, two, three] = await open("claude", "gpt", "claude");
+    const name = (thread: Session) => agentHost().harness.laneOf(thread)!.name;
+    act(() => {
+      say(one, "Look at the parser");
+      say(two, "Look at the tests");
+      phase(one, "busy");
+      phase(three, "error");
+    });
+    await settled();
+    expect(lanes()).toEqual([`${name(one)}, Working`, `${name(two)}, Waiting for you`, `${name(three)}, Stopped by a problem`]);
+    expect($(".harness-lane").map((lane) => $(".agent-user", lane).map((entry) => entry.textContent))).toEqual([[expect.stringContaining("Look at the parser")], [expect.stringContaining("Look at the tests")], []]);
+    // Live: what changes is seen where it belongs, and only there.
+    act(() => {
+      phase(one, "idle");
+      phase(two, "permission");
+    });
+    expect($(".harness-lane .agent-status").map((icon) => /agent-status-(\w+)/.exec(icon.className)![1])).toEqual(["idle", "permission", "error"]);
+  });
+
   it("says once that there is no network, empty or with lanes, and still writes to them (REL-3)", async () => {
     const note = () => $(".agent-offline").map((one) => one.textContent);
     const look = async () => (dispatchEvent(new Event("focus")), await settled());

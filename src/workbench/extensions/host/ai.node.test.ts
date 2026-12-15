@@ -185,7 +185,7 @@ async function say(thread: AgentSession, ...parts: (string | { type: "link" | "r
   return thread.pending.value[0];
 }
 
-describe("language models", () => {
+describe("language models (EXT-15)", () => {
   it("are the agents that can be made to ask, and those of extensions", async () => {
     await vi.waitFor(async () => expect(await ext("return (await vscode.lm.selectChatModels()).map(({ vendor, id, family, name }) => [vendor, id, family, name])")).toEqual([["twominal", "scripted", "scripted", "Scripted"], ["toys", "echo", "echo", "Echo"]]), settled);
     expect(await ext("return (await vscode.lm.selectChatModels({ vendor: 'copilot' })).length")).toBe(0);
@@ -391,7 +391,7 @@ describe("what a tool edits for an agent (ARC-4)", () => {
   });
 });
 
-describe("chat participants", () => {
+describe("chat participants (EXT-15)", () => {
   const open = () => agentHost().create(agentOfParticipant("toy.guide"), folder);
 
   it("answer in a thread of their own", async () => {

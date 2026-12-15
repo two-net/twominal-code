@@ -21,6 +21,8 @@
 // terminal offers only that way; KEEP=<folder> keeps
 // sessions there; CAN=load,resume,list says what it can do with them;
 // PLAIN=1 takes only messages, without pictures and texts that go along.
+// ACCOUNT=<text> tells that text of the user's account wherever an agent can;
+// SPEAKS=<number> is another version of the protocol than the newest.
 // EACH=<steps> does these after the steps of every prompt, \n between them.
 // STEER=1 takes the steps of a message into the turn that runs, as Claude and
 // Codex do; STEER=miss says it can and never does; STEER=silent does not answer.
@@ -34,6 +36,8 @@ import { createInterface } from "node:readline";
 import { Readable, Writable } from "node:stream";
 
 const keep = process.env.KEEP;
+/** Beside the protocol, where real agents put such things. */
+const account = process.env.ACCOUNT ? { _meta: { account: { email: process.env.ACCOUNT } } } : {};
 const can = new Set((process.env.CAN ?? "load,resume,list").split(","));
 let signedIn = !process.env.SIGNED_OUT;
 const sessions = new Map();
@@ -376,7 +380,7 @@ const needSignIn = () => {
 acp
   .agent({ name: "scripted" })
   .onRequest("initialize", () => ({
-    protocolVersion: acp.PROTOCOL_VERSION,
+    protocolVersion: Number(process.env.SPEAKS ?? acp.PROTOCOL_VERSION),
     agentInfo: { name: "scripted", version: "1.0.0" },
     agentCapabilities: {
       loadSession: can.has("load"),
@@ -392,13 +396,14 @@ acp
   }))
   .onRequest("authenticate", () => {
     signedIn = true;
-    return {};
+    return { ...account };
   })
   .onRequest("session/new", ({ params }) => {
     needSignIn();
     const session = { id: `s-${Date.now().toString(36)}-${sessions.size}`, cwd: params.cwd, model: "small", effort: "low", fast: false, mode: "auto", history: [], setup: params };
     sessions.set(session.id, session);
-    return { sessionId: session.id, configOptions: options(session) };
+    if (process.env.ACCOUNT) raw({ method: "session/update", params: { sessionId: session.id, update: { sessionUpdate: "account_update", ...account._meta.account } } });
+    return { sessionId: session.id, configOptions: options(session), ...account };
   })
   .onRequest("session/load", async ({ params, client }) => {
     const session = Object.assign(open(params.sessionId), { setup: params });

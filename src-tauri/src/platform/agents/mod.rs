@@ -322,6 +322,7 @@ mod tests {
         folder
     }
 
+    // ACP-6
     #[test]
     fn the_manifest_says_what_is_installed_and_how_it_starts() {
         let dir = tempfile::tempdir().unwrap();
@@ -353,6 +354,7 @@ mod tests {
         );
     }
 
+    // ACP-6
     #[test]
     fn old_versions_go_once_nothing_runs_from_them() {
         let dir = tempfile::tempdir().unwrap();

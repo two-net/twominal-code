@@ -45,4 +45,4 @@ A component may use those that its arrows lead to, directly or through others, a
 
 `src/architecture.node.test.ts` checks this page and the code. If the architecture has to change, change the diagram in SRS.md first, and then this page.
 
-[testing.md](testing.md) says how everything is tested and kept fast, [performance.md](performance.md) has the last results, and [compatibility.md](compatibility.md) says which extensions work.
+[testing.md](testing.md) says how everything is tested and kept fast, [performance.md](performance.md) has the last results, [compatibility.md](compatibility.md) says which extensions work, and [acceptance.md](acceptance.md) what is open for 1.0.

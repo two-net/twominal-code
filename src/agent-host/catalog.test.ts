@@ -33,7 +33,7 @@ describe("the catalog", () => {
 
   const ids = () => catalog.entries.value.map((e) => e.id);
 
-  it("has the four profiles before the registry was ever read", async () => {
+  it("has the four profiles before the registry was ever read (ACP-5, ACP-6)", async () => {
     expect(ipc.agentsRegistry).not.toHaveBeenCalled();
     expect(catalog.entries.value.filter((e) => e.profile).map((e) => `${e.profile!.name} ${e.id} ${e.ready}`)).toEqual(["Claude claude-acp true", "GPT codex-acp true", "Grok grok-build true", "Gemini antigravity-acp false"]);
     await catalog.loadRegistry();
@@ -42,14 +42,14 @@ describe("the catalog", () => {
     expect(ids()).not.toContain("antigravity-acp");
   });
 
-  it("knows of updates", async () => {
+  it("knows of updates (ACP-6)", async () => {
     await catalog.loadRegistry();
     expect(catalog.entry("claude-acp")).toMatchObject({ update: "2", ready: true });
     expect(catalog.entry("codex-acp")?.update).toBeUndefined();
     expect(catalog.entry("extra")).toMatchObject({ ready: false });
   });
 
-  it("takes the user's agents and changes to others from the settings", async () => {
+  it("takes the user's agents and changes to others from the settings (ACP-7)", async () => {
     catalog.resolve = async (value) => value.replace("${env:KEY}", "k");
     catalog.setSettings({
       mine: { name: "Mine", command: "/bin/mine", args: ["--acp", 1], env: { KEY: "${env:KEY}", N: 2 }, askMode: "ask" },
@@ -63,7 +63,7 @@ describe("the catalog", () => {
     expect(await catalog.launchPlan("codex-acp")).toEqual({ command: "/usr/bin/node", args: ["/a/codex.js", "-v"], env: { A: "1" }, askModes: ["read-only"], asks: false });
   });
 
-  it("makes each profile's agent ask", async () => {
+  it("makes each profile's agent ask (ACP-5)", async () => {
     expect((await catalog.launchPlan("claude-acp")).askModes[0]).toBe("default");
     expect(await catalog.launchPlan("grok-build")).toMatchObject({ args: ["--permission-mode", "default", "agent", "stdio"], env: { X: "1", GROK_AUTO_PERMISSION_MODE: "0" }, asks: true });
     ipc.agentsInstalled.mockResolvedValue([installed("antigravity-acp", "1", { command: "/a/antigravity", args: ["acp"], env: {} })]);
@@ -107,7 +107,7 @@ describe("the catalog", () => {
     }
   });
 
-  it("says what to install", async () => {
+  it("says what to install (ACP-10)", async () => {
     await expect(catalog.launchPlan("gemini")).rejects.toMatchObject({ problem: { kind: "install", advice: "Install it on the Agents page." } });
     await expect(catalog.launchPlan("gone")).rejects.toMatchObject({ problem: { kind: "install" } });
     await expect(catalog.launchPlan("script")).rejects.toMatchObject({ problem: { kind: "node" } });

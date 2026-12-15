@@ -18,7 +18,7 @@ const TEXT = `{
 	"tasks": { "version": "2.0.0", "tasks": [] }
 }`;
 
-describe("workspace files", () => {
+describe("workspace files (WB-3)", () => {
   it("knows its extension", () => {
     expect(isWorkspaceFile("/a/x.code-workspace")).toBe(true);
     expect(isWorkspaceFile("/a/x.json")).toBe(false);

@@ -3,6 +3,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { motionLevel } from "../../base/motion";
 import workbenchCss from "../workbench.css?raw";
 
+/** All that the app has, also for its pages in frames. */
+const sheets = import.meta.glob<string>("../../**/*.css", { query: "?raw", import: "default", eager: true });
+
 const files = new Map<string, string>();
 vi.mock("../../platform/ipc", () => ({
   readTextFile: async (path: string) => files.get(path) ?? null,
@@ -118,5 +121,21 @@ describe("the style sheet", () => {
       const name = selector.match(/\.[\w-]+/)![0];
       expect(still.some((rule) => rule.selector.includes(name)), selector).toBe(true);
     }
+  });
+
+  it("has nothing that flashes more than three times a second (ANI-7)", () => {
+    expect(Object.keys(sheets).length).toBeGreaterThan(3);
+    const all = Object.values(sheets).join("\n").replace(/\/\*[\s\S]*?\*\//g, "");
+    /** How often something gets brighter in one round: at most at every second step. */
+    const flashes = new Map([...all.matchAll(/@keyframes ([\w-]+) \{((?:[^{}]*\{[^{}]*\})*)/g)].map(([, name, steps]) => [name, Math.ceil(steps.split("{").length / 2)]));
+    const repeated = rules(all).flatMap(({ selector, body }) => declared(body, "animation").filter((value) => /infinite/.test(value)).map((value) => ({ selector, value })));
+    expect(repeated.length).toBeGreaterThan(4);
+    for (const { selector, value } of repeated) {
+      const name = [...flashes.keys()].find((one) => value.split(/\s+/).includes(one));
+      expect(name, selector).toBeDefined();
+      expect(flashes.get(name!)! / seconds(value)[0], selector).toBeLessThanOrEqual(3);
+    }
+    // Nothing else repeats: neither by another property, nor in a script.
+    expect(all).not.toMatch(/animation-iteration-count|steps\(/);
   });
 });

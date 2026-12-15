@@ -90,7 +90,7 @@ function host(breakpoints: BreakpointModel) {
 const settle = () => new Promise((r) => setTimeout(r, 20));
 
 describe("debug session", () => {
-  it("starts, sends breakpoints, stops with a stack and variables, steps and ends", async () => {
+  it("starts, sends breakpoints, stops with a stack and variables, steps and ends (WB-13)", async () => {
     const breakpoints = new BreakpointModel();
     const a = breakpoints.add("/w/app.py", 5, { condition: "x > 40" });
     const b = breakpoints.add("/w/app.py", 99);

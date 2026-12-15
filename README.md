@@ -4,7 +4,7 @@
 
 Twominal Code is a local-first desktop code editor. It runs VS Code extensions, works with AI coding agents from several vendors through the Agent Client Protocol (ACP), and has Vim editing built in.
 
-**Status:** early development. The workbench is being built ([#2](https://github.com/two-net/twominal-code/issues/2)). So far it has:
+**Status:** before version 1.0. [docs/acceptance.md](docs/acceptance.md) says what is still open for it. The app has:
 
 - the window layout, the command palette, and the editor with split editor groups and tabs
 - the file explorer, and Quick Open with go to file, line and symbol
@@ -641,6 +641,8 @@ GitHub runs these checks with every change, on macOS, Windows and Linux (`.githu
 `npm run access` opens each view in the same build of the app, and checks what the keyboard and screen readers need (SRS 5.4): names, roles and contrast, with axe-core; whether Tab and the arrow keys lead everywhere and the focus shows; whether all is in sight at high zoom; and whether every text can be translated. It needs the screen for a few minutes. `npm run access -- keys` runs only the checks you name, and `--view=Search` only looks at one view.
 
 `npm run features` uses the same build as somebody does who tries it out: the parts of the window, the editor, files, terminals, Git, settings and keys, light and dark, fonts and ligatures, and motion. It looks at what is drawn, and at your disk. It needs the screen for a few minutes, too. `npm run features -- git` runs only what you name.
+
+`npm run accept` says what is still open for version 1.0, and `npm run accept -- WB-5` which tests there are for a requirement.
 
 [docs/architecture.md](docs/architecture.md) shows on one page how the code is laid out, and links to what there is to know about each part.
 

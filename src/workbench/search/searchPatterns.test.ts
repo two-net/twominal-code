@@ -30,7 +30,7 @@ describe("search patterns", () => {
     expect(multi).toEqual({ before: "", match: "ab", after: " ⏎" });
   });
 
-  it("builds replacements", () => {
+  it("builds replacements (WB-7)", () => {
     // Literal: the text as it is, $1 included.
     expect(buildReplacement("x$1", "foo", null, false, false)).toBe("x$1");
     expect(buildReplacement("bar", "Foo", null, false, true)).toBe("Bar");

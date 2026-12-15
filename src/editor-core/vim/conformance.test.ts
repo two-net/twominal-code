@@ -2,7 +2,7 @@
 // Monaco asks the browser for its name: in WebKit it does more for the clipboard than this DOM can.
 // @vitest-environment-options { "settings": { "navigator": { "userAgent": "Mozilla/5.0 (X11; Linux x86_64) Chrome/140.0.0.0" } } }
 // Runs the engine's own tests on our adapter and a real Monaco editor.
-import { afterAll, beforeAll, test, vi } from "vitest";
+import { afterAll, beforeAll, describe, test, vi } from "vitest";
 import { isMac } from "../../base/os";
 
 vi.mock("../../base/os", () => ({ isMac: vi.fn(() => false) }));
@@ -39,7 +39,11 @@ Object.defineProperty(CodeMirror, "isMac", { set: (value: boolean) => void vi.mo
 beforeAll(() => document.body.append(ground));
 afterAll(() => ground.remove());
 
-vimTests(CodeMirror, (name: string, run: () => Promise<void>) => {
-  const skip = name in SKIPPED;
-  (skip ? test.skip : test)(skip ? `${name}: ${SKIPPED[name]}` : name, run);
+// Its tests are for the modes, for counts and motions, for operators and text
+// objects, for registers, marks and macros, and for `:` with ranges.
+describe("what the engine says of itself (VIM-2, VIM-3, VIM-4, VIM-5, VIM-6)", () => {
+  vimTests(CodeMirror, (name: string, run: () => Promise<void>) => {
+    const skip = name in SKIPPED;
+    (skip ? test.skip : test)(skip ? `${name}: ${SKIPPED[name]}` : name, run);
+  });
 });

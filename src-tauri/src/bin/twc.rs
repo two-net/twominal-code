@@ -195,6 +195,7 @@ mod tests {
         assert_eq!(parse(&[]), open(&[]));
     }
 
+    // ID-3
     #[test]
     fn paths_are_kept_in_order() {
         assert_eq!(parse(&[".", "src/main.rs"]), open(&[".", "src/main.rs"]));

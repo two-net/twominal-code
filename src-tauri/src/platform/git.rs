@@ -797,6 +797,7 @@ u UU N... 100644 100644 100644 100644 d1 d2 d3 conflict.txt\0\
         );
     }
 
+    // WB-9
     #[test]
     fn stages_commits_and_switches_branches() {
         let (dir, git) = repo();

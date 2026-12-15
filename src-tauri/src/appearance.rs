@@ -147,6 +147,7 @@ mod tests {
         Mode::from_setting(session::user_setting(&paths, MODE_SETTING))
     }
 
+    // TH-2
     #[test]
     fn the_default_follows_the_system() {
         assert_eq!(Mode::from_setting(None), Mode::System);
@@ -162,6 +163,7 @@ mod tests {
         assert_eq!(mode_in("{ not json"), Mode::System);
     }
 
+    // TH-7
     #[test]
     fn reads_the_mode_from_the_settings_file() {
         assert_eq!(

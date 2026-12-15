@@ -200,7 +200,7 @@ describe("a permission card", () => {
   const target = (real: string, more: Partial<Target> = {}): Target => ({ path: real, real, file: real, outside: false, guarded: false, ...more });
   const request = (operation: Operation, more: Partial<PendingRequest> = {}): PendingRequest => ({ id: 1, operation, content: [], turnLabel: "Allow Edits for This Turn", canReject: true, more: [], answer: vi.fn(), ...more });
 
-  it("shows the operation, its target and a diff, and answers", () => {
+  it("shows the operation, its target and a diff, and answers (ACP-12)", () => {
     const edit = request({ kind: "edit", title: "Edit a.ts", targets: [target("/work/a.ts")] }, { content: [{ type: "diff", path: "/work/a.ts", oldText: "one\n", newText: "two\n" }] });
     draw(<PermissionCard request={edit} thread={fakeThread()} waiting={2} />);
     expect(root.querySelector("h3")?.textContent).toBe("Scripted wants to change a fileand 1 more");
@@ -597,7 +597,7 @@ describe("the composer", () => {
     expect(areas().map((area) => area.value)).toEqual(["", "hello"]);
   });
 
-  it("completes the agent's commands", async () => {
+  it("completes the agent's commands (AP-10)", async () => {
     const thread = fakeThread({ commands: signal([{ name: "compact", description: "Shorten" }, { name: "context", description: "Show" }, { name: "init", description: "Begin" }]) });
     draw(<Composer thread={thread} />);
     type("/co");
@@ -608,7 +608,7 @@ describe("the composer", () => {
     expect(thread.submit).not.toHaveBeenCalled();
   });
 
-  it("shows the agent's options only, and marks a mode that is not Ask", () => {
+  it("shows the agent's options only, and marks a mode that is not Ask (ACP-11, ACP-13, ACP-16)", () => {
     const thread = fakeThread({
       mode: signal("bypass"),
       usage: signal({ used: 53_000, size: 200_000, cost: { amount: 0.045, currency: "USD" } }),

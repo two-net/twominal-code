@@ -14,7 +14,7 @@ const WS = "/work/team.code-workspace";
 describe("configuration layers", () => {
   beforeEach(() => files.clear());
 
-  it("reads a workspace file's settings and writes them back in place", async () => {
+  it("reads a workspace file's settings and writes them back in place (WB-10, WB-12)", async () => {
     files.set(WS, '{\n\t// folders\n\t"folders": [{ "path": "app" }],\n\t"settings": {\n\t\t"editor.tabSize": 2\n\t}\n}\n');
     await configuration.loadWorkspace(WS, "settings");
     expect(configuration.get("editor.tabSize")).toBe(2);

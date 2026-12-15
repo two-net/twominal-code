@@ -69,7 +69,7 @@ afterEach(() => {
 });
 
 describe("the appearance mode", () => {
-  it("follows the system unless the user says otherwise", async () => {
+  it("follows the system unless the user says otherwise (TH-1, TH-2)", async () => {
     expect(settingSchema(service.MODE_SETTING)?.default).toBe("system");
     expect(service.appearanceMode.value).toBe("system");
     await userSettings({ [service.MODE_SETTING]: "dark" });
@@ -86,7 +86,7 @@ describe("the appearance mode", () => {
     expect(service.appearanceMode.value).toBe("system");
   });
 
-  it("is saved by its commands, the default as no setting", async () => {
+  it("is saved by its commands, the default as no setting (TH-1, TH-7)", async () => {
     await commands.get("twominal.appearance.useDark")!();
     expect(saved()).toEqual({ [service.MODE_SETTING]: "dark" });
     await commands.get("twominal.appearance.useSystem")!();
@@ -98,7 +98,7 @@ describe("the appearance mode", () => {
 });
 
 describe("the theme of each appearance", () => {
-  it("changes as the appearance does", () => {
+  it("changes as the appearance does (TH-3)", () => {
     expect(service.activeTheme.value).toBe(twominalLight);
     expect(lastEditorTheme().type).toBe("light");
     systemIs(true);
@@ -106,7 +106,7 @@ describe("the theme of each appearance", () => {
     expect(lastEditorTheme().colors["editor.background"]).toBe(twominalDark.colors["editor.background"]);
   });
 
-  it("is the one its setting names", async () => {
+  it("is the one its setting names (TH-6)", async () => {
     await userSettings({ [service.SLOT_SETTINGS.dark]: "Midnight", [service.SLOT_SETTINGS.light]: "Chalk" });
     expect(service.activeTheme.value.id).toBe("Chalk");
     systemIs(true);

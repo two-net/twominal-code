@@ -23,7 +23,7 @@ function edit(text: string, keys: string): string {
   return cm.getValue();
 }
 
-describe("surround", () => {
+describe("surround (VIM-12)", () => {
   it.each([
     ["a w|ord b", "ysiw)", "a (word) b"],
     ["a w|ord b", "ysiw(", "a ( word ) b"],

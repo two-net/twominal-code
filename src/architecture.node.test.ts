@@ -148,7 +148,7 @@ describe("one way in for each kind of add-on (ARC-3)", () => {
     expect(using(program, /@agentclientprotocol\/sdk/).filter((name) => !name.startsWith("agent-host/protocol/"))).toEqual([]);
   });
 
-  it("one place starts agents, and one the program that runs extensions", () => {
+  it("one place starts agents, and one the program that runs extensions (ACP-1)", () => {
     const starting = (command: string) => program.filter(({ name, text }) => name !== "platform/ipc.ts" && fromIpc(text).includes(command)).map(({ name }) => name);
     expect(starting("agentStart")).toEqual(["agent-host/agentProcess.ts"]);
     expect(starting("extensionHostStart")).toEqual(["workbench/extensions/host/hostService.ts"]);

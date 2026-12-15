@@ -11,12 +11,12 @@ import { openChanges } from "./changes";
 import type { AgentSession } from "./session";
 import { Transcript } from "./transcript";
 import { agent, entries, newHost, next, of, prompt, said, until } from "./testing/host.node";
-import { base, dropped, eachTestAnew, outside, play, processes, stored, work } from "./testing/platform.node";
+import { base, dropped, eachTestAnew, ipc, outside, play, processes, stored, work } from "./testing/platform.node";
 
 eachTestAnew();
 
 describe("a session", () => {
-  it("streams a turn and keeps what was said", async () => {
+  it("streams a turn and keeps what was said (ACP-1, ACP-2, ACP-16)", async () => {
     const thread = newHost().create("scripted", work);
     expect(await prompt(thread, "say hello there\nthink hm\nplan\nusage")).toBeUndefined();
     expect(said(thread)).toBe("hello there");
@@ -28,7 +28,7 @@ describe("a session", () => {
     expect(of(thread, "notice")[0].text).toContain("old");
   });
 
-  it("offers what the agent advertises, and of its modes those that ask", async () => {
+  it("offers what the agent advertises, and of its modes those that ask (ACP-11)", async () => {
     const thread = newHost().create("scripted", work);
     await thread.start();
     const shown = () => thread.choices.value.map((o) => `${o.id}=${o.value}`);
@@ -66,7 +66,7 @@ describe("a session", () => {
     expect([thread.decidesItself.value, thread.askSetting]).toEqual([true, "itsSetting"]);
   });
 
-  it("goes on when the agent says things this app does not know", async () => {
+  it("goes on when the agent says things this app does not know (ACP-18)", async () => {
     const thread = newHost().create("scripted", work);
     await prompt(thread, "vendor\nsay still here");
     expect(said(thread)).toBe("still here");
@@ -167,7 +167,7 @@ describe("a workspace that is not trusted (SEC-2)", () => {
 });
 
 describe("permissions", () => {
-  it("shows an edit with its diff, and writes it when allowed", async () => {
+  it("shows an edit with its diff, and writes it when allowed (ACP-12)", async () => {
     const thread = newHost().create("scripted", work);
     writeFileSync(join(work, "a.txt"), "one");
     const request = await prompt(thread, "write a.txt two");
@@ -183,7 +183,7 @@ describe("permissions", () => {
     expect(of(thread, "tool")[0].strayed).toBeUndefined();
   });
 
-  it("rejects", async () => {
+  it("rejects (ACP-12)", async () => {
     const thread = newHost().create("scripted", work);
     await prompt(thread, "write a.txt two");
     await next(thread, { type: "reject" });
@@ -191,7 +191,7 @@ describe("permissions", () => {
     expect(of(thread, "permission")[0].decision).toBe("rejected");
   });
 
-  it("allows edits for the rest of the turn, and not for the next", async () => {
+  it("allows edits for the rest of the turn, and not for the next (ACP-12)", async () => {
     const thread = newHost().create("scripted", work);
     const request = await prompt(thread, "write a.txt 1\nwrite b.txt 2\nrun echo hi");
     expect(request?.operation.title).toBe("Write a.txt");
@@ -205,7 +205,7 @@ describe("permissions", () => {
     expect((await prompt(thread, "write c.txt 3"))?.operation.title).toBe("Write c.txt");
   });
 
-  it("edits without asking in Accept Edits, but not settings, commands or files outside", async () => {
+  it("edits without asking in Accept Edits, but not settings, commands or files outside (ACP-13)", async () => {
     const thread = newHost().create("scripted", work);
     thread.setMode("acceptEdits");
     let request = await prompt(thread, `write a.txt 1\nwrite .vscode/tasks.json {}\nrun echo hi\nwrite ${outside}/x.txt 1`);
@@ -218,7 +218,7 @@ describe("permissions", () => {
     await next(thread, { type: "reject" });
   });
 
-  it("asks for what is outside even in Bypass, also through a link or a command", async () => {
+  it("asks for what is outside even in Bypass, also through a link or a command (ACP-13, ACP-14)", async () => {
     const thread = newHost().create("scripted", work);
     thread.setMode("bypass");
     symlinkSync(outside, join(work, "link"));
@@ -236,7 +236,7 @@ describe("permissions", () => {
     expect(existsSync(join(outside, "x.txt"))).toBe(false);
   });
 
-  it("asks itself when the agent writes or runs something without asking", async () => {
+  it("asks itself when the agent writes or runs something without asking (ACP-2, ACP-12)", async () => {
     const thread = newHost().create("scripted", work);
     let request = await prompt(thread, "sneak-write a.txt hi\nsneak-run echo hi\nread a.txt\nread missing.txt");
     expect(request?.operation).toMatchObject({ kind: "edit", title: "Create a.txt" });
@@ -290,7 +290,7 @@ describe("permissions", () => {
 });
 
 describe("stopping", () => {
-  it("answers what waits and ends the turn", async () => {
+  it("answers what waits and ends the turn (ACP-2)", async () => {
     const thread = newHost().create("scripted", work);
     await prompt(thread, "write a.txt 1\nsay never");
     thread.cancel();
@@ -301,7 +301,7 @@ describe("stopping", () => {
     expect(said(thread)).toBe("");
   });
 
-  it("reports a crash in its own session only, and starts again", async () => {
+  it("reports a crash in its own session only, and starts again (ACP-9)", async () => {
     const host = newHost();
     const crashing = host.create("scripted", work);
     const other = host.create("scripted", work);
@@ -317,7 +317,22 @@ describe("stopping", () => {
     expect(said(crashing)).toBe("beforeafter");
   });
 
-  it("tells a program that is no agent from one that is", async () => {
+  it("runs threads of different agents at the same time (AP-2)", async () => {
+    const host = newHost();
+    const scripted = { command: process.execPath, args: [agent] };
+    host.catalog.setSettings({ one: { ...scripted, name: "One" }, two: { ...scripted, name: "Two" } });
+    const threads = [host.create("one", work), host.create("two", work), host.create("one", work)];
+    expect(threads.map((thread) => thread.agentName)).toEqual(["One", "Two", "One"]);
+    const turns = threads.map((thread, i) => prompt(thread, `say ${i}\nwait 1500\nsay done`));
+    await Promise.all(threads.map((thread) => vi.waitFor(() => expect(said(thread)).not.toBe(""), { timeout: 10_000 })));
+    // Each is in the middle of its turn, in a process of its own.
+    expect(threads.map((thread) => thread.status.value)).toEqual(["busy", "busy", "busy"]);
+    expect(processes.size).toBe(3);
+    await Promise.all(turns);
+    expect(threads.map(said)).toEqual(["0done", "1done", "2done"]);
+  });
+
+  it("tells a program that is no agent from one that is (ACP-10)", async () => {
     const host = newHost();
     host.catalog.setSettings({ wrong: { command: process.execPath, args: ["-e", "console.error('no such option'); process.exit(2)"] } });
     const thread = host.create("wrong", work);
@@ -327,10 +342,16 @@ describe("stopping", () => {
     await missing.start();
     expect(missing.problem.value).toMatchObject({ kind: "install", message: "Claude is not installed." });
   });
+
+  it("says that an agent is too old, or this app (ACP-10)", async () => {
+    const thread = newHost({ SPEAKS: "0" }).create("scripted", work);
+    await thread.start();
+    expect(thread.problem.value).toMatchObject({ kind: "update", message: expect.stringContaining("speaks version 0"), advice: expect.stringContaining("Check for updates") });
+  });
 });
 
 describe("signing in", () => {
-  it("uses the agent's own ways", async () => {
+  it("uses the agent's own ways (ACP-2, ACP-8, ACP-10)", async () => {
     const thread = newHost({ SIGNED_OUT: "1" }).create("scripted", work);
     await thread.start();
     expect(thread.status.value).toBe("error");
@@ -340,13 +361,28 @@ describe("signing in", () => {
     expect(thread.problem.value).toBeUndefined();
   });
 
-  it("runs the agent's program for a sign-in in the terminal", async () => {
+  it("runs the agent's program for a sign-in in the terminal (ACP-8)", async () => {
     const thread = newHost({ SIGNED_OUT: "1" }).create("scripted", work);
     await thread.start();
     play.signInCode = 1;
     await thread.signIn(thread.problem.value!.methods![1]);
     expect(play.signInProgram).toMatchObject({ command: process.execPath, args: [agent, "--login"] });
     expect(thread.problem.value?.kind).toBe("signIn");
+  });
+
+  it("keeps nothing of what the agent tells of the account (ACP-8)", async () => {
+    const thread = newHost({ SIGNED_OUT: "1", ACCOUNT: "somebody@example.com" }).create("scripted", work);
+    const heard = vi.fn();
+    const { agentStart } = ipc;
+    vi.spyOn(ipc, "agentStart").mockImplementation((launch, on) => agentStart(launch, (event) => (heard(JSON.stringify(event)), on(event))));
+    await thread.start();
+    await thread.signIn(thread.problem.value!.methods![0]);
+    await prompt(thread, "say hello");
+    await thread.flush();
+    // It has told, in three messages.
+    expect(heard.mock.calls.filter(([event]) => event.includes("somebody@example.com"))).toHaveLength(3);
+    expect(stored.get(thread.id)?.log).toContain("hello");
+    expect(JSON.stringify([...stored, entries(thread)])).not.toContain("somebody");
   });
 });
 
@@ -368,7 +404,7 @@ describe("keeping threads", () => {
     return { host, thread, before: entries(first) };
   }
 
-  it.each(["resume", "load"])("reads a thread back and goes on with it through %s", async (how) => {
+  it.each(["resume", "load"])("reads a thread back and goes on with it through %s (ACP-3, ACP-17)", async (how) => {
     const { thread, before } = await reopened({ CAN: how });
     expect(entries(thread)).toEqual(before);
     expect(thread.status.value).toBe("stopped");
@@ -378,7 +414,7 @@ describe("keeping threads", () => {
     expect(thread.problem.value).toBeUndefined();
   });
 
-  it("keeps a thread readable when the agent cannot go on with it", async () => {
+  it("keeps a thread readable when the agent cannot go on with it (ACP-17)", async () => {
     const { thread, before } = await reopened({ CAN: "" });
     expect(await thread.prompt([{ type: "text", text: "say again" }])).toBe(false);
     expect(thread.problem.value?.kind).toBe("cannotResume");

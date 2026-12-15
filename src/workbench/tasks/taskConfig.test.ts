@@ -4,7 +4,7 @@ import { defaultTask, parseTaskFile, refersTo, shellCommandLine, type ParseConte
 const folder = { path: "/w/app", name: "app" };
 const ctx = (os: ParseContext["os"] = "osx"): ParseContext => ({ os, folder, inWorkspaceFile: false });
 
-describe("tasks.json", () => {
+describe("tasks.json (WB-12)", () => {
   it("reads shell and process tasks with their defaults", () => {
     const file = parseTaskFile(
       {

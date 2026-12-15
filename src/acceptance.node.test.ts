@@ -81,7 +81,7 @@ describe("what is open", () => {
     expect(open((kept) => void (kept.perf!.win32!.missed = ["PERF-2"]))).toEqual(["5 Windows: PERF-2 missed."]);
     expect(open((kept) => void (kept.perf!.darwin!.scenarios = Object.keys(runs().perf!).filter((one) => one !== "idle")))).toEqual(["5 macOS: idle not measured."]);
     expect(open((kept) => void (kept.compat!.linux!.passed = 94))).toEqual(["2 All systems: only 94."]);
-    expect(open((kept) => void (kept.agents!.darwin!.profiles = { ...profiles, gpt: { steps: { ...steps, signIn: false } }, grok: undefined }))).toEqual(["3 macOS: GPT not signed in; Grok not tried."]);
+    expect(open((kept) => void (kept.agents!.darwin!.profiles = { ...profiles, gpt: { steps: { ...steps, signIn: false } }, grok: undefined }))).toEqual(["3 macOS: GPT, not shown: signed in; Grok not tried."]);
     expect(open((kept) => void (kept.agents!.linux!.lanes = { passed: false }))).toEqual(["4 Linux: not shown."]);
   });
 

@@ -9,8 +9,8 @@ For version 0.1.0:
 | --- | --- | --- | --- | --- |
 | 1 | Every **M** requirement has a test that passes | holds | holds | holds |
 | 2 | At least 95 of 100 extensions work | holds | holds | holds |
-| 3 | Each agent profile is installed, signed in, prompted, and its edit approved, reviewed and accepted | open: not tried | open: not tried | open: not tried |
-| 4 | Two lanes of different agents exchange a message | open: not tried | open: not tried | open: not tried |
+| 3 | Each agent profile is installed, signed in, prompted, and its edit approved, reviewed and accepted | open: Gemini, not shown: signed in | open: not tried | open: not tried |
+| 4 | Two lanes of different agents exchange a message | holds | open: not tried | open: not tried |
 | 5 | The performance targets are met | open: not tried | open: not tried | open: not tried |
 <!-- /status -->
 

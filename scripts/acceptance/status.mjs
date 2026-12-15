@@ -66,7 +66,7 @@ export function status({ of = version(), kept = results(), rows = matrix() } = {
         Object.entries(PROFILES)
           .flatMap(([id, name]) => {
             const missing = Object.keys(STEPS).filter((step) => profiles[id]?.steps?.[step] !== true);
-            return missing.length === Object.keys(STEPS).length ? [`${name} not tried`] : missing.length ? [`${name} not ${list(missing.map((step) => STEPS[step]))}`] : [];
+            return missing.length === Object.keys(STEPS).length ? [`${name} not tried`] : missing.length ? [`${name}, not shown: ${list(missing.map((step) => STEPS[step]))}`] : [];
           })
           .join("; "),
       ),

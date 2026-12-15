@@ -25,7 +25,7 @@ import { deleteFiles } from "../workbench/files/fileOperations";
 import { sendKey } from "../workbench/keybindings/dispatcher";
 import { notifications } from "../workbench/notifications/notifications";
 import { product } from "../workbench/product";
-import { SLOT_SETTINGS } from "../workbench/themes/themeService";
+import { currentSlot, SLOT_SETTINGS } from "../workbench/themes/themeService";
 import { currentQuickInput } from "../workbench/quickinput/quickinput";
 import { repositoryFor } from "../workbench/scm/scmService";
 import { loadTasks } from "../workbench/tasks/taskService";
@@ -284,7 +284,9 @@ async function terminal() {
   check(right!.left >= left!.right - 2 && Math.abs(left!.top - right!.top) < 2, "The panes are not beside each other", [left, right]);
   await run("workbench.action.terminal.new");
   await until(() => allTerminals.peek().length === 3 && all(".terminal-tab").length === 3, "there are three terminals");
-  await sleep(2500);
+  // PowerShell may lose a key that comes before its first prompt.
+  await until(() => allTerminals.peek().every(({ integration }) => !integration.peek() || integration.peek()!.ready.peek()), "each shell has its prompt");
+  await sleep(500);
   // Each is a shell of its own.
   const mark = isWindows() ? "Set-Content -Encoding ascii" : "echo";
   for (const [i, one] of allTerminals.peek().entries()) one.sendText(isWindows() ? `${mark} shell-${i}.txt $PID` : `${mark} $$ > shell-${i}.txt`, true);
@@ -564,7 +566,8 @@ async function motion({ open }: Doing) {
     ["closing a split", () => run("workbench.action.closeGroup"), ".motion-cover"],
     ["opening the palette", () => void run("workbench.action.showCommands"), ".quick-input"],
     ["a notification", () => (void run("workbench.action.closeQuickOpen"), notifications.info("A test")), ".notification"],
-    ["switching the appearance", () => run("twominal.appearance.useLight"), ".motion-cover"],
+    // To the one that is not in use: the system may have either.
+    ["switching the appearance", () => run(currentSlot.peek() === "dark" ? "twominal.appearance.useLight" : "twominal.appearance.useDark"), ".motion-cover"],
   ];
   /** Whether something moves there, in the frames after `act`. */
   const moves = async (act: () => unknown, where: string) => {

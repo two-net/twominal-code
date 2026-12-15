@@ -177,8 +177,11 @@ pub fn ended<R: Runtime>(webview: &Webview<R>) {
     }
     let name = app.package_info().name.clone();
     let webview = webview.clone();
+    // On the window it is about. Without one, macOS shows it in a program of
+    // its own, where it stays when the app is gone.
     app.dialog()
         .message(t!("It did so three times within five minutes. Changes that were not saved are kept, and come back with the window."))
+        .parent(&webview.window())
         .title(t!("A window of {0} ended unexpectedly.", name))
         .kind(MessageDialogKind::Error)
         .buttons(MessageDialogButtons::OkCancelCustom(

@@ -1,1 +1,11 @@
-{}
+{
+  "compat": {
+    "linux": {
+      "version": "0.1.0",
+      "commit": "1580aee",
+      "date": "2026-12-15",
+      "passed": 96,
+      "of": 100
+    }
+  }
+}

@@ -3,7 +3,7 @@
 Twominal Code runs VS Code extensions without changes to them. This page says how well, with the 100 extensions that are downloaded most from [Open VSX](https://open-vsx.org), and which ones cannot work.
 
 <!-- result -->
-**96 of 100 pass** (2026-12-13). 85 of them do so without any error, and 11 with errors that the remarks explain.
+**96 of 100 pass** with version 0.1.0 (2026-12-15). 85 of them do so without any error, and 11 with errors that the remarks explain.
 <!-- /result -->
 
 ## How they are tried

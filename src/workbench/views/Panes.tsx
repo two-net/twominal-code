@@ -12,6 +12,7 @@ import { holds, menusVersion } from "../menus";
 import { showContextMenu } from "../ui/contextMenu";
 import { Codicon, IconLabel } from "../ui/labels";
 import { MenuActions } from "../ui/MenuActions";
+import { moveDivider } from "./paneSizes";
 import { commandOfLink, contentOf, isBusy, isCollapsed, isHidden, panesIn, paneShown, paneStates, paneTitle, parseWelcome, possiblePanes, setPaneState, welcomesFor, type Pane, type Welcome } from "./paneRegistry";
 
 /** A part of a container that is the app's own. */
@@ -129,7 +130,7 @@ const MIN_HEIGHT = 22 + 120;
 
 export function Panes({ container, own = [] }: { container: string; own?: readonly OwnPane[] }) {
   const root = useRef<HTMLDivElement>(null);
-  const start = useRef<{ heights: Map<string, number>; above: string; below: string } | undefined>(undefined);
+  const start = useRef<{ ids: string[]; heights: number[] } | undefined>(undefined);
   const others = panesIn(container);
   if (own.length + others.length === 1) {
     if (own[0] && !own[0].titled) return <>{own[0].body()}</>;
@@ -160,26 +161,26 @@ export function Panes({ container, own = [] }: { container: string; own?: readon
   ];
   const open = list.filter((pane) => pane.expanded);
   const heightOf = (id: string) => root.current?.querySelector(`[data-pane="${CSS.escape(id)}"]`)?.getBoundingClientRect().height ?? 0;
-  const drag = (above: string, below: string) => ({
-    onDragStart: () => (start.current = { heights: new Map(open.map(({ id }) => [id, heightOf(id)])), above, below }),
+  /** The divider above the open view `below`. */
+  const drag = (below: string) => ({
+    onDragStart: () => (start.current = { ids: open.map(({ id }) => id), heights: open.map(({ id }) => heightOf(id)) }),
     onDrag: (delta: number) => {
       const from = start.current;
       if (!from) return;
-      const [a, b] = [from.heights.get(above)!, from.heights.get(below)!];
-      const move = Math.max(MIN_HEIGHT - a, Math.min(b - MIN_HEIGHT, delta));
+      const sizes = moveDivider(from.heights, from.ids.indexOf(below), delta, MIN_HEIGHT);
       const states = { ...paneStates.peek() };
       // The sizes are shares, so all of them are written in the same measure.
-      for (const [id, height] of from.heights) states[id] = { ...states[id], size: height + (id === above ? move : id === below ? -move : 0) };
+      from.ids.forEach((id, i) => (states[id] = { ...states[id], size: sizes[i]! }));
       paneStates.value = states;
     },
   });
   return (
     <div class="panes" ref={root}>
       {list.map((pane, i) => {
-        const before = list.slice(0, i).findLast((other) => other.expanded);
+        const openAbove = list.slice(0, i).some((other) => other.expanded);
         return (
           <section key={pane.id} class={`pane${pane.expanded ? " expanded" : ""}`} data-pane={pane.id} style={pane.expanded ? { flexGrow: pane.size, minHeight: `${MIN_HEIGHT}px` } : undefined} aria-label={pane.title}>
-            {pane.expanded && before && <Sash orientation="horizontal" {...drag(before.id, pane.id)} />}
+            {pane.expanded && openAbove && <Sash orientation="horizontal" {...drag(pane.id)} />}
             <div
               class="pane-header"
               onClick={pane.toggle}

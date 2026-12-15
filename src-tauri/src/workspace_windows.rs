@@ -390,14 +390,42 @@ pub fn window_context<R: Runtime>(
 
 /// Opens the given folders and files: each folder in its own window, each
 /// file in the window of the folder that contains it or in its own.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn open_paths<R: Runtime>(app: AppHandle<R>, paths: Vec<PathBuf>) -> Result<(), String> {
-    open(&app, paths).map_err(|e| e.to_string())
+    from_the_loop(&app, |app| open(app, paths)).map_err(|e| e.to_string())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn new_window<R: Runtime>(app: AppHandle<R>) -> Result<(), String> {
-    open_empty(&app).map_err(|e| e.to_string())
+    from_the_loop(&app, open_empty).map_err(|e| e.to_string())
+}
+
+/// Opens them once whoever asks has its answer, as `from_the_loop` needs it.
+pub fn open_soon<R: Runtime>(app: &AppHandle<R>, paths: Vec<PathBuf>) {
+    let app = app.clone();
+    std::thread::spawn(move || {
+        if let Err(err) = from_the_loop(&app, |app| open(app, paths)) {
+            log::error!("cannot open forwarded paths: {err}");
+        }
+    });
+}
+
+/// Has the main thread open windows when it comes to it, and waits for that.
+///
+/// Windows makes no web view while a page, or another program, waits for the
+/// main thread to answer: the app would stand still for good. So this is
+/// called from another thread, and never with the main one waiting for it.
+fn from_the_loop<R: Runtime>(
+    app: &AppHandle<R>,
+    work: impl FnOnce(&AppHandle<R>) -> tauri::Result<()> + Send + 'static,
+) -> tauri::Result<()> {
+    let (done, result) = std::sync::mpsc::channel();
+    let handle = app.clone();
+    app.run_on_main_thread(move || {
+        let _ = done.send(work(&handle));
+    })?;
+    // Without an answer, the app is ending.
+    result.recv().unwrap_or(Ok(()))
 }
 
 #[tauri::command]

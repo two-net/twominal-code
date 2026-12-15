@@ -38,6 +38,7 @@ The app is the same on macOS, Windows and Linux (SRS §5.6). `isMac()`, `isWindo
 - **A `.cmd` file is run by `cmd.exe`**, which reads its line in its own way. Rust's `Command` quotes for it, and Node does not. `src/base/shells.ts` knows how each shell quotes, for terminals, tasks and such programs.
 - **A file that somebody has open** cannot be replaced on Windows, and a virus scanner has each new file open for a moment. `platform/fs.rs` and `extension-host/node/replace.ts` try again for a moment.
 - **The page has each key first, and the menu bar what the page leaves.** macOS does that by itself. GTK would ask the menu first (`menu::page_first`), and WebView2 gives the window no key at all, so there the page asks for a menu when nothing wanted Alt with a letter (`workbench/ui/menuKeys.ts`).
+- **A window is opened from the event loop.** Windows makes no web view while a page or another program waits for the main thread, and the app would stand still for good. So a command that opens one is `async`, and the work goes back to the main thread (`from_the_loop` in `workspace_windows.rs`).
 - **The end of a terminal:** on Windows the output of a pseudo-terminal does not end with its shell. `terminal.rs` waits for the shell, and then closes it.
 
 ## When something ends unexpectedly

@@ -43,9 +43,7 @@ pub fn run() {
                 return;
             }
             let paths = launch::parse(&argv, std::path::Path::new(&cwd));
-            if let Err(err) = workspace_windows::open(app, paths) {
-                log::error!("cannot open forwarded paths: {err}");
-            }
+            workspace_windows::open_soon(app, paths);
         }))
         .plugin(
             tauri_plugin_log::Builder::new()

@@ -3,7 +3,9 @@
 // which works for any font and needs no parser.
 //
 // The canvas has to be in the page: WebKit gives a detached one neither the
-// fonts the user installed nor the page's `font-feature-settings`.
+// fonts the user installed nor the page's `font-feature-settings`. And it has
+// to have a place there: without one, as with `display: none`, Chromium keeps
+// the features that it had first.
 
 import { cssFamily, isGenericFamily } from "./fontFeatures";
 
@@ -25,7 +27,8 @@ let shared: Surface | undefined;
 function surface(): Surface {
   if (shared?.host.isConnected) return shared;
   const host = document.createElement("div");
-  host.style.display = "none";
+  host.style.cssText = "position: fixed; width: 0; height: 0; overflow: hidden; visibility: hidden";
+  host.ariaHidden = "true";
   const canvas = document.createElement("canvas");
   canvas.height = HEIGHT;
   host.append(canvas);

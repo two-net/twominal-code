@@ -22,7 +22,7 @@ For JSON, CSS, HTML and TypeScript, VS Code's extensions that come with the app 
 - **CSS** uses `--tc-font-code` and `--tc-code-features`, which follow the editor's settings. **Every new view that shows code uses both**, agent transcripts included.
 - **The terminal** draws cell by cell, so it has to be told which characters to draw together. `terminalLigatures.ts` finds them by drawing a run joined and one character at a time, and comparing the cells. That works with any font and without reading its file.
 
-WebKit gives installed fonts and font features only to a canvas that is in the page. `fontProbe.ts` therefore measures on a hidden one. xterm would use canvases outside the page, so `terminalInstance.ts` and `terminalGlyphs.ts` work around it. Terminals with the same options share one glyph atlas: **never clear it for one terminal alone**, or the others draw the wrong glyphs.
+WebKit gives installed fonts and font features only to a canvas that is in the page, and Chromium follows a change of the features only if it has a place there. `fontProbe.ts` therefore measures on an invisible one, not on one with `display: none`. xterm would use canvases outside the page, so `terminalInstance.ts` and `terminalGlyphs.ts` work around it. Terminals with the same options share one glyph atlas: **never clear it for one terminal alone**, or the others draw the wrong glyphs.
 
 Cascadia Code is a reserved font name, so the files in `src/assets/fonts/` stay exactly as Microsoft releases them: no subsetting and no conversion.
 

@@ -87,6 +87,8 @@ main() {
 	mkdir -p "$dir"
 	rm -rf "${dir:?}/$app"
 	mv "$tmp/$app" "$dir/$app"
+	# Until macOS has seen the app, open -a, Spotlight and Open With do not know it.
+	/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$dir/$app" 2>/dev/null || true
 
 	printf 'Twominal Code %s is in %s.\n' "$version" "$dir"
 	printf 'Open it from there, or with: open -a "Twominal Code"\n'

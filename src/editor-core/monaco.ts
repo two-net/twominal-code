@@ -10,6 +10,7 @@ import TsWorker from "monaco-editor/language/typescript/ts.worker?worker";
 import { StandaloneServices } from "monaco-editor/editor/standalone/browser/standaloneServices";
 import { IStandaloneThemeService } from "monaco-editor/editor/standalone/common/standaloneTheme";
 import { ICodeEditorService } from "monaco-editor/editor/browser/services/codeEditorService";
+import type { Disposable } from "../base/event";
 import { caretBlinks, motionLevel } from "../base/motion";
 import { featureSettingsFor } from "./fonts";
 import { watchLanguages } from "./languages";
@@ -118,6 +119,7 @@ export function startMonaco(activeEditor: () => monaco.editor.ICodeEditor | null
   started = true;
   startWorkers();
   watchLanguages();
+  followModelSettings();
   startMonacoServices();
   // Menu items and keybindings act on the active editor even when focus is
   // elsewhere, as in VS Code. Standalone Monaco only knows the focused one.
@@ -149,16 +151,42 @@ export function editorOptions(scope: SettingsScope = {}): monaco.editor.IEditorO
   return Object.assign(options, editorMotionOptions(scope));
 }
 
+/** What the settings say about indentation and whitespace in a model. */
+function indentationFor(model: monaco.editor.ITextModel, path: string | undefined) {
+  const scope = { resource: path, language: model.getLanguageId() };
+  return {
+    tabSize: settings().get<number>("editor.tabSize", scope) ?? 4,
+    insertSpaces: settings().get<boolean>("editor.insertSpaces", scope) ?? true,
+    trimAutoWhitespace: settings().get<boolean>("editor.trimAutoWhitespace", scope) ?? true,
+    detect: settings().get<boolean>("editor.detectIndentation", scope) ?? true,
+  };
+}
+/** What they said when a model last got it, and for which path. */
+const applied = new WeakMap<monaco.editor.ITextModel, { path: string | undefined; said: string }>();
+
 /** Indentation and whitespace options for a model, from settings. */
 export function applyModelOptions(model: monaco.editor.ITextModel, path: string | undefined): void {
-  const scope = { resource: path, language: model.getLanguageId() };
-  const tabSize = settings().get<number>("editor.tabSize", scope) ?? 4;
-  const insertSpaces = settings().get<boolean>("editor.insertSpaces", scope) ?? true;
-  const trimAutoWhitespace = settings().get<boolean>("editor.trimAutoWhitespace", scope) ?? true;
-  if (settings().get<boolean>("editor.detectIndentation", scope) ?? true) {
+  const said = indentationFor(model, path);
+  const { tabSize, insertSpaces, trimAutoWhitespace, detect } = said;
+  applied.set(model, { path, said: JSON.stringify(said) });
+  if (detect) {
     model.detectIndentation(insertSpaces, tabSize);
     model.updateOptions({ trimAutoWhitespace });
   } else {
     model.updateOptions({ tabSize, indentSize: tabSize, insertSpaces, trimAutoWhitespace });
   }
+}
+
+/**
+ * Open texts follow these settings when they change (SRS WB-10). While they say
+ * the same as before, what the user has chosen for a text stays.
+ */
+export function followModelSettings(): Disposable {
+  return settings().onDidChange((e) => {
+    if (!e.affects("editor")) return;
+    for (const model of monaco.editor.getModels()) {
+      const last = applied.get(model);
+      if (last && JSON.stringify(indentationFor(model, last.path)) !== last.said) applyModelOptions(model, last.path);
+    }
+  });
 }

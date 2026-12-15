@@ -58,7 +58,7 @@ describe("the look (ID-2)", () => {
     for (const name of ["icons/128x128.png", "icons/128x128@2x.png", "icons/icon.png"]) {
       const picture = readPicture(join(ROOT, "src-tauri", name));
       const [ember, amber, cursor, tile, outside] = places.map(([x, y]) => picture.at(x / 1024, y / 1024));
-      expect([near(ember, [0xff, 0x82, 0x4b]), near(amber, [0xff, 0xc3, 0x60]), near(cursor, [0xff, 0xf1, 0xda]), near(tile, [0x20, 0x1a, 0x3a]), outside[3]], name).toEqual([true, true, true, true, 0]);
+      expect([near(ember, [0xff, 0x82, 0x4b]), near(amber, [0xff, 0xc3, 0x60]), near(cursor, [0xff, 0xf1, 0xda]), near(tile, [0x1b, 0x1d, 0x20]), outside[3]], name).toEqual([true, true, true, true, 0]);
     }
   });
 

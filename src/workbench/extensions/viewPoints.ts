@@ -5,7 +5,7 @@
 
 import { signal } from "@preact/signals";
 import { h } from "preact";
-import { DisposableStore } from "../../base/event";
+import { DisposableStore, toDisposable } from "../../base/event";
 import { commandIcon, programsRun } from "./commandPoints";
 import { contributionPoint, isObject, objects, text, type Contributor, type Json } from "./contributions";
 import { PaneActions, Panes } from "../views/Panes";
@@ -22,6 +22,9 @@ const OWN_VIEWS: Readonly<Record<string, string>> = { "workbench.explorer.emptyV
 const PLACES: Readonly<Record<string, ViewLocation>> = { activitybar: "sideBar", panel: "panel", secondarySidebar: "secondarySideBar" };
 /** After the app's own. */
 const FIRST_ORDER = 100;
+
+/** The extension that made each container: only in its own does a view choose its size, as in VS Code. */
+const containerOwners = new Map<string, string>();
 
 /** A container for the views of an extension. It is there as long as it has one to show. */
 export function extensionContainer(extension: Contributor, container: Json, location: ViewLocation, order: number): ViewContainer | undefined {
@@ -66,8 +69,11 @@ export function registerViewPoints(): void {
       if (!location) continue;
       for (const container of objects(containers)) {
         const found = extensionContainer(extension, container, location, order++);
-        if (found) store.add(registerViewContainer(found));
-        else extension.warn("A view container needs an id.");
+        if (found) {
+          store.add(registerViewContainer(found));
+          containerOwners.set(found.id, extension.id);
+          store.add(toDisposable(() => containerOwners.get(found.id) === extension.id && containerOwners.delete(found.id)));
+        } else extension.warn("A view container needs an id.");
       }
     }
     return store;
@@ -84,8 +90,13 @@ export function registerViewPoints(): void {
           continue;
         }
         const visibility = view.visibility === "collapsed" || view.visibility === "hidden" ? view.visibility : "visible";
-        const size = typeof view.initialSize === "number" && view.initialSize > 0 ? view.initialSize : undefined;
-        store.add(registerPane({ id, container: containerId(container), name: text(view.name) ?? id, when: text(view.when), visibility, size }));
+        const where = containerId(container);
+        let size = typeof view.initialSize === "number" && view.initialSize > 0 ? view.initialSize : undefined;
+        if (size !== undefined && containerOwners.get(where) !== extension.id) {
+          extension.warn(`The size of view ${id} does not count: the container is not the extension's own.`);
+          size = undefined;
+        }
+        store.add(registerPane({ id, container: where, name: text(view.name) ?? id, when: text(view.when), visibility, size }));
       }
     }
     return store;

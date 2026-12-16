@@ -24,7 +24,7 @@ const { executeCommand } = await import("../commands");
 const { startMenus } = await import("../menus");
 const { layout } = await import("../layout/layout");
 const { containersIn, isViewContainer, panelViews, registerViewContainer } = await import("../views/views");
-const { commandOfLink, isHidden, onDidShowPane, paneBusy, paneOf, panesIn, paneStates, parseWelcome, revealPane, setPaneContent, shownPanes } = await import("../views/paneRegistry");
+const { commandOfLink, isHidden, onDidShowPane, paneBusy, paneOf, panesIn, paneStates, parseWelcome, revealPane, setPaneContent, setPaneState, shownPanes } = await import("../views/paneRegistry");
 const { Panes } = await import("../views/Panes");
 const { registerCommandPoints, setCommandRunner } = await import("./commandPoints");
 const { registerViewPoints } = await import("./viewPoints");
@@ -47,7 +47,7 @@ const entry = {
       views: {
         "ext-box": [
           { id: "ext.tree", name: "Tree", when: "ext.ready" },
-          { id: "ext.list", name: "List", when: "ext.ready && ext.more", visibility: "collapsed" },
+          { id: "ext.list", name: "List", when: "ext.ready && ext.more", visibility: "collapsed", initialSize: 3 },
           { id: "ext.extra", name: "Extra", when: "ext.ready", visibility: "hidden" },
         ],
         "ext-low": [{ id: "ext.low", name: "Low", type: "webview" }],
@@ -164,6 +164,8 @@ describe("views of extensions (EXT-5)", () => {
     act(() => panes[1]!.querySelector<HTMLElement>(".pane-header")!.click());
     expect(root.querySelectorAll(".pane.expanded")).toHaveLength(2);
     expect(root.querySelectorAll(".sash")).toHaveLength(1);
+    // In its own container, the size an extension gives a view counts.
+    expect(panes.map((p) => p.style.flexGrow)).toEqual(["1", "3"]);
     // Something goes on in it, for two reasons.
     const work = [paneBusy("ext.tree"), paneBusy("ext.tree")];
     act(() => work[0]!.dispose());
@@ -195,7 +197,13 @@ describe("views of extensions (EXT-5)", () => {
     const expanded = signal(true);
     draw(<Panes container="workbench.view.explorer" own={[{ id: "own", title: "Files", expanded, body: () => <b>tree</b> }]} />);
     expect([...root.querySelectorAll(".pane-header h3")].map((h) => h.textContent)).toEqual(["Files", "Other Files"]);
-    expect([...root.querySelectorAll<HTMLElement>(".pane")].map((p) => p.style.flexGrow)).toEqual(["1", "2"]);
+    // As in VS Code, it starts as small as it gets: its size counts only in a container of its own extension.
+    const panes = () => [...root.querySelectorAll<HTMLElement>(".pane")];
+    expect(panes().map((p) => [p.style.flexGrow, p.style.minHeight])).toEqual([["1", "142px"], ["0", "142px"]]);
+    act(() => void (expanded.value = false));
+    expect(panes()[1]!.style.flexGrow).toBe("1"); // alone open, it fills the height
+    act(() => void ((expanded.value = true), setPaneState("ext.files", { size: 300 })));
+    expect(panes().map((p) => p.style.flexGrow)).toEqual(["1", "300"]); // as the user left it
     act(() => void (enabled.value = []));
     expect(root.innerHTML).toBe("<b>tree</b>"); // alone again, without a title
     expect(containersIn("panel")).toEqual([]);

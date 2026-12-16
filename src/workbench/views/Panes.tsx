@@ -118,7 +118,8 @@ interface Shown {
   title: string;
   description?: string;
   expanded: boolean;
-  size: number;
+  /** Its share of the height. Without one it is as small as it gets, as in VS Code. */
+  size?: number;
   toggle: () => void;
   actions: ComponentChildren;
   body: () => ComponentChildren;
@@ -144,15 +145,16 @@ export function Panes({ container, own = [] }: { container: string; own?: readon
       );
     }
   }
-  const sizeOf = (id: string, usual = 1) => paneStates.value[id]?.size ?? usual;
+  const sizeOf = (id: string, usual?: number) => paneStates.value[id]?.size ?? usual;
   const list: Shown[] = [
-    ...own.map(({ id, title, expanded, actions, body }) => ({ id, title, expanded: expanded.value, size: sizeOf(id), toggle: () => (expanded.value = !expanded.value), actions, body })),
+    ...own.map(({ id, title, expanded, actions, body }) => ({ id, title, expanded: expanded.value, size: sizeOf(id, 1), toggle: () => (expanded.value = !expanded.value), actions, body })),
     ...others.map((pane) => ({
       id: pane.id,
       title: paneTitle(pane),
       description: contentOf(pane.id)?.description?.value,
       expanded: !isCollapsed(pane),
-      size: sizeOf(pane.id, pane.size),
+      // Beside the app's own views, one of an extension starts as small as it gets, as in VS Code.
+      size: sizeOf(pane.id, pane.size ?? (own.length ? undefined : 1)),
       toggle: () => setPaneState(pane.id, { collapsed: !isCollapsed(pane) }),
       actions: <PaneActions pane={pane} />,
       body: () => <PaneBody pane={pane} />,
@@ -160,6 +162,8 @@ export function Panes({ container, own = [] }: { container: string; own?: readon
     })),
   ];
   const open = list.filter((pane) => pane.expanded);
+  // Where none of the open ones has a share, they share the height evenly.
+  const shareOf = (pane: Shown) => pane.size ?? (open.some((other) => other.size !== undefined) ? 0 : 1);
   const heightOf = (id: string) => root.current?.querySelector(`[data-pane="${CSS.escape(id)}"]`)?.getBoundingClientRect().height ?? 0;
   /** The divider above the open view `below`. */
   const drag = (below: string) => ({
@@ -179,7 +183,7 @@ export function Panes({ container, own = [] }: { container: string; own?: readon
       {list.map((pane, i) => {
         const openAbove = list.slice(0, i).some((other) => other.expanded);
         return (
-          <section key={pane.id} class={`pane${pane.expanded ? " expanded" : ""}`} data-pane={pane.id} style={pane.expanded ? { flexGrow: pane.size, minHeight: `${MIN_HEIGHT}px` } : undefined} aria-label={pane.title}>
+          <section key={pane.id} class={`pane${pane.expanded ? " expanded" : ""}`} data-pane={pane.id} style={pane.expanded ? { flexGrow: shareOf(pane), minHeight: `${MIN_HEIGHT}px` } : undefined} aria-label={pane.title}>
             {pane.expanded && openAbove && <Sash orientation="horizontal" {...drag(pane.id)} />}
             <div
               class="pane-header"

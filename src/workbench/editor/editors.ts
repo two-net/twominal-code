@@ -196,6 +196,8 @@ export class EditorGroup {
   focusRequested = false;
   /** Only what is opened in it on purpose goes here, for a group that stands for something, such as a chat. */
   readonly locked = signal(false);
+  /** Locked for its first editor (`workbench.editor.autoLockGroups`), not by the user: the lock goes with its last editor. */
+  autoLocked = false;
   /** Bumped when the group's view mounts or unmounts. */
   readonly viewVersion = signal(0);
   /** Set by the group's view while it is mounted. */
@@ -215,6 +217,20 @@ export class EditorGroup {
 
   get isEmpty(): boolean {
     return this.editors.value.length === 0;
+  }
+
+  /** `auto`: for the editor that comes first in it, until the last one goes. */
+  lock(locked: boolean, auto = false): void {
+    this.locked.value = locked;
+    this.autoLocked = locked && auto;
+  }
+
+  /**
+   * Its editors have gone. A lock that came with them goes too: else the
+   * group, left alone, would send every file to a new group beside it.
+   */
+  emptied(): void {
+    if (this.autoLocked && this.isEmpty) this.lock(false);
   }
 
   find(id: string): EditorEntry | undefined {
@@ -430,7 +446,7 @@ class Editors {
     let entry = group.find(input.id);
     const first = !group.editors.peek().length && this.groups.peek().length > 1;
     batch(() => {
-      if (first && locks(input)) group.locked.value = true;
+      if (first && locks(input)) group.lock(true, true);
       if (entry) {
         if (!preview) entry.preview = false;
         if (entry.input !== input) releaseInputIfOther(entry, input);
@@ -503,6 +519,7 @@ class Editors {
         group.detach(entry);
         releaseInput(entry.input);
       }
+      group.emptied();
       if (group.isEmpty && this.groups.value.length > 1 && settingValue<boolean>("workbench.editor.closeEmptyGroups", true)) {
         this.removeGroup(group);
       } else if (hadFocus) {
@@ -570,6 +587,7 @@ class Editors {
     batch(() => {
       if (!copy) {
         from.detach(entry);
+        from.emptied();
         if (existing) releaseInput(entry.input);
       } else if (!existing) {
         retain(entry.input);
@@ -709,7 +727,7 @@ class Editors {
         editors: kept.map((k) => k.editor),
         active: active >= 0 ? active : undefined,
         mru: group.mru.map((e) => entries.indexOf(e)).filter((i) => i >= 0),
-        ...(group.locked.peek() && { locked: true }),
+        ...(group.locked.peek() && { locked: group.autoLocked ? "auto" : true }),
       };
     };
     const toNode = (node: GridNode<EditorGroup>): SerializedNode =>
@@ -772,7 +790,7 @@ class Editors {
         byIndex.set(i, entry);
       });
       group.editors.value = entries;
-      group.locked.value = !!saved.locked;
+      group.lock(!!saved.locked, saved.locked === "auto");
       const mru = (saved.mru ?? []).map((i) => byIndex.get(i)).filter((e): e is EditorEntry => !!e);
       group.mru = [...mru, ...entries.filter((e) => !mru.includes(e))];
       group.active.value = (saved.active !== undefined ? byIndex.get(saved.active) : undefined) ?? group.mru[0];
@@ -855,7 +873,8 @@ export interface SerializedGroup {
   active?: number;
   /** Indexes into `editors`, most recently active first. */
   mru?: number[];
-  locked?: boolean;
+  /** "auto": by its first editor (`workbench.editor.autoLockGroups`). */
+  locked?: boolean | "auto";
 }
 
 export type SerializedNode =

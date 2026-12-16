@@ -332,8 +332,8 @@ function registerEditorCommands(): void {
   };
   for (const [name, title, wanted] of [["lock", t("Lock Editor Group"), () => true], ["unlock", t("Unlock Editor Group"), () => false], ["toggle", t("Toggle Editor Group Lock"), (now: boolean) => !now]] as const) {
     cmd(`workbench.action.${name === "toggle" ? "toggleEditorGroupLock" : `${name}EditorGroup`}`, title, t("View"), (...args) => {
-      const { locked } = editorOf(args).group;
-      locked.value = wanted(locked.peek());
+      const { group } = editorOf(args);
+      group.lock(wanted(group.locked.peek()));
     });
   }
   cmd("workbench.action.focusNextGroup", t("Focus Next Editor Group"), t("View"), () => cycleGroup(1));

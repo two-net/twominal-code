@@ -14,6 +14,7 @@ import { launchHost } from "../../../extension-host/node/testHost.node";
 import { languageFeatures } from "../../../editor-core/languageFeatures";
 import { monaco } from "../../../editor-core/monaco";
 import { textFiles } from "../../../editor-core/textFiles";
+import { closeEntries } from "../../editor/editorActions";
 import { editors, inputName } from "../../editor/editors";
 import { executeCommand } from "../../commands";
 import { monacoServices } from "../../../editor-core/monacoServices";
@@ -156,6 +157,31 @@ describe.skipIf(!NAMES.every((name) => existsSync(join(ROOT, name))))("the langu
     await vi.waitFor(async () => expect(await run("return vscode.window.activeTextEditor === undefined")).toBe(true), settled);
     await executeCommand("markdown.togglePreview");
     await vi.waitFor(() => expect(editors.activeEntry.value!.input).toMatchObject({ kind: "text", file: { path: file } }), settled);
+  });
+
+  it("let a preview's group go when the preview goes", async () => {
+    const tabs = () => editors.groups.value.map((group) => group.editors.value.map(({ input }) => inputName(input)));
+    const show = (name: string) => run(`await vscode.window.showTextDocument(vscode.Uri.file(args), { preview: false })`, join(folder, name));
+    await writeFiles(folder, { "docs/page.md": "# A page\n", "notes.txt": "notes\n" });
+    for (const group of editors.groups.peek()) await closeEntries(group, [...group.editors.peek()]);
+    await show("docs/page.md");
+    await executeCommand("markdown.showPreviewToSide");
+    await vi.waitFor(() => expect(tabs()).toEqual([["page.md"], ["Preview page.md"]]), settled);
+    const [text, beside] = editors.groups.value;
+    expect(beside.locked.value).toBe(true);
+    // It is kept so, with the next start.
+    expect(JSON.stringify(editors.serialize())).toContain(`"locked":"auto"`);
+    // The text goes first: the preview is left on its own, and stays in sight.
+    await closeEntries(text, [...text.editors.peek()]);
+    await show("notes.txt");
+    expect(tabs()).toEqual([["Preview page.md"], ["notes.txt"]]);
+    await closeEntries(editors.groups.value[1], [...editors.groups.value[1].editors.peek()]);
+    // Then the preview: its lock goes with it, and a file has the whole editor area again.
+    await closeEntries(beside, [...beside.editors.peek()]);
+    expect(editors.groups.value).toEqual([beside]);
+    expect(beside.locked.value).toBe(false);
+    await show("notes.txt");
+    expect(tabs()).toEqual([["notes.txt"]]);
   });
 
   it("alone have the parts of the API that are not stable", async () => {

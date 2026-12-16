@@ -569,11 +569,15 @@ async function motion({ open }: Doing) {
     // To the one that is not in use: the system may have either.
     ["switching the appearance", () => run(currentSlot.peek() === "dark" ? "twominal.appearance.useLight" : "twominal.appearance.useDark"), ".motion-cover"],
   ];
-  /** Whether something moves there, in the frames after `act`. */
+  /**
+   * Whether something moves there, in the frames after `act`. While nothing
+   * does, for as long as the appearance may take to change (looks): it comes
+   * from the system, on a slow machine after many frames.
+   */
   const moves = async (act: () => unknown, where: string) => {
     const seen = new Set<string>();
     void act();
-    for (let i = 0; i < 12; i++) {
+    for (let i = 0, last = performance.now() + 1000; i < 12 || (!seen.has(where) && performance.now() < last); i++) {
       await painted();
       for (const animation of document.getAnimations()) {
         const { target } = animation.effect as KeyframeEffect;
@@ -598,14 +602,17 @@ async function motion({ open }: Doing) {
     code.setScrollTop(4000, monaco.editor.ScrollType.Smooth);
     const seen = new Set<number>();
     for (let i = 0; i < 15; i++) (await painted(), seen.add(code.getScrollTop()));
-    return seen.size;
+    return [...seen];
   };
   await configuration.update("editor.smoothScrolling", true, "user");
   await sleep(300);
-  check((await scrolled()) > 3, "Smooth scrolling has no steps");
+  // A slow machine draws few frames in its 125 ms, but stops on the way in one.
+  const steps = await scrolled();
+  check(steps.some((top) => top > 0 && top < 4000), "Smooth scrolling has no steps", steps);
   await configuration.update("editor.smoothScrolling", false, "user");
   await sleep(300);
-  check((await scrolled()) === 1, "Scrolling has steps without the setting");
+  const jump = await scrolled();
+  check(jump.length === 1, "Scrolling has steps without the setting", jump);
   // And so has the caret.
   for (const value of ["on", "off"] as const) {
     await configuration.update("editor.cursorSmoothCaretAnimation", value, "user");

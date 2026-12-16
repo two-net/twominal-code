@@ -165,7 +165,7 @@ function registerTerminalSettings(): void {
       description: t("Controls what font feature settings are used when ligatures are enabled, in the format of the `font-feature-settings` CSS property. To change the features of one font everywhere, use `twominal.font.features`."),
       category: SECTION,
     },
-    { key: "terminal.integrated.fontSize", type: "number", default: isMac() ? 12 : 14, minimum: 6, maximum: 100, description: t("Controls the font size in pixels of the terminal."), category: SECTION },
+    { key: "terminal.integrated.fontSize", type: "number", default: 13, minimum: 6, maximum: 100, description: t("Controls the font size in pixels of the terminal."), category: SECTION },
     { key: "terminal.integrated.lineHeight", type: "number", default: 1, minimum: 1, description: t("Controls the line height of the terminal. This number is multiplied by the terminal font size to get the actual line-height in pixels."), category: SECTION },
     { key: "terminal.integrated.letterSpacing", type: "number", default: 0, description: t("Controls the letter spacing of the terminal. This is an integer value which represents the number of additional pixels to add between characters."), category: SECTION },
     {
@@ -438,7 +438,7 @@ function registerTerminalCommands(): void {
   command("workbench.action.terminal.clearSelection", t("Clear Selection"), () => target()?.xterm.clearSelection());
   // As VS Code: for every terminal, in the settings.
   const FONT_SIZE = "terminal.integrated.fontSize";
-  const grow = (by: number) => configuration.update(FONT_SIZE, Math.max(6, Math.min(100, settingValue(FONT_SIZE, 12) + by)));
+  const grow = (by: number) => configuration.update(FONT_SIZE, Math.max(6, Math.min(100, settingValue(FONT_SIZE, 13) + by)));
   command("workbench.action.terminal.fontZoomIn", t("Increase Font Size"), () => grow(1));
   command("workbench.action.terminal.fontZoomOut", t("Decrease Font Size"), () => grow(-1));
   command("workbench.action.terminal.fontZoomReset", t("Reset Font Size"), () => configuration.update(FONT_SIZE, undefined));

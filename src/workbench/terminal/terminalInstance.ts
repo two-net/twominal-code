@@ -742,7 +742,7 @@ export class TerminalInstance {
   private measureLigatures(): void {
     const screen = this.xterm.element?.querySelector(".xterm-screen");
     if (!screen || !this.ligatures) return;
-    const characterWidth = fontAdvance(terminalFont().font) * (this.xterm.options.fontSize ?? 12);
+    const characterWidth = fontAdvance(terminalFont().font) * (this.xterm.options.fontSize ?? 13);
     const longest = longestLigature(characterWidth, screen.getBoundingClientRect().width / this.xterm.cols);
     if (longest === this.longestLigature) return;
     this.longestLigature = longest;
@@ -916,7 +916,7 @@ function terminalOptions() {
   const sensitivity = settingValue("terminal.integrated.mouseWheelScrollSensitivity", 1);
   return {
     fontFamily: fontWithFeatures(font, features),
-    fontSize: settingValue("terminal.integrated.fontSize", isMac() ? 12 : 14),
+    fontSize: settingValue("terminal.integrated.fontSize", 13),
     lineHeight: settingValue("terminal.integrated.lineHeight", 1),
     letterSpacing: settingValue("terminal.integrated.letterSpacing", 0),
     fontWeight: settingValue<"normal" | "bold">("terminal.integrated.fontWeight", "normal"),

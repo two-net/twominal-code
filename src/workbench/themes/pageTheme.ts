@@ -235,7 +235,7 @@ export const pageTheme = computed((): PageTheme => {
     "--vscode-font-size": "13px",
     "--vscode-font-weight": "normal",
     "--vscode-editor-font-family": settingValue<string>("editor.fontFamily", "") || "monospace",
-    "--vscode-editor-font-size": `${settingValue("editor.fontSize", 14)}px`,
+    "--vscode-editor-font-size": `${settingValue("editor.fontSize", 13)}px`,
     "--vscode-editor-font-weight": String(settingValue<string | number>("editor.fontWeight", "normal")),
   };
   for (const [id, color] of Object.entries(pageColors(theme))) variables[variableOf(id)] = color;

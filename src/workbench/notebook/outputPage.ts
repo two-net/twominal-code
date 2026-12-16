@@ -80,7 +80,7 @@ export function tailOf(before: Uint8Array, next: Uint8Array): Uint8Array | undef
 
 /** What the settings say about how outputs look, for renderers and for the page. */
 function looks(): { settings: Record<string, unknown>; variables: Record<string, string> } {
-  const size = settingValue("notebook.output.fontSize", 0) || settingValue("editor.fontSize", 14);
+  const size = settingValue("notebook.output.fontSize", 0) || settingValue("editor.fontSize", 13);
   const height = settingValue("notebook.output.lineHeight", 0);
   const lines = settingValue("notebook.output.textLineLimit", 30);
   const lineHeight = height === 0 ? Math.round(size * 1.5) : height < 8 ? Math.round(height * size) : height;
@@ -101,7 +101,7 @@ function looks(): { settings: Record<string, unknown>; variables: Record<string,
       "--notebook-cell-output-line-height": `${lineHeight}px`,
       "--notebook-cell-output-font-family": settingValue<string>("notebook.output.fontFamily", "") || settingValue<string>("editor.fontFamily", "") || "monospace",
       "--notebook-cell-output-max-height": `${lineHeight * lines}px`,
-      "--notebook-markup-font-size": `${settingValue("notebook.markup.fontSize", 0) || settingValue("editor.fontSize", 14)}px`,
+      "--notebook-markup-font-size": `${settingValue("notebook.markup.fontSize", 0) || settingValue("editor.fontSize", 13)}px`,
       "--notebook-markdown-min-height": "20px",
       "--notebook-cell-markup-empty-content": t("Empty Markdown cell. Double-click or press Enter to edit it."),
       "--theme-font-family": "var(--vscode-font-family)",

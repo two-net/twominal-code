@@ -160,21 +160,21 @@ jobs:
       - name: Install (macOS)
         if: runner.os == 'macOS'
         run: |
-          hdiutil attach -nobrowse -mountpoint "$RUNNER_TEMP/dmg" "$RUNNER_TEMP"/try/*.dmg
+          hdiutil attach -nobrowse -mountpoint "$RUNNER_TEMP/dmg" "$RUNNER_TEMP"/try/dmg/*.dmg
           cp -R "$RUNNER_TEMP/dmg/Twominal Code Perf.app" /Applications/
           hdiutil detach "$RUNNER_TEMP/dmg"
           echo "TWOMINAL_APP=/Applications/Twominal Code Perf.app/Contents/MacOS/twominal-code" >> "$GITHUB_ENV"
       - name: Install (Linux)
         if: runner.os == 'Linux'
         run: |
-          sudo apt-get install -y "$RUNNER_TEMP"/try/*.deb
+          sudo apt-get install -y "$RUNNER_TEMP"/try/deb/*.deb
           echo "TWOMINAL_APP=/usr/bin/twominal-code" >> "$GITHUB_ENV"
           # For the run without a network.
           sudo sysctl kernel.apparmor_restrict_unprivileged_userns=0
       - name: Install (Windows)
         if: runner.os == 'Windows'
         run: |
-          $setup = Get-ChildItem "$env:RUNNER_TEMP/try/*-setup.exe"
+          $setup = Get-ChildItem "$env:RUNNER_TEMP/try/nsis/*-setup.exe"
           $ended = Start-Process $setup /S -Wait -PassThru
           if ($ended.ExitCode) { throw "The installer ended with $($ended.ExitCode)" }
           $app = "$env:LOCALAPPDATA\Twominal Code Perf\twominal-code.exe"

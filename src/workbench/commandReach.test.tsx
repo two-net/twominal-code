@@ -9,6 +9,7 @@ import { beforeAll, expect, it, vi } from "vitest";
 import { commandLabel, followCommandLink, titledCommands } from "./commands";
 import { monacoCommands } from "./menus";
 import { notificationList } from "./notifications/notifications";
+import type { ContextMenuItem } from "./ui/contextMenu";
 import defaultKeybindings from "./keybindings/defaultKeybindings.json";
 
 /** The commands that the palette leaves out, and why. */
@@ -70,6 +71,14 @@ beforeAll(async () => {
 it("has the command of every default key", () => {
   const missing = defaultKeybindings.map(({ command }) => command).filter((id) => !CommandsRegistry.getCommand(id));
   expect([...new Set(missing)]).toEqual([]);
+});
+
+it("has the command of every item of the Manage menu", async () => {
+  const { manageMenu } = await import("./layout/ActivityBar");
+  const commands = (items: readonly ContextMenuItem[]): string[] => items.flatMap((item) => (typeof item !== "object" || "group" in item ? [] : item.items ? commands(item.items) : item.command ? [item.command] : []));
+  const all = commands(manageMenu());
+  expect(all).toContain("workbench.action.showCommands");
+  expect(all.filter((id) => !CommandsRegistry.getCommand(id))).toEqual([]);
 });
 
 it("has every command in the palette, or a reason why not", () => {

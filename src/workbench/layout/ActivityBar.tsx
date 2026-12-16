@@ -2,10 +2,29 @@ import { plural, t } from "../../base/l10n";
 import { services, wishes } from "../accounts/accounts";
 import { executeCommand } from "../commands";
 import { keybindingLabel } from "../keybindings/defaults";
+import { showContextMenu, type ContextMenuItem } from "../ui/contextMenu";
 import { Codicon } from "../ui/labels";
 import { picture } from "../ui/pictures";
 import { moveBetweenTabs } from "../ui/tabStrip";
 import { hideViewContainer, viewContainers, viewContainerVisible } from "../views/views";
+
+/** VS Code's Manage menu, under the gear. Each item is a command, so the palette has it too. */
+export const manageMenu = (): ContextMenuItem[] => [
+  { label: t("Command Palette..."), command: "workbench.action.showCommands" },
+  "-",
+  { label: t("Settings"), command: "workbench.action.openSettings" },
+  { label: t("Extensions"), command: "workbench.view.extensions" },
+  { label: t("Keyboard Shortcuts"), command: "workbench.action.openGlobalKeybindings" },
+  { label: t("Snippets"), command: "workbench.action.openSnippets" },
+  {
+    label: t("Themes"),
+    items: [
+      { label: t("Color Theme"), command: "workbench.action.selectTheme" },
+      { label: t("File Icon Theme"), command: "workbench.action.selectIconTheme" },
+      { label: t("Product Icon Theme"), command: "workbench.action.selectProductIconTheme" },
+    ],
+  },
+];
 
 /** A picture in the colour of the bar's other icons: only its shape counts, as in VS Code. */
 function ShapeIcon({ path }: { path: string }) {
@@ -70,7 +89,7 @@ export function ActivityBar() {
           </li>
         )}
         <li>
-          <button class="activitybar-item" title={t("Show All Commands")} onClick={() => void executeCommand("workbench.action.showCommands")}>
+          <button class="activitybar-item" title={t("Manage")} aria-label={t("Manage")} aria-haspopup="menu" onClick={() => void showContextMenu(manageMenu())}>
             <Codicon name="settings-gear" />
           </button>
         </li>

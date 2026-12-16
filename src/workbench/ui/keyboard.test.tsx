@@ -5,8 +5,8 @@ import { render } from "preact";
 import { act } from "preact/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const native = vi.hoisted(() => ({ popup: vi.fn(async (_at?: { x: number; y: number }) => undefined), window: {} as Record<string, unknown> }));
-vi.mock("@tauri-apps/api/menu", () => ({ Menu: { new: async () => ({ popup: native.popup, close: async () => undefined }) } }));
+const native = vi.hoisted(() => ({ made: vi.fn((_items: { text?: string }[]) => undefined), popup: vi.fn(async (_at?: { x: number; y: number }) => undefined), window: {} as Record<string, unknown> }));
+vi.mock("@tauri-apps/api/menu", () => ({ Menu: { new: async ({ items }: { items: { text?: string }[] }) => (native.made(items), { popup: native.popup, close: async () => undefined }) } }));
 vi.mock("@tauri-apps/api/core", async (original) => ({ ...(await original<object>()), invoke: async (command: string) => native.window[command] }));
 Object.defineProperty(navigator, "clipboard", { value: undefined });
 window.matchMedia = () => Object.assign(new EventTarget(), { matches: false }) as unknown as MediaQueryList;
@@ -243,6 +243,33 @@ describe("a context menu", () => {
     button.click();
     await frame();
     expect(native.popup).toHaveBeenCalledWith(undefined);
+  });
+
+  it("of a text field is the workbench's, where nothing else has one, and nothing else gets it", async () => {
+    const own = vi.fn((e: MouseEvent) => e.preventDefault());
+    draw(
+      <>
+        <input id="field" />
+        <input id="check" type="checkbox" />
+        <input id="owned" onContextMenu={own} />
+      </>,
+    );
+    const right = (id: string) => {
+      const e = new MouseEvent("contextmenu", { bubbles: true, cancelable: true, button: 2 });
+      document.getElementById(id)!.dispatchEvent(e);
+      return e;
+    };
+    native.made.mockClear();
+    expect(right("field").defaultPrevented).toBe(true);
+    await frame();
+    expect(document.activeElement?.id).toBe("field");
+    expect(native.made.mock.calls.map(([items]) => items.map((item) => item.text ?? "-"))).toEqual([["Undo", "Redo", "-", "Cut", "Copy", "Paste", "-", "Select All"]]);
+    // A checkbox takes no text, and a field with a menu of its own opens that.
+    expect(right("check").defaultPrevented).toBe(false);
+    right("owned");
+    await frame();
+    expect(own).toHaveBeenCalledOnce();
+    expect(native.made).toHaveBeenCalledOnce();
   });
 });
 

@@ -7,6 +7,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { Menu, type CheckMenuItemOptions, type MenuItemOptions, type PredefinedMenuItemOptions, type SubmenuOptions } from "@tauri-apps/api/menu";
 import { t } from "../../base/l10n";
 import { executeCommand, registerCommand } from "../commands";
+import { isEditable } from "../context";
 import { zoomFactor, zoomLevel } from "../layout/layout";
 import { keybindingService } from "../services";
 import { focusedRow } from "./rowKeys";
@@ -98,9 +99,32 @@ function openFocusedMenu(): void {
   target.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, button: 2, clientX: left, clientY: bottom }));
 }
 
+/** A text field's menu, as in VS Code. Its commands act on what has the focus. */
+const fieldMenu = (): ContextMenuItem[] => [
+  { label: t("Undo"), command: "undo" },
+  { label: t("Redo"), command: "redo" },
+  "-",
+  { label: t("Cut"), command: "editor.action.clipboardCutAction" },
+  { label: t("Copy"), command: "editor.action.clipboardCopyAction" },
+  { label: t("Paste"), command: "editor.action.clipboardPasteAction" },
+  "-",
+  { label: t("Select All"), command: "editor.action.selectAll" },
+];
+
+/** A click with the other button in a text field that has no menu of its own. The web view's is never shown (start.ts). */
+function openFieldMenu(e: MouseEvent): void {
+  const target = e.target;
+  if (e.defaultPrevented || !(target instanceof HTMLElement) || !isEditable(target)) return;
+  e.preventDefault();
+  if (document.activeElement !== target) target.focus();
+  void showContextMenu(fieldMenu());
+}
+
 export function startContextMenus(): void {
   window.addEventListener("keydown", () => (byKey = true), true);
   window.addEventListener("pointerdown", () => (byKey = false), true);
+  // Before the window, where start.ts turns the web view's menu away.
+  document.addEventListener("contextmenu", openFieldMenu);
   registerCommand({ id: "twominal.showContextMenu", title: t("Show Context Menu"), category: t("View"), run: openFocusedMenu });
 }
 

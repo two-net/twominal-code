@@ -9,6 +9,11 @@ import { monacoTexts } from "virtual:monaco-texts";
 import { language, pseudo, t } from "./base/l10n";
 import { splash } from "./splash";
 
+// The web view's own menu (Reload, Inspect Element) never shows, as no such
+// menu does in VS Code: what has a menu opens it itself, and a text field's
+// comes from the workbench (workbench/ui/contextMenu.ts).
+window.addEventListener("contextmenu", (e) => e.preventDefault());
+
 // Uncaught errors go to the app log (stderr and the log file) as well as the console.
 window.addEventListener("error", (e) => void logError(`Uncaught: ${e.error?.stack ?? e.message}`));
 window.addEventListener("unhandledrejection", (e) => {

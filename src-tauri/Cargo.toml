@@ -1,6 +1,6 @@
 [package]
 name = "twominal-code"
-version = "0.2.0"
+version = "0.3.0"
 description = "Twominal Code: a local-first code editor with AI agents over ACP and built-in Vim"
 authors = ["Two"]
 license = "MIT"

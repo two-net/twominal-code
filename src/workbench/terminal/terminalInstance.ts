@@ -618,7 +618,9 @@ export class TerminalInstance {
 
   async paste(): Promise<void> {
     const text = await readText().catch(() => "");
-    if (text) this.xterm.paste(text);
+    // A clipboard with no text, such as a screenshot, still pastes empty brackets, as in VS Code: an agent
+    // such as Grok's then reads the image from the clipboard itself.
+    if (text || this.xterm.modes.bracketedPasteMode) this.xterm.paste(text);
     this.focus();
   }
 

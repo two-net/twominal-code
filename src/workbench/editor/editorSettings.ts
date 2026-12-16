@@ -6,6 +6,7 @@
 import { isMac } from "../../base/os";
 import { t } from "../../base/l10n";
 import { CODE_FONT } from "../../editor-core/fontFeatures";
+import { FONT_SIZE } from "../../editor-core/fonts";
 import { registerSettings, type SettingSchema } from "../config/schema";
 
 const FILES: SettingSchema[] = [
@@ -247,7 +248,7 @@ const WORKBENCH_EDITOR: SettingSchema[] = [
 
 const EDITOR: SettingSchema[] = [
   { key: "editor.fontFamily", type: "string", default: `'${CODE_FONT}', ${isMac() ? "Menlo, Monaco" : "Consolas"}, 'Courier New', monospace`, description: t("Controls the font family."), category: t("Text Editor › Font") },
-  { key: "editor.fontSize", type: "number", default: 13, minimum: 6, maximum: 100, description: t("Controls the font size in pixels."), category: t("Text Editor › Font") },
+  { key: "editor.fontSize", type: "number", default: FONT_SIZE, minimum: 6, maximum: 100, description: t("Controls the font size in pixels."), category: t("Text Editor › Font") },
   { key: "editor.fontLigatures", type: "boolean", default: true, description: t("Configures font ligatures. Besides on and off, `settings.json` takes a string here: the value of the CSS `font-feature-settings` property. To change the features of one font everywhere, use `twominal.font.features`."), category: t("Text Editor › Font") },
   { key: "editor.lineHeight", type: "number", default: 0, description: t("Controls the line height. Use 0 to automatically compute the line height from the font size."), category: t("Text Editor › Font") },
   { key: "editor.tabSize", type: "number", default: 4, minimum: 1, description: t("The number of spaces a tab is equal to. This setting is overridden based on the file contents when `editor.detectIndentation` is on."), scope: "language-overridable", category: t("Text Editor") },

@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { Emitter } from "../base/event";
-import { applyModelOptions, followModelSettings, monaco } from "./monaco";
+import { FONT_SIZE } from "./fonts";
+import { applyModelOptions, editorOptions, followModelSettings, monaco } from "./monaco";
 import { setEditorSettings } from "./settings";
 
 const changes = new Emitter<{ affects(section: string): boolean }>();
@@ -55,5 +56,15 @@ describe("the indentation of an open text (WB-10)", () => {
     set({ "editor.tabSize": 7 });
     expect([other.getOptions().tabSize, now()[0]]).toEqual([before, 7]);
     other.dispose();
+  });
+});
+
+describe("the size of the font", () => {
+  it("is the default where Monaco would take its own", () => {
+    const size = (fontSize: unknown) => {
+      values = { editor: { fontSize } };
+      return editorOptions().fontSize;
+    };
+    expect([size("big"), size(0), size(null), size(16), size("16")]).toEqual([FONT_SIZE, FONT_SIZE, FONT_SIZE, 16, "16"]);
   });
 });

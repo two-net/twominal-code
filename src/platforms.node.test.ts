@@ -44,7 +44,6 @@ const WINDOW: Record<string, string> = {
   "workbench/keybindings/defaults.ts": "VS Code has keys for each system",
   "workbench/keybindings/userKeybindings.ts": CTRL,
   "workbench/layout/Workbench.tsx": "a class for the style sheet",
-  "workbench/notebook/CellEditor.tsx": "defaults: the size of the font",
   "workbench/quickinput/QuickInputWidget.tsx": CTRL,
   "workbench/scm/ScmView.tsx": CTRL,
   "workbench/scm/SourceView.tsx": CTRL,
@@ -125,7 +124,8 @@ describe("the same on macOS, Windows and Linux (PORT-2)", () => {
 
   it("has the same settings, which differ only in their defaults and texts", () => {
     const questions = lines(/\bkey: "[\w.]+".*(?:isMac|isWindows|os)\(\)/);
-    expect(questions.length).toBeGreaterThan(2);
+    // That it finds any: the font family, and the text of zooming with the wheel.
+    expect(questions.length).toBeGreaterThan(1);
     expect(questions.filter((line) => !/^[^{]*\{ key: "[\w.]+", type: "\w+", (?:default: [^{}]*(?:isMac|isWindows|os)\(\)|default: \w+, description: isMac\(\) \?)/.test(line) && !/default: `/.test(line))).toEqual([]);
     expect(lines(/(?:isMac|isWindows|os)\(\).*registerSettings|\.\.\.\(!?(?:isMac|isWindows)\(\)/)).toEqual([]);
   });

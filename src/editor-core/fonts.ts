@@ -6,6 +6,8 @@ import { isFontAvailable } from "./fontProbe";
 import { settings } from "./settings";
 
 export const FONT_FEATURES_SETTING = "twominal.font.features";
+/** The editor's font size, the same on each system. Monaco's own is 12 on macOS and 14 elsewhere. */
+export const FONT_SIZE = 13;
 
 /**
  * Loads the app's own font. Monaco and xterm measure a font once, when they

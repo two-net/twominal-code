@@ -12,7 +12,7 @@ import { IStandaloneThemeService } from "monaco-editor/editor/standalone/common/
 import { ICodeEditorService } from "monaco-editor/editor/browser/services/codeEditorService";
 import type { Disposable } from "../base/event";
 import { caretBlinks, motionLevel } from "../base/motion";
-import { featureSettingsFor } from "./fonts";
+import { featureSettingsFor, FONT_SIZE } from "./fonts";
 import { watchLanguages } from "./languages";
 import { startMonacoServices } from "./monacoServices";
 import { settings, type SettingsScope } from "./settings";
@@ -148,6 +148,10 @@ export function editorOptions(scope: SettingsScope = {}): monaco.editor.IEditorO
   }
   // Monaco takes the ligature setting as a list of font features, too.
   if (typeof options.fontFamily === "string") options.fontLigatures = featureSettingsFor(options.fontFamily, options.fontLigatures);
+  // For a size it cannot use, Monaco takes its own, which is not the default here.
+  if (options.fontSize !== undefined && !(typeof options.fontSize === "number" ? options.fontSize : parseFloat(String(options.fontSize)))) {
+    options.fontSize = FONT_SIZE;
+  }
   return Object.assign(options, editorMotionOptions(scope));
 }
 

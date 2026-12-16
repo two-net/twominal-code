@@ -300,7 +300,9 @@ fn pass(
     let mut buffer = [0; 16 * 1024];
     loop {
         match stream.read(&mut buffer) {
-            Ok(0) => return Ok(()),
+            // This side, too, while stdin still has it. Windows does not wake
+            // the app's read for its own end, only for this one.
+            Ok(0) => return stream.shutdown(Shutdown::Write).or(Ok(())),
             Ok(count) => {
                 output.write_all(&buffer[..count])?;
                 output.flush()?;

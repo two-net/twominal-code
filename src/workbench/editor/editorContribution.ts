@@ -1,10 +1,12 @@
 // Editor commands (save, close, split, focus, move, layouts), the editor
 // context keys, the window title, and auto save on window blur.
 
-import { effect } from "@preact/signals";
+import { effect, untracked } from "@preact/signals";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
+import { ICodeEditorService } from "monaco-editor/editor/browser/services/codeEditorService";
+import { StandaloneServices } from "monaco-editor/editor/standalone/browser/standaloneServices";
 import { revealTitle } from "../ui/systemWords";
 import { t } from "../../base/l10n";
 import { textFiles } from "../../editor-core/textFiles";
@@ -412,12 +414,18 @@ function startContextKeys(): void {
   const compareActive = createContextKey("textCompareEditorActive", false);
   /** The kinds of extensions' pages and editors. */
   const pageKeys = ["activeWebviewPanelId", "activeCustomEditorId"].map((name) => [name, createContextKey<unknown>(name, "")] as const);
+  const anyOpen = () => editors.groups.value.some((g) => g.editors.value.length > 0);
+  // Monaco's editor service sets `editorIsOpen` too, whenever one of its
+  // editors comes or goes: to whether there is one. A group has one even
+  // without a tab, so ⌘W would close no window. Its listeners come first.
+  const codeEditors = StandaloneServices.get(ICodeEditorService);
+  for (const event of [codeEditors.onCodeEditorAdd, codeEditors.onCodeEditorRemove]) event(() => editorIsOpen.set(untracked(anyOpen)));
   effect(() => {
     const groups = editors.groups.value;
     const group = editors.activeGroup.value;
     const entry = group.active.value;
     const index = groups.indexOf(group);
-    editorIsOpen.set(groups.some((g) => g.editors.value.length > 0));
+    editorIsOpen.set(anyOpen());
     groupEmpty.set(group.editors.value.length === 0);
     multipleGroups.set(groups.length > 1);
     groupIndex.set(index + 1);

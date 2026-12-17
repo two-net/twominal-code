@@ -60,7 +60,7 @@ A test names its requirements in its title, as `"… (WB-5)"`, or in Rust in a c
 | WB-8 | M | `npm run features -- terminal` |
 | WB-9 | M | `npm run features -- git`, [git.rs](../src-tauri/src/platform/git.rs) |
 | WB-10 | M | `npm run features -- settings`, [modelOptions.test.ts](../src/editor-core/modelOptions.test.ts), [configuration.test.ts](../src/workbench/config/configuration.test.ts) |
-| WB-11 | M | `npm run features -- settings`, [keybindingsFile.test.ts](../src/workbench/keybindings/keybindingsFile.test.ts) |
+| WB-11 | M | `npm run features -- settings`, [closeKeys.test.tsx](../src/workbench/editor/closeKeys.test.tsx), [keybindingsFile.test.ts](../src/workbench/keybindings/keybindingsFile.test.ts) |
 | WB-12 | M | `npm run features -- settings`, [configuration.test.ts](../src/workbench/config/configuration.test.ts), [launchConfig.test.ts](../src/workbench/debug/launchConfig.test.ts), [taskConfig.test.ts](../src/workbench/tasks/taskConfig.test.ts) |
 | WB-13 | S | [debugSession.test.ts](../src/workbench/debug/debugSession.test.ts) |
 | WB-14 | S | [problemMatcher.test.ts](../src/workbench/tasks/problemMatcher.test.ts) |

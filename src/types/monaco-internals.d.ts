@@ -322,6 +322,8 @@ declare module "monaco-editor/editor/browser/services/codeEditorService" {
   export interface ICodeEditorService {
     getActiveCodeEditor(): editor.ICodeEditor | null;
     getFocusedCodeEditor(): editor.ICodeEditor | null;
+    onCodeEditorAdd(listener: (editor: editor.ICodeEditor) => void): { dispose(): void };
+    onCodeEditorRemove(listener: (editor: editor.ICodeEditor) => void): { dispose(): void };
     /** Opens places that are not in the text an editor shows. The last one added is asked first, and null means it does not. */
     registerCodeEditorOpenHandler(
       handler: (

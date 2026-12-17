@@ -12,8 +12,9 @@ import { clipboardFiles, clipboardSetFiles, errorMessage, listDir } from "../../
 import { configuration } from "../config/configuration";
 import { settingValue } from "../config/settingValue";
 import { unsaved } from "../editor/documents";
-import { editors } from "../editor/editors";
+import { editors, type EditorEntry, type OpenOptions } from "../editor/editors";
 import { copyFile, createFile, createFolder, deleteFiles, moveFile } from "../files/fileOperations";
+import { restoreMaximizedPanel } from "../layout/layout";
 import { notifications } from "../notifications/notifications";
 import { product } from "../product";
 import { ExplorerItem, ExplorerModel, incrementName, type ExplorerRoot, type SortOrder } from "./explorerModel";
@@ -136,6 +137,14 @@ class Explorer {
     return item.isDirectory ? item : item.parent;
   }
 
+  // ---- Open ----
+
+  /** Opens a file in an editor. A maximized panel makes room for it, as in VS Code. */
+  openFile(path: string, options: OpenOptions = {}): Promise<EditorEntry> {
+    restoreMaximizedPanel();
+    return editors.openFile(path, options);
+  }
+
   // ---- Create and rename ----
 
   async startNew(isDirectory: boolean, parent = this.targetFolder()): Promise<void> {
@@ -168,7 +177,7 @@ class Explorer {
     const item = await this.model?.reveal(path);
     if (item) this.select([item]);
     if (isDirectory) this.view?.focus();
-    else await editors.openFile(path, { preview: false });
+    else await this.openFile(path, { preview: false });
   }
 
   async commitRename(item: ExplorerItem, name: string): Promise<void> {

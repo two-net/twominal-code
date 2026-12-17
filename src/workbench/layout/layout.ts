@@ -26,6 +26,11 @@ export const layout = {
   activePanel: signal<string | undefined>(undefined),
 };
 
+/** Gives the editor area back where a maximized panel took its place, as VS Code does when a file opens. */
+export function restoreMaximizedPanel(): void {
+  if (layout.panelVisible.peek() && layout.panelMaximized.peek()) layout.panelMaximized.value = false;
+}
+
 const setting = <T>(key: string) =>
   computed(() => {
     configuration.version.value; // re-read on every settings change

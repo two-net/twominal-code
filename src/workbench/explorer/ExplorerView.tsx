@@ -37,10 +37,10 @@ function openItem(item: ExplorerItem, options: { preview: boolean; sideways?: bo
   if (item.isDirectory) return;
   if (options.sideways) {
     const group = editors.neighbourOf(editors.activeGroup.value, "right") ?? editors.splitGroup(editors.activeGroup.value, "right", false);
-    void editors.openFile(item.path, { group, preview: options.preview });
+    void explorer.openFile(item.path, { group, preview: options.preview });
     return;
   }
-  void editors.openFile(item.path, { preview: options.preview, preserveFocus: options.preserveFocus });
+  void explorer.openFile(item.path, { preview: options.preview, preserveFocus: options.preserveFocus });
 }
 
 function itemMenu(item: ExplorerItem | undefined): ContextMenuItem[] {

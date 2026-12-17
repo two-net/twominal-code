@@ -81,7 +81,7 @@ function registerExplorerCommands(): void {
       for (const item of explorer.targets()) {
         if (item.isDirectory) continue;
         const group = editors.neighbourOf(editors.activeGroup.value, "right") ?? editors.splitGroup(editors.activeGroup.value, "right", false);
-        await editors.openFile(item.path, { group, preview: false });
+        await explorer.openFile(item.path, { group, preview: false });
       }
     },
   });

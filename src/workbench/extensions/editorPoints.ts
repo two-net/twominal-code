@@ -20,6 +20,7 @@ import { settingValue } from "../config/settingValue";
 import { createContextKey } from "../context";
 import { confirmSave } from "../editor/editorActions";
 import { editors, inputDocument, inputResource, isDirty, isImagePath, OWN_EDITOR, typeOf, type EditorGroup } from "../editor/editors";
+import { restoreMaximizedPanel } from "../layout/layout";
 import { notebookTypes, type NotebookType } from "../notebook/notebooks";
 import { notifications } from "../notifications/notifications";
 import { quickInput, type QuickPickItem } from "../quickinput/quickinput";
@@ -146,7 +147,9 @@ async function reopenWith(type?: string): Promise<void> {
 async function openWith(given: unknown, group?: EditorGroup): Promise<void> {
   const uri = typeof given === "string" ? monaco.Uri.file(given) : (given as monaco.Uri);
   const type = await pickType(uri, undefined);
-  if (type !== undefined) await editors.openPlace(uri, { type, group, preview: false });
+  if (type === undefined) return;
+  restoreMaximizedPanel();
+  await editors.openPlace(uri, { type, group, preview: false });
 }
 
 export function registerEditorPoints(): void {

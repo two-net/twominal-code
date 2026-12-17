@@ -5,6 +5,10 @@
 //! returns at once. If the app is already running, the new app process hands
 //! the paths to it (single-instance plugin) and exits.
 //!
+//! On macOS the app is opened by the system, as the Dock would. A program the
+//! terminal's shell starts stays part of that terminal, so the battery menu
+//! and Activity Monitor would bill the app, and all it runs, to the terminal.
+//!
 //! This binary uses only the standard library, and on Windows the names of the
 //! system's functions, so it stays small and never links the webview stack.
 
@@ -75,7 +79,38 @@ fn app_binary() -> io::Result<PathBuf> {
     Ok(dir.join(format!("{APP_BINARY}{}", std::env::consts::EXE_SUFFIX)))
 }
 
+/// The `.app` a binary is the program of; none for a development build.
+#[cfg(target_os = "macos")]
+fn app_bundle(binary: &Path) -> Option<&Path> {
+    let bundle = binary.parent()?.parent()?.parent()?;
+    (binary.parent()?.ends_with("Contents/MacOS") && bundle.extension()? == "app").then_some(bundle)
+}
+
+/// Asks the system to open `bundle` as a new run, which hands `paths` to the
+/// running app if there is one. Whether it could.
+#[cfg(target_os = "macos")]
+fn open_bundle(bundle: &Path, paths: &[PathBuf]) -> bool {
+    Command::new("/usr/bin/open")
+        .arg("-n")
+        .arg(bundle)
+        .arg("--args")
+        .arg("--")
+        .args(paths)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .is_ok_and(|status| status.success())
+}
+
 fn launch(app: &Path, paths: &[PathBuf]) -> io::Result<()> {
+    // Started from here instead, as a development build is, or if the system
+    // could not open it, such as over SSH with no one logged in.
+    #[cfg(target_os = "macos")]
+    if app_bundle(app).is_some_and(|bundle| open_bundle(bundle, paths)) {
+        return Ok(());
+    }
+
     let mut command = Command::new(app);
     command
         .arg("--")
@@ -214,6 +249,25 @@ mod tests {
         assert_eq!(
             parse(&["--wait", "foo"]),
             Err(UsageError("unknown option '--wait'".into()))
+        );
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn the_installed_app_is_opened_as_its_bundle() {
+        assert_eq!(
+            app_bundle(Path::new(
+                "/Applications/Twominal Code.app/Contents/MacOS/twominal-code"
+            )),
+            Some(Path::new("/Applications/Twominal Code.app"))
+        );
+        assert_eq!(
+            app_bundle(Path::new("/repo/src-tauri/target/debug/twominal-code")),
+            None
+        );
+        assert_eq!(
+            app_bundle(Path::new("/x/Contents/MacOS/twominal-code")),
+            None
         );
     }
 

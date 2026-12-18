@@ -9,6 +9,7 @@ use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager, Runtime, State, WebviewWindow};
 
 use crate::launch;
+use crate::platform::update;
 use crate::workspace_windows::{self, WindowRegistry};
 
 /// The event that asks a window to save before the app quits.
@@ -157,6 +158,38 @@ pub fn restart_safe_mode<R: Runtime>(app: AppHandle<R>, window: WebviewWindow<R>
             log::error!("cannot restart in safe mode: {err}");
         }
     });
+}
+
+/// Installs the update that is ready (SRS UPD-1) once every window has saved,
+/// and starts the new version. If it cannot be installed, this one starts
+/// again, and the log says why.
+#[tauri::command]
+pub fn update_restart<R: Runtime>(app: AppHandle<R>) -> Result<(), crate::platform::error::Error> {
+    if !update::ready(&app) {
+        return Err(crate::platform::error::Error::new(
+            "ENOENT",
+            "there is no update to install",
+        ));
+    }
+    log::info!("restarting to update");
+    leave(&app, None, |app| {
+        let then = update::install(app).unwrap_or_else(|err| {
+            log::error!("cannot install the update: {err}");
+            update::Then::Restart
+        });
+        let handle = app.clone();
+        let restarting = app.run_on_main_thread(move || match then {
+            update::Then::Restart => launch::restart(&handle, &[]),
+            update::Then::Exit => {
+                handle.cleanup_before_exit();
+                std::process::exit(0)
+            }
+        });
+        if let Err(err) = restarting {
+            log::error!("cannot restart to update: {err}");
+        }
+    });
+    Ok(())
 }
 
 #[tauri::command]

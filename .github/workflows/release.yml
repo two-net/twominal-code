@@ -55,6 +55,12 @@ jobs:
         with:
           name: open
           path: open
+      # For `tauri signer`, and nothing of the packages runs.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --ignore-scripts
       - name: Put them together
         env:
           REF: ${{ github.ref_name }}
@@ -69,6 +75,23 @@ jobs:
           for kind in .dmg -setup.exe .deb .rpm .AppImage; do
             compgen -G "release/files/Twominal-Code[_-]$version*$kind" > /dev/null || { echo "There is no $kind of version $version."; exit 1; }
           done
+      # What the app updates itself from (SRS UPD-1), signed under its name as
+      # published. The app has the public half of the key, in update.rs.
+      - name: Sign the updates
+        env:
+          REF: ${{ github.ref_name }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          [ -n "$TAURI_SIGNING_PRIVATE_KEY" ] || { echo "The repository has no secret TAURI_SIGNING_PRIVATE_KEY."; exit 1; }
+          for file in release/files/*.dmg release/files/*-setup.exe release/files/*.AppImage; do
+            npx tauri signer sign "$file" > /dev/null
+          done
+          node scripts/latest.mjs release/files "$REF"
+      - name: Checksums and notes
+        env:
+          REF: ${{ github.ref_name }}
+        run: |
           cp docs/compatibility.md docs/acceptance.md release/files/
           (cd release/files && sha256sum -- * > "$RUNNER_TEMP/SHA256SUMS" && mv "$RUNNER_TEMP/SHA256SUMS" .)
           pages="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$REF"

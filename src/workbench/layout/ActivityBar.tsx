@@ -6,6 +6,7 @@ import { showContextMenu, type ContextMenuItem } from "../ui/contextMenu";
 import { Codicon } from "../ui/labels";
 import { picture } from "../ui/pictures";
 import { moveBetweenTabs } from "../ui/tabStrip";
+import { updateMenu, updateWaits } from "../update/updateContribution";
 import { hideViewContainer, viewContainers, viewContainerVisible } from "../views/views";
 
 /** VS Code's Manage menu, under the gear. Each item is a command, so the palette has it too. */
@@ -24,6 +25,7 @@ export const manageMenu = (): ContextMenuItem[] => [
       { label: t("Product Icon Theme"), command: "workbench.action.selectProductIconTheme" },
     ],
   },
+  ...updateMenu(),
 ];
 
 /** A picture in the colour of the bar's other icons: only its shape counts, as in VS Code. */
@@ -89,8 +91,13 @@ export function ActivityBar() {
           </li>
         )}
         <li>
-          <button class="activitybar-item" title={t("Manage")} aria-label={t("Manage")} aria-haspopup="menu" onClick={() => void showContextMenu(manageMenu())}>
+          <button class="activitybar-item" title={t("Manage")} aria-label={updateWaits() ? t("Manage - An update is waiting") : t("Manage")} aria-haspopup="menu" onClick={() => void showContextMenu(manageMenu())}>
             <Codicon name="settings-gear" />
+            {updateWaits() && (
+              <span class="activitybar-badge" aria-hidden="true">
+                1
+              </span>
+            )}
           </button>
         </li>
       </ul>

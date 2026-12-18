@@ -247,6 +247,29 @@ export const quitAck = () => invoke<void>("quit_ack");
 /** This window is ready for the app to quit, or (false) the user cancelled. */
 export const quitReply = (proceed: boolean) => invoke<void>("quit_reply", { proceed });
 
+// ---- Updates of the app (SRS UPD-1) ----
+
+/** Where an update of the app is. `page` is the release's page on GitHub. */
+export type UpdateStatus =
+  /** This build does not update itself: one in development, or the one to try. */
+  | { kind: "disabled" }
+  /** Nothing newer is known. `error` says why the last try failed. */
+  | { kind: "idle"; error: string | null }
+  | { kind: "checking" }
+  /** A newer version that the app cannot install itself. */
+  | { kind: "available"; version: string; page: string }
+  | { kind: "downloading"; version: string; page: string; percent: number | null }
+  /** Downloaded and verified: restarting installs it. */
+  | { kind: "ready"; version: string; page: string };
+
+export const updateState = () => invoke<UpdateStatus>("update_state");
+/** Asks the newest release: `now` always, `start` unless this run of the app has an answer, `daily` unless it has one of the last day. */
+export const updateCheck = (when: "now" | "start" | "daily") => invoke<UpdateStatus>("update_check", { when });
+/** Every window saves, as for a quit, and the app starts again as the new version. */
+export const updateRestart = () => invoke<void>("update_restart");
+/** Calls `listener` in every window when the status changes. */
+export const onUpdateState = (listener: (status: UpdateStatus) => void): Promise<() => void> => listen<UpdateStatus>("update-state", ({ payload }) => listener(payload));
+
 // ---- Git ----
 
 export interface GitFound {

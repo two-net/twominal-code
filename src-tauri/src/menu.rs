@@ -285,6 +285,7 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         None::<&str>,
     )?;
     let close_window = item("workbench.action.closeWindow", t!("Close Window"))?;
+    let check_for_updates = item("update.checkForUpdate", t!("Check for Updates..."))?;
 
     // VS Code's Code › Settings (macOS) and File › Preferences (elsewhere).
     let preferences = Submenu::with_items(
@@ -312,6 +313,7 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         true,
         &[
             &about,
+            &check_for_updates,
             &separator()?,
             &preferences,
             &separator()?,
@@ -697,6 +699,8 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
             &separator()?,
             &install,
             &uninstall,
+            &separator()?,
+            &check_for_updates,
             &separator()?,
             &about,
         ],

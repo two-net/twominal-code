@@ -33,6 +33,8 @@ It puts the latest release in Applications, after comparing it with the release'
 
 The installers for Windows and Linux are on the [releases page](https://github.com/two-net/twominal-code/releases/latest). Windows warns about its installer as it is not signed either: **More info › Run anyway**.
 
+After that the app updates itself, as VS Code does. It looks for a new version when it starts and once a day, downloads it, and checks it against the signature of the release key. **Restart to Update** in the Manage menu (the gear) installs it. On Windows its installer runs, without questions. The `.deb` and `.rpm` packages, and an app in a folder you cannot write to, are not replaced: the app says that there is a new version and opens its page. `update.mode` sets when it looks: `default`, `start`, `manual` (only when you choose **Check for Updates...**) or `none`.
+
 ## The `twc` command
 
 `twc` opens files and folders, and starts the app if it is not running:
@@ -231,6 +233,7 @@ The app's state is in the data folder: the same folder on macOS, `~/.local/share
 - `webview-ports.json` — the local port of each extension's pages
 - `backups/<id>/` — unsaved changes, until you save or revert
 - `Workspaces/<id>/workspace.code-workspace` — a workspace made by adding a folder, before you save it somewhere
+- `update/` — a new version of the app, downloaded and verified, until it is installed. The next start deletes it
 
 While an agent works in a Git repository, the cache holds `git-snapshots/` (macOS `~/Library/Caches/com.twominal.code`, Linux `~/.cache/com.twominal.code`, Windows `%LOCALAPPDATA%\com.twominal.code`). Worktrees you give a thread sit beside the repository, in `<repository>.worktrees/`.
 
@@ -238,7 +241,7 @@ Logs are in `~/Library/Logs/com.twominal.code` on macOS, and in a `logs` folder 
 
 Deleting these folders resets the app. VS Code's own folders are only read. Agents keep sign-in and sessions where their vendors put them.
 
-Twominal Code sends none of your code or prompts. Agents and extensions you installed may, and so does Git when you push. It contacts the agent registry when you open the Agents page, at most once a day unless you choose **Refresh**, and then downloads an agent from the address in that registry, from npm, or with uv. It contacts the extension registry when you search, open a page or install, when the Extensions view is open and a workspace recommends extensions, and once a day to look for updates. The registry learns which extensions you ask about.
+Twominal Code sends none of your code or prompts. Agents and extensions you installed may, and so does Git when you push. It contacts the agent registry when you open the Agents page, at most once a day unless you choose **Refresh**, and then downloads an agent from the address in that registry, from npm, or with uv. It contacts the extension registry when you search, open a page or install, when the Extensions view is open and a workspace recommends extensions, and once a day to look for updates. The registry learns which extensions you ask about. To update itself it asks the app's releases on GitHub, as `update.mode` says, for `latest.json`, and then downloads the new version from there. GitHub learns no more than that some copy of Twominal Code asked.
 
 ## Develop
 
@@ -301,7 +304,7 @@ Installers are written to `src-tauri/target/release/bundle`, for the system the 
 
 A Linux package needs at least the glibc of the system it was built on. Those from GitHub need glibc 2.39 and WebKitGTK 4.1. The installers are not signed yet, so macOS and Windows warn about them.
 
-A tag such as `v1.0.0` publishes a release on GitHub. [docs/acceptance.md](docs/acceptance.md#how-to-release) says what to finish first.
+A tag such as `v1.0.0` publishes a release on GitHub. [docs/acceptance.md](docs/acceptance.md#how-to-release) says what to finish first. The release signs the files that the app updates itself from, and lists them in `latest.json`. The key for that is the repository's secret `TAURI_SIGNING_PRIVATE_KEY`, and its public half is in `src-tauri/src/platform/update.rs`. Make a new pair with `npx tauri signer generate`.
 
 Icons are generated from [`branding/app-icon.svg`](branding/app-icon.svg). See the [brand guide](branding/README.md).
 

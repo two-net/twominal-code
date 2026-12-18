@@ -91,6 +91,7 @@ const NATIVE: Record<string, string> = {
   "platform/key_repeat.rs": "macOS shows accents instead of repeating a key",
   "platform/pasteboard.rs": "files on the clipboard, and dropped files",
   "platform/paths.rs": PATHS,
+  "platform/update.rs": "each system has its own installer, and its own file in a release",
   "platform/vscode_import.rs": "where VS Code keeps its settings",
   "platform/webview_server.rs": "how a port is taken again",
   "shell_command/mod.rs": "how a command gets on the PATH",

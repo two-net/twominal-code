@@ -36,9 +36,10 @@ describe("nothing is sent by the product itself (SEC-3, SEC-4)", () => {
     expect(using(program, /from "(?:node:)?(?:https?|http2|net|tls|dgram|undici)"/)).toEqual(["extension-host/node/connection.ts", "extension-host/node/debugAdapter.ts", "extension-host/node/watchdog.ts"]);
   });
 
-  it("the native side has one way to ask the web, and only the two registries and what they offer use it", () => {
+  it("the native side has one way to ask the web, and only the two registries, what they offer, and the app's own releases use it", () => {
     expect(using(native, /\b(?:ureq|reqwest|hyper|curl|isahc|attohttpc)::/)).toEqual(["platform/download.rs"]);
-    expect(using(native, /\bdownload::(?:bytes|text|file)\(/)).toEqual(["platform/agents/install.rs", "platform/agents/registry.rs", "platform/extensions/mod.rs", "platform/extensions/registry.rs"]);
+    // The update gets the app's own releases only (UPD-1), as update.rs holds.
+    expect(using(native, /\bdownload::(?:bytes|text|file)\(/)).toEqual(["platform/agents/install.rs", "platform/agents/registry.rs", "platform/extensions/mod.rs", "platform/extensions/registry.rs", "platform/update.rs"]);
     // It can only get: there is no way to send a body.
     const download = native.find(({ name }) => name === "platform/download.rs")!.text;
     expect(download).toMatch(/\.get\(/);
@@ -59,6 +60,8 @@ describe("nothing is sent by the product itself (SEC-3, SEC-4)", () => {
       // "Help: Open the website", and the word that begins a file of Git LFS.
       "git-lfs.github.com in platform/git_snapshot.rs",
       "github.com in menu.rs",
+      // The releases of the app, for its updates (UPD-1).
+      "github.com in platform/update.rs",
       "open-vsx.org in platform/extensions/registry.rs",
     ]);
   });

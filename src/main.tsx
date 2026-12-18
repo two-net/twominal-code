@@ -33,6 +33,7 @@ import { startProblems } from "./workbench/markers/markersContribution";
 import { startAutomaticTasks, startTasks } from "./workbench/tasks/tasksContribution";
 import { startSnippets } from "./workbench/snippets/snippets";
 import { afterExtensionsStart, announceRecommendations, announceSafeMode, startExtensions } from "./workbench/extensions/extensionsContribution";
+import { afterStartUpdates, startUpdates } from "./workbench/update/updateContribution";
 import { loadExtensions } from "./workbench/extensions/extensionsService";
 import { prepareExtensionHost, startExtensionHost } from "./workbench/extensions/host/hostService";
 import { askForTrust, startTrust } from "./workbench/trust/trust";
@@ -158,6 +159,7 @@ export async function start(): Promise<void> {
   startComments();
   startAccounts();
   startExtensions();
+  startUpdates();
   startAgents();
   startVim();
   // Key bindings, layout and editors are restored after this: they can be an
@@ -207,5 +209,6 @@ async function afterStart(filesToOpen: readonly string[]): Promise<void> {
   void startLinks().catch((err) => mainLog.error(`Links to the app do not arrive: ${err?.message ?? err}`));
   void announceRecommendations();
   void afterExtensionsStart();
+  afterStartUpdates();
   startImport();
 }

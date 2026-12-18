@@ -79,6 +79,7 @@ Twominal Code is a standalone, local-first desktop application. It needs no acco
 | AI like Krypton | 3.10 Harness |
 | AI like Zed | 3.9 Agent Panel |
 | Animation | 3.5 Animation |
+| Auto-update | 3.12 Updates |
 | Claude, Gemini, GPT and Grok over ACP | 3.8 Agents and ACP, 4.2 Agents |
 | Dark / light / system, system as default | 3.3 Appearance |
 | Font ligatures | 3.4 Typography |
@@ -290,6 +291,12 @@ The Harness shows several sessions of one project side by side. It is modeled on
 | EXT-14 | A safe mode shall start the product with every extension disabled. | M |
 | EXT-15 | Notebook support and the AI-related extension APIs (chat participants, language-model access, tool contributions) shall work. | C |
 
+### 3.12 Updates
+
+| ID | Requirement | P |
+|---|---|---|
+| UPD-1 | The product shall look for a newer version of itself in its own releases, download it, verify it against the signature of the release key, and install it when the user restarts, as VS Code does. A setting shall say when it looks, or that it never does. Where the product cannot replace itself, it shall say that there is a newer version and offer its page. | S |
+
 ## 4. External interfaces
 
 ### 4.1 User interface
@@ -383,7 +390,7 @@ How each is checked. An agent is a program of its own that runs with the user's 
 | SEC-1 | Tests with a scripted agent that asks, and one that does not: for files, commands and the product's own tools, inside and outside the workspace, in each mode. Extensions, tasks and links try to run the commands that answer a request. | What the mode does not allow is asked for before it happens, and only the user can answer |
 | SEC-2 | Tests for the modes, for each way to start an agent, and for trust that ends. Claude, Codex and Gemini CLI, as they are installed, open a session in a folder whose settings start programs. | Sessions are in Ask, Bypass is refused, none of the folder's programs runs, and any other agent starts only after a question |
 | SEC-3 | `src/privacy.node.test.ts` reads the source for every way to reach the network. The built-in extensions are searched for addresses of telemetry. An extension asks for the telemetry settings while a settings file turns them on. | There is no telemetry, so nothing depends on it, and extensions are told that it is off |
-| SEC-4 | The same test, which names every module that opens a connection, and the content security policy. | The product only gets files, from the two registries and the addresses they name |
+| SEC-4 | The same test, which names every module that opens a connection, and the content security policy. | The product only gets files: from the two registries and the addresses they name, and new versions of itself from its own releases (UPD-1) |
 | SEC-5 | Tests with archives that have a wrong checksum or none, and with npm packages that have none. Real agents are installed from the registry, and npm is given a wrong checksum by hand. | A wrong checksum ends the installation, and a missing one asks first |
 | SEC-6 | A scripted agent does one of each, and the log on the disk is read back without closing the app. Writing fails for a while. | No action is missing, and their order is right. What is done where there is no thread is in a record of its own |
 

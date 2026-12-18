@@ -154,6 +154,9 @@ pub fn run() {
             shell_command::shell_command_install,
             shell_command::shell_command_uninstall,
             quit::restart_safe_mode,
+            quit::update_restart,
+            platform::update::update_state,
+            platform::update::update_check,
             quit::quit_ack,
             quit::quit_reply,
             platform::git::git_find,
@@ -264,6 +267,7 @@ pub fn run() {
             app.manage(platform::webview_server::WebviewServer::new(
                 paths.data_dir.join("webview-ports.json"),
             ));
+            app.manage(platform::update::Updates::new(app.handle(), &paths));
             app.manage(paths);
             platform::git_snapshot::clear(app.handle());
             // Before any window exists, so none opens in the wrong colours.

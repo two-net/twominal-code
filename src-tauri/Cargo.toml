@@ -50,6 +50,9 @@ flate2 = "1.1"
 tar = "0.4"
 bzip2 = "0.6"
 sha2 = "0.11"
+# Updates of the app: the signature of a release, and whether it is newer.
+minisign-verify = "0.3"
+semver = "1"
 # Secrets of extensions: a key in the system's keychain, and the encryption with it (rustls uses the same).
 keyring = { version = "3", default-features = false, features = ["apple-native", "windows-native", "sync-secret-service", "crypto-rust"] }
 aws-lc-rs = { version = "1", default-features = false, features = ["aws-lc-sys"] }

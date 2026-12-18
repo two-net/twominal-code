@@ -31,7 +31,7 @@ A result counts only for the version that it was made with. Runs in the app, wit
 
 1. Set the version in `package.json` and `src-tauri/Cargo.toml`. Run `npm install` and `cargo check`, which take it over into the lock files. Read [architecture.md](architecture.md) again, and set it there too.
 2. Make the results for that version, as above, on each system. Commit them.
-3. Push a tag, as `v1.0.0`. The workflow publishes the release, with the installers, their checksums, and this page. From 1.0.0 on it refuses while anything is open.
+3. Push a tag, as `v1.0.0`. The workflow publishes the release, with the installers, their checksums, and this page. It signs the files that the app updates itself from with the repository's secret `TAURI_SIGNING_PRIVATE_KEY`, and lists them in `latest.json` (UPD-1). From 1.0.0 on it refuses while anything is open.
 
 ## What tests what
 
@@ -209,6 +209,12 @@ A test names its requirements in its title, as `"… (WB-5)"`, or in Rust in a c
 | EXT-13 | M | `npm run compat` |
 | EXT-14 | M | [catalog.test.ts](../src/extension-host/client/catalog.test.ts) |
 | EXT-15 | C | [ai.node.test.ts](../src/workbench/extensions/host/ai.node.test.ts) |
+
+### 3.12 Updates
+
+| | | Tested by |
+| --- | --- | --- |
+| UPD-1 | S | [updateContribution.test.ts](../src/workbench/update/updateContribution.test.ts), [update.rs](../src-tauri/src/platform/update.rs) |
 
 ### 5.1 Performance
 

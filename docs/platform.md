@@ -62,7 +62,7 @@ SRS 5.2, and `npm run crash` tries it (see [Tests](testing.md#tests)).
 
 ## Nothing is sent
 
-The app has no telemetry (SEC-3), and sends no code and no prompts (SEC-4). There is one way to ask the web, `platform/download.rs`, and it can only get files. The window cannot reach another host at all, because of the content security policy. `src/privacy.node.test.ts` holds this: it names every module that opens a connection and every address. **If it fails, do not just add your file to its list.** Say in the README what is sent and when, as it does for the two registries. `extensions/host/telemetrySettings.ts` tells extensions that telemetry is off, whatever a settings file says, and the built-in extensions are put together without Microsoft's.
+The app has no telemetry (SEC-3), and sends no code and no prompts (SEC-4). There is one way to ask the web, `platform/download.rs`, and it can only get files. Besides the two registries, only `platform/update.rs` uses it: for new versions of the app, from its own releases (UPD-1). The window cannot reach another host at all, because of the content security policy. `src/privacy.node.test.ts` holds this: it names every module that opens a connection and every address. **If it fails, do not just add your file to its list.** Say in the README what is sent and when, as it does for the two registries. `extensions/host/telemetrySettings.ts` tells extensions that telemetry is off, whatever a settings file says, and the built-in extensions are put together without Microsoft's.
 
 ## Files on disk
 

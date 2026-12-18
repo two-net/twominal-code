@@ -63,6 +63,14 @@ describe("file icon themes (EXT-11)", () => {
     expect(read({ file: "a", languageIds: { x: "b" }, showLanguageModeIcons: false }).usesLanguageIcons).toBe(false);
   });
 
+  it("say whether they have icons for files and for folders, as VS Code tells", () => {
+    expect([theme.hasFileIcons, theme.hasFolderIcons]).toEqual([true, true]);
+    const seti = read({ iconDefinitions: {}, file: "_default", fileExtensions: { ts: "_ts" } });
+    expect([seti.hasFileIcons, seti.hasFolderIcons]).toEqual([true, false]);
+    const folders = read({ iconDefinitions: {}, light: { folderNames: { src: "_src" } } });
+    expect([folders.hasFileIcons, folders.hasFolderIcons]).toEqual([false, true]);
+  });
+
   it("read characters as they are written", () => {
     expect([iconCharacter("\\E001"), iconCharacter("\\1F600"), iconCharacter("H"), iconCharacter("\\FFFFFF")]).toEqual(["\ue001", "\u{1f600}", "H", "\\FFFFFF"]);
   });

@@ -2048,8 +2048,16 @@ kbd {
 
 .explorer-icon {
   flex: none;
+  width: 16px;
   font-size: 14px !important;
   opacity: 0.8;
+}
+
+/* An arrow and an icon take the same place, 22px as in VS Code, so a file's
+   icon can stand where a folder's arrow is and the names line up. */
+.explorer-row > .explorer-twistie,
+.explorer-row > .explorer-icon {
+  margin-right: 2px;
 }
 
 .explorer-label {

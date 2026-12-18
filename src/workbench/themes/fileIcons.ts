@@ -17,6 +17,8 @@ import { activeTheme } from "./themeService";
 
 export const FILE_ICONS_SETTING = "workbench.iconTheme";
 export const SHIPPED_FILE_ICONS = "twominal";
+/** VS Code's own, Seti, from the built-in extension. The app's icons stand in while it is not there. */
+export const DEFAULT_FILE_ICONS = "vs-seti";
 
 export interface FileIconThemeEntry {
   id: string;
@@ -53,7 +55,7 @@ function registerSetting(): void {
         type: ["string", "null"],
         enum: [SHIPPED_FILE_ICONS, ...themes.map((theme) => theme.id), null],
         enumLabels: ["Twominal", ...themes.map((theme) => theme.label), t("None")],
-        default: SHIPPED_FILE_ICONS,
+        default: DEFAULT_FILE_ICONS,
         description: t("The icons of files and folders."),
         category: t("Workbench › Appearance"),
       },
@@ -172,5 +174,15 @@ export function shownIcon(request: Omit<IconRequest, "language">): ShownIcon | u
   return undefined;
 }
 
-/** How the explorer draws its tree: with arrows, and with icons for folders. The app's own icons leave those out. */
-export const explorerIcons = computed(() => ({ arrows: !theme.value?.hidesArrows, folders: !!theme.value && !none.value }));
+/**
+ * How the explorer draws its tree: with arrows, and with icons for folders.
+ * The app's own icons leave those out. When files have icons and folders have
+ * none, a file's icon takes the place of an arrow, so that names at one level
+ * line up, as in VS Code ("align-icons-and-twisties").
+ */
+export const explorerIcons = computed(() => {
+  const current = theme.value;
+  const files = !none.value && (!current || current.hasFileIcons);
+  const folders = !none.value && !!current?.hasFolderIcons;
+  return { arrows: !current?.hidesArrows, folders, filesInPlaceOfArrows: files && !folders };
+});

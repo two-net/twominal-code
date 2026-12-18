@@ -204,7 +204,7 @@ A test names its requirements in its title, as `"… (WB-5)"`, or in Rust in a c
 | EXT-8 | M | [hostClient.test.ts](../src/extension-host/client/hostClient.test.ts), [host.node.test.ts](../src/extension-host/node/host.node.test.ts), [protocol.test.ts](../src/extension-host/protocol/protocol.test.ts) |
 | EXT-9 | S | [customEditors.node.test.ts](../src/workbench/extensions/host/customEditors.node.test.ts), [webviews.node.test.ts](../src/workbench/extensions/host/webviews.node.test.ts) |
 | EXT-10 | M | [catalog.test.ts](../src/extension-host/client/catalog.test.ts), [configuration.test.ts](../src/workbench/config/configuration.test.ts), [trust.test.ts](../src/workbench/trust/trust.test.ts) |
-| EXT-11 | S | [fileIconTheme.test.ts](../src/workbench/themes/fileIconTheme.test.ts), [themeService.test.ts](../src/workbench/themes/themeService.test.ts) |
+| EXT-11 | S | [fileIconTheme.test.ts](../src/workbench/themes/fileIconTheme.test.ts), [fileIcons.test.ts](../src/workbench/themes/fileIcons.test.ts), [themeService.test.ts](../src/workbench/themes/themeService.test.ts) |
 | EXT-12 | M | [manifest.test.ts](../src/extension-host/manifest/manifest.test.ts), [extensionsView.test.tsx](../src/workbench/extensions/extensionsView.test.tsx) |
 | EXT-13 | M | `npm run compat` |
 | EXT-14 | M | [catalog.test.ts](../src/extension-host/client/catalog.test.ts) |

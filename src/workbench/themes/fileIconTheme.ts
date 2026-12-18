@@ -45,6 +45,8 @@ export interface FileIconTheme {
   depth: number;
   /** The tree needs no arrows: the folders' icons say what is open. */
   hidesArrows: boolean;
+  hasFileIcons: boolean;
+  hasFolderIcons: boolean;
   /** A language's own icon stands in where this theme has none. */
   usesLanguageIcons: boolean;
 }
@@ -92,7 +94,16 @@ export function readFileIconTheme(known: { id: string; label: string }, text: st
   const base = associations(json);
   const light = isObject(json.light) ? associations(json.light) : undefined;
   const highContrast = isObject(json.highContrast) ? associations(json.highContrast) : undefined;
-  const names = [base, light, highContrast].flatMap((one) => (one ? [...one.fileNames.keys(), ...one.fileExtensions.keys()] : []));
+  const sections = [base, light, highContrast].filter((one) => one !== undefined);
+  const names = sections.flatMap((one) => [...one.fileNames.keys(), ...one.fileExtensions.keys()]);
+  /** Whether any part of the theme sets one of these, as VS Code tells. */
+  const has = (keys: readonly (keyof Associations)[]) =>
+    sections.some((one) =>
+      keys.some((key) => {
+        const value = one[key];
+        return typeof value === "string" || (value !== undefined && value.size > 0);
+      }),
+    );
   return {
     ...known,
     icons,
@@ -102,6 +113,8 @@ export function readFileIconTheme(known: { id: string; label: string }, text: st
     highContrast,
     depth: names.reduce((most, name) => Math.max(most, name.split("/").length - 1), 0),
     hidesArrows: json.hidesExplorerArrows === true,
+    hasFileIcons: has(["file", "fileNames", "fileExtensions", "languageIds"]),
+    hasFolderIcons: has(["folder", "folderExpanded", "rootFolder", "rootFolderExpanded", "folderNames", "folderNamesExpanded", "rootFolderNames", "rootFolderNamesExpanded"]),
     // A theme with one icon for all files wants them alike.
     usesLanguageIcons: typeof json.showLanguageModeIcons === "boolean" ? json.showLanguageModeIcons : base.fileExtensions.size + base.fileNames.size + base.languageIds.size > 0,
   };

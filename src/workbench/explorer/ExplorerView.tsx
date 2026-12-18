@@ -86,6 +86,9 @@ function itemMenu(item: ExplorerItem | undefined): ContextMenuItem[] {
 
 const idOf = (item: ExplorerItem) => rowId("explorer", item.path);
 
+/** A file whose icon stands where a folder's arrow is has no place for one. */
+const hasArrowPlace = (icons: typeof explorerIcons.value, isDirectory: boolean) => icons.arrows && (isDirectory || !icons.filesInPlaceOfArrows);
+
 function InlineInput({ initial, siblings, current, isDirectory, depth, onCommit }: {
   initial: string;
   siblings: { name: string; isDirectory: boolean }[];
@@ -110,10 +113,11 @@ function InlineInput({ initial, siblings, current, isDirectory, depth, onCommit 
     done.current = true;
     onCommit(commit && !error && value.trim() ? value : undefined);
   };
+  const icons = explorerIcons.value;
   return (
     <div class="explorer-row editing" style={{ paddingLeft: `${depth * INDENT + 8}px` }}>
-      <span class="explorer-twistie" />
-      <FileIcon path={value || "file"} kind={isDirectory ? "folder" : "file"} class="explorer-icon" />
+      {hasArrowPlace(icons, isDirectory) && <span class="explorer-twistie" />}
+      {(icons.folders || !isDirectory) && <FileIcon path={value || "file"} kind={isDirectory ? "folder" : "file"} class="explorer-icon" />}
       <div class="explorer-input-wrap">
         <input
           ref={input}
@@ -501,7 +505,7 @@ export function ExplorerView() {
               onDragOver={(e) => onDragOver(e, item)}
               onDrop={(e) => onDrop(e, item)}
             >
-              {icons.arrows && <span class="explorer-twistie">{item.isDirectory && <Codicon name={item.expanded ? "chevron-down" : "chevron-right"} />}</span>}
+              {hasArrowPlace(icons, item.isDirectory) && <span class="explorer-twistie">{item.isDirectory && <Codicon name={item.expanded ? "chevron-down" : "chevron-right"} />}</span>}
               {(icons.folders || !item.isDirectory) && (
                 <FileIcon path={item.path} kind={!item.isDirectory ? "file" : model.multiRoot && item.depth === 0 ? "rootFolder" : "folder"} expanded={item.expanded} class="explorer-icon" />
               )}

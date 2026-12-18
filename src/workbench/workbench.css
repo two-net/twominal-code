@@ -3955,6 +3955,12 @@ button:is(.notebook-diff-same, .notebook-diff-part):hover {
 
 /* ---- Graph ---- */
 
+/* Holds the Graph's tree and, above it while it loads, the progress bar, which stays put as the tree scrolls. */
+.scm-graph-pane {
+  position: relative;
+  height: 100%;
+}
+
 .scm-graph {
   position: relative;
   height: 100%;

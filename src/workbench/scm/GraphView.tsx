@@ -344,33 +344,36 @@ function Graph({ repository }: { repository: Repository }) {
   const open = expanded.value;
   void configuration.version.value;
   const pageOnScroll = settingValue("scm.graph.pageOnScroll", true);
+  // The progress bar sits beside the tree, not in it: a tree holds only its rows.
   return (
-    <div
-      class="scm-graph"
-      ref={list}
-      role="tree"
-      aria-label={t("Graph")}
-      aria-busy={loading}
-      data-vim-keys
-      onKeyDown={(e) => moveBetweenRows(e, ".scm-row")}
-      onScroll={(e) => {
-        const el = e.currentTarget;
-        if (pageOnScroll && el.scrollTop + el.clientHeight >= el.scrollHeight - LANE_HEIGHT * 2) loadMore();
-      }}
-    >
+    <div class="scm-graph-pane">
       {loading && <div class="scm-progress" role="progressbar" aria-label={t("Loading")} />}
-      {data?.views.map((view) => (
-        <div key={view.item.id} role="none">
-          <CommitRow repository={repository} view={view} open={open.has(view.item.id)} />
-          {open.has(view.item.id) && <CommitChanges repository={repository} view={view} />}
-        </div>
-      ))}
-      {data?.more && (
-        <div class="scm-row scm-graph-more" role="treeitem" aria-level={1} tabIndex={0} onClick={loadMore} onKeyDown={(e) => e.key === "Enter" && loadMore()}>
-          <Codicon name="fold-down" /> {t("Load More...")}
-        </div>
-      )}
-      {data && !data.views.length && !loading && <div class="scm-graph-empty">{t("There are no commits yet.")}</div>}
+      <div
+        class="scm-graph"
+        ref={list}
+        role="tree"
+        aria-label={t("Graph")}
+        aria-busy={loading}
+        data-vim-keys
+        onKeyDown={(e) => moveBetweenRows(e, ".scm-row")}
+        onScroll={(e) => {
+          const el = e.currentTarget;
+          if (pageOnScroll && el.scrollTop + el.clientHeight >= el.scrollHeight - LANE_HEIGHT * 2) loadMore();
+        }}
+      >
+        {data?.views.map((view) => (
+          <div key={view.item.id} role="none">
+            <CommitRow repository={repository} view={view} open={open.has(view.item.id)} />
+            {open.has(view.item.id) && <CommitChanges repository={repository} view={view} />}
+          </div>
+        ))}
+        {data?.more && (
+          <div class="scm-row scm-graph-more" role="treeitem" aria-level={1} tabIndex={0} onClick={loadMore} onKeyDown={(e) => e.key === "Enter" && loadMore()}>
+            <Codicon name="fold-down" /> {t("Load More...")}
+          </div>
+        )}
+        {data && !data.views.length && !loading && <div class="scm-graph-empty">{t("There are no commits yet.")}</div>}
+      </div>
     </div>
   );
 }

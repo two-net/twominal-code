@@ -1028,9 +1028,15 @@ u UU N... 100644 100644 100644 100644 d1 d2 d3 conflict.txt\0\
         }
         #[cfg(unix)]
         std::os::unix::fs::symlink(top.join("web"), top.join("link")).unwrap();
+        // A part at a time, so that "deep/down" is written with the system's separator.
         let named = |subs: &[&str]| -> Vec<String> {
             subs.iter()
-                .map(|sub| top.join(sub).to_string_lossy().into_owned())
+                .map(|sub| {
+                    sub.split('/')
+                        .fold(top.to_path_buf(), |path, part| path.join(part))
+                        .to_string_lossy()
+                        .into_owned()
+                })
                 .collect()
         };
         let ignored = ["node_modules".to_owned()];

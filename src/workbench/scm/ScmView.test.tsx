@@ -8,7 +8,7 @@ import { act } from "preact/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { GitGraphCommit, GitHead } from "../../platform/ipc";
 
-const git = vi.hoisted(() => ({ graph: [] as GitGraphCommit[], mergeBase: null as string | null }));
+const git = vi.hoisted(() => ({ graph: [] as GitGraphCommit[] | Promise<GitGraphCommit[]>, mergeBase: null as string | null }));
 vi.mock("@tauri-apps/api/menu", () => ({ Menu: { new: async () => ({ popup: async () => undefined, close: async () => undefined }) } }));
 vi.mock("@tauri-apps/api/core", async (original) => ({
   ...(await original<object>()),
@@ -141,5 +141,20 @@ describe("the Graph view (WB-9)", () => {
     await act(() => root.querySelector<HTMLElement>(".scm-graph-item.current")!.click());
     await settle();
     expect(text(".scm-graph-change .scm-name")).toEqual(["a.ts"]);
+  });
+
+  it("shows that it loads beside its tree, which holds only its rows", async () => {
+    let read!: (commits: GitGraphCommit[]) => void;
+    git.graph = new Promise((resolve) => (read = resolve));
+    await show(repository("/work/one", {}));
+    const tree = root.querySelector('[role="tree"][aria-label="Graph"]')!;
+    expect(tree.getAttribute("aria-busy")).toBe("true");
+    expect(root.querySelector('.scm-graph-pane > [role="progressbar"]')).not.toBeNull();
+    expect(tree.querySelector('[role="progressbar"]')).toBeNull();
+    await act(() => read([]));
+    await settle();
+    expect(tree.getAttribute("aria-busy")).not.toBe("true");
+    expect(root.querySelector('[role="progressbar"]')).toBeNull();
+    git.graph = [];
   });
 });

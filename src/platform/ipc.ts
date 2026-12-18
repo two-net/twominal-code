@@ -330,6 +330,8 @@ export interface GitFileCommit {
 export const gitFind = (candidates: string[]) => invoke<GitFound | null>("git_find", { candidates });
 /** The repository containing `path`, named as `path` names it. */
 export const gitRoot = (git: string, path: string) => invoke<string | null>("git_root", { git, path });
+/** The repositories in a folder's subfolders, `depth` levels down at most (-1: no limit), not entering folders named in `ignored`. */
+export const gitScan = (git: string, folder: string, depth: number, ignored: string[]) => invoke<string[]>("git_scan", { git, folder, depth, ignored });
 export const gitInit = (git: string, path: string) => invoke<void>("git_init", { git, path });
 export const gitStatus = (git: string, root: string) => invoke<GitStatus>("git_status", { git, root });
 /** A file's content at `rev` ("HEAD", or "" for the index). */

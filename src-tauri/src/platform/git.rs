@@ -429,6 +429,61 @@ fn root_for(git: &Git, path: &Path) -> Result<Option<String>> {
     Ok(Some(root.to_string_lossy().into_owned()))
 }
 
+/// The repositories in the subfolders of `folder`, at most `depth` levels
+/// down (-1: no limit), as VS Code's `git.autoRepositoryDetection` finds
+/// them: folders named in `ignored`, `.git` and symlinks are not entered.
+/// Only a folder with a `.git` of its own can be a repository that `folder`'s
+/// is not, so git runs in those alone.
+fn scan(
+    git: &str,
+    folder: &Path,
+    depth: i64,
+    ignored: &[String],
+    log: &dyn Fn(String),
+) -> Vec<String> {
+    let skip = |name: &str| {
+        name == ".git"
+            || ignored.iter().any(|one| {
+                if cfg!(target_os = "linux") {
+                    one == name
+                } else {
+                    one.to_lowercase() == name.to_lowercase()
+                }
+            })
+    };
+    let mut found = Vec::new();
+    let mut queue = std::collections::VecDeque::from([(folder.to_path_buf(), 0i64)]);
+    while let Some((path, level)) = queue.pop_front() {
+        if level > 0 && std::fs::symlink_metadata(path.join(".git")).is_ok() {
+            let g = Git {
+                git,
+                cwd: &path,
+                log,
+            };
+            if let Ok(Some(root)) = root_for(&g, &path) {
+                if Path::new(&root).starts_with(folder) && !found.contains(&root) {
+                    found.push(root);
+                }
+            }
+        }
+        if depth != -1 && level >= depth {
+            continue;
+        }
+        let Ok(entries) = std::fs::read_dir(&path) else {
+            continue;
+        };
+        let mut children: Vec<PathBuf> = entries
+            .flatten()
+            .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir()))
+            .filter(|entry| !skip(&entry.file_name().to_string_lossy()))
+            .map(|entry| entry.path())
+            .collect();
+        children.sort();
+        queue.extend(children.into_iter().map(|child| (child, level + 1)));
+    }
+    found
+}
+
 pub(super) fn logger<R: Runtime>(window: WebviewWindow<R>) -> impl Fn(String) + Send + 'static {
     move |line: String| {
         let _ = window.emit("git-log", line);
@@ -465,6 +520,19 @@ pub async fn git_root<R: Runtime>(
     path: String,
 ) -> Result<Option<String>> {
     with_git!(window, git, path, |g| root_for(&g, Path::new(&path)))
+}
+
+/// The repositories in a folder's subfolders (see `scan`).
+#[tauri::command]
+pub async fn git_scan<R: Runtime>(
+    window: WebviewWindow<R>,
+    git: String,
+    folder: String,
+    depth: i64,
+    ignored: Vec<String>,
+) -> Result<Vec<String>> {
+    let log = logger(window);
+    blocking(move || Ok(scan(&git, Path::new(&folder), depth, &ignored, &log))).await
 }
 
 #[tauri::command]
@@ -938,6 +1006,45 @@ u UU N... 100644 100644 100644 100644 d1 d2 d3 conflict.txt\0\
             log: &log,
         };
         assert_eq!(root_for(&g, outside.path()).unwrap(), None);
+    }
+
+    #[test]
+    fn finds_repositories_in_subfolders() {
+        let dir = tempfile::tempdir().unwrap();
+        let git = find(&[]).expect("git is installed").path;
+        let log = no_log();
+        let top = dir.path();
+        for sub in ["web", "api", "node_modules/pkg", "deep/down", "plain"] {
+            std::fs::create_dir_all(top.join(sub)).unwrap();
+            if sub != "plain" {
+                let cwd = top.join(sub);
+                let g = Git {
+                    git: &git,
+                    cwd: &cwd,
+                    log: &log,
+                };
+                g.run(&["init", "-q"]).unwrap();
+            }
+        }
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(top.join("web"), top.join("link")).unwrap();
+        let named = |subs: &[&str]| -> Vec<String> {
+            subs.iter()
+                .map(|sub| top.join(sub).to_string_lossy().into_owned())
+                .collect()
+        };
+        let ignored = ["node_modules".to_owned()];
+        // One level down by default; in order, and not through the link.
+        assert_eq!(scan(&git, top, 1, &ignored, &log), named(&["api", "web"]));
+        assert_eq!(
+            scan(&git, top, -1, &ignored, &log),
+            named(&["api", "web", "deep/down"])
+        );
+        assert_eq!(
+            scan(&git, top, 2, &[], &log),
+            named(&["api", "web", "deep/down", "node_modules/pkg"])
+        );
+        assert_eq!(scan(&git, top, 0, &ignored, &log), Vec::<String>::new());
     }
 
     #[test]

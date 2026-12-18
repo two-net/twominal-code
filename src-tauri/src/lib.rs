@@ -161,6 +161,7 @@ pub fn run() {
             quit::quit_reply,
             platform::git::git_find,
             platform::git::git_root,
+            platform::git::git_scan,
             platform::git::git_init,
             platform::git::git_status,
             platform::git::git_show,

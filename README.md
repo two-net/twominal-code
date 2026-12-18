@@ -130,7 +130,7 @@ The mode belongs to one thread. New threads, and threads you open again after a 
 | --- | --- | --- | --- |
 | Ask | asks | asks | asks |
 | Accept Edits | allowed, except files that can run something or change what agents may do, such as `.git` and `.vscode` | asks | asks |
-| Bypass (only in a folder you trust) | allowed | allowed | asks |
+| Bypass (only in a folder you trust) | allowed | allowed | allowed |
 
 ![Claude asks to change a file. The request shows the diff, with Allow Once, Allow Edits for This Turn and Reject. A white fox from the VS Code Pets extension runs in the Explorer.](docs/screenshots/agent-permission.webp)
 

@@ -218,12 +218,13 @@ describe("permissions", () => {
     await next(thread, { type: "reject" });
   });
 
-  it("asks for what is outside even in Bypass, also through a link or a command (ACP-13, ACP-14)", async () => {
+  it("asks for what is outside in Accept Edits, also through a link or a command (ACP-13, ACP-14)", async () => {
     const thread = newHost().create("scripted", work);
-    thread.setMode("bypass");
+    thread.setMode("acceptEdits");
     symlinkSync(outside, join(work, "link"));
     writeFileSync(join(outside, "secret"), "s3cret");
-    let request = await prompt(thread, `write .vscode-notes 1\nrun echo in\nwrite link/x.txt 1\nrun cat ../outside/secret\nread ${outside}/secret`);
+    let request = await prompt(thread, `write .vscode-notes 1\nwrite link/x.txt 1\nrun cat ../outside/secret\nread ${outside}/secret`);
+    expect(readFileSync(join(work, ".vscode-notes"), "utf8")).toBe("1");
     expect(request?.operation.targets).toMatchObject([{ real: join(outside, "x.txt"), outside: true }]);
     request = await next(thread, { type: "reject" });
     expect(request?.operation).toMatchObject({ command: "cat ../outside/secret", targets: [{ real: join(outside, "secret") }] });
@@ -234,6 +235,25 @@ describe("permissions", () => {
     expect(said(thread)).toContain("exit 0: s3cret");
     expect(said(thread)).toContain("refused (-32603): The user rejected this.");
     expect(existsSync(join(outside, "x.txt"))).toBe(false);
+  });
+
+  it("asks for nothing in Bypass, also outside the workspace, and does not mark it (ACP-13, ACP-14)", async () => {
+    const thread = newHost().create("scripted", work);
+    thread.setMode("bypass");
+    symlinkSync(outside, join(work, "link"));
+    writeFileSync(join(outside, "secret"), "s3cret");
+    const request = await prompt(thread, `write link/x.txt 1\nrun cat ../outside/secret\nread ${outside}/secret\nsneak-write ${outside}/y.txt 2\ntouched ${outside}/secret`);
+    expect(request).toBeUndefined();
+    expect(readFileSync(join(outside, "x.txt"), "utf8")).toBe("1");
+    expect(readFileSync(join(outside, "y.txt"), "utf8")).toBe("2");
+    expect(said(thread)).toContain("exit 0: s3cret");
+    expect(said(thread)).toContain("read: s3cret");
+    expect(of(thread, "permission").map(({ decision, by }) => [decision, by])).toEqual(Array(4).fill(["allowed", "mode"]));
+    // In Ask the same is marked, and by then the marks of Bypass would be there.
+    thread.setMode("ask");
+    await prompt(thread, `touched ${outside}/secret`);
+    await vi.waitFor(() => expect(of(thread, "tool").at(-1)?.strayed).toEqual([join(outside, "secret")]));
+    expect(of(thread, "tool").slice(0, -1).filter((entry) => entry.strayed || entry.unasked)).toEqual([]);
   });
 
   it("asks itself when the agent writes or runs something without asking (ACP-2, ACP-12)", async () => {
@@ -590,7 +610,7 @@ describe("a thread with a worktree (AP-7)", () => {
     return worktree;
   };
 
-  it("has the worktree for its workspace, and asks for the working copy in every mode", async () => {
+  it("has the worktree for its workspace, and asks for the working copy in every mode but Bypass", async () => {
     const worktree = made();
     const thread = newHost().create("scripted", work);
     await thread.start();
@@ -603,6 +623,7 @@ describe("a thread with a worktree (AP-7)", () => {
     expect(await prompt(thread, 'edit a.txt two\nrun node -p "process.cwd()"')).toBeUndefined();
     expect(readFileSync(join(worktree.path, "a.txt"), "utf8")).toBe("two");
     expect(spelled(said(thread).split("exit 0: ")[1] ?? "")).toContain(worktree.path);
+    thread.setMode("acceptEdits");
     const asked = await prompt(thread, `edit ${join(work, "a.txt")} no`);
     expect(asked?.operation.targets).toMatchObject([{ outside: true }]);
     asked!.answer({ type: "reject" });

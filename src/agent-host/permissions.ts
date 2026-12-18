@@ -5,7 +5,11 @@
 // | Edit inside the workspace          | ask | allow        | allow  |
 // | Edit of a guarded file             | ask | ask          | allow  |
 // | Commands and everything else inside| ask | ask          | allow  |
-// | Anything that names a path outside | ask | ask          | ask    |
+// | Anything that names a path outside | ask | ask          | allow  |
+//
+// Bypass is what the agents' own modes that do not ask are: it asks for
+// nothing, also outside the workspace. It is only for a folder the user
+// trusts (SEC-2).
 
 import { plural, t } from "../base/l10n";
 import type { Operation } from "./operations";
@@ -15,7 +19,7 @@ import type { PermissionMode } from "./transcript";
 export const PERMISSION_MODES: readonly { id: PermissionMode; label: string; description: string }[] = [
   { id: "ask", label: t("Ask"), description: t("Asks before every change and command") },
   { id: "acceptEdits", label: t("Accept Edits"), description: t("Edits files in the workspace without asking, and asks for the rest") },
-  { id: "bypass", label: t("Bypass"), description: t("Does everything in the workspace without asking") },
+  { id: "bypass", label: t("Bypass"), description: t("Does everything without asking, also outside the workspace") },
 ];
 
 const STRICTNESS: readonly PermissionMode[] = ["ask", "acceptEdits", "bypass"];
@@ -60,9 +64,9 @@ export function allowedBy(operation: Operation, mode: PermissionMode, turn: Read
   // Leaving a plan to carry it out is the user's call.
   if (operation.kind === "switch_mode") return undefined;
   if (turn.has(turnScope(operation).key)) return "turn";
+  if (mode === "bypass") return "mode";
   const { targets } = operation;
   if (targets.some((target) => target.outside)) return undefined;
-  if (mode === "bypass") return "mode";
   if (mode === "acceptEdits" && operation.kind === "edit" && targets.length > 0 && !targets.some((target) => target.guarded)) return "mode";
   return undefined;
 }

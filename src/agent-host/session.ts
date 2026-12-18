@@ -1147,9 +1147,11 @@ export class AgentSession {
     else if (call.kind !== "read" && call.kind !== "search") this.recorder.compare();
     const operation = await working;
     const unseen = operation.targets.filter((target) => !approval?.files.has(target.real) && !written.has(target.real));
+    // What the mode allows was not for the agent to ask.
+    if (allowedBy(operation, mode, grants)) return;
     const strayed = unseen.filter((target) => target.outside).map((target) => target.real);
     if (strayed.length) this.transcript.strayed(toolCallId, [...new Set(strayed)]);
-    else if (changed && !approval && (unseen.length || !operation.targets.length) && !allowedBy(operation, mode, grants)) this.transcript.unasked(toolCallId);
+    else if (changed && !approval && (unseen.length || !operation.targets.length)) this.transcript.unasked(toolCallId);
   }
 
   private async told(call: ToolCall, working: Promise<Operation>): Promise<{ files: string[]; diffs: ToldDiff[] }> {

@@ -35,12 +35,12 @@ describe("who allows what", () => {
     ["an edit inside", op("edit", [inside]), undefined, "mode", "mode"],
     ["an edit of a guarded file", op("edit", [inside, guarded]), undefined, undefined, "mode"],
     ["an edit that names no file", op("edit", []), undefined, undefined, "mode"],
-    ["an edit outside", op("edit", [outside]), undefined, undefined, undefined],
-    ["an edit inside and outside", op("edit", [inside, outside]), undefined, undefined, undefined],
+    ["an edit outside", op("edit", [outside]), undefined, undefined, "mode"],
+    ["an edit inside and outside", op("edit", [inside, outside]), undefined, undefined, "mode"],
     ["a command", op("execute", [], "npm test"), undefined, undefined, "mode"],
-    ["a command that names a path outside", op("execute", [outside], "cat /etc/hosts"), undefined, undefined, undefined],
+    ["a command that names a path outside", op("execute", [outside], "cat /etc/hosts"), undefined, undefined, "mode"],
     ["deleting inside", op("delete", [inside]), undefined, undefined, "mode"],
-    ["reading outside", op("read", [outside]), undefined, undefined, undefined],
+    ["reading outside", op("read", [outside]), undefined, undefined, "mode"],
     ["a tool of some sort", op("other", []), undefined, undefined, "mode"],
     ["the web", op("fetch", []), undefined, undefined, "mode"],
     ["carrying out a plan", op("switch_mode", []), undefined, undefined, undefined],
@@ -60,7 +60,7 @@ describe("who allows what", () => {
     expect(allowedBy(op("edit", [outside]), "ask", granted(op("edit", [outside])))).toBe("turn");
     expect(allowedBy(op("read", [outside]), "ask", granted(op("edit", [outside])))).toBeUndefined();
     const command = op("execute", [outside], "cat /etc/hosts");
-    expect(allowedBy(command, "bypass", granted(command))).toBe("turn");
+    expect(allowedBy(command, "acceptEdits", granted(command))).toBe("turn");
     expect(allowedBy(op("execute", [outside], "cat /etc/hosts; rm -r src"), "ask", granted(command))).toBeUndefined();
     expect(allowedBy({ ...op("other", []), title: "Another tool" }, "ask", granted(op("other", [])))).toBeUndefined();
   });

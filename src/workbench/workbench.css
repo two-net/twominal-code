@@ -3683,7 +3683,8 @@ button:is(.notebook-diff-same, .notebook-diff-part):hover {
 
 /* ---- Source control ---- */
 
-.scm-view {
+.scm-view,
+.scm-repositories {
   position: relative;
   display: flex;
   flex-direction: column;
@@ -3753,6 +3754,12 @@ button:is(.notebook-diff-same, .notebook-diff-part):hover {
 
 .scm-commit {
   flex: 1;
+}
+
+/* "1↓ 2↑": a count and its arrow without the gap of the button. */
+.scm-sync-count {
+  display: inline-flex;
+  align-items: center;
 }
 
 .scm-commit-more {
@@ -3899,6 +3906,190 @@ button:is(.notebook-diff-same, .notebook-diff-part):hover {
   width: 14px;
   margin-left: 6px;
   text-align: center;
+  font-size: 12px;
+}
+
+/* ---- Repositories ---- */
+
+.scm-repository-row {
+  padding-left: 8px;
+}
+
+.scm-repository-row.selected {
+  background: var(--wb-list-inactive);
+}
+
+.scm-repository-row .scm-group-title {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.scm-repository-row .scm-folder {
+  flex: 0 1 auto;
+}
+
+.scm-repository-branch,
+.scm-repository-sync {
+  flex: 0 1 auto;
+  width: auto;
+  min-width: 0;
+  margin-left: 4px;
+  padding: 0 4px;
+  gap: 2px;
+  overflow: hidden;
+  font-size: 12px;
+}
+
+.scm-repository-branch {
+  margin-left: auto;
+}
+
+.scm-repository-branch > span:not(.codicon) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.scm-repository-row .scm-count {
+  margin-left: 4px;
+}
+
+/* ---- Graph ---- */
+
+.scm-graph {
+  position: relative;
+  height: 100%;
+  overflow: auto;
+}
+
+.scm-graph-item,
+.scm-graph-change {
+  padding-left: 4px;
+}
+
+.scm-graph-lanes {
+  flex: none;
+  height: 22px;
+}
+
+/* As in VS Code: the side bar's colour around a node and in its middle, the row's where the row has one. */
+.scm-graph-lanes circle.ring {
+  stroke: var(--wb-sidebar-bg);
+  stroke-width: 2px;
+}
+
+.scm-row:is(:hover, :focus) .scm-graph-lanes circle.ring {
+  stroke: transparent;
+}
+
+.scm-graph-lanes circle.hole {
+  fill: var(--wb-sidebar-bg);
+}
+
+.scm-graph-lanes circle.hole-state {
+  fill: transparent;
+}
+
+.scm-row:hover .scm-graph-lanes circle.hole-state {
+  fill: var(--wb-list-hover);
+}
+
+.scm-row:focus .scm-graph-lanes circle.hole-state {
+  fill: var(--wb-list-active);
+}
+
+/* An open commit: its lane goes on, thicker, past its files. */
+.scm-graph-item.open .scm-graph-lanes > path:last-of-type {
+  stroke-width: 3px;
+}
+
+.scm-graph-subject {
+  flex: 0 1 auto;
+  min-width: 0;
+  margin-left: 2px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.scm-graph-item.current .scm-graph-subject {
+  font-weight: 600;
+}
+
+.scm-graph-author {
+  flex: 1 1 0;
+  min-width: 0;
+  margin-left: 0.5em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  opacity: 0.7;
+  font-size: 0.9em;
+}
+
+.scm-graph-badges {
+  display: flex;
+  flex: none;
+  gap: 4px;
+  margin-left: 4px;
+}
+
+.scm-graph-badge {
+  display: flex;
+  align-items: center;
+  border-radius: 10px;
+  line-height: 18px;
+  background: var(--wb-list-inactive);
+  color: var(--wb-fg);
+}
+
+/* The colour of its lane behind, and the side bar's in front. */
+.scm-graph-badge.colored {
+  color: var(--wb-sidebar-bg);
+}
+
+.scm-graph-badge > .codicon {
+  padding: 1px;
+  color: inherit;
+}
+
+.scm-graph-badge-name {
+  max-width: 100px;
+  padding-right: 4px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 12px;
+}
+
+.scm-graph-badge-count {
+  padding-left: 4px;
+  font-size: 12px;
+}
+
+.scm-graph-change .scm-file-icon {
+  margin-left: 2px;
+}
+
+.scm-graph-more {
+  gap: 4px;
+  padding-left: 12px;
+  opacity: 0.8;
+}
+
+.scm-graph-empty {
+  padding: 12px 20px;
+  opacity: 0.8;
+}
+
+/* "⎇ Auto" in the title of the Graph view. */
+.action-button.scm-graph-picker {
+  width: auto;
+  max-width: 120px;
+  gap: 2px;
+  padding: 0 4px;
+}
+
+.scm-graph-picker > span:not(.codicon) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-size: 12px;
 }
 

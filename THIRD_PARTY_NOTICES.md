@@ -29,6 +29,7 @@ Some parts of the workbench are taken or adapted from [Visual Studio Code](https
 - the built-in problem matchers, and `$tsc` and `$tsc-watch` from VS Code's TypeScript extension (`src/workbench/tasks/problemMatcher.ts`)
 - the default values and descriptions of VS Code settings
 - the rules for reading `tasks.json` and `launch.json`, resolving their variables, and running debug sessions over the Debug Adapter Protocol, and the messages shown for them
+- the lanes of the Source Control Graph and their colours (`src/workbench/scm/graphModel.ts`), and the order of the button below the commit message
 
 ### Extensions that come with the app
 

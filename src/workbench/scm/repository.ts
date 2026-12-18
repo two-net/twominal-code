@@ -10,18 +10,30 @@ import {
   errorMessage,
   gitCheckout,
   gitCommit,
+  gitCommitChanges,
   gitCreateBranch,
   gitDiscard,
+  gitFetch,
   gitFileHistory,
+  gitGraph,
+  gitMergeBase,
+  gitPublish,
+  gitPull,
+  gitPush,
   gitRefs,
+  gitRemotes,
   gitShow,
   gitStage,
   gitStatus,
+  gitSync,
   gitUndoCommit,
   gitUnstage,
+  type GitCommitChange,
   type GitFileCommit,
+  type GitGraphCommit,
   type GitHead,
   type GitRef,
+  type GitRemote,
 } from "../../platform/ipc";
 import { executeCommand } from "../commands";
 import { settingValue } from "../config/settingValue";
@@ -56,8 +68,13 @@ export class Repository {
   readonly head = signal<GitHead>({ branch: null, commit: null, upstream: null, ahead: 0, behind: 0 });
   readonly ignored = signal<string[]>([]);
   readonly decorations = computed(() => decorations(this.groups.value, this.ignored.value));
+  readonly remotes = signal<readonly GitRemote[]>([]);
   /** Operations running now; the view shows progress while it is not 0. */
   readonly operations = signal(0);
+  /** Fetches, pulls and pushes running now. */
+  readonly syncing = signal(0);
+  /** Goes up when commits or branches may have changed in ways the status does not show. */
+  readonly historyVersion = signal(0);
   /** Per changed file, from the last status: its letters and index object id. */
   private statusKeys = new Map<string, string>();
   private readonly statusEmitter = new Emitter<void>();
@@ -107,11 +124,12 @@ export class Repository {
   }
 
   private async loadStatus(): Promise<void> {
-    const status = await gitStatus(this.git, this.root);
+    const [status, remotes] = await Promise.all([gitStatus(this.git, this.root), gitRemotes(this.git, this.root).catch(() => undefined)]);
     const untracked = settingValue<UntrackedChanges>("git.untrackedChanges", "mixed", { resource: this.root });
     this.statusKeys = new Map(status.files.map((f) => [f.path, `${f.xy}|${f.indexHash ?? ""}`]));
     batch(() => {
-      this.head.value = status.head;
+      if (!sameHead(this.head.peek(), status.head)) this.head.value = status.head;
+      if (remotes && JSON.stringify(remotes) !== JSON.stringify(this.remotes.peek())) this.remotes.value = remotes;
       const groups = resourceGroups(status.files, untracked);
       // Each change knows its repository, for commands given only the change.
       for (const list of Object.values(groups)) for (const r of list) r.root = this.root;
@@ -163,11 +181,59 @@ export class Repository {
   }
 
   commit(message: string, options: { amend?: boolean; all?: boolean } = {}): Promise<boolean> {
-    return this.run(() => gitCommit(this.git, this.root, message, !!options.amend, !!options.all).then(() => true)).then((ok) => ok === true);
+    return this.changingHistory(() => gitCommit(this.git, this.root, message, !!options.amend, !!options.all).then(() => true)).then((ok) => ok === true);
   }
 
   undoCommit(): Promise<string | undefined> {
-    return this.run(() => gitUndoCommit(this.git, this.root));
+    return this.changingHistory(() => gitUndoCommit(this.git, this.root));
+  }
+
+  /** An operation after which the Graph view reads the commits again. */
+  private async changingHistory<T>(work: () => Promise<T>, remote = false): Promise<T | undefined> {
+    if (remote) this.syncing.value++;
+    try {
+      return await this.run(work);
+    } finally {
+      if (remote) this.syncing.value--;
+      this.historyVersion.value++;
+    }
+  }
+
+  /** From the branch's remote, or from all of them. */
+  fetchRemotes(all = false): Promise<void | undefined> {
+    return this.changingHistory(() => gitFetch(this.git, this.root, all), true);
+  }
+
+  pull(rebase = false): Promise<void | undefined> {
+    return this.changingHistory(() => gitPull(this.git, this.root, rebase), true);
+  }
+
+  push(): Promise<void | undefined> {
+    return this.changingHistory(() => gitPush(this.git, this.root), true);
+  }
+
+  /** Pushes the branch to `remote`, which it follows from then on. */
+  publish(remote: string): Promise<void | undefined> {
+    return this.changingHistory(() => gitPublish(this.git, this.root, remote), true);
+  }
+
+  /** Pulls, then pushes what is still ahead. */
+  sync(rebase = false): Promise<void | undefined> {
+    return this.changingHistory(() => gitSync(this.git, this.root, rebase), true);
+  }
+
+  /** The newest commits of some branches (or of all), for the Graph view. */
+  graph(revisions: string[], options: { all?: boolean; limit: number; skip: number }): Promise<GitGraphCommit[]> {
+    return gitGraph(this.git, this.root, revisions, options);
+  }
+
+  mergeBase(one: string, other: string): Promise<string | null> {
+    return gitMergeBase(this.git, this.root, one, other);
+  }
+
+  /** What a commit changed, since its first parent. */
+  commitChanges(commit: string): Promise<GitCommitChange[]> {
+    return gitCommitChanges(this.git, this.root, commit);
   }
 
   refs(): Promise<GitRef[]> {
@@ -175,11 +241,11 @@ export class Repository {
   }
 
   checkout(target: string, options: { detach?: boolean; track?: boolean } = {}): Promise<boolean> {
-    return this.run(() => gitCheckout(this.git, this.root, target, options).then(() => true)).then((ok) => ok === true);
+    return this.changingHistory(() => gitCheckout(this.git, this.root, target, options).then(() => true)).then((ok) => ok === true);
   }
 
   createBranch(name: string, from?: string): Promise<boolean> {
-    return this.run(() => gitCreateBranch(this.git, this.root, name, from).then(() => true)).then((ok) => ok === true);
+    return this.changingHistory(() => gitCreateBranch(this.git, this.root, name, from).then(() => true)).then((ok) => ok === true);
   }
 
   /** The newest commits that changed a file. */
@@ -208,6 +274,8 @@ export class Repository {
     return [...g.merge, ...g.index, ...g.workingTree, ...g.untracked];
   }
 }
+
+const sameHead = (a: GitHead, b: GitHead) => a.branch === b.branch && a.commit === b.commit && a.upstream === b.upstream && a.ahead === b.ahead && a.behind === b.behind;
 
 function unique(values: string[]): string[] {
   return [...new Set(values)];

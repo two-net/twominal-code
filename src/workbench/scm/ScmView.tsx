@@ -1,7 +1,8 @@
 // The Source Control view: the commit message box and button, then the
 // Merge, Staged and Changes groups, each change with its inline actions.
 // With several repositories (a multi-root workspace), or source control of
-// extensions, each has a section.
+// extensions, the Repositories view above says which of them it shows, each
+// in a section. The Graph view below has the commits.
 
 import { signal } from "@preact/signals";
 import { isMac } from "../../base/os";
@@ -18,7 +19,9 @@ import { contextMenu, type MenuContext } from "../menus";
 import { resourceContext } from "../resourceContext";
 import { showContextMenu, type ContextMenuItem } from "../ui/contextMenu";
 import { MenuActions } from "../ui/MenuActions";
-import { Panes, Welcomes } from "../views/Panes";
+import { registerAppPane } from "../views/paneRegistry";
+import { Panes, Welcomes, type OwnPane } from "../views/Panes";
+import { panesIn } from "../views/paneRegistry";
 import { FileIcon } from "../ui/FileIcon";
 import { Codicon } from "../ui/labels";
 import { moveBetweenRows } from "../ui/rowKeys";
@@ -27,8 +30,12 @@ import { changeRows } from "./changeRows";
 import type { Repository } from "./repository";
 import { action, GroupHeader, isCollapsed, MessageBox, SectionHeader } from "./parts";
 import { gitColorVar, openChange, openFile, scm } from "./scmService";
-import { activeSource, sources } from "./sources";
+import { activeSource } from "./sources";
 import { SourceActions, SourceSection } from "./SourceView";
+import { GRAPH_ID, GraphActions, GraphView } from "./GraphView";
+import { syncTooltip } from "./remote";
+import { REPOSITORIES_ID, RepositoriesView } from "./RepositoriesView";
+import { providers, visibleProviders } from "./selection";
 
 const GROUP_TITLES: Record<GroupId, string> = {
   merge: t("Merge Changes"),
@@ -38,20 +45,54 @@ const GROUP_TITLES: Record<GroupId, string> = {
 };
 const GROUP_ORDER: GroupId[] = ["merge", "index", "workingTree", "untracked"];
 
-export function ScmView() {
-  return <Panes container="workbench.view.scm" own={[{ id: "workbench.scm", title: t("Changes"), expanded: changesExpanded, body: () => <ChangesView /> }]} />;
+const SCM_ID = "workbench.view.scm";
+const CHANGES_ID = "workbench.scm";
+
+const expanded = { repositories: signal(true), changes: signal(true), graph: signal(true) };
+
+export function registerScmPanes(): void {
+  registerAppPane({ id: REPOSITORIES_ID, container: SCM_ID, name: t("Repositories"), expanded: expanded.repositories });
+  registerAppPane({ id: CHANGES_ID, container: SCM_ID, name: t("Changes"), expanded: expanded.changes });
+  registerAppPane({ id: GRAPH_ID, container: SCM_ID, name: t("Graph"), expanded: expanded.graph });
 }
 
-const changesExpanded = signal(true);
+const ROW_HEIGHT = 22;
+
+/** How high the Repositories view is: as many rows as "scm.repositories.visible" says, or, with 0, as high as it is made. */
+function repositoriesHeight(count: number): Pick<OwnPane, "height" | "size"> {
+  void configuration.version.value;
+  const rows = settingValue<number>("scm.repositories.visible", 10);
+  // With VS Code's weights: 20 for it, 40 for each of the others.
+  if (rows === 0) return { size: 0.5 };
+  return { height: ROW_HEIGHT * Math.min(count, Number.isFinite(rows) && rows > 0 ? Math.floor(rows) : 10) };
+}
+
+/** The views of Source Control now: Repositories with more than one, Changes, and Graph for Git. */
+export function scmPanes(): OwnPane[] {
+  const git = scm.state.value === "ready" && scm.repositories.value.length > 0;
+  return [
+    ...(providers.value.length > 1 ? [{ id: REPOSITORIES_ID, title: t("Repositories"), expanded: expanded.repositories, ...repositoriesHeight(providers.value.length), body: () => <RepositoriesView menuOf={repositoryMenu} /> }] : []),
+    { id: CHANGES_ID, title: t("Changes"), expanded: expanded.changes, actions: <ScmActions />, body: () => <ChangesView /> },
+    ...(git ? [{ id: GRAPH_ID, title: t("Graph"), expanded: expanded.graph, actions: <GraphActions />, body: () => <GraphView /> }] : []),
+  ];
+}
+
+/** Whether the views have their own titles, and the container's has none of their actions. */
+export const titledPanes = (): boolean => scmPanes().length + panesIn(SCM_ID).length > 1;
+
+export function ScmView() {
+  return <Panes container={SCM_ID} own={scmPanes()} />;
+}
 
 function ChangesView() {
   const state = scm.state.value;
-  const repositories = scm.repositories.value;
-  const others = sources.value;
+  const shown = visibleProviders.value;
+  const repositories = shown.flatMap((p) => p.repository ?? []);
+  const others = shown.flatMap((p) => p.source ?? []);
   const git = state === "ready" && repositories.length > 0;
   if (!git && !others.length) return state === "loading" ? <div class="scm-view" /> : <EmptyState />;
   const busy = git && repositories.some((r) => r.operations.value > 0);
-  const alone = (git ? repositories.length : 0) + others.length === 1;
+  const alone = shown.length === 1;
   return (
     <div class="scm-view">
       {busy && <div class="scm-progress" role="progressbar" aria-label={t("Running git")} />}
@@ -175,29 +216,75 @@ function CommitBox({ repository }: { repository: Repository }) {
           activeSource.value = undefined;
         }}
       />
+      <ActionButton repository={repository} hasChanges={hasChanges} />
+    </div>
+  );
+}
+
+/**
+ * As VS Code has it below the message: Commit while there are changes, else
+ * Publish Branch for a branch that no remote has, else Sync Changes while it is
+ * ahead or behind, else Commit that cannot be pressed.
+ */
+function ActionButton({ repository, hasChanges }: { repository: Repository; hasChanges: boolean }) {
+  void configuration.version.value;
+  if (!settingValue("scm.showActionButton", true)) return null;
+  const head = repository.head.value;
+  const syncing = repository.syncing.value > 0;
+  const root = repository.root;
+  if (!hasChanges && head.branch && !head.upstream && repository.remotes.value.length) {
+    return (
       <div class="scm-commit-row">
-        <button class="button scm-commit" disabled={!hasChanges} title={t("Commit")} onClick={() => void executeCommand("git.commit", repository.root)}>
-          <Codicon name="check" /> {t("Commit")}
-        </button>
-        <button
-          class="button scm-commit-more"
-          disabled={!hasChanges && !head.commit}
-          title={t("More Actions...")}
-          aria-label={t("More commit actions")}
-          onClick={() =>
-            void showContextMenu([
-              { label: t("Commit"), command: "git.commit", args: [repository.root] },
-              { label: t("Commit Staged"), command: "git.commitStaged", args: [repository.root] },
-              { label: t("Commit All"), command: "git.commitAll", args: [repository.root] },
-              "-",
-              { label: t("Commit (Amend)"), command: "git.commitAmend", args: [repository.root], enabled: !!head.commit },
-              { label: t("Undo Last Commit"), command: "git.undoCommit", args: [repository.root], enabled: !!head.commit },
-            ])
-          }
-        >
-          <Codicon name="chevron-down" />
+        <button class="button scm-commit" disabled={syncing} title={syncing ? t('Publishing Branch "{0}"...', head.branch) : t('Publish Branch "{0}"', head.branch)} onClick={() => void executeCommand("git.publish", root)}>
+          <Codicon name={syncing ? "sync~spin" : "cloud-upload"} /> {t("Publish Branch")}
         </button>
       </div>
+    );
+  }
+  if (!hasChanges && head.branch && head.upstream && (head.ahead || head.behind)) {
+    return (
+      <div class="scm-commit-row">
+        <button class="button scm-commit" disabled={syncing} title={syncing ? t("Synchronizing Changes...") : syncTooltip(head)} onClick={() => void executeCommand("git.sync", root)}>
+          <Codicon name={syncing ? "sync~spin" : "sync"} /> {t("Sync Changes")}
+          {head.behind > 0 && (
+            <span class="scm-sync-count">
+              {head.behind}
+              <Codicon name="arrow-down" />
+            </span>
+          )}
+          {head.ahead > 0 && (
+            <span class="scm-sync-count">
+              {head.ahead}
+              <Codicon name="arrow-up" />
+            </span>
+          )}
+        </button>
+      </div>
+    );
+  }
+  return (
+    <div class="scm-commit-row">
+      <button class="button scm-commit" disabled={!hasChanges} title={t("Commit")} onClick={() => void executeCommand("git.commit", repository.root)}>
+        <Codicon name="check" /> {t("Commit")}
+      </button>
+      <button
+        class="button scm-commit-more"
+        disabled={!hasChanges && !head.commit}
+        title={t("More Actions...")}
+        aria-label={t("More commit actions")}
+        onClick={() =>
+          void showContextMenu([
+            { label: t("Commit"), command: "git.commit", args: [repository.root] },
+            { label: t("Commit Staged"), command: "git.commitStaged", args: [repository.root] },
+            { label: t("Commit All"), command: "git.commitAll", args: [repository.root] },
+            "-",
+            { label: t("Commit (Amend)"), command: "git.commitAmend", args: [repository.root], enabled: !!head.commit },
+            { label: t("Undo Last Commit"), command: "git.undoCommit", args: [repository.root], enabled: !!head.commit },
+          ])
+        }
+      >
+        <Codicon name="chevron-down" />
+      </button>
     </div>
   );
 }
@@ -360,8 +447,9 @@ function repositoryMenu(repository?: Repository): ContextMenuItem[] {
 
 /** The view's title actions: commit, refresh, and the rest in a menu. */
 export function ScmActions() {
-  const repositories = scm.state.value === "ready" ? scm.repositories.value : [];
-  const others = sources.value;
+  const shown = visibleProviders.value;
+  const repositories = scm.state.value === "ready" ? shown.flatMap((p) => p.repository ?? []) : [];
+  const others = shown.flatMap((p) => p.source ?? []);
   // With several, each has its own.
   if (!repositories.length) return others.length === 1 ? <SourceActions source={others[0]!} /> : null;
   const only = repositories.length === 1 && !others.length ? repositories[0] : undefined;
@@ -370,7 +458,7 @@ export function ScmActions() {
       <button class="action-button" title={t("Commit")} aria-label={t("Commit")} onClick={() => void executeCommand("git.commit", ...(only ? [only.root] : []))}>
         <Codicon name="check" />
       </button>
-      <button class="action-button" title={t("Refresh")} aria-label={t("Refresh")} onClick={() => void executeCommand("git.refresh")}>
+      <button class="action-button" title={t("Refresh")} aria-label={t("Refresh")} onClick={() => void executeCommand("git.refresh", ...(only ? [only.root] : []))}>
         <Codicon name="refresh" />
       </button>
       <MenuActions menu="scm/title" context={repositoryContext(only)} args={only ? [sourceControl(only)] : []} hideMore />

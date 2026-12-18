@@ -27,7 +27,9 @@ import { registerChangeCommands } from "./goToChange";
 import { startQuickDiff } from "./quickDiff";
 import type { Repository } from "./repository";
 import { showGitError, showGitLog } from "./repository";
-import { ScmActions, ScmView } from "./ScmView";
+import { isCommitArgument, registerGraphCommands } from "./graphCommands";
+import { fetchChanges, publish, pull, push, sync, syncTooltip } from "./remote";
+import { registerScmPanes, ScmActions, ScmView, titledPanes } from "./ScmView";
 import { activeSource, RUN_STATUS, sources, sourcesCount, startSourceStatus } from "./sources";
 import { addFocusedPaths, focusedPaths } from "../ui/focusedPaths";
 import { changeRows } from "./changeRows";
@@ -104,7 +106,47 @@ function registerScmSettings(): void {
       description: t("The character to replace whitespace in new branch names, and to separate segments of a randomly generated branch name."),
       category: SECTION,
     },
+    { key: "git.confirmSync", type: "boolean", default: true, description: t("Confirm before synchronizing Git repositories."), category: SECTION },
+    { key: "git.rebaseWhenSync", type: "boolean", default: false, description: t("Force Git to use rebase when running the sync command."), scope: "resource", category: SECTION },
     { key: "scm.inputFontSize", type: "number", default: 13, minimum: 6, maximum: 100, description: t("Controls the font size for the input message in pixels."), category: SECTION },
+    { key: "scm.showActionButton", type: "boolean", default: true, description: t("Controls whether an action button can be shown in the Source Control view."), category: t("Features › SCM") },
+    { key: "scm.repositories.visible", type: "number", default: 10, description: t("Controls how many repositories are visible in the Source Control Repositories section. Set to 0, to be able to manually resize the view."), category: t("Features › SCM") },
+    {
+      key: "scm.repositories.selectionMode",
+      type: "string",
+      enum: ["multiple", "single"],
+      enumDescriptions: [t("Multiple repositories can be selected at the same time."), t("Only one repository can be selected at a time.")],
+      default: "multiple",
+      description: t("Controls the selection mode of the repositories in the Source Control Repositories view."),
+      category: t("Features › SCM"),
+    },
+    {
+      key: "scm.graph.pageSize",
+      type: "number",
+      default: 50,
+      minimum: 1,
+      maximum: 1000,
+      description: t("The number of items to show in the Source Control Graph view by default and when loading more items."),
+      category: t("Features › SCM"),
+    },
+    {
+      key: "scm.graph.pageOnScroll",
+      type: "boolean",
+      default: true,
+      description: t("Controls whether the Source Control Graph view will load the next page of items when you scroll to the end of the list."),
+      category: t("Features › SCM"),
+    },
+    {
+      key: "scm.graph.badges",
+      type: "string",
+      enum: ["all", "filter"],
+      enumDescriptions: [t("Show badges of all history item groups in the Source Control Graph view."), t("Show only the badges of history item groups used as a filter in the Source Control Graph view.")],
+      default: "filter",
+      description: t("Controls which badges are shown in the Source Control Graph view. The badges are shown on the right side of the graph indicating the names of history item groups."),
+      category: t("Features › SCM"),
+    },
+    { key: "scm.graph.showIncomingChanges", type: "boolean", default: true, description: t("Controls whether to show incoming changes in the Source Control Graph view."), category: t("Features › SCM") },
+    { key: "scm.graph.showOutgoingChanges", type: "boolean", default: true, description: t("Controls whether to show outgoing changes in the Source Control Graph view."), category: t("Features › SCM") },
     {
       key: "scm.diffDecorations",
       type: "string",
@@ -318,9 +360,10 @@ function branchNameRules(value: string): string | undefined {
   return undefined;
 }
 
-async function createBranch(repository: Repository, from: boolean): Promise<void> {
-  let base: string | undefined;
-  if (from) {
+/** A new branch, from what is checked out, from a ref to pick (`from`), or from a commit. */
+async function createBranch(repository: Repository, from: boolean | string): Promise<void> {
+  let base = typeof from === "string" ? from : undefined;
+  if (from === true) {
     const picked = await pickRef(repository, t("Select a ref to create the branch from"));
     if (!picked?.ref) return;
     base = picked.ref.name;
@@ -363,7 +406,7 @@ async function checkout(repository: Repository, detachedOnly = false): Promise<v
  */
 function givenRepository(args: unknown[]): Repository | undefined {
   for (const arg of args.flat()) {
-    if (isResource(arg) && arg.root) return scm.repositories.peek().find((r) => r.root === arg.root);
+    if ((isResource(arg) || isCommitArgument(arg)) && arg.root) return scm.repositories.peek().find((r) => r.root === arg.root);
     if (typeof arg === "string") return scm.repositories.peek().find((r) => r.root === arg);
   }
   return undefined;
@@ -483,8 +526,16 @@ function registerScmCommands(): void {
   });
   git("git.checkout", t("Checkout to..."), (repository) => checkout(repository));
   git("git.checkoutDetached", t("Checkout to (Detached)..."), (repository) => checkout(repository, true));
-  git("git.branch", t("Create Branch..."), (repository) => createBranch(repository, false));
+  git("git.branch", t("Create Branch..."), (repository, ...args) => createBranch(repository, args.find(isCommitArgument)?.hash ?? false));
   git("git.branchFrom", t("Create Branch From..."), (repository) => createBranch(repository, true));
+  git("git.fetch", t("Fetch"), (repository) => fetchChanges(repository, false));
+  git("git.fetchAll", t("Fetch From All Remotes"), (repository) => fetchChanges(repository, true));
+  git("git.pull", t("Pull"), (repository) => pull(repository, false));
+  git("git.pullRebase", t("Pull (Rebase)"), (repository) => pull(repository, true));
+  git("git.push", t("Push"), (repository) => push(repository));
+  git("git.publish", t("Publish Branch..."), (repository) => publish(repository));
+  git("git.sync", t("Sync"), (repository) => sync(repository, settingValue("git.rebaseWhenSync", false, { resource: repository.root })));
+  git("git.syncRebase", t("Sync (Rebase)"), (repository) => sync(repository, true));
   registerCommand({
     id: "scm.acceptInput",
     title: t("Commit"),
@@ -502,6 +553,37 @@ function registerScmCommands(): void {
 }
 
 function startBranchStatus(): void {
+  // Beside the branch, as in VS Code: what Sync would do, or Publish Branch.
+  effect(() => {
+    const repository = activeSource.value ? undefined : scm.repository.value;
+    const head = repository?.head.value;
+    const syncing = !!repository && repository.syncing.value > 0;
+    if (!repository || !head?.branch) {
+      removeStatusbarItem("status.scm.sync");
+      return;
+    }
+    if (head.upstream) {
+      setStatusbarItem({
+        id: "status.scm.sync",
+        text: `$(${syncing ? "sync~spin" : "sync"})${head.ahead || head.behind ? ` ${head.behind}↓ ${head.ahead}↑` : ""}`,
+        tooltip: syncing ? t("Synchronizing Changes...") : syncTooltip(head),
+        command: "git.sync",
+        args: [repository.root],
+        alignment: "left",
+        priority: 999,
+      });
+    } else if (repository.remotes.value.length) {
+      setStatusbarItem({
+        id: "status.scm.sync",
+        text: `$(${syncing ? "sync~spin" : "cloud-upload"})`,
+        tooltip: syncing ? t("Publishing Branch...") : t("Publish Branch"),
+        command: "git.publish",
+        args: [repository.root],
+        alignment: "left",
+        priority: 999,
+      });
+    } else removeStatusbarItem("status.scm.sync");
+  });
   effect(() => {
     const repository = scm.repository.value;
     if (!repository || activeSource.value) {
@@ -515,10 +597,9 @@ function startBranchStatus(): void {
       return;
     }
     const icon = head.branch ? "git-branch" : "git-commit";
-    const sync = head.upstream && (head.ahead || head.behind) ? ` ${head.behind}↓ ${head.ahead}↑` : "";
     setStatusbarItem({
       id: "status.scm.branch",
-      text: `$(${icon}) ${label}${sync}`,
+      text: `$(${icon}) ${label}`,
       tooltip: t("{0} (Git) - {1}, Checkout Branch/Tag...", repository.name, `${head.branch ?? t("detached")}${head.upstream ? ` → ${head.upstream}` : ""}`),
       command: "git.checkout",
       args: [repository.root],
@@ -540,10 +621,13 @@ export function startScm(): void {
     icon: "source-control",
     order: 2,
     render: () => <ScmView />,
-    actions: () => <ScmActions />,
+    // With several views, each has its own.
+    actions: () => (titledPanes() ? null : <ScmActions />),
     badge: () => scm.repositories.value.reduce((sum, r) => sum + r.count.value, sourcesCount.value),
   });
   registerScmCommands();
+  registerScmPanes();
+  registerGraphCommands();
   startScmService();
   startIgnoreFiles((args) => {
     const passed = args.flat().filter(isResource);

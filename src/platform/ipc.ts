@@ -328,6 +328,51 @@ export const gitCheckout = (git: string, root: string, target: string, options: 
 export const gitCreateBranch = (git: string, root: string, name: string, from?: string) =>
   invoke<void>("git_create_branch", { git, root, name, from: from ?? null });
 
+/** A commit in the Graph view. */
+export interface GitGraphCommit {
+  hash: string;
+  parents: string[];
+  author: string;
+  email: string;
+  /** Milliseconds since 1970. */
+  authored: number;
+  /** Full names: "refs/heads/main", "refs/remotes/origin/main", "refs/tags/v1". */
+  refs: string[];
+  message: string;
+}
+
+/** What a commit changed in a file, since its first parent. */
+export interface GitCommitChange {
+  /** A, M, D, R, C or T. */
+  status: string;
+  /** Relative to the root, with forward slashes. */
+  path: string;
+  origPath?: string;
+}
+
+export interface GitRemote {
+  name: string;
+  fetchUrl: string | null;
+  pushUrl: string | null;
+}
+
+/** The newest commits of `revisions`, or of every branch and tag with `all`, newest first. */
+export const gitGraph = (git: string, root: string, revisions: string[], options: { all?: boolean; limit: number; skip: number }) =>
+  invoke<GitGraphCommit[]>("git_graph", { git, root, revisions, all: !!options.all, limit: options.limit, skip: options.skip });
+/** Where two branches went apart, if they did. */
+export const gitMergeBase = (git: string, root: string, one: string, other: string) => invoke<string | null>("git_merge_base", { git, root, one, other });
+export const gitCommitChanges = (git: string, root: string, commit: string) => invoke<GitCommitChange[]>("git_commit_changes", { git, root, commit });
+export const gitRemotes = (git: string, root: string) => invoke<GitRemote[]>("git_remotes", { git, root });
+/** From the branch's remote, or from all of them. */
+export const gitFetch = (git: string, root: string, all: boolean) => invoke<void>("git_fetch", { git, root, all });
+export const gitPull = (git: string, root: string, rebase: boolean) => invoke<void>("git_pull", { git, root, rebase });
+/** The branch to its upstream. */
+export const gitPush = (git: string, root: string) => invoke<void>("git_push", { git, root });
+/** The branch to a remote for the first time, which it then follows. */
+export const gitPublish = (git: string, root: string, remote: string) => invoke<void>("git_publish", { git, root, remote });
+/** Pull, then push what is still ahead. */
+export const gitSync = (git: string, root: string, rebase: boolean) => invoke<void>("git_sync", { git, root, rebase });
+
 /**
  * The working copy as it is now, kept apart from the repository. `store` names
  * a caller's snapshots: the ones it compares have to be in the same.

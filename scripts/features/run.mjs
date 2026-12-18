@@ -137,7 +137,15 @@ async function terminal() {
 
 async function repository() {
   write("src/changed.ts", source(200).replace("item", "thing"));
+  // Where the project came from: the Graph shows it, and Sync Changes pushes to it.
+  const remote = join(cache, "features-remote.git");
+  rmSync(remote, { recursive: true, force: true });
+  execFileSync("git", ["init", "-q", "--bare", "-b", "main", remote]);
+  git("remote", "add", "origin", remote);
+  git("push", "-q", "-u", "origin", "main");
   const text = await look("git");
+  check(execFileSync("git", ["-C", remote, "log", "-1", "--format=%s", "main"], { encoding: "utf8" }).trim() === "Looked at", "The commit was not pushed");
+  rmSync(remote, { recursive: true, force: true });
   check(git("log", "-1", "--format=%s", "main") === "Looked at", "Git does not have the commit");
   check(git("show", "--format=", "--name-only", "main") === "src/files.ts", "Not only the staged file was committed");
   check(git("branch", "--format=%(refname:short)") === "main\nother" && git("branch", "--show-current") === "main", "Git has other branches");
@@ -172,7 +180,7 @@ const SCENARIOS = {
   editor: { run: simple("editor") },
   files: { run: files, settings: { "explorer.confirmDragAndDrop": false } },
   terminal: { run: terminal },
-  git: { run: repository },
+  git: { run: repository, settings: { "git.confirmSync": false } },
   settings: { run: settings },
   looks: { run: simple("looks") },
   fonts: { run: simple("fonts") },

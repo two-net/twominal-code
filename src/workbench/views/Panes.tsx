@@ -23,6 +23,10 @@ export interface OwnPane {
   actions?: ComponentChildren;
   /** It has a title also when it is the only one. */
   titled?: boolean;
+  /** Its share of the height at first; the others have 1. */
+  size?: number;
+  /** As high as this, under its header, and no higher or lower: as VS Code's Repositories view is as high as its rows. */
+  height?: number;
   body: () => ComponentChildren;
 }
 
@@ -120,6 +124,8 @@ interface Shown {
   expanded: boolean;
   /** Its share of the height. Without one it is as small as it gets, as in VS Code. */
   size?: number;
+  /** A height of its own, under its header. */
+  height?: number;
   toggle: () => void;
   actions: ComponentChildren;
   body: () => ComponentChildren;
@@ -147,7 +153,7 @@ export function Panes({ container, own = [] }: { container: string; own?: readon
   }
   const sizeOf = (id: string, usual?: number) => paneStates.value[id]?.size ?? usual;
   const list: Shown[] = [
-    ...own.map(({ id, title, expanded, actions, body }) => ({ id, title, expanded: expanded.value, size: sizeOf(id, 1), toggle: () => (expanded.value = !expanded.value), actions, body })),
+    ...own.map(({ id, title, expanded, actions, body, size, height }) => ({ id, title, expanded: expanded.value, size: sizeOf(id, size ?? 1), height, toggle: () => (expanded.value = !expanded.value), actions, body })),
     ...others.map((pane) => ({
       id: pane.id,
       title: paneTitle(pane),
@@ -161,7 +167,8 @@ export function Panes({ container, own = [] }: { container: string; own?: readon
       menu: () => showPaneMenu(container),
     })),
   ];
-  const open = list.filter((pane) => pane.expanded);
+  // Those with a height of their own have no divider to move.
+  const open = list.filter((pane) => pane.expanded && pane.height === undefined);
   // Where none of the open ones has a share, they share the height evenly.
   const shareOf = (pane: Shown) => pane.size ?? (open.some((other) => other.size !== undefined) ? 0 : 1);
   const heightOf = (id: string) => root.current?.querySelector(`[data-pane="${CSS.escape(id)}"]`)?.getBoundingClientRect().height ?? 0;
@@ -181,9 +188,10 @@ export function Panes({ container, own = [] }: { container: string; own?: readon
   return (
     <div class="panes" ref={root}>
       {list.map((pane, i) => {
-        const openAbove = list.slice(0, i).some((other) => other.expanded);
+        const openAbove = pane.height === undefined && list.slice(0, i).some((other) => other.expanded && other.height === undefined);
+        const style = !pane.expanded ? undefined : pane.height !== undefined ? { flex: "none", height: `${22 + pane.height + (i ? 1 : 0)}px` } : { flexGrow: shareOf(pane), minHeight: `${MIN_HEIGHT}px` };
         return (
-          <section key={pane.id} class={`pane${pane.expanded ? " expanded" : ""}`} data-pane={pane.id} style={pane.expanded ? { flexGrow: shareOf(pane), minHeight: `${MIN_HEIGHT}px` } : undefined} aria-label={pane.title}>
+          <section key={pane.id} class={`pane${pane.expanded ? " expanded" : ""}`} data-pane={pane.id} style={style} aria-label={pane.title}>
             {pane.expanded && openAbove && <Sash orientation="horizontal" {...drag(pane.id)} />}
             <div
               class="pane-header"

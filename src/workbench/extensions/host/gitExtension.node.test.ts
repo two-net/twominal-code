@@ -78,9 +78,9 @@ describe.skipIf(!NAMES.every((name) => existsSync(join(ROOT, name))))("the API o
   it("has nothing to see, and leaves the app its own commands", async () => {
     expect(sources.value).toEqual([]);
     expect(allSettings().filter(({ key, hidden }) => key.startsWith("git.") && !hidden).map(({ extension }) => extension)).not.toContain("vscode.git");
-    expect(getCommand("git.push")).toBeUndefined();
+    expect(getCommand("git.stash")).toBeUndefined();
     // Others can still run it, and those that the app has as well.
-    expect(await run("return (await vscode.commands.getCommands()).includes('git.push')")).toBe(true);
+    expect(await run("return (await vscode.commands.getCommands()).includes('git.stash')")).toBe(true);
     const own = vi.spyOn(scm.repositories.value[0]!, "refresh").mockResolvedValue();
     await executeCommand("git.refresh", folder);
     expect(own).toHaveBeenCalled();

@@ -326,7 +326,29 @@ async function git({ open }: Doing) {
   await until(() => one('[data-part="statusbar"]')!.textContent!.includes("other"), "the status bar has the new branch");
   check(await repository.checkout("main"), "It does not switch back");
   await until(() => repository.head.peek().branch === "main", "the branch is main");
-  return "a change is shown, compared, staged and committed, and the branch switched";
+
+  // The commit is not on the remote yet: the Graph shows it, in the colours of the branch and of its upstream.
+  const button = () => one('[data-part="sidebar"] .scm-commit');
+  const subjects = () => all('[data-part="sidebar"] .scm-graph-item .scm-graph-subject').map((subject) => subject.textContent);
+  const badges = () => all('[data-part="sidebar"] .scm-graph-badge');
+  await until(() => subjects()[0] === "Outgoing Changes" && subjects()[1] === "Looked at" && badges().length === 2, "the Graph has what is to be pushed");
+  same(
+    badges().map((badge) => badge.textContent),
+    ["main", "origin/main"],
+    "The Graph has other badges",
+  );
+  const colours = badges().map((badge) => getComputedStyle(badge).backgroundColor);
+  check(colours.every((colour) => /^rgb\(/.test(colour)) && colours[0] !== colours[1], "The badges are not in colour", colours);
+  // A straight lane is no wider than nothing.
+  const lanes = [...document.querySelectorAll('[data-part="sidebar"] .scm-graph-lanes path')].map((path) => getComputedStyle(path).stroke);
+  check(lanes.length > 0 && lanes.every((stroke) => /^rgb\(/.test(stroke)), "The lanes are not in colour", lanes);
+  // With something else changed, the button commits. The status bar syncs.
+  check(/Commit/.test(button()?.textContent ?? ""), "The button does not commit", button()?.textContent);
+  const sync = () => all('[data-part="statusbar"] .statusbar-item').find((item) => /0↓ 1↑/.test(item.textContent ?? ""));
+  await until(sync, "the status bar has the commit to push");
+  sync()!.click();
+  await until(() => repository.head.peek().ahead === 0 && subjects()[0] === "Looked at", "the commit is pushed");
+  return "a change is shown, compared, staged and committed, the branch switched, and the commit shown in the Graph in colour and pushed";
 }
 
 // ---- Settings, keys and a project of VS Code's (WB-10 to WB-12) ----

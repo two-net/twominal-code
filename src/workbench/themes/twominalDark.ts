@@ -131,6 +131,13 @@ export const twominalDark: ColorTheme = {
     "gitDecoration.stageModifiedResourceForeground": "#e5ba7d",
     "gitDecoration.stageDeletedResourceForeground": "#f48771",
     "gitDecoration.conflictingResourceForeground": "#f48771",
+    "scmGraph.historyItemRefColor": "#3794ff",
+    "scmGraph.historyItemRemoteRefColor": "#b180d7",
+    "scmGraph.foreground1": "#ffb000",
+    "scmGraph.foreground2": "#dc267f",
+    "scmGraph.foreground3": "#994f00",
+    "scmGraph.foreground4": "#40b0a6",
+    "scmGraph.foreground5": "#b66dff",
 
     "editor.inlineValuesForeground": "#ffffff80",
     "editor.inlineValuesBackground": "#ffc80033",

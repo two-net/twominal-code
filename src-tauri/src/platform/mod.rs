@@ -20,6 +20,8 @@ pub mod find_files;
 pub mod fonts;
 pub mod fs;
 pub mod git;
+pub mod git_graph;
+pub mod git_remote;
 pub mod git_snapshot;
 pub mod git_worktree;
 pub mod globs;

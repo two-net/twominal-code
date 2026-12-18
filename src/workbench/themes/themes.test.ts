@@ -73,6 +73,8 @@ for (const [theme, base] of [
       for (const text of [...git, ...debug]) {
         for (const selection of [[], ["--wb-list-inactive"], ["--wb-list-active"]]) expectReadable(text, "--wb-sidebar-bg", ...selection);
       }
+      // The name of a branch in the Graph is written in the side bar's colour on that of its branch.
+      for (const ref of ["--wb-graph-ref", "--wb-graph-remote"]) expectReadable("--wb-sidebar-bg", ref);
     });
 
     it("keeps buttons and the status bar readable", () => {

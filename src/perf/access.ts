@@ -394,7 +394,7 @@ function cutOff(root: HTMLElement): Finding[] {
 const OTHERS = ".view-lines, .minimap, .xterm, .monaco-editor, .codicon, kbd, .keys, code, pre, .agent-markdown, script, style, iframe, [data-names]";
 /** What shows such names, also where a label around it repeats them. */
 const GIVEN = [
-  ".explorer-label, .tab-description, .search-file-name, .search-file-dir, .search-preview, .search-hit, .scm-name, .scm-folder, .debug-bp-name, .debug-bp-dir, .tree-label, .repl-text",
+  ".explorer-label, .tab-description, .search-file-name, .search-file-dir, .search-preview, .search-hit, .scm-name, .scm-folder, .scm-graph-subject, .scm-graph-author, .scm-graph-badge-name, .debug-bp-name, .debug-bp-dir, .tree-label, .repl-text",
   ".problems-file-name, .problems-file-dir, .problems-message, .problems-source, .notification-message, .quick-input-item-label .highlight",
   ".agent-plain, .agent-tool-title, .agent-diff-text, .agent-path, .agent-option, .agents-card h3, .agents-card-text > p, .agent-plan li > span, .agent-thread-switch > span, .extensions-name, .extensions-publisher, .extension-page-title > h1, .extension-page-title > p, .extension-page-body dd",
   ".setting-category, .setting-name, .keybinding-cell.when",
@@ -405,6 +405,8 @@ const SAID = ["A name", "It is taken", "Something is wrong", "Something takes lo
 const KEYS = /[⌃⌥⇧⌘](Enter|Tab|Space|Escape|Backspace|Delete|Home|End|PageUp|PageDown|F\d+|NumPad\d)|\b(Del|Enter|Tab|Space|Escape|Backspace|Delete|Home|End|PageUp|PageDown|(Up|Down|Left|Right)Arrow|NumPad\d|F\d+)\b|［[^］]*］/g;
 /** The system writes it, in its own way. */
 const TIMES = /\b\d{1,2}:\d\d(:\d\d)?(\s[AP]M\b)?/g;
+/** Git writes them: the address of who made a commit, and its id. */
+const COMMITS = /[\w.+-]+@[\w-]+(\.[\w-]+)*|\b[\da-f]{7,40}\b/g;
 const MARKED = /⟦[^⟦⟧]*(?:⟦[^⟦⟧]*(?:⟦[^⟦⟧]*⟧[^⟦⟧]*)*⟧[^⟦⟧]*)*⟧/g;
 
 function texts(root: HTMLElement): Finding[] {
@@ -419,7 +421,7 @@ function texts(root: HTMLElement): Finding[] {
   const note = (text: string, where: string) => {
     let left = text.replace(MARKED, " ");
     for (const name of given) left = left.replaceAll(name, " ");
-    left = left.replace(KEYS, " ").replace(TIMES, " ").replace(/https?:\/\/\S+|\b[A-Za-z]:\\[\w.\\@-]*|[~.]?\/[\w./@-]+|[\w./-]+\.(ts|json|ipynb|svg|txt)\b|\b[\w-]+(\.[\w-]+)+\b/g, " ").trim();
+    left = left.replace(KEYS, " ").replace(TIMES, " ").replace(COMMITS, " ").replace(/https?:\/\/\S+|\b[A-Za-z]:\\[\w.\\@-]*|[~.]?\/[\w./@-]+|[\w./-]+\.(ts|json|ipynb|svg|txt)\b|\b[\w-]+(\.[\w-]+)+\b/g, " ").trim();
     if (/[A-Za-z]{2}/.test(left) && !found.has(left)) found.set(left, where);
   };
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT);

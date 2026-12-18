@@ -202,7 +202,8 @@ async function editor({ open }: Doing) {
 // ---- Files (WB-2, WB-5) and finding them (WB-6) ----
 
 async function files({ task, open }: Doing) {
-  const rows = () => all('[role="tree"] [role="treeitem"]').map((row) => row.textContent!.trim());
+  // By their names: the icon of a file from a font, as Seti's, is a letter of the row too.
+  const rows = () => all('[role="tree"] [role="treeitem"] .explorer-label').map((label) => label.textContent!.trim());
   const row = (name: string) => until(() => rows().some((one) => one.startsWith(name)), `the Explorer has ${name}`);
   const gone = (name: string) => until(() => !rows().some((one) => one.startsWith(name)), `${name} is gone from the Explorer`);
   const select = async (path: string) => explorer.select([(await explorer.model!.reveal(file(path)))!]);

@@ -130,7 +130,7 @@ export const twominalLight: ColorTheme = {
     "gitDecoration.stageModifiedResourceForeground": "#586300",
     "gitDecoration.stageDeletedResourceForeground": "#ad0707",
     "gitDecoration.conflictingResourceForeground": "#ad0707",
-    "scmGraph.historyItemRefColor": "#1a85ff",
+    "scmGraph.historyItemRefColor": "#1670d6",
     "scmGraph.historyItemRemoteRefColor": "#652d90",
     "scmGraph.foreground1": "#ffb000",
     "scmGraph.foreground2": "#dc267f",

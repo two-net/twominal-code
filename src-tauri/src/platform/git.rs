@@ -279,7 +279,10 @@ pub fn parse_status(output: &[u8]) -> Status {
                     });
                 }
             }
-            b'?' => status.files.push(FileStatus {
+            // With -uall git names each untracked file, so a folder here is a
+            // repository of its own, such as a worktree or a clone, and is
+            // left out, as VS Code does.
+            b'?' if !record.ends_with('/') => status.files.push(FileStatus {
                 path: record[2..].to_owned(),
                 orig_path: None,
                 index_hash: None,
@@ -740,7 +743,7 @@ mod tests {
 1 A. N... 000000 100644 100644 000 bbb new file.txt\0\
 2 R. N... 100644 100644 100644 ccc ccc R100 renamed.md\0old name.md\0\
 u UU N... 100644 100644 100644 100644 d1 d2 d3 conflict.txt\0\
-? untracked/x.rs\0! node_modules/\0";
+? untracked/x.rs\0? .claude/worktrees/agent-1/\0! node_modules/\0";
         let status = parse_status(output);
         assert_eq!(
             status.head,

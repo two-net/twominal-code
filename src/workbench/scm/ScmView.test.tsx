@@ -135,8 +135,11 @@ describe("the Graph view (WB-9)", () => {
     expect(text(".scm-graph-item .scm-graph-subject")).toEqual(["Outgoing Changes", "Third", "Second", "First"]);
     expect(text(".scm-graph-badge")).toEqual(["main", "origin/main"]);
     expect(root.querySelector(".scm-graph-item.current .scm-graph-subject")!.textContent).toBe("Third");
-    const colours = [...root.querySelectorAll<HTMLElement>(".scm-graph-badge")].map((badge) => badge.style.background);
-    expect(colours).toEqual(["var(--wb-graph-ref)", "var(--wb-graph-remote)"]);
+    const colours = [...root.querySelectorAll<HTMLElement>(".scm-graph-badge")].map((badge) => [badge.style.background, badge.style.color]);
+    expect(colours).toEqual([
+      ["var(--wb-graph-ref)", "var(--wb-graph-ref-fg)"],
+      ["var(--wb-graph-remote)", "var(--wb-graph-remote-fg)"],
+    ]);
     // A commit opens to the files it changed.
     await act(() => root.querySelector<HTMLElement>(".scm-graph-item.current")!.click());
     await settle();

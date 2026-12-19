@@ -2,7 +2,7 @@
 // workbench.css uses, and the colours of editor decorations.
 
 import { list, t } from "../../base/l10n";
-import { slotOf, withAlpha, type ColorTheme } from "./colorTheme";
+import { contrastRatio, over, slotOf, withAlpha, type ColorTheme } from "./colorTheme";
 import { contributedColors } from "./contributedColors";
 import { twominalDark } from "./twominalDark";
 import { twominalLight } from "./twominalLight";
@@ -112,10 +112,32 @@ export const allColors = (theme: ColorTheme): Record<string, string> => {
   return { ...shipped.colors, ...contributedColors(theme, shipped), ...theme.colors };
 };
 
+/** What text needs (SRS TH-5). */
+const READABLE = 4.5;
+
+/**
+ * What is written on each colour of the Graph, as the name of a branch on its
+ * badge, by the colour's variable with `-fg`: the side bar's background or its
+ * text, whichever reads better, and black or white where neither reaches
+ * 4.5:1. One of those two always does.
+ */
+export function textOnGraph(theme: ColorTheme): Record<string, string> {
+  const color = (name: string) => resolveColor(theme, ...WORKBENCH_COLORS[name]!);
+  const under = color("--wb-sidebar-bg").slice(0, 7);
+  const result: Record<string, string> = {};
+  for (const name of Object.keys(WORKBENCH_COLORS).filter((one) => one.startsWith("--wb-graph-"))) {
+    const background = over(color(name), under);
+    const ratio = (text: string) => contrastRatio(over(text, background), background);
+    const best = (choices: string[]) => choices.reduce((most, one) => (ratio(one) > ratio(most) ? one : most));
+    const ours = best([under, color("--wb-fg")]);
+    result[`${name}-fg`] = ratio(ours) >= READABLE ? ours : best(["#000000", "#ffffff"]);
+  }
+  return result;
+}
+
 function variables(theme: ColorTheme): string {
-  return Object.entries(WORKBENCH_COLORS)
-    .map(([name, ids]) => `  ${name}: ${resolveColor(theme, ...ids)};`)
-    .join("\n");
+  const own = Object.entries(WORKBENCH_COLORS).map(([name, ids]) => [name, resolveColor(theme, ...ids)]);
+  return [...own, ...Object.entries(textOnGraph(theme))].map(([name, value]) => `  ${name}: ${value};`).join("\n");
 }
 
 /**

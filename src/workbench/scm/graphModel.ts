@@ -10,6 +10,8 @@ import { t } from "../../base/l10n";
 export const REF_COLOR = "var(--wb-graph-ref)";
 export const REMOTE_REF_COLOR = "var(--wb-graph-remote)";
 export const LANE_COLORS = [1, 2, 3, 4, 5].map((n) => `var(--wb-graph-${n})`);
+/** What is written on one of them: a colour that reads on it (workbenchColors.ts), or else the side bar's background. */
+export const textOn = (color: string): string => (/^var\(--wb-graph-[\w-]+\)$/.test(color) ? color.replace(/\)$/, "-fg)") : "var(--wb-sidebar-bg)");
 
 export const LANE_HEIGHT = 22;
 export const LANE_WIDTH = 11;

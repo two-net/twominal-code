@@ -22,7 +22,7 @@ import { tildify } from "../ui/paths";
 import type { GitColor } from "./gitModel";
 import { gitUri, NOTHING } from "./gitTexts";
 import { readGraph, shortName, type GraphData } from "./graphData";
-import { circleIndex, graphShapes, LANE_HEIGHT, LANE_WIDTH, type GraphShapes, type HistoryItem, type HistoryItemView, type HistoryRef, type Lane } from "./graphModel";
+import { circleIndex, graphShapes, LANE_HEIGHT, LANE_WIDTH, textOn, type GraphShapes, type HistoryItem, type HistoryItemView, type HistoryRef, type Lane } from "./graphModel";
 import { action } from "./parts";
 import type { Repository } from "./repository";
 import { gitColorVar, scm } from "./scmService";
@@ -175,7 +175,7 @@ function Badge({ refs, named }: { refs: readonly HistoryRef[]; named: boolean })
   if (!first) return null;
   const color = first.color;
   return (
-    <span class={`scm-graph-badge${color ? " colored" : ""}`} style={color ? { background: color } : undefined} title={refs.map((r) => r.name).join(", ")}>
+    <span class="scm-graph-badge" style={color ? { background: color, color: textOn(color) } : undefined} title={refs.map((r) => r.name).join(", ")}>
       {refs.length > 1 && <span class="scm-graph-badge-count">{refs.length}</span>}
       <Codicon name={first.icon} />
       {named && <span class="scm-graph-badge-name">{first.name}</span>}

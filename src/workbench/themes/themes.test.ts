@@ -4,7 +4,7 @@ import { normalizeColors, normalizeHex, slotOf, withAlpha, type ColorTheme } fro
 import workbenchCss from "../workbench.css?raw";
 import { twominalDark } from "./twominalDark";
 import { twominalLight } from "./twominalLight";
-import { editorColors, resolveColor, themeCss, WORKBENCH_COLORS } from "./workbenchColors";
+import { editorColors, resolveColor, textOnGraph, themeCss, WORKBENCH_COLORS } from "./workbenchColors";
 
 type Rgba = [number, number, number, number];
 
@@ -73,8 +73,10 @@ for (const [theme, base] of [
       for (const text of [...git, ...debug]) {
         for (const selection of [[], ["--wb-list-inactive"], ["--wb-list-active"]]) expectReadable(text, "--wb-sidebar-bg", ...selection);
       }
-      // The name of a branch in the Graph is written in the side bar's colour on that of its branch.
-      for (const ref of ["--wb-graph-ref", "--wb-graph-remote"]) expectReadable("--wb-sidebar-bg", ref);
+      // The name of a branch on its badge in the Graph, in the colour of its branch or of its lane.
+      const graph = Object.entries(textOnGraph(theme));
+      expect(graph).toHaveLength(7);
+      for (const [name, text] of graph) expect(contrast(text, color(name.replace(/-fg$/, ""))), name).toBeGreaterThanOrEqual(MINIMUM);
     });
 
     it("keeps buttons and the status bar readable", () => {
@@ -122,6 +124,8 @@ describe("theme CSS", () => {
       expect(light).toContain(`  ${name}: ${resolveColor(twominalLight, ...WORKBENCH_COLORS[name])};`);
       expect(dark).toContain(`  ${name}: ${resolveColor(twominalDark, ...WORKBENCH_COLORS[name])};`);
     }
+    for (const [name, text] of Object.entries(textOnGraph(twominalLight))) expect(light).toContain(`  ${name}: ${text};`);
+    for (const [name, text] of Object.entries(textOnGraph(twominalDark))) expect(dark).toContain(`  ${name}: ${text};`);
   });
 
   it("defines every colour workbench.css uses", () => {
@@ -140,6 +144,18 @@ describe("a theme with few colours", () => {
     expect(resolveColor(sparse, ...WORKBENCH_COLORS["--wb-fg"])).toBe("#eeeeee");
     expect(resolveColor(sparse, ...WORKBENCH_COLORS["--wb-button-bg"])).toBe(twominalDark.colors["button.background"]);
     expect(resolveColor({ ...sparse, type: "hcLight" }, ...WORKBENCH_COLORS["--wb-button-bg"])).toBe(twominalLight.colors["button.background"]);
+  });
+
+  it("writes on each colour of the Graph so that it reads, also where its own colours do not", () => {
+    // The fourth is drawn half on the side bar.
+    const lanes = ["#dc267f", "#777777", "#ff0000", "#994f0080", "#00ff00"];
+    const colors = { ...sparse.colors, ...Object.fromEntries(lanes.map((lane, i) => [`scmGraph.foreground${i + 1}`, lane])) };
+    const texts = textOnGraph({ ...sparse, colors });
+    lanes.forEach((lane, i) => expect(contrast(texts[`--wb-graph-${i + 1}-fg`]!, "#101010", lane), lane).toBeGreaterThanOrEqual(MINIMUM));
+    // Neither #101010 nor #eeeeee reaches 4.5:1 on it.
+    expect(texts["--wb-graph-1-fg"]).toBe("#000000");
+    // Its own colours where one of them does.
+    expect(texts["--wb-graph-5-fg"]).toBe("#101010");
   });
 
   it("gives the editor the colours of the workbench's decorations", () => {

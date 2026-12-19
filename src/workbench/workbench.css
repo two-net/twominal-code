@@ -4046,11 +4046,6 @@ button:is(.notebook-diff-same, .notebook-diff-part):hover {
   color: var(--wb-fg);
 }
 
-/* The colour of its lane behind, and the side bar's in front. */
-.scm-graph-badge.colored {
-  color: var(--wb-sidebar-bg);
-}
-
 .scm-graph-badge > .codicon {
   padding: 1px;
   color: inherit;

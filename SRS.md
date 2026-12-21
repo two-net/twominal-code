@@ -227,7 +227,7 @@ Which test is for which requirement is in [docs/acceptance.md](docs/acceptance.m
 | ACP-10 | When an agent is missing, outdated or signed out, the session shall say what to install or run. | M |
 | ACP-11 | Model and reasoning-effort choices shall be exactly those the agent advertises. The product shall keep no model list of its own. | M |
 | ACP-12 | A permission request shall show the operation, its target and, for edits, a diff. The user shall be able to allow once, allow for the rest of the turn, or reject. | M |
-| ACP-13 | Each session shall have a permission mode: Ask (default), Accept edits, or Bypass. Any mode other than Ask shall be visibly marked. | M |
+| ACP-13 | Each session shall have a permission mode: Ask (default), Accept edits, or Bypass. A session shall keep its mode after a restart, and a new session shall start in the mode the user picked last in the workspace. Any mode other than Ask shall be visibly marked. | M |
 | ACP-14 | Agent file access shall be limited to the workspace. Access outside it shall ask in Ask and Accept edits. Bypass shall ask for nothing, outside the workspace included. | M |
 | ACP-15 | Tool servers the user has configured shall be passed to agents that accept them. | S |
 | ACP-16 | Token, context and cost figures shall be shown when the agent reports them. | S |

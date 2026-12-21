@@ -392,7 +392,12 @@ describe("what a tool edits for an agent (ARC-4)", () => {
 });
 
 describe("chat participants (EXT-15)", () => {
-  const open = () => agentHost().create(agentOfParticipant("toy.guide"), folder);
+  // Tests before these picked Bypass, which new threads of the workspace begin in.
+  const open = () => {
+    const thread = agentHost().create(agentOfParticipant("toy.guide"), folder);
+    thread.setMode("ask");
+    return thread;
+  };
 
   it("answer in a thread of their own", async () => {
     const thread = open();

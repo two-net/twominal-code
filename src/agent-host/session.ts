@@ -59,6 +59,8 @@ export interface AgentServices {
   toolServers(folder: string, place: string): Promise<{ servers: ToolServer[]; skipped: string[] }>;
   /** Whether the user trusts the workspace. Only then may Bypass be chosen, and may agents follow what its folders set up for them (SEC-2). */
   trusted(): boolean;
+  /** The permission mode the user picked last in this workspace, which new threads start in (ACP-13). */
+  lastMode?: { get(): PermissionMode | undefined; set(mode: PermissionMode): void };
   /** Asks whether an agent may start in a workspace that is not trusted although it may follow what its folders set up for it. */
   allowUntrusted(agentId: string, name: string): Promise<boolean>;
   /** The Git program, for finding what commands change. Undefined if there is none or the user does not want it used. */
@@ -111,6 +113,8 @@ export interface ThreadMeta {
   removed?: string[];
   /** How many files have changes that are not reviewed, so that they can be shown before the thread is. */
   open?: number;
+  /** Its permission mode: the one the user left it in, or for a new thread the one picked last (ACP-13). */
+  mode?: PermissionMode;
 }
 
 /** A request that waits for the user. */
@@ -262,6 +266,8 @@ export class AgentSession {
     this.updated.value = meta.updated;
     this.usage.value = meta.usage ?? {};
     this.worktree.value = meta.worktree;
+    // In a workspace that is not trusted it starts in Ask, whatever it was in (SEC-2).
+    if (meta.mode && meta.mode !== "ask" && PERMISSION_MODES.some(({ id }) => id === meta.mode) && services.trusted()) this.mode.value = meta.mode;
     this.kept = !isNew;
     this.loaded.value = isNew;
     this.log = new AppendLog(id, (error) =>
@@ -517,7 +523,7 @@ export class AgentSession {
    * does the agent: it was started with what the folder sets up for it (SEC-2).
    */
   trustEnded(): void {
-    this.setMode("ask");
+    this.changeMode("ask");
     if (!this.run) return;
     this.stop();
     this.transcript.notice("warning", t("This workspace is not trusted any more, so {0} was stopped. With your next message it starts again, in Restricted Mode.", this.agentName));
@@ -579,7 +585,7 @@ export class AgentSession {
     this.meta = { ...this.meta, removed: [...(this.meta.removed ?? []), worktree.path] };
     this.setWorktree(undefined);
     // What was allowed in a copy that could be thrown away is not allowed in the working copy.
-    this.setMode("ask");
+    this.changeMode("ask");
     this.problem.value = undefined;
     if (this.phase.peek() === "error") this.phase.value = "stopped";
     if (this.transcript.items.length) this.transcript.notice("info", t("The worktree “{0}” was removed. With your next message, {1} starts anew in the working copy and does not know what was said before.", worktree.branch, this.agentName));
@@ -1024,9 +1030,16 @@ export class AgentSession {
 
   // ---- Permissions ----
 
+  /** The user picks a mode. The thread keeps it, also after a restart, and new threads of the workspace start in it (ACP-13). */
   setMode(mode: PermissionMode): void {
+    this.changeMode(mode);
+    if (this.mode.peek() === mode) this.services.lastMode?.set(mode);
+  }
+
+  private changeMode(mode: PermissionMode): void {
     if (mode === this.mode.peek() || (mode === "bypass" && !this.services.trusted())) return;
     this.mode.value = mode;
+    this.setMeta({ mode });
     const label = PERMISSION_MODES.find((m) => m.id === mode)?.label ?? mode;
     if (this.transcript.items.length) this.transcript.notice("info", t("Permission mode: {0}", label));
     // What waits may be allowed now.

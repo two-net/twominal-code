@@ -115,6 +115,19 @@ describe("a workspace that is not trusted (SEC-2)", () => {
     session.close();
   });
 
+  it("starts a thread in Ask, whatever it was in or was picked last", async () => {
+    const thread = newHost().create("scripted", work);
+    thread.setMode("acceptEdits");
+    await prompt(thread, "say hello");
+    thread.stop();
+    await thread.flush();
+    play.trusted = false;
+    const host = newHost();
+    await host.start();
+    expect(host.thread(thread.id)?.mode.value).toBe("ask");
+    expect(host.create("scripted", work).mode.value).toBe("ask");
+  });
+
   it("tells it nothing in a trusted one", async () => {
     const host = newHost();
     await kept(host);
@@ -154,6 +167,7 @@ describe("a workspace that is not trusted (SEC-2)", () => {
     play.trusted = false;
     host.trustEnded();
     expect([one.mode.value, two.mode.value]).toEqual(["ask", "ask"]);
+    expect(play.lastMode).toBe("ask");
     expect(of(one, "notice").at(-1)).toMatchObject({ level: "warning", text: expect.stringContaining("not trusted any more") });
     expect(entries(two)).toEqual([]);
     expect(session.problem.value?.message).toContain("not trusted any more");
@@ -499,6 +513,22 @@ describe("keeping threads", () => {
     const read = new Transcript();
     read.read(stored.get(thread.id)!.log);
     expect(read.items.map((item) => item.entry.value)).toEqual(entries(thread));
+  });
+
+  it("keeps the mode of a thread, and starts a new one in the mode picked last (ACP-13)", async () => {
+    const host = newHost();
+    const first = host.create("scripted", work);
+    expect(first.mode.value).toBe("ask");
+    first.setMode("acceptEdits");
+    expect(host.create("scripted", work).mode.value).toBe("acceptEdits");
+    await prompt(first, "say hello");
+    first.setMode("bypass");
+    first.stop();
+    await first.flush();
+    const again = newHost();
+    await again.start();
+    expect(again.thread(first.id)?.mode.value).toBe("bypass");
+    expect(again.create("scripted", work).mode.value).toBe("bypass");
   });
 
   it("does not keep a thread in which nothing was said", async () => {

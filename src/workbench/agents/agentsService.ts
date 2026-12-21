@@ -11,6 +11,7 @@ import type { AuthMethod, ToolServer } from "../../agent-host/protocol/types";
 import type { AgentSession } from "../../agent-host/session";
 import { SIDE_RECORD } from "../../agent-host/sideRecord";
 import type { RunInTerminal } from "../../agent-host/terminals";
+import type { PermissionMode } from "../../agent-host/transcript";
 import { exists } from "../../agent-host/worktrees";
 import { plural, t } from "../../base/l10n";
 import { os } from "../../base/os";
@@ -109,6 +110,8 @@ async function gitProgram(): Promise<string | undefined> {
 }
 
 const APPROVALS = "agents.toolServers";
+/** The permission mode picked last, for new threads. */
+const LAST_MODE = "agents.permissionMode";
 type Approvals = Record<string, { fingerprint: string; allowed: boolean }>;
 
 const askAboutServers = (file: string, servers: readonly ServerConfig[]) =>
@@ -169,6 +172,7 @@ function createHost(): AgentHost {
     ownAgent: ownAgentOf,
     ownAgentName: participantName,
     trusted: () => workspaceTrusted.peek(),
+    lastMode: { get: () => workspaceMemento.get<PermissionMode>(LAST_MODE), set: (mode) => workspaceMemento.set(LAST_MODE, mode) },
     allowUntrusted,
     git: gitProgram,
     runInTerminal,

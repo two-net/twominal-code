@@ -25,6 +25,7 @@ export function newHost(env: Record<string, string> = {}, askMode: string | null
       skipped: [],
     }),
     trusted: () => play.trusted,
+    lastMode: { get: () => play.lastMode, set: (mode) => void (play.lastMode = mode) },
     allowUntrusted: async (id) => (play.asked.push(id), play.startUntrusted),
     git: async () => (play.useGit ? "git" : undefined),
     runInTerminal: async ({ command, args, cwd, env: more }, on) => {

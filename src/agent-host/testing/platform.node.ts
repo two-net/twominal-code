@@ -14,6 +14,7 @@ import { basename, dirname, join } from "node:path";
 import { createInterface } from "node:readline";
 import { afterEach, beforeEach } from "vitest";
 import { real, removeFolderNow } from "../../temporary.node";
+import type { PermissionMode } from "../transcript";
 
 export const processes = new Map<number, ChildProcess>();
 export const stored = new Map<string, { meta?: unknown; log: string }>();
@@ -29,7 +30,7 @@ export let base: string;
 export let work: string;
 export let outside: string;
 /** What a test may change. */
-const usual = { useGit: true, signInCode: 0, signInProgram: undefined as { command: string; args: string[] } | undefined, trusted: true, startUntrusted: true };
+const usual = { useGit: true, signInCode: 0, signInProgram: undefined as { command: string; args: string[] } | undefined, trusted: true, startUntrusted: true, lastMode: undefined as PermissionMode | undefined };
 export const play = { ...usual, /** The agents that the user was asked about before they started. */ asked: [] as string[], /** What the user was told beside the threads. */ warned: [] as string[], /** Nothing can be added to transcripts. */ full: false };
 
 export function eachTestAnew(): void {

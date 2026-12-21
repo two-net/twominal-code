@@ -126,7 +126,7 @@ Show the Agents view with <kbd>⌃⌘I</kbd> (<kbd>Ctrl+Alt+I</kbd>). `twominal.
 
 ### What an agent may do
 
-The mode belongs to one thread. New threads, and threads you open again after a restart, start in Ask.
+The mode belongs to one thread, which keeps it after a restart. A new thread starts in the mode you picked last in the workspace, which is Ask until you pick another. In a folder you do not trust, every thread starts in Ask.
 
 | Mode | Edits in the workspace | Commands and other tools | Outside the workspace |
 | --- | --- | --- | --- |

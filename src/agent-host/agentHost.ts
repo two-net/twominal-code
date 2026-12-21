@@ -73,6 +73,7 @@ export class AgentHost {
   create(agentId: string, folder: string, earlier?: AgentStoredSession): AgentSession {
     const now = Date.now();
     const id = `${now.toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+    const mode = this.services.lastMode?.get();
     const meta: ThreadMeta = {
       version: 1,
       agent: agentId,
@@ -82,6 +83,7 @@ export class AgentHost {
       created: now,
       updated: now,
       ...(earlier ? { sessionId: earlier.sessionId, imported: true } : {}),
+      ...(mode ? { mode } : {}),
     };
     const thread = new AgentSession(id, meta, this.services, true, this.known);
     this.all.value = [...this.all.peek(), thread];
@@ -168,6 +170,8 @@ export class AgentHost {
     for (const session of this.assists) session.trustEnded();
     this.models.stop();
     for (const thread of this.all.peek()) thread.trustEnded();
+    // New threads too begin in Ask again.
+    this.services.lastMode?.set("ask");
   }
 
   private name(agentId: string): string {

@@ -4,6 +4,14 @@
 //! list of changes, one per path (added, changed or deleted), checked against
 //! the disk, and goes to the webview over a channel. Paths matching the
 //! `files.watcherExclude` globs are dropped here, before they cross IPC.
+//!
+//! The debouncer keeps no file IDs (`NoCache`). With them, on macOS and
+//! Windows, it read every entry under the folder before the watch began,
+//! `node_modules` and `target` included, and again for each new folder and
+//! after each rescan: seconds in a project, 20 seconds in a folder of
+//! projects, all of it while the window waited at "Opening the workspace".
+//! The IDs only pair the two sides of a rename, and `changes` tells either
+//! side from the disk.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -14,7 +22,9 @@ use super::globs::{glob_set, relative};
 use globset::GlobSet;
 use notify_debouncer_full::notify::event::{ModifyKind, RenameMode};
 use notify_debouncer_full::notify::{Event, EventKind, RecommendedWatcher, RecursiveMode};
-use notify_debouncer_full::{new_debouncer, DebounceEventResult, Debouncer, RecommendedCache};
+use notify_debouncer_full::{
+    new_debouncer_opt, Config, DebounceEventHandler, DebounceEventResult, Debouncer, NoCache,
+};
 use serde::{Deserialize, Serialize};
 use tauri::ipc::Channel;
 use tauri::{Manager, Runtime, State, WebviewWindow};
@@ -37,7 +47,13 @@ pub struct Change {
     pub path: String,
 }
 
-type Watcher = Debouncer<RecommendedWatcher, RecommendedCache>;
+type Watcher = Debouncer<RecommendedWatcher, NoCache>;
+
+/// A debouncer that starts at once, however large the folder.
+fn debouncer(timeout: Duration, handler: impl DebounceEventHandler) -> Result<Watcher> {
+    new_debouncer_opt(Config::default().with_timeout(timeout), handler, NoCache)
+        .map_err(|e| Error::new("EIO", e.to_string()))
+}
 
 /// The running watches, by window and the window's own id for each. `None`
 /// while it starts.
@@ -79,9 +95,9 @@ impl Watchers {
 /// Starts watching `path`, with `recursive` everything under it, too. Changes
 /// arrive on `channel` as batches; `id` names this watch for `watch_stop`.
 ///
-/// This first reads what is in the folder, which can take a second in a large
-/// one. So it must not run on the main thread, where no window could draw
-/// meanwhile (SRS PERF-1).
+/// On Linux this first walks the folders under `path`, as inotify watches each
+/// one on its own, which can take a second in a large one. So it must not run
+/// on the main thread, where no window could draw meanwhile (SRS PERF-1).
 #[tauri::command]
 pub async fn watch_start<R: Runtime>(
     window: WebviewWindow<R>,
@@ -109,28 +125,22 @@ fn start(
 ) -> Result<Watcher> {
     let exclude = glob_set(excludes);
     let root = path.to_path_buf();
-    let mut debouncer =
-        new_debouncer(
-            DEBOUNCE,
-            None,
-            move |result: DebounceEventResult| match result {
-                Ok(events) => {
-                    let events: Vec<Event> = events.into_iter().map(|e| e.event).collect();
-                    let changes = changes(&events, &root, &exclude, |p| p.exists());
-                    if !changes.is_empty() {
-                        if let Err(err) = channel.send(changes) {
-                            log::warn!("cannot send file changes: {err}");
-                        }
-                    }
+    let mut debouncer = debouncer(DEBOUNCE, move |result: DebounceEventResult| match result {
+        Ok(events) => {
+            let events: Vec<Event> = events.into_iter().map(|e| e.event).collect();
+            let changes = changes(&events, &root, &exclude, |p| p.exists());
+            if !changes.is_empty() {
+                if let Err(err) = channel.send(changes) {
+                    log::warn!("cannot send file changes: {err}");
                 }
-                Err(errors) => {
-                    for err in errors {
-                        log::warn!("file watcher: {err}");
-                    }
-                }
-            },
-        )
-        .map_err(|e| Error::new("EIO", e.to_string()))?;
+            }
+        }
+        Err(errors) => {
+            for err in errors {
+                log::warn!("file watcher: {err}");
+            }
+        }
+    })?;
     let mode = if recursive {
         RecursiveMode::Recursive
     } else {
@@ -279,8 +289,7 @@ mod tests {
     }
 
     fn watcher() -> Result<Watcher> {
-        new_debouncer(DEBOUNCE, None, |_: DebounceEventResult| {})
-            .map_err(|e| Error::new("EIO", e.to_string()))
+        debouncer(DEBOUNCE, |_: DebounceEventResult| {})
     }
 
     #[test]
@@ -419,9 +428,8 @@ mod tests {
         let root = std::fs::canonicalize(dir.path()).unwrap().join("root");
         std::fs::create_dir(&root).unwrap();
         let (tx, rx) = std::sync::mpsc::channel();
-        let mut debouncer = new_debouncer(
+        let mut debouncer = debouncer(
             Duration::from_millis(50),
-            None,
             move |result: DebounceEventResult| {
                 if let Ok(events) = result {
                     let _ = tx.send(events.into_iter().map(|e| e.event).collect::<Vec<_>>());
@@ -456,6 +464,16 @@ mod tests {
             (
                 |root| std::fs::write(root.join("new.txt"), "x").unwrap(),
                 &[ChangeKind::Added, ChangeKind::Changed],
+            ),
+            // A rename inside the folder: no file IDs pair its two sides, and
+            // each side is told for itself.
+            (
+                |root| std::fs::rename(root.join("new.txt"), root.join("old.txt")).unwrap(),
+                &[ChangeKind::Deleted],
+            ),
+            (
+                |root| std::fs::rename(root.join("old.txt"), root.join("new.txt")).unwrap(),
+                &[ChangeKind::Added],
             ),
             // As when it goes to the trash, soon after it was made.
             (

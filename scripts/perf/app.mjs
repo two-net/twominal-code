@@ -241,6 +241,7 @@ export async function fresh(project, settings = {}, size) {
     "twominal.appearance.mode": "dark",
     "twominal.motion.level": "full",
     "editor.smoothScrolling": false,
+    "twominal.agents.autoUpdate": false,
     "twominal.agents.servers": { scripted: AGENT },
     // Vim mode is on by default (A3). The runs type text as somebody does who
     // turned it off; what is about Vim mode turns it on.

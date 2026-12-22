@@ -104,6 +104,9 @@ pub struct Agents {
     manifest: Mutex<()>,
     /// The agents being installed or removed.
     busy: Busy,
+    /// Held while the registry is read, so that windows which look at the same
+    /// time ask for it once.
+    asking: Mutex<()>,
 }
 
 impl Agents {
@@ -114,6 +117,11 @@ impl Agents {
         let text = serde_json::to_vec_pretty(&manifest)
             .map_err(|e| Error::new("EINVAL", e.to_string()))?;
         atomic_write(&dir.join("installed.json"), &text)
+    }
+
+    fn registry(&self, dir: &Path, refresh: bool, fetch: impl Fn() -> Result<String>) -> Registry {
+        let _held = self.asking.lock().unwrap_or_else(|e| e.into_inner());
+        registry::load(dir, refresh, fetch)
     }
 }
 
@@ -227,7 +235,11 @@ fn changed<R: Runtime>(app: &AppHandle<R>) {
 /// `refresh`. This is the only place that contacts it.
 #[tauri::command]
 pub async fn agents_registry<R: Runtime>(app: AppHandle<R>, refresh: bool) -> Result<Registry> {
-    blocking(move || Ok(registry::load(&folder(&app), refresh, registry::fetch))).await
+    blocking(move || {
+        let agents = app.state::<Agents>();
+        Ok(agents.registry(&folder(&app), refresh, registry::fetch))
+    })
+    .await
 }
 
 #[tauri::command]
@@ -352,6 +364,28 @@ mod tests {
             std::fs::read_to_string(dir.path().join("installed.json")).unwrap(),
             "{ oops"
         );
+    }
+
+    // UPD-2
+    #[test]
+    fn windows_that_look_at_once_ask_the_registry_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let agents = Agents::default();
+        let asked = std::sync::atomic::AtomicU32::new(0);
+        let fetch = || {
+            asked.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            std::thread::sleep(std::time::Duration::from_millis(50));
+            Ok(r#"{ "agents": [{ "id": "one", "version": "2.0.0" }] }"#.to_owned())
+        };
+        std::thread::scope(|windows| {
+            for _ in 0..3 {
+                windows.spawn(|| {
+                    let found = agents.registry(dir.path(), false, fetch);
+                    assert_eq!(found.agents[0].version, "2.0.0");
+                });
+            }
+        });
+        assert_eq!(asked.into_inner(), 1);
     }
 
     // ACP-6

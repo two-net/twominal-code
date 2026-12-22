@@ -296,6 +296,7 @@ The Harness shows several sessions of one project side by side. It is modeled on
 | ID | Requirement | P |
 |---|---|---|
 | UPD-1 | The product shall look for a newer version of itself in its own releases, download it, verify it against the signature of the release key, and install it when the user restarts, as VS Code does. A setting shall say when it looks, or that it never does. Where the product cannot replace itself, it shall say that there is a newer version and offer its page. | S |
+| UPD-2 | The product shall look once a day for newer versions of the installed agents in the ACP Registry, and install those that it can verify (SEC-5). Sessions that run shall keep their version. A version that cannot be verified shall wait for the user. A setting shall turn this off. | S |
 
 ## 4. External interfaces
 

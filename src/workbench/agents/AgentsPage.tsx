@@ -25,7 +25,7 @@ export const loadRegistry = (refresh: boolean) =>
 export function AgentsPage() {
   const { catalog } = agentHost();
   const [query, setQuery] = useState("");
-  // Opening the page is what first contacts the registry (SEC-3).
+  // Before this, only the updates of installed agents contact the registry (SEC-3).
   useEffect(() => void loadRegistry(false), []);
   const entries = catalog.entries.value;
   const matches = (entry: AgentEntry) => `${entry.name} ${entry.description} ${entry.id}`.toLowerCase().includes(query.trim().toLowerCase());

@@ -156,6 +156,17 @@ describe("a workspace that is not trusted (SEC-2)", () => {
     expect(thread.status.value).toBe("idle");
   });
 
+  it("starts the version that is there when the question is answered, not the one that was when it was asked (UPD-2)", async () => {
+    Object.assign(play, { trusted: false, startUntrusted: true });
+    const host = newHost();
+    const plan = await host.catalog.launchPlan("scripted", [work]);
+    vi.spyOn(host.catalog, "launchPlan").mockResolvedValue(plan).mockResolvedValueOnce({ ...plan, command: "/an/older/version" });
+    const thread = host.create("scripted", work);
+    await thread.start();
+    expect(play.asked).toEqual(["scripted"]);
+    expect(thread.status.value).toBe("idle");
+  });
+
   it("ends the agents when the trust ends, and what was allowed", async () => {
     const host = newHost();
     const [one, two] = [host.create("scripted", work), host.create("scripted", work)];

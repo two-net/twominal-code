@@ -152,8 +152,8 @@ export class Catalog {
 
   /**
    * Reads the registry: a kept copy if it is at most a day old, unless
-   * `refresh`. Only called when the user looks for agents: nothing is sent or
-   * fetched before that (SEC-3).
+   * `refresh`. Only called when the user looks for agents, and to update those
+   * that are installed: nothing is sent or fetched otherwise (SEC-3).
    */
   async loadRegistry(refresh = false): Promise<void> {
     if (this.loading.peek()) return;

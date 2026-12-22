@@ -51,6 +51,8 @@ A turn that another lane began has `limit`, a permission mode that it cannot go 
 
 **Installing** (`platform/agents/`): archives are checked against the registry's SHA-256 and unpacked into an empty folder, with nothing outside it. A package of npm or uv must be a name with one exact version, or the registry's entry is not used. For npm, `npm install --package-lock-only` first finds out what belongs to the package, with no script run. Every package in that lock file needs the checksum of npm's registry, and then `npm ci` installs exactly those and compares them. **npm makes up a checksum itself for a package from a plain address**, so dependencies that name one count as unchecked. uv is not known to check anything by itself, so its packages always count as unchecked. What cannot be checked fails with `ENOCHECKSUM` until the user has agreed (SEC-5). Install scripts get a temporary home folder. `installed.json` names the version in use and is replaced atomically. An old version stays until no process runs from it.
 
+**Updates come by themselves** (UPD-2, `workbench/agents/agentUpdates.ts`), by the same way as with **Update** on the page, but with nobody there to agree to anything. So what cannot be checked is left for the user, also if they agreed to it for an earlier version. Before a window tries a version it writes that into `state.json` (`agentUpdates`). That keeps the other windows from it, and one that fails is not tried again for a day. As an update can come at any moment, **do not keep a launch plan while the user is asked something**: the version that it names may be gone by then.
+
 To try things without an account, add `testing/scriptedAgent.mjs` as a custom agent. Its header lists what it can be told to do.
 
 ## Workspace trust

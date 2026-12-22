@@ -32,6 +32,7 @@ import { AgentsPage, loadRegistry } from "./AgentsPage";
 import { chooseAnswerAction } from "./AnswerBar";
 import { acceptAssist, discardAssist, startAssistViews } from "./assist/AssistBox";
 import { ASSIST_AGENT_SETTING, startInlineAssist } from "./assist/inlineAssist";
+import { AUTO_UPDATE_SETTING } from "./agentUpdates";
 import { addCustomAgent, agentHost, AGENTS_VIEW_ID, agentsLocation, chooseToInstall, chooseToRemove, confirm, currentThread, forgetApprovals, LOCATION_SETTING, newThread, openAgentsPage, openSideRecord, renameThread, resumeFromAgent, SERVERS_SETTING, setAgentsPage, showThread, signInToAgent, stepThread, surface, switchThread, waitingCount } from "./agentsService";
 import { registerChatCommands } from "./chatCommands";
 import { focusComposer } from "./Composer";
@@ -75,6 +76,15 @@ registerSettings([
     enumDescriptions: [t("In the window, and through the system while you are in another program."), t("Only in the window."), t("Not at all.")],
     default: "all",
     description: t("How to say that a thread you do not look at is done, has failed or needs your permission."),
+    category: t("Agents"),
+  },
+  {
+    key: AUTO_UPDATE_SETTING,
+    type: "boolean",
+    default: true,
+    // The agents are the same in every workspace.
+    scope: "application",
+    description: t("When enabled, the registry is asked once a day whether there are newer versions of the installed agents, and they are installed. A version that cannot be verified waits on the Agents page. An agent that is running keeps its version until it is started again."),
     category: t("Agents"),
   },
   {

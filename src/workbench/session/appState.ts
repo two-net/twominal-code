@@ -11,7 +11,9 @@ export type AppStateKey =
   /** The ids of the commands that the palette ran, the last one first. */
   | "recentCommands"
   /** When the extension registry was last asked about updates (`at`), and the newer versions it had (`updates`). */
-  | "extensionUpdates";
+  | "extensionUpdates"
+  /** The version of each agent that was last installed without being asked for, or tried (`version`), and when (`at`). */
+  | "agentUpdates";
 
 const values = new Map<string, unknown>();
 const put = (key: string, value: unknown) => void (value === undefined || value === null ? values.delete(key) : values.set(key, value));

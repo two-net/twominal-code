@@ -59,7 +59,8 @@ export const agentsLocation = computed<ViewLocation>(() => {
 
 // ---- What the agent host needs ----
 
-const output = (name: string) => getOutputChannel(`agent:${name}`, `Agent: ${name}`);
+/** Where an agent's own log goes, and what is printed while it is installed. */
+export const output = (name: string) => getOutputChannel(`agent:${name}`, `Agent: ${name}`);
 
 const runInTerminal: RunInTerminal = async ({ command, args, cwd, env }, on) => {
   let program = command;

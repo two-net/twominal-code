@@ -215,6 +215,7 @@ A test names its requirements in its title, as `"… (WB-5)"`, or in Rust in a c
 | | | Tested by |
 | --- | --- | --- |
 | UPD-1 | S | [updateContribution.test.ts](../src/workbench/update/updateContribution.test.ts), [update.rs](../src-tauri/src/platform/update.rs) |
+| UPD-2 | S | [session.node.test.ts](../src/agent-host/session.node.test.ts), [agentUpdates.test.ts](../src/workbench/agents/agentUpdates.test.ts), [mod.rs](../src-tauri/src/platform/agents/mod.rs) |
 
 ### 5.1 Performance
 
@@ -233,7 +234,7 @@ A test names its requirements in its title, as `"… (WB-5)"`, or in Rust in a c
 | --- | --- | --- |
 | REL-1 | M | `npm run crash -- typing`, `npm run crash -- saving`, `npm run crash -- windows`, [notebooks.node.test.ts](../src/workbench/extensions/host/notebooks.node.test.ts) |
 | REL-2 | M | `npm run crash -- host`, `npm run crash -- agent`, `npm run crash -- page`, [customEditors.node.test.ts](../src/workbench/extensions/host/customEditors.node.test.ts) |
-| REL-3 | S | `npm run crash -- offline`, [agentsPage.test.tsx](../src/workbench/agents/agentsPage.test.tsx), [agentsView.test.tsx](../src/workbench/agents/agentsView.test.tsx), [harness.test.tsx](../src/workbench/agents/harness/harness.test.tsx), [extensionsView.test.tsx](../src/workbench/extensions/extensionsView.test.tsx) |
+| REL-3 | S | `npm run crash -- offline`, [agentUpdates.test.ts](../src/workbench/agents/agentUpdates.test.ts), [agentsPage.test.tsx](../src/workbench/agents/agentsPage.test.tsx), [agentsView.test.tsx](../src/workbench/agents/agentsView.test.tsx), [harness.test.tsx](../src/workbench/agents/harness/harness.test.tsx), [extensionsView.test.tsx](../src/workbench/extensions/extensionsView.test.tsx) |
 
 ### 5.3 Security and privacy
 
@@ -241,9 +242,9 @@ A test names its requirements in its title, as `"… (WB-5)"`, or in Rust in a c
 | --- | --- | --- |
 | SEC-1 | M | [laneMessages.node.test.ts](../src/agent-host/laneMessages.node.test.ts), [commandReach.test.tsx](../src/workbench/commandReach.test.tsx), [window.node.test.ts](../src/workbench/extensions/host/window.node.test.ts) |
 | SEC-2 | M | [catalog.test.ts](../src/agent-host/catalog.test.ts), [session.node.test.ts](../src/agent-host/session.node.test.ts), [untrusted.test.ts](../src/workbench/agents/untrusted.test.ts) |
-| SEC-3 | M | [privacy.node.test.ts](../src/privacy.node.test.ts), [builtin.node.test.ts](../src/workbench/extensions/builtin.node.test.ts), [services.test.ts](../src/workbench/extensions/host/services.test.ts) |
+| SEC-3 | M | [privacy.node.test.ts](../src/privacy.node.test.ts), [agentUpdates.test.ts](../src/workbench/agents/agentUpdates.test.ts), [builtin.node.test.ts](../src/workbench/extensions/builtin.node.test.ts), [services.test.ts](../src/workbench/extensions/host/services.test.ts) |
 | SEC-4 | M | [privacy.node.test.ts](../src/privacy.node.test.ts) |
-| SEC-5 | M | [agentsPage.test.tsx](../src/workbench/agents/agentsPage.test.tsx) |
+| SEC-5 | M | [agentUpdates.test.ts](../src/workbench/agents/agentUpdates.test.ts), [agentsPage.test.tsx](../src/workbench/agents/agentsPage.test.tsx) |
 | SEC-6 | M | [appendLog.test.ts](../src/agent-host/appendLog.test.ts), [session.node.test.ts](../src/agent-host/session.node.test.ts), [sideRecord.node.test.ts](../src/agent-host/sideRecord.node.test.ts), [transcript.test.ts](../src/agent-host/transcript.test.ts), [agentsView.test.tsx](../src/workbench/agents/agentsView.test.tsx) |
 
 ### 5.4 Usability and accessibility

@@ -154,15 +154,18 @@ export class AgentHost {
   private async launchPlan(id: string, cwd: string): Promise<LaunchPlan> {
     const { trusted, roots, allowUntrusted } = this.services;
     if (trusted()) return this.catalog.launchPlan(id);
-    const plan = await this.catalog.launchPlan(id, [...new Set([cwd, ...roots()])]);
-    if (plan.heedsFolder && !(await allowUntrusted(id, this.name(id)))) {
+    const folders = [...new Set([cwd, ...roots()])];
+    const plan = await this.catalog.launchPlan(id, folders);
+    if (!plan.heedsFolder) return plan;
+    if (!(await allowUntrusted(id, this.name(id)))) {
       throw new ProblemError({
         kind: "failed",
         message: t("{0} was not started, because this workspace is not trusted.", this.name(id)),
         advice: t("Trust the workspace, or try again and choose to start it anyway."),
       });
     }
-    return plan;
+    // An update may have taken the files of that version away while the question was open.
+    return this.catalog.launchPlan(id, folders);
   }
 
   /** The workspace is not trusted any more. What runs was started while it was (SEC-2). */

@@ -85,6 +85,7 @@ import { startMenuKeys } from "./workbench/ui/menuKeys";
 import { startSystemDrop } from "./workbench/ui/systemDrop";
 import { startVim, vimReady } from "./workbench/vim/vimContribution";
 import { loadAgents, startAgents } from "./workbench/agents/agentsContribution";
+import { afterStartAgentUpdates } from "./workbench/agents/agentUpdates";
 
 startSystemDrop();
 startMenuKeys();
@@ -210,5 +211,6 @@ async function afterStart(filesToOpen: readonly string[]): Promise<void> {
   void announceRecommendations();
   void afterExtensionsStart();
   afterStartUpdates();
+  afterStartAgentUpdates();
   startImport();
 }

@@ -116,6 +116,8 @@ Twominal Code has no AI of its own. Agents are other companies' programs, and yo
 
 An archive is compared with the checksum in the registry. For npm, the packages are listed without running them, and each is checked against npm's checksum. Where there is no checksum, including every agent installed with uv, you are asked first.
 
+Installed agents are kept up to date: once a day the app looks for newer versions and installs them. A version that cannot be verified is left for you to **Update** on the Agents page. A running thread keeps the version it started with. `"twominal.agents.autoUpdate": false` turns this off.
+
 Each thread is its own process. Threads stay readable after a restart. `@` adds the selection, terminal output, files, folders and symbols. You can drag those in, or paste a picture. While an agent is busy, Enter adds to the running turn when the agent can take it (Claude and Codex can). Otherwise the message waits. Alt+Enter always waits.
 
 Edits stay marked until you accept or reject them in the editor, or in **Review Changes**. **Undo Turn** takes a whole turn back. Changes made by a command are found only in a Git repository, and not in ignored files. Binary files and files over 1 MB are listed and cannot be put back. Before its first message, a thread can work in a new Git worktree under `<repository>.worktrees/`, starting from the last commit.
@@ -219,7 +221,7 @@ That folder holds `settings.json`, `keybindings.json`, `mcp.json` and `snippets/
 
 The app's state is in the data folder: the same folder on macOS, `~/.local/share/com.twominal.code` on Linux, and `%APPDATA%\com.twominal.code` on Windows.
 
-- `state.json` — recent folders and files, windows to reopen, and whether the first-run setup is done. Under `workbench`: `recentCommands` (commands last run from the palette) and `extensionUpdates` (when extensions were last checked, and what was newer)
+- `state.json` — recent folders and files, windows to reopen, and whether the first-run setup is done. Under `workbench`: `recentCommands` (commands last run from the palette), `extensionUpdates` (when extensions were last checked, and what was newer) and `agentUpdates` (the version of each agent that the app last installed or tried by itself, and when)
 - `workspaceStorage/<id>/state.json` — that workspace's layout and open editors
 - `workspaceStorage/<id>/agents/` — each thread's `.json` and `.jsonl` transcript, plus `actions-without-thread.jsonl` and `handoffs/`
 - `agents/` — agents you installed, and the last copy of the registry
@@ -241,7 +243,7 @@ Logs are in `~/Library/Logs/com.twominal.code` on macOS, and in a `logs` folder 
 
 Deleting these folders resets the app. VS Code's own folders are only read. Agents keep sign-in and sessions where their vendors put them.
 
-Twominal Code sends none of your code or prompts. Agents and extensions you installed may, and so does Git when you push. It contacts the agent registry when you open the Agents page, at most once a day unless you choose **Refresh**, and then downloads an agent from the address in that registry, from npm, or with uv. It contacts the extension registry when you search, open a page or install, when the Extensions view is open and a workspace recommends extensions, and once a day to look for updates. The registry learns which extensions you ask about. To update itself it asks the app's releases on GitHub, as `update.mode` says, for `latest.json`, and then downloads the new version from there. GitHub learns no more than that some copy of Twominal Code asked.
+Twominal Code sends none of your code or prompts. Agents and extensions you installed may, and so does Git when you push. It contacts the agent registry when you open the Agents page and, while an agent from it is installed, by itself to look for updates. It does so at most once a day unless you choose **Refresh**. It downloads an agent, or its update, from the address in that registry, from npm, or with uv. With `"twominal.agents.autoUpdate": false` nothing of this happens before you open the page. It contacts the extension registry when you search, open a page or install, when the Extensions view is open and a workspace recommends extensions, and once a day to look for updates. The registry learns which extensions you ask about. To update itself it asks the app's releases on GitHub, as `update.mode` says, for `latest.json`, and then downloads the new version from there. GitHub learns no more than that some copy of Twominal Code asked.
 
 ## Develop
 

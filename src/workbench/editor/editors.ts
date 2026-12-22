@@ -25,6 +25,7 @@ import {
   type Orientation,
 } from "./grid";
 import { settingValue } from "../config/settingValue";
+import { restoreMaximizedPanel } from "../layout/layout";
 import { isText, type Unsaved } from "./documents";
 import type { ItemIcon } from "../ui/FileIcon";
 
@@ -439,6 +440,7 @@ class Editors {
     return found.find((e) => e === group.active.value) ?? found[0];
   }
 
+  /** Every way to open something ends here. A maximized panel makes room for it, as in VS Code. */
   openInput(input: EditorInput, options: OpenOptions = {}): EditorEntry {
     const group = (isSingle(input) && this.groups.value.find((g) => g.find(input.id))) || (options.group ?? this.groupToOpenIn((one) => !!one.find(input.id)));
     const enablePreview = settingValue<boolean>("workbench.editor.enablePreview", true);
@@ -468,6 +470,7 @@ class Editors {
         group.editors.value = [...group.editors.value];
         return;
       }
+      if (!options.background) restoreMaximizedPanel();
       if (options.selection) entry.pendingSelection = options.selection;
       const wasActive = group.active.peek() === entry;
       group.activate(entry);
@@ -581,6 +584,7 @@ class Editors {
       if (options.index !== undefined) from.move(entry, options.index);
       return;
     }
+    restoreMaximizedPanel();
     from.view?.saveViewState();
     const existing = to.find(entry.input.id);
     const copy = options.copy && !isSingle(entry.input);

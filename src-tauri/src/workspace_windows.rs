@@ -812,6 +812,12 @@ pub fn bring_to_front<R: Runtime>(window: &WebviewWindow<R>) -> tauri::Result<()
     window.set_focus()
 }
 
+/// Where the system's buttons are in the title bar that the page draws. They
+/// are in its middle: `TITLE_BAR_HEIGHT` in `layout.ts` is its height.
+#[cfg(target_os = "macos")]
+const WINDOW_BUTTONS: tauri::utils::config::LogicalPosition =
+    tauri::utils::config::LogicalPosition { x: 12.0, y: 19.5 };
+
 const ZOOM_SETTING: &str = "window.zoomLevel";
 /// As far as the setting goes, in both directions. `layout.ts` has the same.
 const MOST_ZOOM: f64 = 8.0;
@@ -835,7 +841,26 @@ fn build_window<R: Runtime>(
         }
         None => LogicalSize::new(1200.0, 800.0),
     };
-    let mut builder = WebviewWindowBuilder::new(app, label, WebviewUrl::App("index.html".into()))
+    let page = WebviewUrl::App("index.html".into());
+    #[cfg(not(target_os = "macos"))]
+    let builder = WebviewWindowBuilder::new(app, label, page);
+    // The page draws the title bar (TitleBar.tsx), around the system's buttons.
+    // macOS puts those back to its own place whenever the title changes. Tauri
+    // undoes that only for a position from a config, as the builder's
+    // `traffic_light_position` does not reach the window itself.
+    #[cfg(target_os = "macos")]
+    let builder = WebviewWindowBuilder::from_config(
+        app,
+        &tauri::utils::config::WindowConfig {
+            label: label.to_owned(),
+            url: page,
+            title_bar_style: tauri::TitleBarStyle::Overlay,
+            hidden_title: true,
+            traffic_light_position: Some(WINDOW_BUTTONS),
+            ..Default::default()
+        },
+    )?;
+    let mut builder = builder
         .initialization_script(splash::start_script(app, splash))
         .title(title)
         .inner_size(size.width, size.height)

@@ -22,6 +22,7 @@
     "core:window:allow-set-fullscreen",
     "core:window:allow-set-title",
     "core:window:allow-set-focus",
+    "core:window:allow-start-dragging",
     "core:window:allow-unminimize",
     "core:menu:default",
     "core:window:allow-destroy"

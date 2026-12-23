@@ -8,7 +8,8 @@ import { t } from "../../base/l10n";
 import { errorMessage } from "../../platform/ipc";
 import { registerCommand } from "../commands";
 import { notifications } from "../notifications/notifications";
-import { newThread, openThreads, shownThread, showThread } from "./agentsService";
+import { hideViewContainer, viewContainerVisible } from "../views/views";
+import { AGENTS_VIEW_ID, newThread, openThreads, shownThread, showThread } from "./agentsService";
 import { draftOf, focusComposer } from "./Composer";
 import { agentOfParticipant, participants } from "./participants";
 
@@ -49,4 +50,10 @@ export function registerChatCommands(): void {
   command("workbench.action.chat.open", t("Open Chat"), openChat);
   command("workbench.action.chat.newChat", t("New Chat"), () => newThread());
   command("workbench.panel.chat.view.copilot.focus", t("Focus on the Chat"), () => openThreads());
+  registerCommand({
+    id: "workbench.action.chat.toggle",
+    title: t("Toggle the Agents View"),
+    category: t("Agents"),
+    run: () => (viewContainerVisible(AGENTS_VIEW_ID) ? hideViewContainer(AGENTS_VIEW_ID) : openThreads()),
+  });
 }

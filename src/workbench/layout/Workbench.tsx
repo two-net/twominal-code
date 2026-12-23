@@ -1,5 +1,5 @@
-// The main window (SRS WB-1): activity bar, side bars, editor area, panel and
-// status bar. Each can be shown, hidden and resized.
+// The main window (SRS WB-1): title bar, activity bar, side bars, editor area,
+// panel and status bar. Each can be shown, hidden and resized.
 
 import { useRef } from "preact/hooks";
 import { Fragment, type ComponentChildren } from "preact";
@@ -9,6 +9,7 @@ import { Panel } from "./Panel";
 import { Sash } from "./Sash";
 import { AuxiliaryBar, SideBar } from "./SideBar";
 import { StatusBar } from "./StatusBar";
+import { TitleBar } from "./TitleBar";
 import { HoverLayer } from "../ui/hover";
 import { QuickInput } from "../quickinput/QuickInputWidget";
 import { Notifications } from "../notifications/NotificationToasts";
@@ -23,6 +24,7 @@ import {
   SIDEBAR_MIN,
   sideBarPosition,
   statusBarVisible,
+  titleBarVisible,
 } from "./layout";
 import { beyond } from "../../base/motion";
 import { os } from "../../base/os";
@@ -91,6 +93,7 @@ export function Workbench() {
   return (
     // Toasts keep clear of a secondary side bar at their side: the message to an agent is written there.
     <div class={`workbench os-${os()}${right ? " sidebar-right" : ""}`} style={{ "--wb-toasts-right": `${showAuxiliary && !right ? layout.auxiliaryBarWidth.value : 0}px` }} ref={root}>
+      {titleBarVisible.value && <TitleBar />}
       <div class="workbench-body">
         {activityBarVisible.value && !right && <ActivityBar />}
         {right ? auxiliaryBar : sideBar}

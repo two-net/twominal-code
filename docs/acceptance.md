@@ -50,7 +50,7 @@ A test names its requirements in its title, as `"… (WB-5)"`, or in Rust in a c
 
 | | | Tested by |
 | --- | --- | --- |
-| WB-1 | M | `npm run features -- parts` |
+| WB-1 | M | `npm run features -- parts`, [titleBar.test.tsx](../src/workbench/layout/titleBar.test.tsx) |
 | WB-2 | M | `npm run features -- files` |
 | WB-3 | S | [workspaceFile.test.ts](../src/workbench/workspaceFile.test.ts) |
 | WB-4 | M | `npm run features -- editor` |

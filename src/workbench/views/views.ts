@@ -159,7 +159,7 @@ export function togglePanelView(id: string): void {
 }
 
 /** The parts of the window, in the order that the focus goes through them. */
-const PARTS = ["editor", "panel", "auxiliarybar", "statusbar", "activitybar", "sidebar"] as const;
+const PARTS = ["editor", "panel", "auxiliarybar", "statusbar", "titlebar", "activitybar", "sidebar"] as const;
 export type Part = (typeof PARTS)[number];
 
 const FOCUSABLE = "input, textarea, button, [tabindex]:not([tabindex='-1'])";

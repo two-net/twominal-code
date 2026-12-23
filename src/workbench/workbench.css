@@ -175,6 +175,141 @@ button {
   max-height: 100%;
 }
 
+/* ---- Title bar ----
+   On macOS it is the window's own, and lies under the system's three buttons. */
+
+.titlebar {
+  flex: none;
+  box-sizing: border-box;
+  display: grid;
+  /* The middle is that of the window, for as long as there is room for it. The
+     command center is as wide as in VS Code, with 84 px of buttons around it.
+     Not in "vw" or "cqw", which do not know of the zoom of the bar. */
+  grid-template-columns: minmax(min-content, 1fr) minmax(0, min(38% + 84px, 684px)) minmax(min-content, 1fr);
+  align-items: center;
+  gap: 8px;
+  padding: 0 8px;
+  background: var(--wb-titlebar-bg);
+  color: var(--wb-titlebar-fg);
+  border-bottom: 1px solid var(--wb-titlebar-border);
+  cursor: default;
+}
+
+.titlebar.inactive {
+  background: var(--wb-titlebar-inactive-bg);
+  color: var(--wb-titlebar-inactive-fg);
+}
+
+/* The system's buttons end 72 px from the edge of the window. */
+.titlebar.with-window-buttons > .titlebar-left {
+  min-width: 66px;
+}
+
+.titlebar-center,
+.titlebar-right {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.titlebar-center {
+  justify-content: center;
+}
+
+.titlebar-right {
+  justify-content: flex-end;
+}
+
+.titlebar-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.titlebar-button {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 22px;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+.titlebar-button.narrow {
+  width: 18px;
+}
+
+/* Of the bar's own colour, which can be any in a theme. */
+.titlebar-button:hover:not(:disabled),
+.command-center-search:hover {
+  background: color-mix(in srgb, currentColor 14%, transparent);
+}
+
+.titlebar-button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.command-center {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 24px;
+  border: 1px solid var(--wb-commandcenter-border);
+  border-radius: 6px;
+  background: var(--wb-commandcenter-bg);
+  color: var(--wb-commandcenter-fg);
+}
+
+.titlebar.inactive .command-center {
+  color: inherit;
+}
+
+.command-center-search {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
+  padding: 0 9px;
+  border: none;
+  border-radius: 5px;
+  background: none;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.command-center-search > span {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A line parts them from the search. */
+.command-center-chat {
+  position: relative;
+  margin-left: 9px;
+}
+
+.command-center-chat::before {
+  content: "";
+  position: absolute;
+  left: -5px;
+  top: 3px;
+  bottom: 3px;
+  width: 1px;
+  background: var(--wb-commandcenter-border);
+}
+
 /* ---- Sashes ---- */
 
 .sash {
@@ -871,6 +1006,17 @@ button.statusbar-item:hover {
   transform: translateX(-50%);
   width: min(600px, calc(100vw - 40px));
   z-index: 100;
+}
+
+/* It covers the command center, but not the system's buttons. */
+.titlebar ~ .quick-input-layer {
+  top: 4px;
+}
+
+@media (max-width: 780px) {
+  .titlebar ~ .quick-input-layer {
+    top: 41px;
+  }
 }
 
 .quick-input-layer[data-leaving] {

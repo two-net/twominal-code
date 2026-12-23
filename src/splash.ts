@@ -75,6 +75,8 @@ function show(): void {
   if (screen) return;
   screen = document.createElement("div");
   screen.id = "splash";
+  // It lies over the title bar, and the window can still be moved.
+  screen.dataset.tauriDragRegion = "";
   screen.innerHTML = TEMPLATE;
   part(".splash-name").textContent = info.productName;
   part(".splash-version").textContent = info.version && t("Version {0}", info.version);

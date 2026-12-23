@@ -44,6 +44,7 @@ const WINDOW: Record<string, string> = {
   "workbench/keybindings/defaults.ts": "VS Code has keys for each system",
   "workbench/keybindings/userKeybindings.ts": CTRL,
   "workbench/layout/Workbench.tsx": "a class for the style sheet",
+  "workbench/layout/layout.ts": "the title bar is in the page on macOS, and the system's own elsewhere, with the menu bar beneath it",
   "workbench/quickinput/QuickInputWidget.tsx": CTRL,
   "workbench/scm/ScmView.tsx": CTRL,
   "workbench/scm/SourceView.tsx": CTRL,
@@ -97,7 +98,7 @@ const NATIVE: Record<string, string> = {
   "shell_command/mod.rs": "how a command gets on the PATH",
   "terminal.rs": RUNNING,
   "terminal/shell.rs": RUNNING,
-  "workspace_windows.rs": "what a window needs from its web view; Windows puts a new one where its end may be out of sight, and takes the menu bar from its height",
+  "workspace_windows.rs": "what a window needs from its web view; macOS has the title bar in the page; Windows puts a new one where its end may be out of sight, and takes the menu bar from its height",
 };
 
 const ASKS = /\bisMac\(\)|\bisWindows\(\)|\bos\(\)|process\.platform/;

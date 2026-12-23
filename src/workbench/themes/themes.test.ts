@@ -87,6 +87,12 @@ for (const [theme, base] of [
       for (const background of ["", "-warning", "-error", "-prominent"]) expectReadable("--wb-statusbar-fg", `--wb-statusbar${background}-bg`);
     });
 
+    it("keeps the title bar readable, also in a window without the focus", () => {
+      expectReadable("--wb-titlebar-fg", "--wb-titlebar-bg");
+      expectReadable("--wb-titlebar-inactive-fg", "--wb-titlebar-inactive-bg");
+      expectReadable("--wb-commandcenter-fg", "--wb-titlebar-bg", "--wb-commandcenter-bg");
+    });
+
     it("keeps every syntax colour at 4.5:1 or better, on the current line too", () => {
       const rules = new Map<string, string>();
       for (const rule of [...base.rules, ...theme.rules]) if (rule.foreground && rule.token) rules.set(rule.token, rule.foreground);

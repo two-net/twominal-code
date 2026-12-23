@@ -68,7 +68,7 @@ function nativeItems(items: readonly ContextMenuItem[]): NativeItem[] {
 
 let byKey = false;
 
-/** What the window has above the page, such as the title bar on macOS: places for menus count from there. */
+/** What the window has above the page: places for menus count from there. On macOS that is nothing, as the title bar is in the page. */
 async function heightAbovePage(): Promise<number> {
   const window = getCurrentWindow();
   const [{ height }, scale] = await Promise.all([window.innerSize(), window.scaleFactor()]);

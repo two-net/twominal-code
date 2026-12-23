@@ -118,6 +118,7 @@ const VIEWS: Record<string, View> = {
   "Debug Console": { open: () => (repl.output(undefined, { category: "stderr", output: "It failed\n" }), openPanel("workbench.panel.repl")), root: PANEL },
   "Test Results": { open: () => (makeTests(), openPanel("workbench.panel.testResults")), root: PANEL },
   Terminal: { open: async () => (await run("workbench.action.terminal.new"), await run("workbench.action.terminal.split"), sleep(1500)), root: PANEL },
+  "Title bar": { open: () => undefined, root: '[data-part="titlebar"]' },
   "Status bar": { open: () => undefined, root: '[data-part="statusbar"]' },
   "Activity bar": { open: () => undefined, root: '[data-part="activitybar"]' },
   Editor: { open: (open) => open("src/big.ts", 100), root: EDITOR },

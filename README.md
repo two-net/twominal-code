@@ -9,6 +9,7 @@ Twominal Code is a local-first desktop code editor. It runs VS Code extensions, 
 **Status:** before version 1.0. [docs/acceptance.md](docs/acceptance.md) says what is still open. [SRS.md](SRS.md) says what it will do, and the issues say how far along it is.
 
 - Editor with splits and tabs, the command palette, the file explorer, Quick Open, search and replace, and a References view
+- A title bar with the command center, Go Back and Go Forward, and buttons for the side bars, the panel and your agents
 - Integrated terminal, Git (using the `git` you have installed), tasks from `.vscode/tasks.json`, and Run and Debug from `.vscode/launch.json`
 - Several folders in one window, from a `.code-workspace` file
 - Settings and keyboard shortcuts in VS Code's files and names. Dark, Light and System appearance. Cascadia Code, with ligatures. Motion that follows the operating system

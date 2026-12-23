@@ -8,8 +8,9 @@ import { executeCommand, registerCommand } from "../commands";
 import { configuration } from "../config/configuration";
 import { registerSettings } from "../config/schema";
 import { createContextKey } from "../context";
+import { startWindowState } from "../window/windowState";
 import { containersIn, focusPart, neighbourPart, openPanel, openViewContainer, panelViews, type Part } from "../views/views";
-import { activityBarVisible, layout, MOST_ZOOM, sideBarPosition, statusBarVisible, zoomFactor, zoomLevel } from "./layout";
+import { activityBarVisible, layout, MOST_ZOOM, sideBarPosition, statusBarVisible, titleBarVisible, zoomFactor, zoomLevel } from "./layout";
 import { resizeAround } from "./Sash";
 
 registerSettings([
@@ -38,6 +39,34 @@ registerSettings([
     category: t("Workbench › Appearance"),
   },
   {
+    key: "window.commandCenter",
+    type: "boolean",
+    default: true,
+    description: t("Show the command center in the title bar: the name of the workspace, which opens the search for files and commands, with the buttons around it."),
+    category: t("Window"),
+  },
+  {
+    key: "workbench.navigationControl.enabled",
+    type: "boolean",
+    default: true,
+    description: t("Show the buttons Go Back and Go Forward beside the command center. It has to be on for that."),
+    category: t("Workbench › Appearance"),
+  },
+  {
+    key: "chat.commandCenter.enabled",
+    type: "boolean",
+    default: true,
+    description: t("Show the buttons for agents in and beside the command center. It has to be on for that."),
+    category: t("Agents"),
+  },
+  {
+    key: "workbench.layoutControl.enabled",
+    type: "boolean",
+    default: true,
+    description: t("Show the buttons for the side bars, the panel and the rest of the layout in the title bar."),
+    category: t("Workbench › Appearance"),
+  },
+  {
     key: "window.zoomLevel",
     type: "number",
     default: 0,
@@ -51,6 +80,7 @@ registerSettings([
 const goTo = (part: Part) => (part === "editor" ? executeCommand("workbench.action.focusActiveEditorGroup") : focusPart(part));
 
 export function startLayout(): void {
+  startWindowState();
   const sideBarVisibleKey = createContextKey("sideBarVisible", layout.sideBarVisible.value);
   const panelVisibleKey = createContextKey("panelVisible", layout.panelVisible.value);
   const panelMaximizedKey = createContextKey("panelMaximized", false);
@@ -79,6 +109,7 @@ export function startLayout(): void {
     ["auxiliarybar", () => !layout.auxiliaryBarVisible.value, "editor"],
     ["panel", () => !layout.panelVisible.value, "editor"],
     ["editor", () => layout.panelVisible.value && layout.panelMaximized.value, "panel"],
+    ["titlebar", () => !titleBarVisible.value, "editor"],
   ];
   for (const [part, isHidden, to] of hidden) {
     effect(() => {
@@ -163,6 +194,13 @@ export function startLayout(): void {
     category: view,
     run: () => configuration.update("workbench.statusBar.visible", !statusBarVisible.value),
   });
+  const bar: readonly [key: string, title: string][] = [
+    ["window.commandCenter", t("Toggle Command Center")],
+    ["workbench.navigationControl.enabled", t("Toggle Navigation Controls")],
+    ["chat.commandCenter.enabled", t("Toggle Agent Controls")],
+    ["workbench.layoutControl.enabled", t("Toggle Layout Controls")],
+  ];
+  for (const [key, title] of bar) registerCommand({ id: `toggle.${key}`, title, category: view, run: () => configuration.update(key, configuration.get(key) === false) });
   registerCommand({
     id: "workbench.action.togglePanel",
     title: t("Toggle Panel Visibility"),
@@ -206,6 +244,16 @@ export function startLayout(): void {
     run: async () => {
       if (!activityBarVisible.peek()) await configuration.update("workbench.activityBar.location", "default");
       focusPart("activitybar");
+    },
+  });
+  registerCommand({
+    id: "workbench.action.focusTitleBar",
+    title: t("Focus Title Bar"),
+    category: view,
+    run: async () => {
+      // On macOS it is there without any buttons, too.
+      if (!document.querySelector('[data-part="titlebar"] button')) await configuration.update("window.commandCenter", true);
+      focusPart("titlebar");
     },
   });
   registerCommand({

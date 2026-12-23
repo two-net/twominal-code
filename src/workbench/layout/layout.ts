@@ -4,8 +4,11 @@
 // VS Code.
 
 import { computed, signal } from "@preact/signals";
+import { isMac } from "../../base/os";
 import { configuration } from "../config/configuration";
 
+/** `WINDOW_BUTTONS` in `workspace_windows.rs` puts the buttons of macOS in its middle. */
+export const TITLE_BAR_HEIGHT = 35;
 export const ACTIVITY_BAR_WIDTH = 48;
 export const SIDEBAR_MIN = 170;
 export const PANEL_MIN = 100;
@@ -43,6 +46,15 @@ export const statusBarVisible = setting<boolean>("workbench.statusBar.visible");
 export const sideBarPosition = computed(() =>
   setting<string>("workbench.sideBar.location").value === "right" ? "right" : "left",
 );
+
+export const commandCenterVisible = setting<boolean>("window.commandCenter");
+export const navigationVisible = setting<boolean>("workbench.navigationControl.enabled");
+export const chatControlVisible = setting<boolean>("chat.commandCenter.enabled");
+export const layoutControlVisible = setting<boolean>("workbench.layoutControl.enabled");
+/** Whether it is the window's own title bar. Elsewhere the system draws one above it. */
+export const ownTitleBar = (): boolean => isMac();
+/** Where the system has one, this one goes when it has nothing to show. */
+export const titleBarVisible = computed(() => commandCenterVisible.value !== false || layoutControlVisible.value !== false || ownTitleBar());
 
 /** As far as `window.zoomLevel` goes, in both directions. `workspace_windows.rs` has the same. */
 export const MOST_ZOOM = 8;

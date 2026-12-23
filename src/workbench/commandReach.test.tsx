@@ -82,6 +82,14 @@ it("has the command of every item of the Manage menu", async () => {
   expect(all.filter((id) => !CommandsRegistry.getCommand(id))).toEqual([]);
 });
 
+it("has the command of everything in the title bar", async () => {
+  const { chatMenu, layoutMenu, titleBarMenu } = await import("./layout/TitleBar");
+  const all = [...chatMenu(), ...layoutMenu(), ...titleBarMenu()].flatMap((item) => (typeof item === "object" && "command" in item && item.command ? [item.command] : []));
+  expect(all).toContain("workbench.action.togglePanel");
+  const buttons = ["workbench.action.navigateBack", "workbench.action.navigateForward", "workbench.action.quickOpen", "workbench.action.chat.toggle"];
+  expect([...all, ...buttons].filter((id) => !CommandsRegistry.getCommand(id))).toEqual([]);
+});
+
 it("has every command in the palette, or a reason why not", () => {
   const known = Object.values(HIDDEN).flat();
   const matches = (id: string) => (one: string | RegExp) => (typeof one === "string" ? one === id : one.test(id));

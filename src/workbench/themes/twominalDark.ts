@@ -68,6 +68,15 @@ export const twominalDark: ColorTheme = {
     "diffEditor.removedTextBackground": "#f470674d",
     "diffEditor.insertedTextBackground": "#57ab5a4d",
 
+    "titleBar.activeBackground": CHROME,
+    "titleBar.activeForeground": MUTED,
+    "titleBar.inactiveBackground": CHROME,
+    "titleBar.inactiveForeground": "#8c8c8c",
+    "titleBar.border": BORDER,
+    // These two can lie on the title bar of another theme.
+    "commandCenter.background": "#00000000",
+    "commandCenter.border": "#ffffff1d",
+    "commandCenter.foreground": MUTED,
     "activityBar.background": CHROME,
     "activityBar.foreground": FG,
     "activityBar.inactiveForeground": "#8c8c8c",

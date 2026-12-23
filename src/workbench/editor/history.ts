@@ -5,7 +5,7 @@
 // cursor jumps (more than a few lines, or by a command such as Go to Line);
 // moving the cursor a little updates the current location instead.
 
-import { effect, signal } from "@preact/signals";
+import { effect, signal, type ReadonlySignal } from "@preact/signals";
 import { t } from "../../base/l10n";
 import { registerCommand } from "../commands";
 import { createContextKey } from "../context";
@@ -41,6 +41,9 @@ let index = -1;
 let navigating = false;
 const canBack = signal(false);
 const canForward = signal(false);
+/** Whether there is somewhere to go, for the buttons of the title bar. */
+export const canNavigateBack: ReadonlySignal<boolean> = canBack;
+export const canNavigateForward: ReadonlySignal<boolean> = canForward;
 
 function updateKeys(): void {
   canBack.value = index > 0;

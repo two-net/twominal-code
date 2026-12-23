@@ -226,7 +226,7 @@ describe("a context menu", () => {
     await frame();
     expect(asked).toHaveBeenCalledOnce();
     expect(native.popup.mock.calls[0]![0]).toMatchObject({ x: 10, y: 42 });
-    // macOS counts from the top of the window, which has a title bar above the page.
+    // It counts from the top of the window, which can have something above the page.
     native.window = { "plugin:window|inner_size": { width: 2048, height: (innerHeight + 32) * 2 }, "plugin:window|scale_factor": 2 };
     press("F10", { shiftKey: true });
     await frame();

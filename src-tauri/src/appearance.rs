@@ -127,10 +127,10 @@ pub fn appearance_set_mode<R: Runtime>(app: AppHandle<R>, mode: Mode) {
     if app.state::<Appearance>().set(mode) {
         app.set_theme(mode.theme());
         // Linux and Windows tell each window of this change (ThemeChanged);
-        // macOS tells them only when the system's appearance changes. Its
-        // title bar shows the window's background, so without this it would
-        // keep the old mode until the window is opened again. This command
-        // runs on the main thread, where the theme is set at once.
+        // macOS tells them only when the system's appearance changes. What
+        // shows before a page has drawn is the window's background, so without
+        // this it would keep the old mode until the window is opened again.
+        // This command runs on the main thread, where the theme is set at once.
         #[cfg(target_os = "macos")]
         for window in app.webview_windows().values() {
             if let Ok(theme) = window.theme() {

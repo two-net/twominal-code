@@ -47,7 +47,7 @@ Whatever the mouse can do, the keyboard can (ACC-1). These parts see to it:
 
 - **Lists handle the usual keys themselves**, and carry `data-vim-keys`. The `list.*` commands press those keys in the list that has the focus (`ui/listCommands.ts`, `sendKey`), and so does Vim mode with its letters. The dispatcher does not look at keys that a command sends, or a key would run its own command for ever.
 - **A list that draws only some of its rows** keeps the focus itself and names its row with `aria-activedescendant`. `drawnRows` always draws that one: `focusedRow()` finds it, and menus and hovers open at it.
-- **Context menus** come from the event `contextmenu`. The command for it sends that event to the focused row, so a view needs nothing else for it. `showContextMenu` opens at the row if a key was pressed last, and at the pointer after a click. The system counts places from the top of the window, so the height of the title bar is added.
+- **Context menus** come from the event `contextmenu`. The command for it sends that event to the focused row, so a view needs nothing else for it. `showContextMenu` opens at the row if a key was pressed last, and at the pointer after a click. The system counts places from the top of the window, so the height of what is above the page is added.
 - **The focus stays in a list** when its row goes, such as a file that is staged: the next row gets it (`startRowFocus` in `ui/rowKeys.ts`). This works for rows that take the focus themselves, in a list with `data-vim-keys`.
 - **Every action is a command.** An item of a context menu names its command, so it shows its key, and the palette has it as well. `choice` is only for items that stand for data, such as one branch of many, and then a command asks for the same. `commandReach.test.tsx` starts the workbench and fails if the palette lacks a command without a reason.
 - **Commands take what they are about** as an argument if a menu gives it, and otherwise look at the focus. `rowKind` says what the rows of a view are, gives a context key for them and finds the focused one. `focusedPaths()` has the files of the focused row in any view, and `editorOf(args)` the editor that a tab's menu means.
@@ -97,6 +97,15 @@ Settings work as in VS Code:
 - **Layers:** default < user < workspace < folder, plus `[language]` sections.
 - **Change events:** a change event names the keys whose values changed, and `e.affects(key)` checks one. `onDidChangeLayers` also tells of a change that another layer hides.
 - **Trying a value:** `configuration.preview(key, value)` has the window show what a value would do while the user chooses one, such as a font. It is saved nowhere, and is over without a value.
+
+## The title bar
+
+`layout/TitleBar.tsx` has Go Back and Go Forward, the command center, the buttons for agents, and those for the layout. Four settings of VS Code turn its parts off: `window.commandCenter`, `workbench.navigationControl.enabled`, `chat.commandCenter.enabled` and `workbench.layoutControl.enabled`. Its own context menu does so, too.
+
+- **On macOS it is the window's title bar.** The web view reaches up to the edge of the window, and the system's three buttons lie on it. `WINDOW_BUTTONS` in `workspace_windows.rs` puts them in the middle of `TITLE_BAR_HEIGHT` in `layout.ts`, so change the two together. They have one size at every zoom, so the bar takes the zoom of the window back. In full screen they are gone, and so is the room for them (`window/windowState.ts`).
+- **On Windows and Linux the system's title bar and the menu bar stay**, and this one is beneath them. It goes when it has nothing to show.
+- **What moves the window** is `data-tauri-drag-region`. The splash screen has it as well, as it lies over the bar.
+- **A click there leaves the focus where it is**, since the commands are about that. F6 and "Focus Title Bar" go there with the keyboard.
 
 ## Comparisons
 

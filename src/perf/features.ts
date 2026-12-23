@@ -46,6 +46,8 @@ const all = (selector: string, within: ParentNode = document) => [...within.quer
 const one = (selector: string, within?: ParentNode) => all(selector, within)[0];
 const box = (selector: string) => one(selector)?.getBoundingClientRect();
 const there = (selector: string) => until(() => one(selector), `${selector} is there`);
+/** Until everything is where it stays: a slow machine takes longer than the motion is meant to. What turns for ever does not count. */
+const atRest = () => until(() => !document.getAnimations().some(({ playState, effect }) => playState === "running" && Number.isFinite(Number(effect?.getComputedTiming().endTime))), "nothing moves any more");
 
 function check(holds: unknown, what: string, found?: unknown): asserts holds {
   if (!holds) throw new Error(`${what}${found === undefined ? "" : `: ${JSON.stringify(found)}`}`);
@@ -93,10 +95,12 @@ async function parts({ open }: Doing) {
     await run(toggle);
     await until(() => !box(at), `${part} is hidden`);
     await sleep(300);
+    await atRest();
     check(editor().width * editor().height > before.width * before.height, `The editor does not take the place of ${part}`);
     await run(toggle);
     await until(() => box(at), `${part} is shown again`);
     await sleep(300);
+    await atRest();
     if (!("sash" in resizable)) continue;
     // With the mouse, as far as it goes: 60 pixels.
     const { size, towards } = resizable;
@@ -594,18 +598,29 @@ async function motion({ open }: Doing) {
   ];
   /**
    * Whether something moves there, in the frames after `act`. While nothing
-   * does, for as long as the appearance may take to change (looks): it comes
-   * from the system, on a slow machine after many frames.
+   * does, it goes on looking: the appearance comes from the system, on a slow
+   * machine after many frames. How long that may take is for `looks` to say.
    */
   const moves = async (act: () => unknown, where: string) => {
     const seen = new Set<string>();
-    void act();
-    for (let i = 0, last = performance.now() + 1000; i < 12 || (!seen.has(where) && performance.now() < last); i++) {
-      await painted();
-      for (const animation of document.getAnimations()) {
-        const { target } = animation.effect as KeyframeEffect;
-        if (animation.playState === "running" && target && !/infinite/i.test(String(animation.effect!.getTiming().iterations))) seen.add(target.closest(where) || target.querySelector(where) ? where : target.className);
+    const note = (target: Element) => seen.add(target.closest(where) || target.querySelector(where) ? where : target.className);
+    // What starts counts as well: between two frames of a slow machine it may be over.
+    const { animate } = Element.prototype;
+    Element.prototype.animate = function (...how) {
+      note(this);
+      return animate.apply(this, how);
+    };
+    try {
+      void act();
+      for (let i = 0, last = performance.now() + 10_000; i < 12 || (!seen.has(where) && performance.now() < last); i++) {
+        await painted();
+        for (const animation of document.getAnimations()) {
+          const { target } = animation.effect as KeyframeEffect;
+          if (animation.playState === "running" && target && !/infinite/i.test(String(animation.effect!.getTiming().iterations))) note(target);
+        }
       }
+    } finally {
+      Element.prototype.animate = animate;
     }
     await sleep(400);
     return seen;

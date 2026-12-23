@@ -1,6 +1,6 @@
 # Architecture
 
-The overview on one page (ARC-7 in [SRS.md](../SRS.md)). Checked for version 0.10.1.
+The overview on one page (ARC-7 in [SRS.md](../SRS.md)). Checked for version 0.10.2.
 
 Twominal Code is a [Tauri](https://tauri.app) app. Each window is a web view that runs the workbench, written in TypeScript with Preact and the Monaco editor. The Rust side does what needs the operating system. Extensions run in a Node.js process of their window, and each agent is a process of its own.
 

@@ -3138,9 +3138,12 @@ button:is(.notebook-diff-same, .notebook-diff-part):hover {
   flex-direction: column;
   height: 100%;
   min-height: 0;
+  /* In a low window not even the least of each part has room. */
+  overflow: hidden auto;
 }
 
 .settings-header {
+  flex: none;
   padding: 12px 24px 0;
   max-width: 1000px;
   width: 100%;
@@ -3215,7 +3218,7 @@ button:is(.notebook-diff-same, .notebook-diff-part):hover {
 
 .settings-body {
   flex: 1 1 auto;
-  min-height: 0;
+  min-height: 100px;
   display: flex;
   max-width: 1000px;
   width: 100%;

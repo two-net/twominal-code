@@ -94,7 +94,8 @@ export function Notifications() {
       </div>
       {centers.map(({ key, ref }) => (
         <div key={key} ref={ref} class="notifications-center" role="dialog" aria-label={t("Notifications")}>
-          <header class="notifications-header">
+          {/* No "header": outside of a section that is a banner, and the window has one, the title bar. */}
+          <div class="notifications-header">
             <span>{list.length ? t("Notifications") : t("No New Notifications")}</span>
             <div class="part-actions">
               <button class="action-button" title={t("Clear All Notifications")} onClick={() => void executeCommand("notifications.clearAll")}>
@@ -104,7 +105,7 @@ export function Notifications() {
                 <Codicon name="chevron-down" />
               </button>
             </div>
-          </header>
+          </div>
           <div class="notifications-list" role="list" aria-label={t("Notifications")} data-vim-keys onKeyDown={(e) => moveBetweenRows(e, ".notification")}>
             {[...list].reverse().map((n) => (
               <Entry key={n.id} n={n} inCenter />

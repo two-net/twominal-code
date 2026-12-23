@@ -11,6 +11,9 @@ const set = (value: unknown) => {
 };
 afterEach(() => void vi.restoreAllMocks());
 
+/** What the stylesheet says about a class. */
+const rule = (selector: string) => [...css.matchAll(new RegExp(`(?:^|\\n)${selector.replace(".", "\\.")} \\{([^}]*)\\}`, "g"))].map(([, body]) => body).join("");
+
 describe("the zoom of the window (ACC-4)", () => {
   it("is a fifth more for each level, within limits", () => {
     set(0);
@@ -27,10 +30,15 @@ describe("the zoom of the window (ACC-4)", () => {
   });
 
   it("leaves the editor as much room as dragging does", () => {
-    const rule = (selector: string) => [...css.matchAll(new RegExp(`(?:^|\\n)${selector.replace(".", "\\.")} \\{([^}]*)\\}`, "g"))].map(([, body]) => body).join("");
     expect(rule(".part-sidebar")).toContain(`min-width: ${SIDEBAR_MIN}px`);
     expect(rule(".part-panel")).toContain(`min-height: ${PANEL_MIN}px`);
     expect(rule(".workbench-main")).toContain(`flex: 1 1 ${EDITOR_MIN_WIDTH}px`);
     expect(rule(".editor-area")).toContain(`flex: 1 1 ${EDITOR_MIN_HEIGHT}px`);
+  });
+
+  it("lets Settings scroll where its search and tabs leave no room for the list", () => {
+    expect(rule(".settings-editor")).toContain("overflow: hidden auto");
+    expect(rule(".settings-header")).toContain("flex: none");
+    expect(rule(".settings-body")).toMatch(/min-height: [1-9]\d+px/);
   });
 });

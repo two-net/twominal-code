@@ -23,6 +23,7 @@ vi.mock("../keybindings/defaults", async (original) => ({ ...(await original<obj
 const { setOS } = await import("../../base/os");
 const { configuration } = await import("../config/configuration");
 const { product } = await import("../product");
+const { notificationCenterVisible, Notifications } = await import("../notifications/NotificationToasts");
 const { startWindowState } = await import("../window/windowState");
 const { layout, titleBarVisible } = await import("./layout");
 const { TitleBar } = await import("./TitleBar");
@@ -158,5 +159,15 @@ describe("the title bar on macOS", () => {
     setOS("windows");
     set({ "window.zoomLevel": 2 });
     expect(bar().getAttribute("style")).not.toContain("zoom");
+  });
+
+  it("is the only banner of the window, also beside the list of notifications", () => {
+    notificationCenterVisible.value = true;
+    act(() => render([h(TitleBar, {}), h(Notifications, {})], root));
+    expect(root.querySelector(".notifications-center")).not.toBeNull();
+    // A header in one of these is about that part only.
+    const banners = [...root.querySelectorAll("header, [role=banner]")].filter((one) => !one.closest("article, aside, main, nav, section"));
+    expect(banners).toEqual([bar()]);
+    notificationCenterVisible.value = false;
   });
 });

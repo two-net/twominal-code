@@ -17,6 +17,8 @@ export interface MenuItem {
   /** Runs instead while Alt is held. */
   alt?: string;
   when?: string;
+  /** A `when` clause: whether it is on, for what can be switched on and off. */
+  toggled?: string;
   /** "navigation" comes first and, in a toolbar, is what shows there. */
   group?: string;
   order?: number;
@@ -64,7 +66,7 @@ export function registerMenuItems(menu: string, items: readonly MenuItem[]): Dis
       menusVersion.value++;
     }),
   );
-  for (const item of added) watchContextKeys(item.when);
+  for (const item of added) for (const clause of [item.when, item.toggled]) watchContextKeys(clause);
   // An item may come before its command, so Monaco's get theirs when they are looked at.
   if (MONACO[menu]) store.add(addToMonaco(MONACO[menu], added));
   menusVersion.value++;
@@ -107,6 +109,8 @@ export interface ResolvedItem {
   command?: string;
   alt?: string;
   enabled: boolean;
+  /** Only for what can be switched on and off. */
+  checked?: boolean;
   /** Those of a submenu. */
   items?: ResolvedItem[];
 }
@@ -135,7 +139,7 @@ export function menuItems(menu: string, context?: MenuContext, base?: IContextKe
       return submenu && items.length ? [{ ...common, label: submenu.label, icon: submenu.icon, enabled: true, items }] : [];
     }
     const command = item.command ? getCommand(item.command) : undefined;
-    return command ? [{ ...common, label: command.title, icon: command.icon, command: command.id, alt: item.alt, enabled: holds(command.precondition, context, base) }] : [];
+    return command ? [{ ...common, label: command.title, icon: command.icon, command: command.id, alt: item.alt, enabled: holds(command.precondition, context, base), ...(item.toggled && { checked: holds(item.toggled, context, base) }) }] : [];
   });
   return found.sort((a, b) => compareGroups(a.group, b.group) || a.order - b.order || a.label.localeCompare(b.label));
 }
@@ -143,7 +147,7 @@ export function menuItems(menu: string, context?: MenuContext, base?: IContextKe
 /** Items as a context menu shows them, with a line between the groups. */
 export function asContextMenu(items: readonly ResolvedItem[], args: readonly unknown[]): ContextMenuItem[] {
   return items.flatMap((item, i): ContextMenuItem[] => {
-    const look = { label: item.label, enabled: item.enabled };
+    const look = { label: item.label, enabled: item.enabled, ...(item.checked !== undefined && { checked: item.checked }) };
     const one: ContextMenuItem = item.items ? { ...look, items: asContextMenu(item.items, args) } : { ...look, command: item.command!, args: [...args] };
     return i > 0 && items[i - 1]!.group !== item.group ? ["-", one] : [one];
   });

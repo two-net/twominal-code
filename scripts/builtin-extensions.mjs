@@ -99,6 +99,12 @@ const GITHUB_EDITS = {
   "src/flows.ts": [/new DeviceCodeFlow\(\),/, "...(Config.gitHubClientId ? [new DeviceCodeFlow()] : []),"],
 };
 
+/** The arrows from conflict to conflict are for a file. They go by the last one that had buttons, and a comparison has none. */
+function withoutComparisons({ contributes, ...manifest }) {
+  const title = contributes.menus["editor/title"].map((item) => ({ ...item, when: `${item.when} && !isInDiffEditor` }));
+  return { ...manifest, contributes: { ...contributes, menus: { ...contributes.menus, "editor/title": title } } };
+}
+
 /** Copying an output and opening it as a text is the app's own. */
 function withoutOutputCommands({ contributes, enabledApiProposals, ...manifest }) {
   const stays = ({ command }) => !command.startsWith("notebook.cellOutput.");
@@ -146,6 +152,8 @@ const PROGRAMS = [
     change: withoutInterface,
   },
   { name: "github-authentication", parts: { "dist/extension.js": "src/extension.ts" }, edits: GITHUB_EDITS },
+  // The colours of a conflict in a file, and the buttons above it that settle it.
+  { name: "merge-conflict", parts: { "dist/mergeConflictMain.js": "src/mergeConflictMain.ts" }, change: withoutComparisons },
   // Files of Jupyter, and what draws the outputs of all notebooks.
   {
     name: "ipynb",

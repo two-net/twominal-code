@@ -25,6 +25,7 @@ const HIDDEN: Record<string, readonly (string | RegExp)[]> = {
     /^editor\.action\.(quickCommand|quickOutline|gotoLine)$/,
     /^testing\.(run|debug|coverage)Action$/,
     /^workbench\.action\.chat\.(open|newChat)$/,
+    /^workbench\.action\.compareEditor\.(next|previous)Change$/,
     "workbench.panel.chat.view.copilot.focus",
     "workbench.extensions.command.installFromVSIX",
     "workbench.action.createTerminalEditorSameGroup",

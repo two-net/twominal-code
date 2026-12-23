@@ -36,6 +36,9 @@ const BESIDE = -2;
 /** How long an editor may take until it is on the screen. */
 const SHOW_LIMIT = 3000;
 
+/** The decorations of VS Code's own extension for conflicts. It goes by the markers in a text. */
+const OF_CONFLICTS = "vscode.merge-conflict-";
+
 const selectionData = (selection: monaco.Selection): SelectionData => [selection.selectionStartLineNumber - 1, selection.selectionStartColumn - 1, selection.positionLineNumber - 1, selection.positionColumn - 1];
 const monacoSelection = ([line, character, activeLine, activeCharacter]: SelectionData) => new monaco.Selection(line + 1, character + 1, activeLine + 1, activeCharacter + 1);
 
@@ -345,7 +348,10 @@ export function editorServices(hostEditors: HostEditors): WindowServices["editor
     onDecorationTypeGone: (key) => decorations.removeType(key),
     onDecorations: (id, key, list) => {
       const found = at(id);
-      if (found) decorations.set(id, found.editor, key, list);
+      if (!found) return;
+      // What is in conflict for Git opens as the file. What opens as a comparison is a change like any other.
+      if (key.startsWith(OF_CONFLICTS) && found.editor.getOption(monaco.editor.EditorOption.inDiffEditor)) return;
+      decorations.set(id, found.editor, key, list);
     },
     closeTabs: (ids) => closeAll(entriesOf(ids)),
     closeGroups: (ids) => closeAll(new Map(editors.groups.peek().filter(({ id }) => ids.includes(id)).map((group) => [group, [...group.editors.peek()]]))),

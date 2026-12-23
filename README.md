@@ -100,7 +100,7 @@ A download is compared with the checksum the registry publishes. If there is non
 
 If the newest version needs an API later than 1.150, the newest that fits is installed. Some cannot work here. A few are kept to Microsoft's products by license (C/C++, Pylance, C# Dev Kit, Live Share). Remote and container extensions need parts this app does not have. A few, such as GitHub Copilot, use API that is not stable yet. [How well the most-used extensions work](docs/compatibility.md) is its own page.
 
-Languages, grammars, themes, TypeScript and JavaScript language services, Emmet, Markdown preview and Jupyter notebooks come with the app, built without telemetry. Type `@builtin` to see them. They can be disabled. Two of them fetch from the web when the setting is left on: JSON schemas (`json.schemaDownload.enable`) and the types of packages a JavaScript project uses (`js/ts.tsserver.automaticTypeAcquisition.enabled`).
+Languages, grammars, themes, TypeScript and JavaScript language services, Emmet, Markdown preview, the buttons that settle merge conflicts, and Jupyter notebooks come with the app, built without telemetry. Type `@builtin` to see them. They can be disabled. Two of them fetch from the web when the setting is left on: JSON schemas (`json.schemaDownload.enable`) and the types of packages a JavaScript project uses (`js/ts.tsserver.automaticTypeAcquisition.enabled`).
 
 Extensions start when something needs them, in one process per window, on a Node.js 24 that comes with the app. Twominal Code collects no telemetry, and tells every extension that telemetry is off. Signing in to GitHub, for extensions that need it, uses a personal access token, kept encrypted on your computer. There is no GitHub app registered for Twominal Code yet.
 

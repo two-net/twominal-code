@@ -98,6 +98,12 @@ Settings work as in VS Code:
 - **Change events:** a change event names the keys whose values changed, and `e.affects(key)` checks one. `onDidChangeLayers` also tells of a change that another layer hides.
 - **Trying a value:** `configuration.preview(key, value)` has the window show what a value would do while the user chooses one, such as a font. It is saved nowhere, and is over without a value.
 
+## Comparisons
+
+A comparison (`DiffInput` in `editor/editors.ts`) is Monaco's diff editor. Its settings are VS Code's `diffEditor.*`, and `diffEditorOptions` in `editor-core/monaco.ts` hands them to Monaco. **It is side by side at any width.** VS Code shows it inline in an editor of 900 px or less, which is what most have beside a side bar; `diffEditor.useInlineViewWhenSpaceIsLimited` brings that back.
+
+The buttons in its title bar are in `scm/goToChange.ts`. Those that switch something change the setting, so all comparisons follow.
+
 ## Appearance and themes
 
 The mode (`twominal.appearance.mode`: System, Dark or Light) is applied natively, to the whole app, by `appearance.rs`. Title bars, dialogs and `prefers-color-scheme` in every web view then follow it. On macOS the menu bar and its menus do not: the system draws them in its own appearance. **A page never reads the mode to pick its colours.** Rust reads the setting before it builds the first window, so a dark setup does not flash light.

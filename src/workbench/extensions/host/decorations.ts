@@ -6,8 +6,7 @@ import { effect } from "@preact/signals";
 import { monaco } from "../../../editor-core/monaco";
 import type { DecorationData, DecorationTypeData, MarkdownData, UriLike } from "../../../extension-host/protocol/services";
 import type { ColorTheme } from "../../themes/colorTheme";
-import { activeTheme } from "../../themes/themeService";
-import { allColors } from "../../themes/workbenchColors";
+import { activeColors, activeTheme } from "../../themes/themeService";
 import { picture } from "../../ui/pictures";
 import { monacoRange } from "./documents";
 
@@ -21,6 +20,9 @@ const BEHIND = ["backgroundColor", "border", "borderColor", "borderRadius", "bor
 const INSIDE = ["color", "cursor", "fontStyle", "fontWeight", "letterSpacing", "opacity", "textDecoration"];
 /** Of what comes before or after it. */
 const ATTACHED = ["backgroundColor", "border", "borderColor", "color", "fontStyle", "fontWeight", "height", "margin", "textDecoration", "verticalAlign", "width"];
+
+/** A line whose colour the theme does not have is not to be seen, as in VS Code. Without one it would have the text's. */
+const OF_LINES = ["borderColor", "outlineColor"];
 
 const property = (name: string) => name.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
 
@@ -39,7 +41,8 @@ const url = (address: string) => `url("${address.replace(/["\\\n]/g, encodeURICo
 type Part = "behind" | "inside" | "before" | "after" | "gutter";
 
 function declarations(part: Part, look: Look, colors: Readonly<Record<string, string>>): string {
-  const all = (names: readonly string[], from: Look) => names.flatMap((name) => ((value) => (value === undefined ? [] : [`${property(name)}: ${value};`]))(cssValue(from[name], colors)));
+  const valueOf = (name: string, value: unknown) => cssValue(value, colors) ?? (OF_LINES.includes(name) && isLook(value) ? "transparent" : undefined);
+  const all = (names: readonly string[], from: Look) => names.flatMap((name) => ((value) => (value === undefined ? [] : [`${property(name)}: ${value};`]))(valueOf(name, from[name])));
   if (part === "behind") return [...(look.border !== undefined || look.borderStyle !== undefined ? ["box-sizing: border-box;"] : []), ...all(BEHIND, look)].join(" ");
   if (part === "inside") return all(INSIDE, look).join(" ");
   if (part === "gutter") {
@@ -90,7 +93,7 @@ function addSheet(look: Look, onParts: () => void): Sheet {
   let first = true;
   // Again with another theme, and when a picture has been read.
   const stop = effect(() => {
-    const { css, parts } = decorationCss(name, look, { type: activeTheme.value.type, colors: allColors(activeTheme.value) });
+    const { css, parts } = decorationCss(name, look, { type: activeTheme.value.type, colors: activeColors.value });
     style.textContent = css;
     const other = parts.join() !== sheet.parts.join();
     sheet.parts = parts;

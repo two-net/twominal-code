@@ -1,7 +1,8 @@
 // Settings for files, the editor area and the text editor. Defaults are
-// VS Code's, except for the font and its ligatures (SRS FNT-3, FNT-5). Any
-// other `editor.*` key in a settings file still reaches the editor, since
-// Monaco's options have the same names.
+// VS Code's, except for the font and its ligatures (SRS FNT-3, FNT-5), and
+// for comparisons, which stay side by side in a narrow editor. Any other
+// `editor.*` or `diffEditor.*` key in a settings file still reaches the
+// editor, since Monaco's options have the same names.
 
 import { isMac } from "../../base/os";
 import { t } from "../../base/l10n";
@@ -291,6 +292,14 @@ const EDITOR: SettingSchema[] = [
   { key: "editor.mouseWheelZoom", type: "boolean", default: false, description: isMac() ? t("Zoom the font of the editor when using mouse wheel and holding `Cmd`.") : t("Zoom the font of the editor when using mouse wheel and holding `Ctrl`."), category: t("Text Editor") },
 ];
 
+const DIFF_EDITOR: SettingSchema[] = [
+  { key: "diffEditor.renderSideBySide", type: "boolean", default: true, description: t("Controls whether the diff editor shows the diff side by side or inline."), category: t("Text Editor › Diff Editor") },
+  { key: "diffEditor.useInlineViewWhenSpaceIsLimited", type: "boolean", default: false, description: t("If enabled and the editor width is too small, the inline view is used."), category: t("Text Editor › Diff Editor") },
+  { key: "diffEditor.renderSideBySideInlineBreakpoint", type: "number", default: 900, description: t("If the diff editor width is smaller than this value, the inline view is used. Only applies when `diffEditor.useInlineViewWhenSpaceIsLimited` is enabled."), category: t("Text Editor › Diff Editor") },
+  { key: "diffEditor.ignoreTrimWhitespace", type: "boolean", default: true, description: t("When enabled, the diff editor ignores changes in leading or trailing whitespace."), category: t("Text Editor › Diff Editor") },
+  { key: "diffEditor.hideUnchangedRegions.enabled", type: "boolean", default: false, description: t("Controls whether the diff editor hides unchanged regions."), category: t("Text Editor › Diff Editor") },
+];
+
 export function registerEditorSettings(): void {
-  registerSettings([...FILES, ...EXPLORER, ...WORKBENCH_EDITOR, ...EDITOR]);
+  registerSettings([...FILES, ...EXPLORER, ...WORKBENCH_EDITOR, ...EDITOR, ...DIFF_EDITOR]);
 }

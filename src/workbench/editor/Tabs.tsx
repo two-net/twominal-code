@@ -188,12 +188,13 @@ export function Tabs({ group }: { group: EditorGroup }) {
           const name = inputName(entry.input);
           const description = labels.get(entry);
           const path = inputPath(entry.input);
-          // Git colours on file tabs (workbench.editor.decorations.*), not on diffs.
-          const decoration = path && (entry.input.kind === "text" || entry.input.kind === "custom") ? fileDecoration(path) : undefined;
+          // Git colours on the tab of a file (workbench.editor.decorations.*), also when it is compared, but not when it is a version of it.
+          const isFile = entry.input.kind === "text" || entry.input.kind === "custom" || (entry.input.kind === "diff" && !entry.input.modifiedModel);
+          const decoration = path && isFile ? fileDecoration(path) : undefined;
           const decoColor = decoration?.color && settingValue("workbench.editor.decorations.colors", true) ? decoration.color : undefined;
           const decoLetter = decoration?.letter && settingValue("workbench.editor.decorations.badges", true) ? decoration.letter : undefined;
           const icon =
-            entry.input.kind === "diff" ? "diff" : entry.input.kind === "image" ? "file-media" : entry.input.kind === "custom" ? entry.input.icon : { path: path ?? name };
+            entry.input.kind === "image" ? "file-media" : entry.input.kind === "custom" ? entry.input.icon : { path: path ?? name };
           return (
             <div
               key={entry.input.id}

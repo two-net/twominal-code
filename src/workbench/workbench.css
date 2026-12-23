@@ -4131,6 +4131,16 @@ button:is(.notebook-diff-same, .notebook-diff-part):hover {
   width: var(--wb-dirty-diff-width, 3px) !important;
 }
 
+/* A thin line between the sides of a comparison, as in VS Code. */
+.monaco-diff-editor.side-by-side .editor.modified {
+  border-left: 1px solid var(--wb-border);
+}
+
+/* A comparison shows the changes itself, with a sign where the bar would be. */
+.monaco-diff-editor .dirty-diff-glyph {
+  display: none;
+}
+
 .monaco-editor .dirty-diff-added,
 .monaco-editor .dirty-diff-modified {
   border-left-style: solid;

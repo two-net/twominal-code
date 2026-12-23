@@ -671,10 +671,27 @@ declare module "monaco-editor/platform/registry/common/platform" {
   export const Registry: { as<T>(id: string): T };
 }
 
+declare module "monaco-editor/base/common/color" {
+  export class Color {
+    static fromHex(hex: string): Color;
+    /** For CSS. */
+    toString(): string;
+  }
+}
+
 declare module "monaco-editor/platform/theme/common/colorUtils" {
+  import type { Color } from "monaco-editor/base/common/color";
   export const Extensions: { readonly ColorContribution: string };
+  /** What a colour that is made from others asks about them. */
+  export interface ColorSource {
+    readonly type: "light" | "dark" | "hcLight" | "hcDark";
+    getColor(id: string): Color | undefined;
+    defines(id: string): boolean;
+  }
   export interface IColorRegistry {
     getColors(): { id: string; description: string }[];
+    /** What VS Code has for a colour that a theme leaves out. */
+    resolveDefaultColor(id: string, theme: ColorSource): Color | undefined;
   }
 }
 

@@ -1,10 +1,11 @@
 import { vs, vs_dark } from "monaco-editor/editor/standalone/common/themes";
+import "monaco-editor/platform/theme/common/colors/editorColors";
 import { describe, expect, it } from "vitest";
 import { normalizeColors, normalizeHex, slotOf, withAlpha, type ColorTheme } from "./colorTheme";
 import workbenchCss from "../workbench.css?raw";
 import { twominalDark } from "./twominalDark";
 import { twominalLight } from "./twominalLight";
-import { editorColors, resolveColor, textOnGraph, themeCss, WORKBENCH_COLORS } from "./workbenchColors";
+import { editorColors, namedColors, resolveColor, textOnGraph, themeCss, WORKBENCH_COLORS } from "./workbenchColors";
 
 type Rgba = [number, number, number, number];
 
@@ -165,6 +166,26 @@ describe("a theme with few colours", () => {
     expect(colors["editorGutter.deletedBackground"]).toBe(twominalDark.colors["editorGutter.deletedBackground"]);
     // Not the shipped theme's other colours: Monaco derives those from the theme.
     expect(colors["list.activeSelectionBackground"]).toBeUndefined();
+  });
+
+  it("has VS Code's colours for what an extension names and no theme here has, such as a merge conflict", () => {
+    const of = (theme: ColorTheme) => ["merge.currentHeaderBackground", "merge.currentContentBackground", "merge.border"].map((id) => namedColors(theme)[id]);
+    expect(of(sparse)).toEqual(["rgba(64, 200, 174, 0.5)", "rgba(64, 200, 174, 0.2)", undefined]);
+    // The content's is made from the header's, which this theme has.
+    expect(of({ ...sparse, colors: { ...sparse.colors, "merge.currentHeaderBackground": "#ff000080" } }).slice(0, 2)).toEqual(["#ff000080", "rgba(255, 0, 0, 0.2)"]);
+    // With high contrast it is a line around it.
+    expect(of({ ...sparse, type: "hcDark" })).toEqual([undefined, undefined, "#c3df6f"]);
+    // What a theme says stays as it is.
+    expect(namedColors(twominalDark)).toMatchObject(twominalDark.colors);
+  });
+});
+
+describe("a comparison", () => {
+  it("has VS Code's faint colours for the lines and stronger ones for the text in Twominal Dark (WB-9)", () => {
+    // Without colours of their own the lines get Monaco's, which are much stronger.
+    const { colors } = twominalDark;
+    expect([colors["diffEditor.insertedLineBackground"], colors["diffEditor.removedLineBackground"]]).toEqual(["#347d3926", "#c93c3726"]);
+    expect([colors["diffEditor.insertedTextBackground"], colors["diffEditor.removedTextBackground"]]).toEqual(["#57ab5a4d", "#f470674d"]);
   });
 });
 

@@ -16,7 +16,9 @@ import { settingValue } from "../config/settingValue";
 import { createContextKey } from "../context";
 import { unsaved } from "../editor/documents";
 import { saveAll } from "../editor/editorActions";
+import { activateGiven } from "../editor/editorArgs";
 import { editors, inputPath } from "../editor/editors";
+import { registerMenuItems } from "../menus";
 import { notifications } from "../notifications/notifications";
 import { product } from "../product";
 import { quickInput, type QuickPickItem } from "../quickinput/quickinput";
@@ -455,12 +457,14 @@ function registerScmCommands(): void {
    * A Git command. Without a repository given, one acting on a file uses that
    * of the focused row or the active editor; others use the only repository, or ask which.
    */
-  const git = (id: string, title: string, run: (repository: Repository, ...args: unknown[]) => unknown, options: { file?: boolean } = {}) =>
+  const git = (id: string, title: string, run: (repository: Repository, ...args: unknown[]) => unknown, options: { file?: boolean; icon?: string } = {}) =>
     registerCommand({
       id,
       title,
+      icon: options.icon,
       category: "Git",
       run: async (...args: unknown[]) => {
+        if (options.file) activateGiven(args);
         const change = options.file && !args.length ? changeRows.focused() : undefined;
         if (change) args = [change];
         let repository = givenRepository(args);
@@ -495,8 +499,10 @@ function registerScmCommands(): void {
   }, { file: true });
   git("git.openFile", t("Open File"), async (repository, ...args) => {
     const [resource] = targetResources(repository, args, ["workingTree", "untracked", "index", "merge"]);
-    if (resource) await editors.openFile(repository.abs(resource.rel), { preview: false });
-  }, { file: true });
+    const path = resource ? repository.abs(resource.rel) : targetPaths()[0];
+    if (path) await editors.openFile(path, { preview: false });
+  }, { file: true, icon: "go-to-file" });
+  registerMenuItems("editor/title", [{ command: "git.openFile", when: "gitOpenRepositoryCount != 0 && isInDiffEditor && resourceScheme == file", group: "navigation" }]);
   git("git.stage", t("Stage Changes"), (repository, ...args) => {
     const resources = targetResources(repository, args, ["workingTree", "untracked", "merge"]);
     if (resources.length) return repository.stage(resources.map((r) => r.rel));

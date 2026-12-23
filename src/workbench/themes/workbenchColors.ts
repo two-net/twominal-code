@@ -1,6 +1,9 @@
 // From a theme's colours to the workbench's: the CSS variables that
 // workbench.css uses, and the colours of editor decorations.
 
+import { Color } from "monaco-editor/base/common/color";
+import { Registry } from "monaco-editor/platform/registry/common/platform";
+import { Extensions, type ColorSource, type IColorRegistry } from "monaco-editor/platform/theme/common/colorUtils";
 import { list, t } from "../../base/l10n";
 import { contrastRatio, over, slotOf, withAlpha, type ColorTheme } from "./colorTheme";
 import { contributedColors } from "./contributedColors";
@@ -111,6 +114,26 @@ export const allColors = (theme: ColorTheme): Record<string, string> => {
   const shipped = shippedFor(theme);
   return { ...shipped.colors, ...contributedColors(theme, shipped), ...theme.colors };
 };
+
+/**
+ * Those, and VS Code's own for what none of them has, such as the two sides
+ * of a merge conflict. For CSS, as some of these are not hex colours.
+ */
+export function namedColors(theme: ColorTheme): Record<string, string> {
+  const colors = allColors(theme);
+  const registry = Registry.as<IColorRegistry>(Extensions.ColorContribution);
+  const source: ColorSource = {
+    type: theme.type,
+    defines: (id) => id in colors,
+    getColor: (id) => (colors[id] ? Color.fromHex(colors[id]) : registry.resolveDefaultColor(id, source)),
+  };
+  const result = { ...colors };
+  for (const { id } of registry.getColors()) {
+    const color = colors[id] ? undefined : source.getColor(id);
+    if (color) result[id] = color.toString();
+  }
+  return result;
+}
 
 /** What text needs (SRS TH-5). */
 const READABLE = 4.5;

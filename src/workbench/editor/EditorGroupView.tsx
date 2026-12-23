@@ -9,7 +9,7 @@ import { tabContentProps } from "../ui/tabStrip";
 import { useDragEnd } from "../ui/useDragEnd";
 import { untracked, useSignalEffect } from "@preact/signals";
 import { FONT_FEATURES_SETTING } from "../../editor-core/fonts";
-import { editorMotionOptions, editorOptions, monaco } from "../../editor-core/monaco";
+import { diffEditorOptions, editorMotionOptions, editorOptions, monaco } from "../../editor-core/monaco";
 import { configuration } from "../config/configuration";
 import { readFile } from "../../platform/ipc";
 import { basename, extname } from "../../base/paths";
@@ -65,11 +65,11 @@ export function EditorGroupView({ group }: { group: EditorGroup }) {
     return { resource: file?.path, language: file?.model.getLanguageId() };
   };
 
-  const optionsFor = (entry: EditorEntry | undefined): monaco.editor.IEditorOptions => {
+  const optionsFor = (entry: EditorEntry | undefined, from: typeof editorOptions = editorOptions): monaco.editor.IEditorOptions => {
     const file = entry && inputFile(entry.input);
     const options: monaco.editor.IEditorOptions = {
-      ...editorOptions(scopeFor(entry)),
-      readOnly: file?.readonly.value ?? false,
+      ...from(scopeFor(entry)),
+      readOnly: (entry?.input.kind === "diff" && !!entry.input.modifiedModel) || (file?.readonly.value ?? false),
     };
     const wrap = file && wordWrapOverrides.get(file.model);
     if (wrap) options.wordWrap = wrap;
@@ -93,9 +93,9 @@ export function EditorGroupView({ group }: { group: EditorGroup }) {
         if (entry?.preview && entry.input.kind === "text" && entry.input.file.dirty.value) editors.pin(group, entry);
       }),
       configuration.onDidChange((e) => {
-        if (e.affects("editor") || e.affects("workbench") || e.affects(FONT_FEATURES_SETTING)) {
+        if (e.affects("editor") || e.affects("diffEditor") || e.affects("workbench") || e.affects(FONT_FEATURES_SETTING)) {
           editor.updateOptions(optionsFor(shown.current));
-          diffRef.current?.updateOptions(optionsFor(shown.current));
+          diffRef.current?.updateOptions(optionsFor(shown.current, diffEditorOptions));
         }
       }),
     ];
@@ -227,12 +227,12 @@ export function EditorGroupView({ group }: { group: EditorGroup }) {
         diffRef.current = monaco.editor.createDiffEditor(diffHost.current!, {
           automaticLayout: true,
           fixedOverflowWidgets: true,
-          ...optionsFor(entry),
+          ...optionsFor(entry, diffEditorOptions),
         });
         diffRef.current.getModifiedEditor().onDidFocusEditorWidget(() => editors.setActiveGroup(group));
       }
       diffRef.current.setModel({ original: entry.input.original, modified: entry.input.modifiedModel ?? entry.input.modified.model });
-      diffRef.current.updateOptions({ readOnly: !!entry.input.modifiedModel || entry.input.modified.readonly.value });
+      diffRef.current.updateOptions(optionsFor(entry, diffEditorOptions));
       if (entry.viewState) diffRef.current.restoreViewState(entry.viewState as monaco.editor.IDiffEditorViewState);
       applyPendingSelection(entry);
       requestAnimationFrame(() => diffRef.current?.layout());

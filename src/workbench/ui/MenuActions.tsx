@@ -51,10 +51,11 @@ function Action({ item, args }: { item: ResolvedItem; args: readonly unknown[] }
   return (
     <button
       type="button"
-      class={`action-button${item.icon ? "" : " labelled"}`}
+      class={`action-button${item.icon ? "" : " labelled"}${item.checked ? " checked" : ""}`}
       title={key ? `${item.label} (${key})` : item.label}
       aria-label={item.label}
       aria-haspopup={item.items ? "menu" : undefined}
+      aria-pressed={item.checked}
       disabled={!item.enabled}
       onClick={(e) => {
         e.stopPropagation();

@@ -44,6 +44,12 @@ describe("decorations", () => {
     expect(decorationCss("d", look, { ...theme, type: "hcLight" }).css).toContain("color: black;");
     expect(decorationCss("d", { color: "red} body { display: none", backgroundColor: { id: "none" } }, theme)).toEqual({ css: "", parts: [] });
   });
+
+  it("have no line in a colour that the theme does not have", () => {
+    const line = (id: string) => decorationCss("d", { outlineColor: { id }, outlineStyle: "solid", outlineWidth: "1pt" }, theme).css;
+    expect(line("none")).toBe(".monaco-editor .d-behind { outline-color: transparent; outline-style: solid; outline-width: 1pt; }");
+    expect(line("my.color")).toContain("outline-color: #123456;");
+  });
 });
 
 describe("addresses for the browser", () => {

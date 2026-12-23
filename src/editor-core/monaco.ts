@@ -155,6 +155,15 @@ export function editorOptions(scope: SettingsScope = {}): monaco.editor.IEditorO
   return Object.assign(options, editorMotionOptions(scope));
 }
 
+/** The same for a comparison. Two of its settings have the name of one of an editor, and Monaco another for them. */
+export function diffEditorOptions(scope: SettingsScope = {}): monaco.editor.IDiffEditorOptions {
+  type Settings = Omit<monaco.editor.IDiffEditorOptions, "wordWrap"> & { codeLens?: boolean; wordWrap?: "off" | "on" | "inherit" };
+  const { codeLens, wordWrap, ...own } = settings().get<Settings>("diffEditor", scope) ?? {};
+  const renamed = { ...(codeLens !== undefined && { diffCodeLens: codeLens }), ...(wordWrap !== undefined && { diffWordWrap: wordWrap }) };
+  // Room for the sign of a line that was added or removed, as in VS Code.
+  return { ...editorOptions(scope), lineDecorationsWidth: "2ch", ...own, ...renamed };
+}
+
 /** What the settings say about indentation and whitespace in a model. */
 function indentationFor(model: monaco.editor.ITextModel, path: string | undefined) {
   const scope = { resource: path, language: model.getLanguageId() };

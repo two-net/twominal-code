@@ -6,7 +6,7 @@ import { signal, type Signal } from "@preact/signals";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { plural, t } from "../../base/l10n";
 import { basename } from "../../base/paths";
-import { editorOptions, monaco } from "../../editor-core/monaco";
+import { diffEditorOptions, monaco } from "../../editor-core/monaco";
 import type { TextFile } from "../../editor-core/textFile";
 import { textFiles } from "../../editor-core/textFiles";
 import { errorMessage } from "../../platform/ipc";
@@ -167,21 +167,22 @@ export function Difference({ load, of, name }: { load: Load; of: string; name: s
       const { original, modified, path } = await load((release) => cleanups.push(release));
       if (gone) return cleanUp();
       const options = (): monaco.editor.IDiffEditorOptions => ({
-        ...editorOptions({ resource: path }),
+        ...diffEditorOptions({ resource: path }),
+        hideUnchangedRegions: { enabled: true },
         readOnly: true,
         scrollBeyondLastLine: false,
         minimap: { enabled: false },
         // The page scrolls.
         scrollbar: { vertical: "hidden", alwaysConsumeMouseWheel: false },
       });
-      const editor = monaco.editor.createDiffEditor(host.current!, { automaticLayout: true, fixedOverflowWidgets: true, hideUnchangedRegions: { enabled: true }, renderOverviewRuler: false, originalAriaLabel: t("{0}, before", name), modifiedAriaLabel: t("{0}, after", name), ...options() });
+      const editor = monaco.editor.createDiffEditor(host.current!, { automaticLayout: true, fixedOverflowWidgets: true, renderOverviewRuler: false, originalAriaLabel: t("{0}, before", name), modifiedAriaLabel: t("{0}, after", name), ...options() });
       cleanups.unshift(() => editor.dispose());
       const both = [editor.getOriginalEditor(), editor.getModifiedEditor()];
       const measure = () => !gone && setHeight(Math.min(MAX_HEIGHT, Math.max(...both.map((one) => one.getContentHeight()))));
       for (const one of both) one.onDidContentSizeChange(measure);
       editor.setModel({ original, modified });
       const follow = configuration.onDidChange((e) => {
-        if (e.affects("editor")) editor.updateOptions(options());
+        if (e.affects("editor") || e.affects("diffEditor")) editor.updateOptions(options());
       });
       cleanups.push(() => follow.dispose());
     })().catch((problem: unknown) => {

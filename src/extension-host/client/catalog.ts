@@ -62,8 +62,9 @@ export interface Plan {
 }
 
 /**
- * The extensions that come with VS Code have this publisher. They are never in
- * the registry's hands: the app has most of them, and does without the rest.
+ * The extensions that come with VS Code have this publisher, and so does what
+ * the app adds to them (TOML). They are never in the registry's hands: the app
+ * has most of them, and does without the rest.
  */
 export const isBuiltin = (id: string) => extensionKey(id).startsWith("vscode.");
 

@@ -255,7 +255,7 @@ npm install
 npm run tauri dev       # the app, reloading as the code changes
 ```
 
-That command, and the build, first run `npm run resources`. It fetches what ships with the app (VS Code's built-in extensions, what their programs need, and Node.js), once, and again when its script in `scripts/` changes. It also builds the program that runs extensions. After a change in `src/extension-host/node/`, run `npm run build:host` and restart.
+That command, and the build, first run `npm run resources`. It fetches what ships with the app (VS Code's built-in extensions, what their programs need, a grammar for TOML, and Node.js), once, and again when its script in `scripts/` changes. It also builds the program that runs extensions. After a change in `src/extension-host/node/`, run `npm run build:host` and restart.
 
 Checks, as for every commit:
 

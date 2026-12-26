@@ -22,7 +22,8 @@ setEditorSettings({ get: () => undefined, onDidChange: () => ({ dispose: () => u
 const { monaco, setEditorTheme, startMonaco } = await import("../../editor-core/monaco");
 const { knownLanguages, languageFor } = await import("../../editor-core/languages");
 const { scopesOf, setGrammarReporter, setWasmLoader, isGrammarFor } = await import("../../editor-core/textmate");
-const { readManifest } = await import("../../extension-host/manifest/manifest");
+const { manifestId, readManifest } = await import("../../extension-host/manifest/manifest");
+const { isBuiltin } = await import("../../extension-host/client/catalog");
 const { TokenizationRegistry } = await import("monaco-editor/editor/common/languages");
 const { parseLanguageConfiguration } = await import("../../editor-core/languageConfiguration");
 const { colorThemes } = await import("../themes/themeService");
@@ -56,11 +57,15 @@ describe.skipIf(!entries.length)("the extensions that come with the app (EXT-5)"
   });
   afterAll(() => expect(warnings).toEqual([]));
 
+  it("have the publisher that tells them from others", () => {
+    expect(entries.map(({ manifest }) => manifestId(manifest)).filter((id) => !isBuiltin(id))).toEqual([]);
+  });
+
   it("say which language a file is in, with VS Code's ids", () => {
     const of = (path: string, line?: string) => languageFor(path, line);
     expect(
-      ["a.ts", "a.tsx", "a.js", "a.jsx", "a.py", "a.rs", "a.go", "a.sh", "a.yaml", "a.json", "tsconfig.json", "a.code-workspace", "Dockerfile", "Makefile", "a.md", "a.cpp", "a.h", "a.cs", "a.swift", "a.sql", "a.xml", "a.vue"].map((name) => of(`/p/${name}`)),
-    ).toEqual(["typescript", "typescriptreact", "javascript", "javascriptreact", "python", "rust", "go", "shellscript", "yaml", "json", "jsonc", "jsonc", "dockerfile", "makefile", "markdown", "cpp", "cpp", "csharp", "swift", "sql", "xml", undefined]);
+      ["a.ts", "a.tsx", "a.js", "a.jsx", "a.py", "a.rs", "a.go", "a.sh", "a.yaml", "a.json", "tsconfig.json", "a.code-workspace", "Dockerfile", "Makefile", "a.md", "a.cpp", "a.h", "a.cs", "a.swift", "a.sql", "a.xml", "a.toml", "Cargo.lock", "a.vue"].map((name) => of(`/p/${name}`)),
+    ).toEqual(["typescript", "typescriptreact", "javascript", "javascriptreact", "python", "rust", "go", "shellscript", "yaml", "json", "jsonc", "jsonc", "dockerfile", "makefile", "markdown", "cpp", "cpp", "csharp", "swift", "sql", "xml", "toml", "toml", undefined]);
     expect(of("/p/run", "#!/usr/bin/env python3")).toBe("python");
     expect(knownLanguages().length).toBeGreaterThan(60);
   });
@@ -78,17 +83,19 @@ describe.skipIf(!entries.length)("the extensions that come with the app (EXT-5)"
     }
   }, 60_000);
 
+  /** The pieces of some lines, each with its colour. */
+  const colours = async (language: string, ...lines: string[]) => {
+    const support = (await TokenizationRegistry.getOrCreate(language))!;
+    const map = TokenizationRegistry.getColorMap() as unknown as { toString(): string }[];
+    let state = support.getInitialState();
+    return lines.flatMap((line) => {
+      const { tokens, endState } = support.tokenizeEncoded(line, true, state);
+      state = endState;
+      return Array.from({ length: tokens.length / 2 }, (_, i) => [line.slice(tokens[2 * i], tokens[2 * i + 2] ?? line.length), String(map[(tokens[2 * i + 1] >>> 15) & 0x1ff])]);
+    });
+  };
+
   it("colour code with the theme's colours", async () => {
-    const colours = async (language: string, ...lines: string[]) => {
-      const support = (await TokenizationRegistry.getOrCreate(language))!;
-      const map = TokenizationRegistry.getColorMap() as unknown as { toString(): string }[];
-      let state = support.getInitialState();
-      return lines.flatMap((line) => {
-        const { tokens, endState } = support.tokenizeEncoded(line, true, state);
-        state = endState;
-        return Array.from({ length: tokens.length / 2 }, (_, i) => [line.slice(tokens[2 * i], tokens[2 * i + 2] ?? line.length), String(map[(tokens[2 * i + 1] >>> 15) & 0x1ff])]);
-      });
-    };
     const found = await colours("typescript", "// note", 'const answer: Thing = run("a\\n", 42);', "return `x${y}`;");
     const colour = (piece: string) => found.find(([text]) => text.trim() === piece)?.[1];
     expect([colour("// note"), colour("const"), colour("Thing"), colour("run"), colour('"a'), colour("\\n"), colour("42"), colour("return"), colour("y")]).toEqual([
@@ -100,6 +107,20 @@ describe.skipIf(!entries.length)("the extensions that come with the app (EXT-5)"
     const html = await colours("html", "<style>", "a { color: red }", "</style>");
     expect(html.find(([text]) => text.includes("color"))?.[1]).toBe("#9cdcfe");
     expect((await scopesOf("typescript", "let a"))[0]).toEqual({ text: "let", scopes: ["source.ts", "meta.var.expr.ts", "storage.type.ts"] });
+  });
+
+  it("colour TOML, which VS Code has no extension for", async () => {
+    const [key, string, escape, number, date, comment, invalid] = ["#9cdcfe", "#a5d6ff", "#d7ba7d", "#b5cea8", "#79c0ff", "#8b949e", "#ffa198"];
+    const colour = async (line: string) => Object.fromEntries((await colours("toml", line)).map(([text, c]) => [text.trim(), c]));
+    expect(await colour("[package] # note")).toMatchObject({ package: key, "# note": comment });
+    expect(await colour("size = 0xff")).toMatchObject({ size: key, "0xff": number });
+    // Version 1.1 has more escapes, and times without seconds.
+    expect(await colour(String.raw`"a b".c = "d\te\x61f\eg\qh"`)).toMatchObject({ '"a b"': key, c: key, '"d': string, "\\t": escape, "\\x61": escape, "\\e": escape, "\\q": invalid });
+    for (const time of ["07:32", "07:32:00.5", "1979-05-27T07:32", "1979-05-27 07:32Z"]) expect(await colour(`at = ${time}`), time).toMatchObject({ [time]: date });
+    // In Markdown, too.
+    const embedded = await colours("markdown", "```toml", "size = 1", "```", "size = 1");
+    expect(embedded.filter(([text]) => text.trim() === "size")).toEqual([["size", key]]);
+    expect((await colours("markdown", "+++", "size = 1", "+++")).find(([text]) => text.trim() === "size")?.[1]).toBe(key);
   });
 
   it("have readable language configurations", () => {

@@ -1,9 +1,10 @@
 // Fetches the extensions that come with the app: VS Code's own, under the MIT
-// licence, from its public repository. They are not kept in this one.
+// licence, from its public repository, and grammars of other projects for
+// languages that VS Code has nothing for. They are not kept in this one.
 //
 //   npm run resources
 //
-// The commit below names the content: git checks every file against it. What
+// The commits below name the content: git checks every file against them. What
 // their programs need from npm is what VS Code's lock file names at that
 // commit, with its checksums; none of it runs while it is installed. The
 // result goes to src-tauri/resources/extensions/, which is part of the app.
@@ -165,6 +166,70 @@ const PROGRAMS = [
 ];
 const ALL = [...DECLARATIVE, ...PROGRAMS.map(({ name }) => name)];
 
+/** TOML 1.1, where the grammar is for 1.0: the escapes \e and \x41, and times without seconds. */
+const TOML_EDITS = [
+  [/\(\[btnfr/g, "(x[0-9A-Fa-f]{2}|[btnfre"],
+  [/\[\^btnfr/g, "[^btnfre"],
+  [/:\\\\d\{2\}\(\?:\\\\\.\\\\d\+\)\?/g, String.raw`(?::\\d{2}(?:\\.\\d+)?)?`],
+];
+
+/**
+ * Languages that VS Code has no extension for: grammars of other projects,
+ * each with a manifest of the app's own. All are declarative.
+ *   files          what is taken, from `folder` in the repository
+ *   edits          what is different in a file: everything that is replaced there, and by what
+ *   configuration  how the language is typed
+ *   manifest       the publisher is that of all extensions that come with the app: see isBuiltin in src/extension-host/client/catalog.ts
+ */
+const OTHERS = [
+  {
+    // From Even Better TOML, without its language server.
+    repository: "https://github.com/tamasfe/taplo",
+    commit: "08f343be02ce1b20296470396a42f0fa47820449",
+    folder: "editors/vscode",
+    files: ["LICENSE.md", "toml.tmLanguage.json", "toml.markdown.tmLanguage.json", "toml.frontmatter.tmLanguage.json"],
+    edits: { "toml.tmLanguage.json": TOML_EDITS },
+    configuration: {
+      comments: { lineComment: "#" },
+      brackets: [["[", "]"], ["{", "}"]],
+      autoClosingPairs: [
+        { open: "[", close: "]" },
+        { open: "{", close: "}" },
+        { open: '"', close: '"', notIn: ["string"] },
+        { open: "'", close: "'", notIn: ["string", "comment"] },
+      ],
+      surroundingPairs: [["[", "]"], ["{", "}"], ['"', '"'], ["'", "'"]],
+    },
+    manifest: {
+      name: "toml",
+      displayName: "TOML Language Basics",
+      description: "Provides syntax highlighting and bracket matching in TOML files.",
+      version: "1.0.0",
+      publisher: "vscode",
+      license: "MIT",
+      engines: { vscode: "*" },
+      categories: ["Programming Languages"],
+      contributes: {
+        languages: [
+          {
+            id: "toml",
+            aliases: ["TOML", "toml"],
+            extensions: [".toml"],
+            filenames: ["Cargo.lock", "Gopkg.lock", "Pipfile", "pdm.lock", "poetry.lock", "uv.lock"],
+            configuration: "./language-configuration.json",
+          },
+        ],
+        grammars: [
+          { language: "toml", scopeName: "source.toml", path: "./toml.tmLanguage.json" },
+          { scopeName: "markdown.toml.frontmatter.codeblock", path: "./toml.frontmatter.tmLanguage.json", injectTo: ["text.html.markdown"] },
+          { scopeName: "markdown.toml.codeblock", path: "./toml.markdown.tmLanguage.json", injectTo: ["text.html.markdown"], embeddedLanguages: { "meta.embedded.block.toml": "toml" } },
+        ],
+      },
+      repository: { type: "git", url: "https://github.com/tamasfe/taplo.git" },
+    },
+  },
+];
+
 /** What only building or testing them needs. */
 const LEFT_OUT = new Set(["build", "scripts", "types", "test", "test-workspace", "src", "preview-src", "markdown-editor-src", "notebook", "notebook-src", "node_modules", "demo.png", "cgmanifest.json", "package-lock.json", ".npmrc", ".npmignore", ".gitignore"]);
 const wanted = (path) => {
@@ -186,7 +251,8 @@ const version = [fileURLToPath(import.meta.url), ...readdirSync(join(scripts, "s
 
 if (existsSync(stamp) && readFileSync(stamp, "utf8") === version) process.exit(0);
 
-const cache = join(root, "node_modules", ".cache", "twominal", `vscode-${COMMIT}`);
+const caches = join(root, "node_modules", ".cache", "twominal");
+const cache = join(caches, `vscode-${COMMIT}`);
 const source = join(cache, "extensions");
 const readJson = (path) => JSON.parse(readFileSync(path, "utf8"));
 /** The folder of a package that something in `from` uses, or one that that package uses: "a/b", or "@a/b/c". */
@@ -199,19 +265,24 @@ function packageFolder(from, path) {
   throw new Error(`${from} has no package ${name}.`);
 }
 
-function fetchSources() {
+/** Puts these paths of a repository into a folder, as they are at a commit. */
+function checkout(folder, repository, commit, paths) {
   // Git for Windows would change the line ends, and refuse the longest paths.
   const same = ["core.autocrlf=false", "core.eol=lf", "core.longpaths=true"].flatMap((setting) => ["-c", setting]);
-  const git = (...args) => execFileSync("git", ["-C", cache, ...same, ...args], { stdio: ["ignore", "ignore", "inherit"] });
-  mkdirSync(cache, { recursive: true });
-  if (!existsSync(join(cache, ".git"))) {
+  const git = (...args) => execFileSync("git", ["-C", folder, ...same, ...args], { stdio: ["ignore", "ignore", "inherit"] });
+  mkdirSync(folder, { recursive: true });
+  if (!existsSync(join(folder, ".git"))) {
     git("init", "--quiet");
-    git("remote", "add", "origin", REPOSITORY);
+    git("remote", "add", "origin", repository);
   }
+  git("sparse-checkout", "set", "--no-cone", ...paths.map((path) => `/${path}`));
+  git("fetch", "--quiet", "--depth", "1", "--filter=blob:none", "origin", commit);
+  git("-c", "advice.detachedHead=false", "checkout", "--quiet", "--force", commit);
+}
+
+function fetchSources() {
   const files = ["LICENSE.txt", "ThirdPartyNotices.txt", "package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", "build/npm/patches/", "extensions/package.json"];
-  git("sparse-checkout", "set", "--no-cone", ...files.map((file) => `/${file}`), ...ALL.map((name) => `/extensions/${name}/`));
-  git("fetch", "--quiet", "--depth", "1", "--filter=blob:none", "origin", COMMIT);
-  git("-c", "advice.detachedHead=false", "checkout", "--quiet", "--force", COMMIT);
+  checkout(cache, REPOSITORY, COMMIT, [...files, ...ALL.map((name) => `extensions/${name}/`)]);
 }
 
 /** What the programs are built from, as VS Code has it: its lock file is pnpm's. */
@@ -332,6 +403,23 @@ async function bundle(to, { name, parts = {}, pages = {}, files = {}, standIns =
   }
 }
 
+/** Puts one of OTHERS together. */
+function putTogether(to, { repository, commit, folder, files, edits, configuration, manifest }) {
+  const from = join(caches, `${basename(repository)}-${commit}`);
+  checkout(from, repository, commit, files.map((file) => `${folder}/${file}`));
+  mkdirSync(to);
+  for (const file of files) {
+    let text = readFileSync(join(from, folder, file), "utf8");
+    for (const [what, by] of edits[file] ?? []) {
+      if (text.search(what) < 0) throw new Error(`${file} of ${repository} has nothing like ${what}.`);
+      text = text.replace(what, by);
+    }
+    writeFileSync(join(to, file), text);
+  }
+  writeFileSync(join(to, "language-configuration.json"), JSON.stringify(configuration, null, 2));
+  writeFileSync(join(to, "package.json"), JSON.stringify(manifest, null, 2));
+}
+
 console.log(`Fetching the built-in extensions from ${REPOSITORY} (${COMMIT.slice(0, 10)})...`);
 fetchSources();
 installPackages();
@@ -353,6 +441,7 @@ for (const program of PROGRAMS) {
   writeFileSync(join(to, "package.json"), JSON.stringify(settle(readJson(join(from, "package.json")), program), null, 2));
   await bundle(to, program);
 }
+for (const other of OTHERS) putTogether(join(next, other.manifest.name), other);
 // Several of them use TypeScript, and look for it there.
 const typescript = join(source, "node_modules", "typescript");
 cpSync(typescript, join(next, "node_modules", "typescript"), { recursive: true, dereference: true, filter: wantedOfTypeScript });
@@ -362,4 +451,4 @@ rmSync(target, { recursive: true, force: true });
 renameSync(next, target);
 
 const size = (path) => (statSync(path).isDirectory() ? readdirSync(path).reduce((sum, name) => sum + size(join(path, name)), 0) : statSync(path).size);
-console.log(`${ALL.length} extensions, ${(size(target) / 1e6).toFixed(1)} MB.`);
+console.log(`${ALL.length + OTHERS.length} extensions, ${(size(target) / 1e6).toFixed(1)} MB.`);

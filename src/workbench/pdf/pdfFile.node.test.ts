@@ -1,8 +1,9 @@
 // @vitest-environment happy-dom
 import { readFile } from "node:fs/promises";
-import { basename, join } from "node:path";
+import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { makePdf, type PdfParts } from "../../../scripts/perf/pdf.mjs";
+import { basename } from "../../base/paths";
 import type { FieldValue } from "./formHistory";
 import type { PdfFile as PdfFileType } from "./pdfFile";
 
@@ -66,12 +67,14 @@ setPdfDataLoader(async (address) => {
 });
 backups.start({ log: () => undefined, onFailing: () => undefined });
 
+/** A path as this system spells it, which is how the app asks the disk for it. */
+const at = (name: string) => monaco.Uri.file(`/work/${name}`).fsPath;
 const noPassword = async () => undefined;
 let path = "";
 let next = 0;
 const open: PdfFileType[] = [];
 beforeEach(() => {
-  path = `/work/form${++next}.pdf`;
+  path = at(`form${++next}.pdf`);
   ask.mockClear();
 });
 afterEach(() => {
@@ -109,8 +112,8 @@ async function fill(file: PdfFileType, values: Record<string, FieldValue | Field
 }
 
 /** What the file on the disk has in its fields now, as another program reads it. */
-async function saved(at = path, password = ""): Promise<Record<string, unknown>> {
-  const { document, close } = await openPdf(disk.get(at)!.bytes.slice(), async () => password);
+async function saved(file = path, password = ""): Promise<Record<string, unknown>> {
+  const { document, close } = await openPdf(disk.get(file)!.bytes.slice(), async () => password);
   const annotations = await (await (document as unknown as Document).getPage(1)).getAnnotations();
   const found = Object.fromEntries(annotations.filter(({ fieldName }) => fieldName).map(({ fieldName, fieldValue }) => [fieldName, fieldValue]));
   await close();
@@ -212,11 +215,11 @@ describe("filling in a PDF's form (WB-17)", () => {
 
   it("knows which forms nobody may fill in, and which ones calculate", async () => {
     expect((await opened({ form: true, calculated: true })).reading.peek()).toMatchObject({ canFill: true, has: { calculations: true, signature: false } });
-    path = `/work/form${++next}.pdf`;
+    path = at(`form${++next}.pdf`);
     expect((await opened({ form: true, noFilling: true })).reading.peek()).toMatchObject({ canFill: false, has: { form: true } });
-    path = `/work/form${++next}.pdf`;
+    path = at(`form${++next}.pdf`);
     expect((await opened({ form: true }, { readonly: true })).reading.peek().canFill).toBe(false);
-    path = `/work/form${++next}.pdf`;
+    path = at(`form${++next}.pdf`);
     expect((await opened({})).reading.peek()).toMatchObject({ canFill: false, has: { form: false } });
   });
 });
@@ -266,7 +269,7 @@ describe("the file of a PDF (WB-17)", () => {
   it("takes along what is not saved to another place", async () => {
     const file = await opened({ form: true });
     await fill(file, { name: "Ann" });
-    const to = monaco.Uri.file("/work/moved.pdf");
+    const to = monaco.Uri.file(at("moved.pdf"));
     disk.set(to.fsPath, disk.get(path)!);
     disk.delete(path);
     const moved = await pdfFiles.moved(file, to, noPassword);
@@ -316,11 +319,11 @@ describe("the tab of a PDF (WB-17)", () => {
   it("is what .pdf files open in, unless an extension has an editor for them", async () => {
     const input = await show();
     expect([inputPath(input), input.title, input.problem.value]).toEqual([path, basename(path), undefined]);
-    const theirs = { kind: "custom" as const, id: "theirs", type: "theirs", title: "Theirs", icon: "file", editorType: "pub.pdf", resource: monaco.Uri.file("/work/other.pdf"), render: () => null };
+    const theirs = { kind: "custom" as const, id: "theirs", type: "theirs", title: "Theirs", icon: "file", editorType: "pub.pdf", resource: monaco.Uri.file(at("other.pdf")), render: () => null };
     setEditorChooser(() => theirs);
-    put("/work/other.pdf", makePdf({}));
-    expect(await editors.inputFor("/work/other.pdf")).toBe(theirs);
-    expect(await editors.inputFor("/work/other.pdf", { type: OWN_EDITOR })).toBeInstanceOf(PdfInput);
+    put(at("other.pdf"), makePdf({}));
+    expect(await editors.inputFor(at("other.pdf"))).toBe(theirs);
+    expect(await editors.inputFor(at("other.pdf"), { type: OWN_EDITOR })).toBeInstanceOf(PdfInput);
   });
 
   it("says that a file is damaged, and tries again", async () => {
@@ -375,7 +378,7 @@ describe("the tab of a PDF (WB-17)", () => {
   it("goes along when its file is renamed", async () => {
     const input = await show();
     await fill(input.file.peek()!, { name: "Ann" });
-    const to = "/work/renamed.pdf";
+    const to = at("renamed.pdf");
     disk.set(to, disk.get(path)!);
     disk.delete(path);
     await editors.follow((one) => (one === input ? monaco.Uri.file(to) : undefined), false);

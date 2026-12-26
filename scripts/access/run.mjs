@@ -16,6 +16,7 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSyn
 import { join } from "node:path";
 import { build, cache, clear, end, fresh, keepTraces, logs, open, ours, picture, sleep, spelled } from "../perf/app.mjs";
 import { source } from "../perf/data.mjs";
+import { makePdf } from "../perf/pdf.mjs";
 
 /** What each check sets, besides what every run has. */
 const CHECKS = {
@@ -72,6 +73,7 @@ function makeProject() {
   write("picture.svg", '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"><circle cx="20" cy="20" r="18" fill="teal"/></svg>\n');
   const cell = (cell_type, text, more) => ({ cell_type, metadata: {}, source: [text], ...more });
   write("notes.ipynb", JSON.stringify({ cells: [cell("markdown", "# Notes"), cell("code", "1 + 1", { execution_count: 1, outputs: [{ output_type: "execute_result", execution_count: 1, data: { "text/plain": ["2"] }, metadata: {} }] })], metadata: { language_info: { name: "python" } }, nbformat: 4, nbformat_minor: 5 }, null, 1));
+  write("form.pdf", makePdf({ pages: [["A form"], ["The second page"]], outline: [{ title: "Chapter 1", page: 1, below: [{ title: "Part 1", page: 2 }] }], links: true, form: true, calculated: true }));
   const git = (...rest) => execFileSync("git", ["-C", project, "-c", "user.name=Perf", "-c", "user.email=perf@localhost", "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", ...rest]);
   git("init", "-q", "-b", "main");
   git("config", "core.autocrlf", "false");

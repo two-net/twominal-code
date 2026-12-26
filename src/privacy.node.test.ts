@@ -14,8 +14,8 @@ describe("nothing is sent by the product itself (SEC-3, SEC-4)", () => {
   });
 
   it("the window asks the network for nothing", () => {
-    // Grammars and their engine, which are files of the app and of extensions.
-    expect(using(program, /(?<![.\w])(?:(?:window|globalThis|self)\.)?fetch\s*\(/)).toEqual(["editor-core/textmate.ts"]);
+    // Grammars and their engine, which are files of the app and of extensions, and what PDFs need, which are files of the app.
+    expect(using(program, /(?<![.\w])(?:(?:window|globalThis|self)\.)?fetch\s*\(/)).toEqual(["editor-core/textmate.ts", "workbench/pdf/pdfData.ts"]);
     expect(using(program, /\bnew (?:WebSocket|EventSource|XMLHttpRequest|WebTransport|RTCPeerConnection)\b|\bsendBeacon\b/)).toEqual([]);
   });
 

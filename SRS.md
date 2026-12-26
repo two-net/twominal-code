@@ -143,6 +143,7 @@ Which test is for which requirement is in [docs/acceptance.md](docs/acceptance.m
 | WB-14 | Problems and Output panels shall collect diagnostics and logs. | S |
 | WB-15 | First-run setup shall offer to import settings, keybindings and snippets from an installed VS Code. | S |
 | WB-16 | On restart the product shall restore windows, open editors and unsaved changes. | M |
+| WB-17 | PDF files shall open in a viewer with find, an outline and small pictures of the pages. The user shall be able to fill in and save their forms, and to give a selected passage to an agent. The product shall not run scripts that are in a PDF. | S |
 
 ### 3.3 Appearance
 

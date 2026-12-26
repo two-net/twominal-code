@@ -16,6 +16,7 @@ Twominal Code is a local-first desktop code editor. It runs VS Code extensions, 
 - VS Code extensions from [Open VSX](https://open-vsx.org) or a VSIX file
 - Agents such as Claude, Codex, Grok and Google Antigravity, each in its own process. Several of them side by side in the Harness
 - Vim on by default, notebooks such as `.ipynb`, and snippets
+- PDFs with find, an outline, and forms that you can fill in and save
 - Workspace trust, session restore, and import of settings from VS Code, VS Code Insiders or VSCodium
 
 ![The splash screen while Twominal Code starts: the logo, the name, the version and what it is doing, here opening the workspace.](docs/screenshots/splash.webp)
@@ -59,7 +60,7 @@ Each folder or workspace has its own window. Opening it again brings that window
 
 **Uninstall 'twc' Command from PATH** removes it.
 
-**From a file manager.** Twominal Code is in Open With for text and source files. It becomes the app that opens them on a double-click only if you choose that. Folders can be opened on macOS, and on Windows (**Open with Twominal Code**, under **Show more options** on Windows 11). On Linux, Open With comes with the .deb or .rpm, and folders stay with the file manager. You can drop files and folders on the Dock icon, on the Explorer (to copy them in), on an editor (to open them), or onto a message to an agent. Copy and Paste in the Explorer use the system clipboard.
+**From a file manager.** Twominal Code is in Open With for text and source files, and for PDFs. It becomes the app that opens them on a double-click only if you choose that. Folders can be opened on macOS, and on Windows (**Open with Twominal Code**, under **Show more options** on Windows 11). On Linux, Open With comes with the .deb or .rpm, and folders stay with the file manager. You can drop files and folders on the Dock icon, on the Explorer (to copy them in), on an editor (to open them), or onto a message to an agent. Copy and Paste in the Explorer use the system clipboard.
 
 ## Working with VS Code projects
 
@@ -187,6 +188,8 @@ Lanes can list each other and send a message. Sending asks for permission, excep
 `.vimrc` is not read. On macOS a held key repeats while Vim is on, so `j` keeps moving.
 
 **Notebooks.** `.ipynb` files open as cells. Running one needs a kernel from an extension, and asks first in a folder you do not trust yet. With a cell selected, Enter edits it and Esc leaves it. Then A and B add a cell, M and Y change its kind, and D D deletes it.
+
+**PDFs.** A `.pdf` file opens as pages, in the colours that they are printed in. The toolbar has the outline and small pictures of all pages, the page number, the zoom and find. Fields of a form can be filled in and saved like any other change, with undo. Select a passage and choose **Add Selection to Thread** to give it to an agent, with its page. Scripts in a PDF never run, so a form does not calculate anything by itself. Highlights, comments, signing and printing are not there.
 
 **Terminal.** **View › Terminal** opens your login shell. In bash, zsh, fish and PowerShell the app can see which command ran, in which folder, and how it ended. It does that by running a script of its own after your shell files, and it changes none of them. `"terminal.integrated.shellIntegration.enabled": false` turns that off.
 

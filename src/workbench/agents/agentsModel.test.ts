@@ -118,6 +118,8 @@ describe("a link to a file", () => {
     ["src/a.ts:12", { path: "src/a.ts", line: 12 }],
     ["/x/my%20file.ts:12:3", { path: "/x/my file.ts", line: 12 }],
     ["file:///x/a.ts#L7-L9", { path: "/x/a.ts", line: 7 }],
+    ["file:///x/a%20b.pdf#page=3", { path: "/x/a b.pdf", page: 3 }],
+    ["file:///x/a.pdf#page=3-4", { path: "/x/a.pdf", page: 3 }],
     ["100%.txt", { path: "100%.txt" }],
     ["command:workbench.action.quit", undefined],
     ["javascript:alert(1)", undefined],

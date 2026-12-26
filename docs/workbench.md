@@ -113,6 +113,19 @@ A comparison (`DiffInput` in `editor/editors.ts`) is Monaco's diff editor. Its s
 
 The buttons in its title bar are in `scm/goToChange.ts`. Those that switch something change the setting, so all comparisons follow.
 
+## PDF files
+
+`src/workbench/pdf/` shows them with [PDF.js](https://github.com/mozilla/pdf.js). Its tab is a `CustomInput` (`pdfInput.tsx`) and its file an `OtherDocument` (`pdfFile.ts`), as with notebooks, so saving, backups and restoring are the same as for texts. `registerOwnEditor` in `editor/editors.ts` says that `.pdf` files open in it. An editor from an extension comes first.
+
+- **PDF.js is loaded with the first PDF.** Only `pdfEngine.ts` and `pdfPages.ts` import it, and only through `import()`. It is the `legacy` build, as the other one needs newer web views than the app does. One worker reads all PDFs and ends with the last of them. Each PDF has another one that draws its pages, so that scrolling does not wait for that.
+- **Nothing in a PDF runs or loads anything.** There is no place for its scripts, `quickjs-eval` is not in the app, web links ask first, and links that start a program do nothing. The files that PDF.js needs are part of the app, and `pdfData.ts` gives them to it. Fonts that a PDF names but does not have come from the system, so of PDF.js's own only the two for symbols are in the app. (Its Liberation fonts are under the GPL.)
+- **Its style sheet is not used**, as it has rules for names such as `.dialog` in the whole window. `pdf.css` has what pages need, under `.pdf-view`. Compare it with `web/pdf_viewer.css` when PDF.js is updated.
+- **What is filled in** is in PDF.js's `annotationStorage`, and `formHistory.ts` has the steps for undo. PDF.js looks for the fields that belong together by their ids in the whole window, and two PDFs can have the same ids. So `pdfPages.ts` sets the fields of every PDF in view again after each change, each from its own storage.
+- **Saving starts from the bytes that were read**, so that saving often does not make the file longer each time. A backup has only the values, and which file they are for.
+- **When the file changes on the disk**, the new pages are drawn behind the old ones and then take their place, at the same page and zoom. A file that is only half written keeps the old pages until the next change.
+
+`scripts/perf/pdf.mjs` makes PDFs for the tests and for `npm run features -- pdf`.
+
 ## Appearance and themes
 
 The mode (`twominal.appearance.mode`: System, Dark or Light) is applied natively, to the whole app, by `appearance.rs`. Title bars, dialogs and `prefers-color-scheme` in every web view then follow it. On macOS the menu bar and its menus do not: the system draws them in its own appearance. **A page never reads the mode to pick its colours.** Rust reads the setting before it builds the first window, so a dark setup does not flash light.

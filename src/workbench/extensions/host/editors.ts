@@ -14,7 +14,7 @@ import type { EditorData, EditorOptionsData, RangeData, SelectionData, TabGroupD
 import { errorMessage } from "../../../platform/ipc";
 import { agentEdits } from "../../agents/agentEdits";
 import { closeEntries } from "../../editor/editorActions";
-import { editors, inputName, isDirty, type EditorEntry, type EditorGroup, type EditorInput } from "../../editor/editors";
+import { editors, inputName, isDirty, ownEditorFor, type EditorEntry, type EditorGroup, type EditorInput } from "../../editor/editors";
 import { comparesCells } from "../../notebook/NotebookDiffPage";
 import { NotebookInput } from "../../notebook/notebookInput";
 import { notebooks } from "../../notebook/notebooks";
@@ -68,6 +68,8 @@ function inputData(input: EditorInput): TabInputData {
       if (input.type === "terminalEditor") return { kind: "terminal" };
       if (input instanceof NotebookInput) return { kind: "notebook", uri: input.resource, type: input.editorType };
       if (input.editorType && input.resource) return { kind: "custom", uri: input.resource, viewType: input.editorType };
+      // As an image: the API has no name for the app's own editors.
+      if (input.resource && ownEditorFor(input.resource.path)) return { kind: "text", uri: input.resource };
       const viewType = input.context?.activeWebviewPanelId;
       return typeof viewType === "string" ? { kind: "webview", viewType } : { kind: "other" };
     }

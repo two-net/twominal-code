@@ -67,6 +67,12 @@ export interface ImageInput {
   path: string;
 }
 
+/** A text on some pages of a file, the last one included. */
+export interface PageSelection {
+  text: string;
+  pages: { start: number; end: number };
+}
+
 /** An editor that is drawn by the workbench itself, such as Settings, or by an extension. */
 export interface CustomInput {
   kind: "custom";
@@ -106,6 +112,9 @@ export interface CustomInput {
   readonly document?: Unsaved;
   /** Another editor with the same. Without this, two groups show one. */
   copy?(): CustomInput;
+  /** If it is about pages, as in a book: what is selected in it, and how to get to a page. Pages count from 1 on. */
+  selection?(): PageSelection | undefined;
+  showPage?(page: number): void;
   /** An editor of this kind for where the file is now. `saved`: the file there has all changes. */
   moved?(to: monaco.Uri, saved: boolean): CustomInput | Promise<CustomInput>;
 }
@@ -172,6 +181,20 @@ const IMAGE_EXTENSIONS = new Set([".png", ".jpg", ".jpeg", ".gif", ".webp", ".bm
 export function isImagePath(path: string): boolean {
   return IMAGE_EXTENSIONS.has(extname(path).toLowerCase());
 }
+
+/** An editor of the app itself for files that are no text, such as the one for PDFs. */
+export interface OwnEditor {
+  /** For "Open With...". */
+  name: string;
+  /** The ending of the names of its files, such as ".pdf". */
+  extension: string;
+  create(path: string): CustomInput;
+}
+const ownEditors = new Map<string, OwnEditor>();
+export function registerOwnEditor(editor: OwnEditor): void {
+  ownEditors.set(editor.extension, editor);
+}
+export const ownEditorFor = (path: string): OwnEditor | undefined => ownEditors.get(extname(path).toLowerCase());
 
 // ---- Groups ----
 
@@ -382,7 +405,7 @@ class Editors {
 
   // ---- Opening ----
 
-  /** Opens a file: in the editor that an extension has for it, or as text, an image, or the binary placeholder. `type`: in that editor. */
+  /** Opens a file: in the editor that an extension has for it, or as text, an image, a PDF, or the binary placeholder. `type`: in that editor. */
   async openFile(path: string, options: OpenOptions & { forceText?: boolean; allowMissing?: boolean; type?: string } = {}): Promise<EditorEntry> {
     const { forceText, allowMissing } = options;
     const type = forceText ? OWN_EDITOR : options.type;
@@ -404,6 +427,8 @@ class Editors {
     const custom = isThere && type !== OWN_EDITOR ? choose(monaco.Uri.file(path), type) : undefined;
     if (custom) return custom;
     if (isImagePath(path) && !forceText) return { kind: "image", id: `image:${path}`, path };
+    const own = isThere && !forceText ? ownEditorFor(path) : undefined;
+    if (own) return own.create(path);
     try {
       const file = await textFiles.open(path, { forceText, allowMissing });
       return { kind: "text", id: file.resource.toString(), file };

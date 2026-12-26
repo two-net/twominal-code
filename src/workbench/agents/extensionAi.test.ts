@@ -72,6 +72,11 @@ it("gives a participant the files that the user added", () => {
   expect(references[1]!.value).toMatchObject({ range: [2, 0, 3, 0] });
 });
 
+it("gives a participant the text of a passage in a PDF, which it cannot read itself (WB-17)", () => {
+  const { references } = questionIn([{ type: "resource", uri: "file:///a/the%20spec.pdf#page=3-4", text: "a passage" }], []);
+  expect(references).toEqual([{ id: "twominal.text", value: "a passage", description: "the spec.pdf, pp. 3–4" }]);
+});
+
 it("writes places and files as links that stay in one piece", () => {
   const uri = monaco.Uri.file("/a/b [c](d).ts");
   expect(linkTo(uri, [4, 0, 5, 0])).toBe(`[b \\[c\\](d).ts:5](<${uri.toString()}#L5>)`);

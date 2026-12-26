@@ -187,7 +187,7 @@ describe("the same on macOS, Windows and Linux (PORT-2)", () => {
     const { bundle } = JSON.parse(textOf("src-tauri/tauri.macos.conf.json")) as { bundle: { fileAssociations: { ext: string[]; name: string }[] } };
     const onMac = bundle.fileAssociations.find(({ name }) => name === "Source Code")!.ext;
     const onWindows = [...textOf("src-tauri/installer/windows.nsh").matchAll(/!insertmacro \$\{DO\} "([^"]+)"/g)].map(([, type]) => type!);
-    expect(onWindows.filter((type) => !onMac.includes(type))).toEqual(["txt", "text", "json", "xml", "html", "htm", "svg"]);
+    expect(onWindows.filter((type) => !onMac.includes(type))).toEqual(["txt", "text", "json", "xml", "html", "htm", "svg", "pdf"]);
     expect(onMac.filter((type) => !onWindows.includes(type))).toEqual([]);
   });
 });

@@ -17,6 +17,7 @@ import { errorMessage } from "../../platform/ipc";
 import { holds, menusVersion } from "../menus";
 import { mainLog } from "../output/output";
 import { workForAgent } from "./agentEdits";
+import { pagesText } from "./agentText";
 import { contributedTools, readyHost } from "./extensionAi";
 import { tokenOf } from "./modelParts";
 
@@ -75,6 +76,9 @@ function referenceOf(part: ContentPart): ReferenceData[] {
   const uri = monaco.Uri.parse(part.uri);
   const lines = /^L(\d+)(?:-L(\d+))?$/.exec(uri.fragment);
   if (uri.scheme !== "file") return part.type === "resource" ? [{ id: "twominal.text", value: part.text, description: decodeURIComponent(uri.path.slice(1)) }] : [{ id: "twominal.link", value: uri }];
+  // An extension cannot read the pages of a PDF itself.
+  const pages = part.type === "resource" && /^page=(\d+)(?:-(\d+))?$/.exec(uri.fragment);
+  if (pages) return [{ id: "twominal.text", value: part.text, description: `${basename(uri.path)}, ${pagesText({ start: Number(pages[1]), end: Number(pages[2] ?? pages[1]) })}` }];
   const place = uri.with({ fragment: "" });
   if (!lines) return [{ id: "vscode.file", value: place, description: basename(uri.path) }];
   const [from, to] = [Number(lines[1]), Number(lines[2] ?? lines[1])];

@@ -13,7 +13,7 @@ import { errorMessage, isPlatformError, stat } from "../../platform/ipc";
 import { notifications } from "../notifications/notifications";
 import { product } from "../product";
 import { workspaceFolder } from "../workspace";
-import { isText, NewerOnDiskError, unsaved, type OtherDocument, type Unsaved } from "./documents";
+import { isText, NewerOnDiskError, NotNowError, unsaved, type OtherDocument, type Unsaved } from "./documents";
 import { editors, type DiffInput, type EditorEntry, type EditorGroup } from "./editors";
 
 /** Closes editors, asking about unsaved files. Resolves false if cancelled. */
@@ -73,7 +73,8 @@ async function saveOther(document: OtherDocument): Promise<boolean> {
     await document.save();
     return true;
   } catch (err) {
-    const again = (run: () => Promise<void>) => () => run().catch((error: unknown) => notifications.error(t("Failed to save '{0}': {1}", document.name.value, errorMessage(error))));
+    if (err instanceof NotNowError) return false;
+    const again = (run: () => Promise<void>) => () => run().catch((error: unknown) => error instanceof NotNowError || notifications.error(t("Failed to save '{0}': {1}", document.name.value, errorMessage(error))));
     const actions =
       err instanceof NewerOnDiskError
         ? [

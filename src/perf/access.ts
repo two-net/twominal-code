@@ -20,6 +20,7 @@ import { editors } from "../workbench/editor/editors";
 import { openExtensionPage } from "../workbench/extensions/extensionPages";
 import { ACTIVITY_BAR_WIDTH, EDITOR_MIN_WIDTH, layout, SIDEBAR_MIN } from "../workbench/layout/layout";
 import { notifications } from "../workbench/notifications/notifications";
+import { PdfInput } from "../workbench/pdf/pdfInput";
 import { quickInput } from "../workbench/quickinput/quickinput";
 import { addController, controllers, TestController } from "../workbench/testing/tests";
 import { addResult, TestResult } from "../workbench/testing/results";
@@ -151,6 +152,8 @@ const VIEWS: Record<string, View> = {
   "Review of changes": { open: () => openReview(agentHost().threads.peek()[0]!), root: EDITOR },
   Notebook: { open: async () => (await editors.openFile(join(workspaceFolder()!, "notes.ipynb"), { preview: false }), await there(".cell-status, .notebook-cell, [data-cell]").catch(() => undefined), sleep(1000)), root: EDITOR },
   Picture: { open: async () => (await editors.openFile(join(workspaceFolder()!, "picture.svg"), { preview: false }), sleep(500)), root: EDITOR },
+  PDF: { open: () => openPdf(false), root: EDITOR },
+  "Outline of a PDF": { open: () => openPdf(true), root: EDITOR },
   "Text of a view": { open: () => openAsText({ name: "Output", text: "one\ntwo\n" }), root: EDITOR },
   Commands: { open: async () => (void run("workbench.action.showCommands"), there(".quick-input [role=option]")), root: ".quick-input", close: () => run("workbench.action.closeQuickOpen") },
   "Go to a file": { open: async () => (void quickInput.show("big"), there(".quick-input [role=option]")), root: ".quick-input", close: () => run("workbench.action.closeQuickOpen") },
@@ -170,6 +173,14 @@ const VIEWS: Record<string, View> = {
     close: () => run("notifications.clearAll"),
   },
 };
+
+async function openPdf(outline: boolean): Promise<void> {
+  const { input } = await editors.openFile(join(workspaceFolder()!, "form.pdf"), { preview: false });
+  await there(".pdf-view .annotationLayer input");
+  if (input instanceof PdfInput) input.pane.value = { shown: outline, part: "outline", width: 200 };
+  if (outline) await there('.pdf-pane [role="treeitem"]');
+  else await run("twominal.pdf.find");
+}
 
 // ---- Names, roles and contrast ----
 
@@ -392,7 +403,7 @@ function cutOff(root: HTMLElement): Finding[] {
 // ---- Texts that cannot be translated ----
 
 /** What is not the app's own words: code, names that users and other programs give, and Monaco's parts, which have a translation of their own. */
-const OTHERS = ".view-lines, .minimap, .xterm, .monaco-editor, .codicon, kbd, .keys, code, pre, .agent-markdown, script, style, iframe, [data-names]";
+const OTHERS = ".view-lines, .minimap, .xterm, .monaco-editor, .codicon, kbd, .keys, code, pre, .agent-markdown, script, style, iframe, .pdf-pages, [data-names]";
 /** What shows such names, also where a label around it repeats them. */
 const GIVEN = [
   ".explorer-label, .tab-description, .search-file-name, .search-file-dir, .search-preview, .search-hit, .scm-name, .scm-folder, .scm-graph-subject, .scm-graph-author, .scm-graph-badge-name, .debug-bp-name, .debug-bp-dir, .tree-label, .repl-text",

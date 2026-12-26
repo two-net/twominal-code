@@ -18,6 +18,7 @@
   !insertmacro ${DO} "html"
   !insertmacro ${DO} "htm"
   !insertmacro ${DO} "svg"
+  !insertmacro ${DO} "pdf"
   !insertmacro ${DO} "asp"
   !insertmacro ${DO} "aspx"
   !insertmacro ${DO} "bash"

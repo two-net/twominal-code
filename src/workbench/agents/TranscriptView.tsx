@@ -15,7 +15,7 @@ import { asksFor } from "../../agent-host/extensionTools";
 import { t, tParts } from "../../base/l10n";
 import { Codicon } from "../ui/labels";
 import { shown } from "../ui/paths";
-import { fileOfLink, senderText } from "./agentText";
+import { fileOfLink, pagesText, senderText } from "./agentText";
 import { openLink, openPath } from "./agentsService";
 import { DiffPreview, ExactText, Markdown, ToolTitle } from "./parts";
 import { TurnChangesView } from "./review/ThreadChanges";
@@ -389,10 +389,11 @@ function Resource({ part, thread }: { part: ContentPart & { type: "resource" }; 
   const file = fileOfLink(part.uri);
   if (file) {
     const lines = /#L(\d+)-L(\d+)$/.exec(part.uri);
-    const place = lines ? (lines[1] === lines[2] ? `:${lines[1]}` : `:${lines[1]}–${lines[2]}`) : "";
+    const pages = /#page=(\d+)(?:-(\d+))?$/.exec(part.uri);
+    const place = lines ? (lines[1] === lines[2] ? `:${lines[1]}` : `:${lines[1]}–${lines[2]}`) : pages ? `, ${pagesText({ start: Number(pages[1]), end: Number(pages[2] ?? pages[1]) })}` : "";
     return (
       <button class="link-button" title={shown(file.path)} onClick={() => void openLink(part.uri, thread)}>
-        <Codicon name={lines ? "selection" : "file"} />
+        <Codicon name={lines || pages ? "selection" : "file"} />
         <ExactText text={`${thread.shortPath(file.path)}${place}`} />
       </button>
     );

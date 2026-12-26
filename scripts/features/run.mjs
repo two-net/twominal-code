@@ -16,6 +16,7 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSyn
 import { basename, join } from "node:path";
 import { build, cache, clear, command, data, end, fresh, keepTraces, logs, open, ours, picture, sleep, spelled, userFolder } from "../perf/app.mjs";
 import { makeVsix, source } from "../perf/data.mjs";
+import { makePdf } from "../perf/pdf.mjs";
 
 const args = process.argv.slice(2);
 const named = args.filter((arg) => !arg.startsWith("--"));
@@ -74,6 +75,27 @@ exports.activate = ({ subscriptions }) => subscriptions.push(vscode.commands.reg
   more: { "quiet.json": json({ name: "Quiet", type: "light", colors: { "editor.background": "#ffeeee" }, tokenColors: [] }) },
 };
 
+/** A document with an outline and links, as a specification has them. */
+const spec = (count) =>
+  makePdf({
+    pages: Array.from({ length: count }, (_, i) => [`Page ${i + 1}`, "Some text to read.", ...([4, 19, 49].includes(i) ? ["Here is a needle."] : [])]),
+    outline: [{ title: "Chapter 1", page: 1, below: [{ title: "About it", page: 2 }] }, { title: "Chapter 2", page: 21 }, { title: "Chapter 3", page: 41 }],
+    links: true,
+  });
+async function pdfs() {
+  write("spec.pdf", spec(60));
+  write("exotic.pdf", makePdf({ exotic: true }));
+  for (const name of ["form.pdf", "copy.pdf"]) write(name, makePdf({ form: true }));
+  const text = await look("pdf");
+  // As another program reads it.
+  const { getDocument } = await import("pdfjs-dist/legacy/build/pdf.mjs");
+  const reading = getDocument({ data: new Uint8Array(readFileSync(join(project, "form.pdf"))), verbosity: 0 });
+  const found = Object.fromEntries((await (await (await reading.promise).getPage(1)).getAnnotations()).map(({ fieldName, fieldValue }) => [fieldName, fieldValue]));
+  await reading.destroy();
+  for (const [name, value] of Object.entries({ name: "Ann Example", twice: "both", agree: "Yes", colour: "Blue" })) check(found[name] === value, `The saved form has something else in "${name}"`, found[name]);
+  return text;
+}
+
 /** A folder that is opened while the app runs. */
 const OTHER = "features-other";
 
@@ -92,6 +114,9 @@ const OTHERS = {
   keys() {
     const key = process.platform === "darwin" ? "shift+cmd+p" : "ctrl+shift+p";
     writeFileSync(join(userFolder, "keybindings.json"), json([{ key, command: "workbench.action.toggleSidebarVisibility" }]));
+  },
+  pdf() {
+    write("spec.pdf", spec(61));
   },
   folder() {
     const other = join(cache, OTHER);
@@ -185,6 +210,7 @@ const SCENARIOS = {
   looks: { run: simple("looks") },
   fonts: { run: simple("fonts") },
   motion: { run: simple("motion") },
+  pdf: { run: pdfs },
   again: { run: again, settings: { "window.restoreWindows": "all" } },
 };
 const unknown = named.filter((name) => !SCENARIOS[name]);

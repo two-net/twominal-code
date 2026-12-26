@@ -86,6 +86,7 @@ const ENGLISH: Record<string, Record<string, readonly RegExp[]>> = {
     "agent-host/sideRecord.ts": [],
     "splash.ts": [/\{1\} ms/],
     "workbench/jsonSchemas.ts": [/^it does not exist$/],
+    "workbench/pdf/pdfData.ts": [],
     "workbench/vim/clipboard.ts": [],
     "workbench/vim/controller.ts": [/^a (command|step) failed$/],
   },
@@ -93,6 +94,7 @@ const ENGLISH: Record<string, Record<string, readonly RegExp[]>> = {
     "editor-core/fonts.ts": [],
     "editor-core/settings.ts": [],
     "editor-core/textmate.ts": [],
+    "workbench/pdf/pdfEngine.ts": [/^No password$/],
   },
   "It is a name, part of an id, or code": {
     "editor-core/fontFeatures.ts": [],

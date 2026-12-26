@@ -1,0 +1,675 @@
+/* PDFs (SRS WB-17). What the app draws comes first, and then what PDF.js
+   needs for its pages. Its own style sheet is not used: that one has rules
+   for names such as ".dialog" and ".sidebar", in the whole window. */
+
+.pdf-view {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden auto;
+}
+
+.pdf-message {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 100%;
+  padding: 24px;
+  text-align: center;
+  color: var(--wb-fg-muted);
+}
+
+.pdf-message p {
+  margin: 0;
+}
+
+.pdf-message-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.pdf-password,
+.pdf-page-number {
+  box-sizing: border-box;
+  font: inherit;
+  color: var(--wb-fg);
+  background: var(--wb-input-bg);
+  border: 1px solid var(--wb-input-border);
+  border-radius: 3px;
+  outline: none;
+}
+
+.pdf-password {
+  width: 220px;
+  padding: 4px 6px;
+}
+
+.pdf-password:focus,
+.pdf-page-number:focus {
+  border-color: var(--wb-focus);
+}
+
+.pdf-wrong {
+  color: var(--wb-error);
+}
+
+/* ---- Toolbar and notes ---- */
+
+.pdf-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+  height: 32px;
+  padding: 0 8px;
+  overflow: auto hidden;
+  scrollbar-width: none;
+  white-space: nowrap;
+  border-bottom: 1px solid var(--wb-border);
+}
+
+.pdf-toolbar::-webkit-scrollbar {
+  display: none;
+}
+
+.pdf-toolbar > * {
+  flex: none;
+}
+
+.pdf-toolbar-line {
+  width: 1px;
+  height: 16px;
+  margin: 0 4px;
+  background: var(--wb-border);
+}
+
+.pdf-toolbar > .pdf-toolbar-space {
+  flex: 1 0 8px;
+}
+
+.pdf-page-number {
+  width: 44px;
+  height: 22px;
+  margin: 0 4px;
+  padding: 0 4px;
+  text-align: right;
+}
+
+.pdf-count {
+  padding: 0 4px;
+  color: var(--wb-fg-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.pdf-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  flex: none;
+  padding: 6px 8px 6px 12px;
+  color: var(--wb-fg);
+  background: var(--wb-widget-bg);
+  border-bottom: 1px solid var(--wb-border);
+}
+
+.pdf-note > span:not(.codicon) {
+  flex: 1;
+}
+
+.pdf-note > .codicon {
+  margin-top: 1px;
+}
+
+/* ---- The pane next to the pages ---- */
+
+/* In a low window all of it scrolls, so that the notes leave some of the pages. */
+.pdf-body {
+  position: relative;
+  display: flex;
+  flex: 1 0 160px;
+}
+
+.pdf-pane {
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  max-width: 60%;
+}
+
+.pdf-pane-tabs {
+  display: flex;
+  flex: none;
+  gap: 12px;
+  padding: 0 12px;
+}
+
+.pdf-pane-tab {
+  padding: 6px 0 4px;
+  font: inherit;
+  color: var(--wb-fg-muted);
+  background: none;
+  border: none;
+  border-bottom: 2px solid transparent;
+  cursor: pointer;
+}
+
+.pdf-pane-tab.active {
+  color: var(--wb-fg);
+  border-bottom-color: var(--wb-accent);
+}
+
+.pdf-pane-content {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+
+.pdf-pane-empty {
+  margin: 0;
+  padding: 12px;
+  color: var(--wb-fg-muted);
+}
+
+.pdf-small-pages {
+  position: absolute;
+  inset: 0;
+  overflow: hidden auto;
+  outline: none;
+}
+
+.pdf-small-pages > div {
+  position: relative;
+}
+
+.pdf-small-page {
+  position: absolute;
+  left: 0;
+  right: 0;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding-top: 8px;
+  color: var(--wb-fg-muted);
+  cursor: pointer;
+}
+
+.pdf-small-page:hover {
+  background: var(--wb-list-hover);
+}
+
+.pdf-small-page.active {
+  color: var(--wb-fg);
+  background: var(--wb-list-active);
+}
+
+.pdf-small-pages:focus-visible .pdf-small-page.active {
+  outline: 1px solid var(--wb-focus);
+  outline-offset: -1px;
+}
+
+.pdf-small-picture {
+  display: flex;
+  align-items: center;
+}
+
+.pdf-small-picture canvas {
+  background: white;
+  box-shadow: 0 0 0 1px var(--wb-border);
+}
+
+/* ---- The pages ---- */
+
+.pdf-area {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+
+.pdf-find {
+  flex-wrap: wrap;
+}
+
+.pdf-pages {
+  position: absolute;
+  inset: 0;
+}
+
+/* The old pages are over it until it is drawn. */
+.pdf-pages.pdf-coming {
+  z-index: -1;
+}
+
+.pdf-scroll {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+  outline: none;
+}
+
+.pdf-scroll:focus-visible {
+  outline: 1px solid var(--wb-focus);
+  outline-offset: -1px;
+}
+
+/* From here on it is what PDF.js expects, after its web/pdf_viewer.css
+   (Mozilla Foundation, Apache License 2.0). Pages are paper, in every theme. */
+
+.pdf-view .pdfViewer {
+  --scale-factor: 1;
+  padding-bottom: 8px;
+}
+
+.pdf-view .pdfViewer.copyAll {
+  cursor: wait;
+}
+
+.pdf-view .page {
+  --user-unit: 1;
+  --total-scale-factor: calc(var(--scale-factor) * var(--user-unit));
+  --scale-round-x: 1px;
+  --scale-round-y: 1px;
+  position: relative;
+  direction: ltr;
+  margin: 8px auto 0;
+  overflow: visible;
+  background-color: white;
+  box-shadow: 0 0 0 1px var(--wb-border);
+}
+
+.pdf-view .canvasWrapper {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+.pdf-view .canvasWrapper canvas {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  contain: content;
+}
+
+.pdf-view .canvasWrapper canvas.detailView {
+  image-rendering: pixelated;
+}
+
+.pdf-view [data-main-rotation="90"] {
+  transform: rotate(90deg) translateY(-100%);
+}
+
+.pdf-view [data-main-rotation="180"] {
+  transform: rotate(180deg) translate(-100%, -100%);
+}
+
+.pdf-view [data-main-rotation="270"] {
+  transform: rotate(270deg) translateX(-100%);
+}
+
+/* The text over the picture of a page: nobody sees it, but it can be selected. */
+.pdf-view .textLayer {
+  --min-font-size: 1;
+  --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size));
+  --min-font-size-inv: calc(1 / var(--min-font-size));
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: clip;
+  color-scheme: only light;
+  text-align: initial;
+  line-height: 1;
+  letter-spacing: normal;
+  word-spacing: normal;
+  -webkit-text-size-adjust: none;
+  text-size-adjust: none;
+  forced-color-adjust: none;
+  transform-origin: 0 0;
+}
+
+.pdf-view .textLayer :is(span, br) {
+  position: absolute;
+  color: transparent;
+  white-space: pre;
+  cursor: text;
+  transform-origin: 0% 0%;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.pdf-view .textLayer > :not(.markedContent),
+.pdf-view .textLayer .markedContent span:not(.markedContent) {
+  --font-height: 0;
+  --scale-x: 1;
+  --rotate: 0deg;
+  z-index: 1;
+  font-size: calc(var(--text-scale-factor) * var(--font-height));
+  transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv));
+}
+
+.pdf-view .textLayer .markedContent {
+  display: contents;
+}
+
+.pdf-view .textLayer span[role="img"] {
+  cursor: default;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.pdf-view .textLayer ::selection {
+  color: transparent;
+  background: rgb(0 90 255 / 0.3);
+}
+
+.pdf-view .textLayer br::selection {
+  background: transparent;
+}
+
+.pdf-view .textLayer .endOfContent {
+  position: absolute;
+  inset: 100% 0 0;
+  z-index: 0;
+  display: block;
+  cursor: default;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.pdf-view .textLayer.selecting .endOfContent {
+  top: 0;
+}
+
+.pdf-view .textLayer .highlight {
+  margin: -1px;
+  padding: 1px;
+  background-color: rgb(255 200 0 / 0.4);
+  border-radius: 3px;
+}
+
+.pdf-view .textLayer .highlight.appended {
+  position: initial;
+}
+
+.pdf-view .textLayer .highlight.begin {
+  border-radius: 3px 0 0 3px;
+}
+
+.pdf-view .textLayer .highlight.middle {
+  border-radius: 0;
+}
+
+.pdf-view .textLayer .highlight.end {
+  border-radius: 0 3px 3px 0;
+}
+
+/* The one that is shown now also has a line around it. */
+.pdf-view .textLayer .highlight.selected {
+  background-color: rgb(255 120 0 / 0.5);
+  outline: 1px solid rgb(150 60 0);
+  scroll-margin-top: 50px;
+}
+
+/* Links, notes and fields. */
+.pdf-view .annotationLayer {
+  --field: linear-gradient(rgb(0 54 255 / 0.13), rgb(0 54 255 / 0.13));
+  position: absolute;
+  top: 0;
+  left: 0;
+  color-scheme: only light;
+  pointer-events: none;
+  transform-origin: 0 0;
+}
+
+.pdf-view .annotationLayer[data-main-rotation="90"] .norotate {
+  transform: rotate(270deg);
+}
+
+.pdf-view .annotationLayer[data-main-rotation="180"] .norotate {
+  transform: rotate(180deg);
+}
+
+.pdf-view .annotationLayer[data-main-rotation="270"] .norotate {
+  transform: rotate(90deg);
+}
+
+.pdf-view .annotationLayer section {
+  position: absolute;
+  box-sizing: border-box;
+  text-align: initial;
+  pointer-events: auto;
+  transform-origin: 0 0;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.pdf-view .textLayer.selecting ~ .annotationLayer section {
+  pointer-events: none;
+}
+
+.pdf-view .annotationLayer .annotationContent {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.pdf-view .annotationLayer .annotationContent.freetext {
+  inset: 0;
+  overflow: visible;
+  font: 10px sans-serif;
+  line-height: 1.35;
+  white-space: nowrap;
+}
+
+.pdf-view .annotationLayer section:has(div.annotationContent) canvas.annotationContent {
+  display: none;
+}
+
+.pdf-view .annotationLayer .overlaidText {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: inline-block;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+}
+
+.pdf-view .annotationLayer .hasOwnCanvas :is(input, textarea) {
+  display: none;
+}
+
+.pdf-view .annotationLayer :is(.linkAnnotation, .pushButton) > a {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  font-size: 1em;
+}
+
+.pdf-view .annotationLayer :is(.linkAnnotation, .pushButton) > a:hover {
+  background-color: rgb(255 255 0 / 0.2);
+}
+
+.pdf-view .annotationLayer :is(.linkAnnotation, .pushButton) > a:focus-visible {
+  outline: 2px solid rgb(0 90 200);
+}
+
+.pdf-view .annotationLayer .textAnnotation img {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+}
+
+.pdf-view .annotationLayer .textWidgetAnnotation :is(input, textarea),
+.pdf-view .annotationLayer .choiceWidgetAnnotation select,
+.pdf-view .annotationLayer :is(.checkBox, .radioButton) input {
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  font: calc(9px * var(--total-scale-factor)) sans-serif;
+  vertical-align: top;
+  /* A picture, as PDF.js gives each field a colour of its own, or none. */
+  background-image: var(--field);
+  border: 2px solid transparent;
+  border-radius: 2px;
+}
+
+.pdf-view .annotationLayer .textWidgetAnnotation textarea {
+  resize: none;
+}
+
+.pdf-view .annotationLayer .choiceWidgetAnnotation select option {
+  padding: 0;
+}
+
+.pdf-view .annotationLayer :is(input, textarea, select):required {
+  outline: 1.5px solid red;
+}
+
+.pdf-view .annotationLayer :is(input, textarea, select):disabled {
+  background-image: none;
+  cursor: not-allowed;
+}
+
+.pdf-view .annotationLayer :is(input, textarea, select):enabled:hover {
+  border-color: black;
+}
+
+.pdf-view .annotationLayer :is(input, textarea, select):focus {
+  background-image: none;
+  border-color: rgb(0 90 200);
+  outline: 1px solid white;
+}
+
+.pdf-view .annotationLayer :is(.checkBox, .radioButton) input {
+  appearance: none;
+  -webkit-appearance: none;
+}
+
+.pdf-view .annotationLayer .radioButton input {
+  border-radius: 50%;
+}
+
+/* How the PDF draws a tick, over which the field itself is. */
+.pdf-view .annotationLayer [data-canvas-name="checked"]:has(~ input:not(:checked)),
+.pdf-view .annotationLayer [data-canvas-name="unchecked"]:has(~ input:checked) {
+  display: none;
+}
+
+/* One character in each box. */
+.pdf-view .annotationLayer .textWidgetAnnotation input.comb {
+  --comb-width: 0px;
+  --comb-letter-spacing: calc(var(--comb-width) - 1ch);
+  padding: 0;
+  overflow-x: hidden;
+  font-family: monospace;
+  letter-spacing: var(--comb-letter-spacing);
+  text-indent: calc(var(--comb-offset, 0) * var(--comb-width) + var(--comb-letter-spacing) / 2);
+}
+
+.pdf-view .annotationLayer .fileAttachmentAnnotation {
+  pointer-events: none;
+}
+
+.pdf-view .annotationLayer .popupAnnotation {
+  position: absolute;
+  width: max-content;
+  max-width: 45%;
+  height: auto;
+  font-size: calc(9px * var(--total-scale-factor));
+  pointer-events: none;
+}
+
+.pdf-view .annotationLayer .popup {
+  padding: calc(6px * var(--total-scale-factor));
+  color: black;
+  font: message-box;
+  white-space: normal;
+  overflow-wrap: break-word;
+  background-color: rgb(255 255 153);
+  border-radius: calc(2px * var(--total-scale-factor));
+  outline: 1.5px solid rgb(180 160 40);
+  box-shadow: 0 2px 5px rgb(0 0 0 / 0.4);
+  cursor: pointer;
+  pointer-events: auto;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.pdf-view .annotationLayer .popup * {
+  font-size: calc(9px * var(--total-scale-factor));
+}
+
+.pdf-view .annotationLayer .popup > .header,
+.pdf-view .annotationLayer .popup > .header .popupDate {
+  display: inline-block;
+}
+
+.pdf-view .annotationLayer .popup > .header > .title {
+  display: inline;
+  font-weight: bold;
+}
+
+.pdf-view .annotationLayer .popup > .header .popupDate {
+  margin-left: calc(5px * var(--total-scale-factor));
+}
+
+.pdf-view .annotationLayer .popupContent {
+  margin-top: calc(2px * var(--total-scale-factor));
+  padding-top: calc(2px * var(--total-scale-factor));
+  border-top: 1px solid rgb(51 51 51);
+}
+
+.pdf-view .annotationLayer .richText > * {
+  white-space: pre-wrap;
+}
+
+.pdf-view .annotationLayer .popupTriggerArea {
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+}
+
+.pdf-view .annotationLayer section svg {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.pdf-view .annotationLayer .annotationTextContent {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.pdf-view .annotationLayer svg.quadrilateralsContainer {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: -1;
+  width: 0;
+  height: 0;
+  contain: strict;
+}
+
+.pdf-view .structTree {
+  contain: strict;
+}

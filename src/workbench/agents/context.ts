@@ -21,6 +21,7 @@ import { activeTerminal } from "../terminal/terminalService";
 import type { ItemIcon } from "../ui/FileIcon";
 import { TYPES } from "../ui/pictures";
 import { relativeLabel, workspaceFolders } from "../workspace";
+import { pagesText } from "./agentText";
 import { picture } from "./pictures";
 
 /** 1-based and inclusive. */
@@ -33,6 +34,8 @@ export type Attachment =
   | { kind: "file" | "folder"; path: string }
   /** Part of a file, as it was. `name` is a symbol's. */
   | { kind: "part"; path: string; lines: Lines; text: string; name?: string }
+  /** What is selected on pages of a PDF. */
+  | { kind: "pages"; path: string; pages: Lines; text: string }
   /** What a terminal showed, a file that has no path here, or what another agent handed over. */
   | { kind: "text"; from: "terminal" | "file" | "handoff"; name: string; text: string }
   | { kind: "image"; name: string; mimeType: string; data: string };
@@ -73,6 +76,8 @@ export function keyOf(item: Attachment): string {
       return item.path;
     case "part":
       return `${item.path}#${item.lines.start}-${item.lines.end}:${item.text}`;
+    case "pages":
+      return `${item.path}#page=${item.pages.start}-${item.pages.end}:${item.text}`;
     default:
       return `${item.kind}:${item.name}:${item.kind === "image" ? item.data : item.text}`;
   }
@@ -87,6 +92,8 @@ export function labelOf(item: Attachment): string {
       return basename(item.path);
     case "part":
       return `${item.name ?? basename(item.path)}:${linesText(item.lines)}`;
+    case "pages":
+      return `${basename(item.path)}, ${pagesText(item.pages)}`;
     default:
       return item.name;
   }
@@ -99,6 +106,8 @@ export function iconOf(item: Attachment): ItemIcon {
       return { path: item.path, kind: item.kind };
     case "part":
       return item.name ? "symbol-method" : "selection";
+    case "pages":
+      return "selection";
     case "text":
       return { terminal: "terminal", file: "file", handoff: "note" }[item.from];
     case "image":
@@ -123,6 +132,10 @@ export function partOf(item: Attachment, place = "path" in item ? item.path : ""
       return { type: "link", uri: `${uriOf(place)}/`, name: `${basename(item.path)}/` };
     case "part":
       return { type: "resource", uri: `${uriOf(place)}#L${item.lines.start}-L${item.lines.end}`, text: item.text };
+    case "pages": {
+      const { start, end } = item.pages;
+      return { type: "resource", uri: `${uriOf(place)}#page=${start === end ? start : `${start}-${end}`}`, text: item.text };
+    }
     case "text":
       return { type: "resource", uri: `${item.from === "terminal" ? "terminal" : "attachment"}:///${encodeURIComponent(item.name)}`, text: item.text };
     case "image":
@@ -138,6 +151,11 @@ export function selectionAttachment(): Attachment | undefined {
   const model = editor?.getModel();
   const selection = editor?.getSelection();
   const input = editors.activeInput;
+  if (input?.kind === "custom" && input.selection) {
+    const [selected, path] = [input.selection(), inputPath(input)];
+    if (!selected?.text.trim()) return undefined;
+    return path === undefined ? { kind: "text", from: "file", name: inputName(input), text: selected.text } : { kind: "pages", path, ...selected };
+  }
   if (!model || !input || !selection || selection.isEmpty()) return undefined;
   const text = model.getValueInRange(selection, monaco.editor.EndOfLinePreference.LF);
   const path = inputPath(input);

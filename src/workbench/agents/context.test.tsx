@@ -38,8 +38,9 @@ vi.mock("./parts", () => ({ MODE_ICONS: { ask: "shield" }, usageText: () => "" }
 
 import type { AgentSession } from "../../agent-host/session";
 import { notifications } from "../notifications/notifications";
+import { openPath } from "./agentsService";
 import { Composer } from "./Composer";
-import { attach, attachmentsOf, droppedAttachments, findMentions, partOf, pathAttachments, selectionAttachment, terminalAttachment } from "./context";
+import { attach, attachmentsOf, droppedAttachments, findMentions, labelOf, partOf, pathAttachments, selectionAttachment, terminalAttachment } from "./context";
 
 const text = "one\ntwo\nthree\nfour\n";
 const model = { getValueInRange: (r: Range) => text.split("\n").slice(r.startLineNumber - 1, r.endLineNumber).join("\n"), getValue: () => text, getLineMaxColumn: () => 99 };
@@ -73,6 +74,18 @@ describe("what can be added (AP-3)", () => {
     expect(partOf(selectionAttachment()!)).toMatchObject({ type: "resource", uri: "file:///work/a.ts#L2-L3" });
     world.input = { name: "Untitled-1" };
     expect(selectionAttachment()).toMatchObject({ kind: "text", name: "Untitled-1" });
+  });
+
+  it("is what is selected on the pages of a PDF (WB-17)", () => {
+    const selected = { text: "a passage", pages: { start: 3, end: 3 } };
+    world.input = { kind: "custom", path: "/work/a spec.pdf", name: "a spec.pdf", selection: () => selected };
+    expect(labelOf(selectionAttachment()!)).toBe("a spec.pdf, p. 3");
+    expect(partOf(selectionAttachment()!)).toEqual({ type: "resource", uri: "file:///work/a%20spec.pdf#page=3", text: "a passage" });
+    selected.pages.end = 4;
+    expect(labelOf(selectionAttachment()!)).toBe("a spec.pdf, pp. 3–4");
+    expect(partOf(selectionAttachment()!)).toMatchObject({ uri: "file:///work/a%20spec.pdf#page=3-4" });
+    selected.text = " ";
+    expect(selectionAttachment()).toBeUndefined();
   });
 
   it("is what a terminal shows last, or what is selected in it", () => {
@@ -154,6 +167,15 @@ describe("the box to write in", () => {
     await settled();
     expect(submit).toHaveBeenCalledWith([{ type: "text", text: "look at @main.ts  please" }, { type: "link", uri: "file:///tree/src/main.ts", name: "main.ts" }], { queue: false });
     expect(chips()).toEqual([]);
+  });
+
+  it("opens a PDF at the page of what was added (WB-17)", () => {
+    const thread = { id: "pages", agentName: "Scripted", steers: signal(false), status: signal("idle"), mode: signal("ask"), commands: signal([]), choices: signal([]), usage: signal({}), decidesItself: signal(false) } as unknown as AgentSession;
+    attach(thread, [{ kind: "pages", path: "/work/spec.pdf", pages: { start: 3, end: 4 }, text: "a passage" }]);
+    act(() => render(<Composer thread={thread} />, root));
+    expect(chips()).toEqual(["spec.pdf, pp. 3–4"]);
+    act(() => root.querySelector<HTMLElement>("button.agent-chip-name")!.click());
+    expect(openPath).toHaveBeenCalledWith("/work/spec.pdf", undefined, 3);
   });
 
   it("keeps all of it if the agent cannot take it, and removes with Backspace", async () => {

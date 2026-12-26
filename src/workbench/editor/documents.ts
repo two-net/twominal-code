@@ -35,6 +35,9 @@ export class NewerOnDiskError extends Error {
   }
 }
 
+/** Saving stops here without anything to tell: the user was asked and does not want it, or would have to be asked. */
+export class NotNowError extends Error {}
+
 /** A document that is no text. */
 export interface OtherDocument {
   /** Its name among all of them, also after a restart. */
@@ -121,7 +124,7 @@ class OtherDocuments {
     try {
       await document.save({ reason });
     } catch (error) {
-      if (this.failed.has(document)) return;
+      if (error instanceof NotNowError || this.failed.has(document)) return;
       this.failed.add(document);
       notifications.error(t("Failed to save '{0}': {1}", document.name.peek(), errorMessage(error)));
     }

@@ -19,7 +19,7 @@ import { registerSettings } from "../config/schema";
 import { settingValue } from "../config/settingValue";
 import { createContextKey } from "../context";
 import { confirmSave } from "../editor/editorActions";
-import { editors, inputDocument, inputResource, isDirty, isImagePath, OWN_EDITOR, typeOf, type EditorGroup } from "../editor/editors";
+import { editors, inputDocument, inputResource, isDirty, isImagePath, OWN_EDITOR, ownEditorFor, typeOf, type EditorGroup } from "../editor/editors";
 import { notebookTypes, type NotebookType } from "../notebook/notebooks";
 import { notifications } from "../notifications/notifications";
 import { quickInput, type QuickPickItem } from "../quickinput/quickinput";
@@ -107,7 +107,7 @@ function choices(uri: monaco.Uri, current?: string): EditorItem[] {
   const note = (type: string) => (type === current ? (type === usual ? t("Active and Default") : t("Active")) : type === usual ? t("Default") : "");
   const associated = associatedType(uri);
   const known = new Map([...editorsFor(uri), ...(associated ? [contributedEditor(associated)] : [])].flatMap((editor) => (editor ? [[editor.type, editor.name]] : [])));
-  return [...known, [OWN_EDITOR, isImagePath(uri.path) ? t("Image Preview") : t("Text Editor")]].map(([type, label]) => ({ label: label!, type, description: note(type!) || undefined }));
+  return [...known, [OWN_EDITOR, ownEditorFor(uri.path)?.name ?? (isImagePath(uri.path) ? t("Image Preview") : t("Text Editor"))]].map(([type, label]) => ({ label: label!, type, description: note(type!) || undefined }));
 }
 
 /** Asks for the editor that such files open in from now on. */

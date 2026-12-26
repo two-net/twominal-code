@@ -20,6 +20,13 @@
         ],
         "name": "Text",
         "mimeType": "text/plain"
+      },
+      {
+        "ext": [
+          "pdf"
+        ],
+        "name": "PDF Document",
+        "mimeType": "application/pdf"
       }
     ],
     "linux": {

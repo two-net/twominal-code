@@ -2,7 +2,6 @@
 // it, its README and its changelog (SRS EXT-2, EXT-4, SEC-5).
 
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
-import { message } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { renderMarkdown } from "monaco-editor/base/browser/markdownRenderer";
 import { t } from "../../base/l10n";
@@ -14,6 +13,7 @@ import { extensionKey } from "../../extension-host/manifest/manifest";
 import { errorMessage, extensionsAsset, extensionsDetails, extensionsVersions, listDir, readTextFile, type RegistryExtensionDetails } from "../../platform/ipc";
 import { notifications } from "../notifications/notifications";
 import { product } from "../product";
+import { openForeignLink } from "../ui/externalLink";
 import { Codicon } from "../ui/labels";
 import { moveBetweenTabs, tabContentProps, tabProps } from "../ui/tabStrip";
 import { ExtensionActions } from "./ExtensionsView";
@@ -25,20 +25,13 @@ import { shortCount } from "./searchQuery";
 type Tab = "readme" | "changelog";
 const NAMES: Record<Tab, RegExp> = { readme: /^readme(\.md|\.txt|\.markdown)?$/i, changelog: /^changelog(\.md|\.txt|\.markdown)?$/i };
 
-async function openLink(href: string): Promise<void> {
-  if (!/^(https?|mailto):/i.test(href)) return;
-  // The text of a link can say something else than where it goes.
-  const answer = await message(t("Open this link?\n\n{0}", href), { title: product.name, kind: "info", buttons: { ok: t("Open"), cancel: t("Cancel") } });
-  if (answer === t("Open") || answer === "Ok") await openUrl(href).catch((error) => notifications.error(errorMessage(error)));
-}
-
 /** What an author wrote, sanitized: no scripts, and the page itself loads nothing. Pictures come through the app. */
 function Text({ text }: { text: string }) {
   const ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const { dispose } = renderMarkdown(
       { value: text, supportHtml: true },
-      { actionHandler: (href) => void openLink(href), markedExtensions: [{ hooks: { postprocess: setPicturesAside } }], sanitizerConfig: { remoteImageIsAllowed: () => false } },
+      { actionHandler: (href) => void openForeignLink(href), markedExtensions: [{ hooks: { postprocess: setPicturesAside } }], sanitizerConfig: { remoteImageIsAllowed: () => false } },
       ref.current!,
     );
     const drop = loadPictures(ref.current!);

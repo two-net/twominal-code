@@ -106,6 +106,14 @@ async function scrolling(thread: string): Promise<Record<string, Frames>> {
   terminal.sendData("\x03");
   await run("workbench.action.togglePanel");
 
+  await editors.openFile(join(workspaceFolder()!, "document.pdf"), { preview: false });
+  await until(() => document.querySelector(".pdf-view .page .endOfContent"), "the PDF is drawn");
+  await sleep(1000);
+  const paper = document.querySelector(".pdf-scroll")!;
+  if (paper.scrollHeight < 200_000) throw new Error("The PDF has too few pages.");
+  result.pdf = await during(6000, (elapsed) => (paper.scrollTop += 90 * thereAndBack(elapsed, 3000)));
+  await run("workbench.action.closeActiveEditor");
+
   const long = agentHost().thread(thread)!;
   await long.load();
   showThread(long);

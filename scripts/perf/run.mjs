@@ -21,6 +21,7 @@ import { join } from "node:path";
 import { keep, tried, writePage } from "../acceptance/status.mjs";
 import { build, cache, clear, data, end, fresh as freshApp, isOurs, isWebKit, logs, open, ours, processes, root, sleep, storageId } from "./app.mjs";
 import { makeExtensions, makeProject, transcript } from "./data.mjs";
+import { makePdf } from "./pdf.mjs";
 import { thisComputer } from "./computer.mjs";
 import { report } from "./report.mjs";
 
@@ -150,7 +151,12 @@ const RUN = {
   start: () => starts(false),
   "start-extensions": () => starts(true),
   typing: async () => (await fresh(), (await launch("typing")).result),
-  scrolling: async () => (await fresh({ thread: true }), (await launch("scrolling")).result),
+  scrolling: async () => {
+    await fresh({ thread: true });
+    const line = "A line of a long document, as a specification or a book has them on each of its pages.";
+    writeFileSync(join(project, "document.pdf"), makePdf({ pages: Array.from({ length: 500 }, (_, i) => [`Page ${i + 1}`, ...Array.from({ length: 38 }, () => line)]) }));
+    return (await launch("scrolling")).result;
+  },
   animations: async () => (await fresh(), (await launch("animations")).result),
   lanes: async () => (await fresh({ thread: true }), (await launch("lanes")).result),
   large: async () => (await fresh(), (await launch("large")).result),

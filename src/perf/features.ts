@@ -13,17 +13,19 @@ import { monaco } from "../editor-core/monaco";
 import { textFiles } from "../editor-core/textFiles";
 import { appQuit, readTextFile, stat } from "../platform/ipc";
 import { agentHost, openThreads, showThread } from "../workbench/agents/agentsService";
+import { labelOf, selectionAttachment } from "../workbench/agents/context";
 import { openHarness } from "../workbench/agents/harness/harnessService";
 import { executeCommand, titledCommands } from "../workbench/commands";
 import { configuration } from "../workbench/config/configuration";
 import { launchChoices, refreshLaunchChoices } from "../workbench/debug/debugService";
-import { editors, inputPath } from "../workbench/editor/editors";
+import { editors, inputPath, isDirty } from "../workbench/editor/editors";
 import { explorer } from "../workbench/explorer/explorer";
 import { installFromVsix } from "../workbench/extensions/extensionsService";
 import { recommendations } from "../workbench/extensions/recommendations";
 import { deleteFiles } from "../workbench/files/fileOperations";
 import { sendKey } from "../workbench/keybindings/dispatcher";
 import { notifications } from "../workbench/notifications/notifications";
+import { PdfInput } from "../workbench/pdf/pdfInput";
 import { product } from "../workbench/product";
 import { currentSlot, SLOT_SETTINGS } from "../workbench/themes/themeService";
 import { currentQuickInput } from "../workbench/quickinput/quickinput";
@@ -720,6 +722,122 @@ function now() {
   };
 }
 
+// ---- PDFs (WB-17) ----
+
+/** How many pixels of what is drawn in an element are as wanted. */
+function pixels(canvas: HTMLCanvasElement, wanted: (red: number, green: number, blue: number) => boolean): number {
+  const { data } = canvas.getContext("2d")!.getImageData(0, 0, canvas.width, canvas.height);
+  let count = 0;
+  for (let i = 0; i < data.length; i += 4) if (data[i + 3]! > 128 && wanted(data[i]!, data[i + 1]!, data[i + 2]!)) count++;
+  return count;
+}
+
+async function pdf({ task }: Doing) {
+  const show = async (name: string, options: Parameters<typeof editors.openFile>[1] = {}) => {
+    const { input } = await editors.openFile(file(name), { preview: false, ...options });
+    check(input instanceof PdfInput, `${name} does not open in the PDF viewer`, input.kind);
+    await until(() => input.pages.peek(), `the pages of ${name} are there`);
+    await until(() => one(".page .textLayer .endOfContent", input.element!), `the first page of ${name} is drawn`).catch(async (error: Error) => {
+      // A window that nobody can see draws nothing.
+      const frame = await Promise.race([painted().then(() => "frames"), sleep(1000).then(() => "no frames")]);
+      const page = input.element!.querySelector(".page");
+      throw new Error(`${error.message} ${JSON.stringify([frame, document.visibilityState, document.hasFocus(), page?.className, page?.innerHTML.slice(0, 400)])}`);
+    });
+    return input;
+  };
+  const view = (input: PdfInput) => input.element!;
+  const word = (input: PdfInput, text: string) => all(".textLayer span", view(input)).find((span) => span.textContent!.includes(text));
+
+  // A font that is not in the file, its characters by a table, and a picture that a program in WebAssembly decodes.
+  const exotic = await show("exotic.pdf");
+  const paper = one(".canvasWrapper canvas", view(exotic)) as HTMLCanvasElement;
+  const red = pixels(paper, (r, g, b) => r > 150 && g < 80 && b < 80) / (paper.width * paper.height);
+  check(Math.abs(red - (100 * 100) / (612 * 792)) < 0.001, "The picture in JPEG 2000 is not drawn", red);
+  check(word(exotic, "你好"), "The Chinese text is not there");
+  await run("workbench.action.closeActiveEditor");
+
+  const spec = await show("spec.pdf");
+  same(spec.pages.peek()!.count, 60, "Not all pages are there");
+  // The outline, and all pages in small.
+  await run("twominal.pdf.showOutline");
+  const chapter = () => all('.pdf-pane [role="treeitem"]', view(spec)).find((row) => row.textContent!.includes("Chapter 3"));
+  await until(chapter, "the outline is there");
+  (chapter()!.firstElementChild ?? chapter()!).dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  await until(() => spec.pages.peek()!.page.peek() === 41, "the outline leads to page 41");
+  await run("twominal.pdf.showPages");
+  await until(() => all(".pdf-small-picture canvas", view(spec)).length >= 3, "the pages are there in small");
+  same(one(".pdf-small-page.active", view(spec))?.textContent, "41", "Another page is marked");
+  await run("twominal.pdf.togglePane");
+  // Finding, over pages that were not drawn yet.
+  await run("actions.find");
+  await there(".pdf-find input");
+  await answer(one(".pdf-find input") as HTMLInputElement, "needle", false);
+  const results = () => one(".pdf-find .terminal-find-results", view(spec))?.textContent;
+  // From the page on that the user is on, and then from the start.
+  await until(() => results() === "3 of 3" && spec.pages.peek()!.page.peek() === 50, "the one on page 50 is found");
+  await run("twominal.pdf.findNext");
+  const found = 5;
+  await until(() => results() === "1 of 3" && spec.pages.peek()!.page.peek() === found && one(".textLayer .highlight.selected", view(spec)), "the one on page 5 is shown");
+  await run("twominal.pdf.hideFind");
+  // Selecting for an agent.
+  const span = word(spec, "needle")!;
+  document.getSelection()!.selectAllChildren(span);
+  await until(() => spec.selection(), "something is selected");
+  same(labelOf(selectionAttachment()!), `spec.pdf, p. ${found}`, "An agent would get something else");
+  // Zooming.
+  const { width } = one(".page", view(spec))!.getBoundingClientRect();
+  spec.focus();
+  await run("twominal.pdf.zoomIn");
+  await until(() => one(".page", view(spec))!.getBoundingClientRect().width > width, "the pages are larger");
+  await run("twominal.pdf.fitWidth");
+
+  // Another program writes the file: it is read again, and the user stays where they are.
+  await until(() => spec.pages.peek()!.page.peek() === found, "the page is the same");
+  await ask(task, "pdf");
+  await until(() => spec.pages.peek()?.count === 61, "the new pages are there");
+  await until(() => spec.pages.peek()!.page.peek() === found, "it is on the page that it was on");
+
+  // Two copies of a form next to each other: their fields have the same ids.
+  await run("workbench.action.closeAllEditors");
+  const form = await show("form.pdf");
+  await run("workbench.action.splitEditorRight");
+  const copy = await show("copy.pdf");
+  const fields = (input: PdfInput) => all("[data-element-id]", view(input)) as (HTMLInputElement | HTMLSelectElement)[];
+  const values = (input: PdfInput) => fields(input).map((field) => ("checked" in field && ["checkbox", "radio"].includes(field.type) ? field.checked : field.value));
+  await until(() => fields(form).length === 9 && fields(copy).length === 9, "both forms have their fields");
+  const before = values(copy);
+  const named = (input: PdfInput, name: string) => fields(input).filter((field) => field.name === name);
+  const type = (field: Element, text: string) => {
+    (field as HTMLInputElement).focus();
+    (field as HTMLInputElement).value = text;
+    field.dispatchEvent(new InputEvent("input", { bubbles: true }));
+  };
+  type(named(form, "name")[0]!, "Ann Example");
+  type(named(form, "twice")[0]!, "both");
+  same(named(form, "twice").map(({ value }) => value), ["both", "both"], "A field in two places has two values");
+  named(form, "agree")[0]!.click();
+  named(form, "colour")[1]!.click();
+  same(values(copy), before, "Filling in one form has changed the other one");
+  const filled = values(form);
+  editors.setActiveGroup(editors.groups.peek()[0]!);
+  form.focus();
+  await run("undo");
+  await until(() => (named(form, "colour")[0] as HTMLInputElement).checked, "the choice is undone");
+  check(!(named(form, "colour")[1] as HTMLInputElement).checked, "Two choices are ticked");
+  await run("redo");
+  await until(() => (named(form, "colour")[1] as HTMLInputElement).checked, "the choice is there again");
+  same(values(form), filled, "Redo gives something else");
+  same(values(copy), before, "Undo has changed the other form");
+  check(isDirty(form) && !isDirty(copy), "Another file has changes");
+  // The other form, too, by a click into it and one in the first one.
+  named(copy, "agree")[0]!.click();
+  same(values(form), filled, "Filling in the other form has changed the first one");
+  editors.setActiveGroup(editors.groups.peek()[0]!);
+  await run("workbench.action.files.save");
+  await until(() => !isDirty(form), "the form is saved");
+  return `60 pages with an outline, finding, selecting, reading again, and two forms`;
+}
+
 const SCENARIOS: Record<string, (doing: Doing) => unknown> = {
   parts,
   editor,
@@ -731,6 +849,7 @@ const SCENARIOS: Record<string, (doing: Doing) => unknown> = {
   fonts,
   motion,
   leave,
+  pdf,
   back: () => sleep(1500).then(now),
 };
 

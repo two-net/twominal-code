@@ -105,20 +105,24 @@ export function splitCommandLine(line: string): string[] {
   return words;
 }
 
-/** The file a link names, as in `src/a.ts`, `a.ts:12:3`, `a.ts#L12` or `file:///x`. */
-export function fileOfLink(href: string): { path: string; line?: number } | undefined {
+/** The file a link names, as in `src/a.ts`, `a.ts:12:3`, `a.ts#L12`, `a.pdf#page=3` or `file:///x`. */
+export function fileOfLink(href: string): { path: string; line?: number; page?: number } | undefined {
   let path = href.replace(/^file:\/\/(\/(?=[a-z](:|%3a)))?/i, "");
   try {
     path = decodeURIComponent(path);
   } catch {
     // Then it is meant as it is.
   }
-  const place = /(?:#L(\d+)\S*|:(\d+)(?::\d+)?)$/.exec(path);
+  const place = /(?:#L(\d+)\S*|:(\d+)(?::\d+)?|#page=(\d+)(?:-\d+)?)$/.exec(path);
   const file = place ? path.slice(0, place.index) : path;
   // Another kind of address, such as `command:`. "C:" is a drive.
   if (!file || file.startsWith("#") || /^[a-z][a-z0-9+.-]+:/i.test(file)) return undefined;
+  if (place?.[3]) return { path: file, page: Number(place[3]) };
   return place ? { path: file, line: Number(place[1] ?? place[2]) } : { path: file };
 }
+
+/** "p. 3", or "pp. 3–4". */
+export const pagesText = ({ start, end }: { start: number; end: number }): string => (start === end ? t("p. {0}", start) : t("pp. {0}", `${start}–${end}`));
 
 /** Each state has a shape and words of its own, and a movement while something goes on (SRS ANI-3, ACC-2). */
 export const STATUS: Record<SessionStatus, { icon: string; label: string }> = {

@@ -24,6 +24,8 @@ export interface CrashTask {
   scenario: string;
   /** Where the result goes. Next to it are what the page asks for, and how far it is. */
   result: string;
+  /** The computer is slow: no time limit that is meant for a user's. */
+  slow?: boolean;
 }
 type Open = (path: string, line?: number) => Promise<monaco.editor.ICodeEditor>;
 

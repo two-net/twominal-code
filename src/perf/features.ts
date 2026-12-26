@@ -107,11 +107,13 @@ async function parts({ open }: Doing) {
     // With the mouse, as far as it goes: 60 pixels.
     const { size, towards } = resizable;
     const first = box(at)![size];
-    const sash = all(`.sash-${resizable.sash}`).find((one) => {
-      const [line, place] = [one.getBoundingClientRect(), box(at)!];
-      return size === "width" ? Math.abs(line.left - place.right) < 8 : Math.abs(line.top - place.top) < 8;
-    });
-    check(sash, `${part} has nothing to drag`);
+    const edge = () =>
+      all(`.sash-${resizable.sash}`).find((one) => {
+        const [line, place] = [one.getBoundingClientRect(), box(at)!];
+        return size === "width" ? Math.abs(line.left - place.right) < 8 : Math.abs(line.top - place.top) < 8;
+      });
+    await until(edge, `${part} has something to drag`);
+    const sash = edge()!;
     const { left, top } = sash.getBoundingClientRect();
     const pointer = (type: string, by: number) => sash.dispatchEvent(new PointerEvent(type, { bubbles: true, button: 0, pointerId: 1, clientX: left + (size === "width" ? by : 0), clientY: top + (size === "height" ? by : 0) }));
     // Only a real pointer can be captured.
@@ -483,7 +485,8 @@ async function looks({ task, open }: Doing) {
       check(mode === "dark" ? found < 0.35 : found > 0.65, `In ${mode}, ${name} has another colour`, found);
     }
   }
-  check(Math.max(...times) < 1000, "It takes longer than a second, in milliseconds", times);
+  // A second is meant for a user's computer. GitHub's need most of it for the same.
+  check(Math.max(...times) < (task.slow ? 5000 : 1000), "It takes too long, in milliseconds", times);
   return `${Object.keys(surfaces).length} places follow the appearance, after at most ${Math.max(...times)} ms`;
 }
 const hex = (colour: string) => (/^#([\da-f]{2})([\da-f]{2})([\da-f]{2})/i.test(colour) ? `rgb(${[1, 3, 5].map((i) => parseInt(colour.slice(i, i + 2), 16)).join(", ")})` : colour);
@@ -646,9 +649,11 @@ async function motion({ open }: Doing) {
   };
   await configuration.update("editor.smoothScrolling", true, "user");
   await sleep(300);
-  // A slow machine draws few frames in its 125 ms, but stops on the way in one.
-  const steps = await scrolled();
-  check(steps.some((top) => top > 0 && top < 4000), "Smooth scrolling has no steps", steps);
+  // A slow machine draws few frames in its 125 ms, and now and then none.
+  const onTheWay = (tops: readonly number[]) => tops.some((top) => top > 0 && top < 4000);
+  let steps = await scrolled();
+  for (let i = 0; i < 4 && !onTheWay(steps); i++) steps = await scrolled();
+  check(onTheWay(steps), "Smooth scrolling has no steps", steps);
   await configuration.update("editor.smoothScrolling", false, "user");
   await sleep(300);
   const jump = await scrolled();

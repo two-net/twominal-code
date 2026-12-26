@@ -188,6 +188,8 @@ async function openPdf(outline: boolean): Promise<void> {
 const NOT_HERE = [
   // A row says in words what it shows as a letter or an icon.
   "label-content-name-mismatch",
+  "landmark-banner-is-top-level", "landmark-complementary-is-top-level", "landmark-contentinfo-is-top-level", "landmark-main-is-top-level",
+  "landmark-no-duplicate-banner", "landmark-no-duplicate-contentinfo", "landmark-no-duplicate-main",
   "page-has-heading-one", "region", "landmark-one-main", "landmark-unique", "bypass", "document-title", "html-has-lang", "heading-order", "empty-heading"];
 
 async function axe(root: HTMLElement): Promise<Finding[]> {

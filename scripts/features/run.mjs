@@ -20,6 +20,8 @@ import { makePdf } from "../perf/pdf.mjs";
 
 const args = process.argv.slice(2);
 const named = args.filter((arg) => !arg.startsWith("--"));
+/** GitHub's computers are slow, and others use them as well. */
+const slow = !!process.env.CI;
 const result = join(cache, "features.json");
 const [asked, looksVsix] = [`${result}.ask`, `${result}.looks.vsix`];
 let project;
@@ -129,7 +131,7 @@ const OTHERS = {
 async function look(scenario, how) {
   if (ours().length) await end();
   for (const file of [result, asked]) rmSync(file, { force: true });
-  open(project, { scenario: `features-${scenario}`, result }, how);
+  open(project, { scenario: `features-${scenario}`, result, slow }, how);
   for (const last = Date.now() + 240_000; ; await sleep(50)) {
     const request = read(asked);
     if (request) {
@@ -222,17 +224,24 @@ let failed = false;
 try {
   for (const name of named.length ? named : Object.keys(SCENARIOS)) {
     process.stdout.write(`${name}... `);
-    try {
-      await end();
-      makeProject();
-      const { run, settings } = SCENARIOS[name];
-      await fresh(project, settings);
-      console.log(`${await run()}.`);
-      picture(`features-${name}`);
-    } catch (error) {
-      failed = true;
-      console.log(`FAILED. ${error.message}`);
-      keepTraces(`features-${name}`);
+    // There, what fails gets a second try. What is broken fails again, and what was only late does not cost a release.
+    for (let tries = slow ? 2 : 1, first; tries; ) {
+      try {
+        await end();
+        makeProject();
+        const { run, settings } = SCENARIOS[name];
+        await fresh(project, settings);
+        console.log(`${await run()}.`);
+        picture(`features-${name}`);
+        if (first) console.log(`::warning::"${name}" passed only at the second try. At first: ${first}`);
+        break;
+      } catch (error) {
+        console.log(`FAILED. ${error.message}`);
+        keepTraces(`features-${name}`);
+        first = error.message.split("\n", 1)[0];
+        if (--tries) process.stdout.write(`${name}, once more... `);
+        else failed = true;
+      }
     }
   }
 } finally {

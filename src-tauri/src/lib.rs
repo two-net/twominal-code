@@ -232,6 +232,7 @@ pub fn run() {
             platform::extensions::extensions_versions,
             platform::extensions::extensions_details,
             platform::extensions::extensions_asset,
+            platform::extensions::extensions_picture,
             platform::extensions::extensions_installed,
             platform::extensions::extensions_install,
             platform::extensions::extensions_read_vsix,

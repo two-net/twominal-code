@@ -346,6 +346,12 @@ pub async fn extensions_asset<R: Runtime>(app: AppHandle<R>, url: String) -> Res
     blocking(move || Ok(Response::new(open_registry(&app)?.asset(&url)?))).await
 }
 
+/// A picture that a README or a changelog shows, as raw bytes.
+#[tauri::command]
+pub async fn extensions_picture(url: String) -> Result<Response> {
+    blocking(move || Ok(Response::new(registry::picture(&Network, &url)?))).await
+}
+
 /// What is installed, and what comes with the app. The window loads
 /// extensions from these folders, so they stay until it is closed or asks
 /// `anew`.
@@ -713,5 +719,17 @@ mod tests {
                 install::unpack(&file.0, dir.path(), Some((id, &version.version))).unwrap();
             println!("{folder} ({})", details.download);
         }
+    }
+
+    /// A picture of a real README, whose address leads to another server.
+    /// `cargo test -- --ignored --nocapture a_picture_from_github`
+    #[test]
+    #[ignore]
+    fn a_picture_from_github() {
+        let url =
+            "https://github.com/tonybaloney/vscode-pets/raw/main/docs/source/_static/winter.gif";
+        let bytes = registry::picture(&Network, url).unwrap();
+        println!("{} bytes", bytes.len());
+        assert!(bytes.starts_with(b"GIF8"));
     }
 }

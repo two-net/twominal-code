@@ -19,6 +19,8 @@ pub const SETTING: &str = "twominal.extensions.registry";
 const MAX_ANSWER: u64 = 32 * 1024 * 1024;
 /// READMEs, changelogs and icons.
 const MAX_ASSET: u64 = 8 * 1024 * 1024;
+/// Pictures in READMEs. Recordings of the screen are among them.
+const MAX_PICTURE: u64 = 32 * 1024 * 1024;
 
 /// Microsoft's Marketplace and the servers it sends its files from.
 const REFUSED: [&str; 5] = [
@@ -62,6 +64,18 @@ pub fn allowed(address: &str) -> Result<Url> {
         ));
     }
     Ok(url)
+}
+
+/// A picture that a README or a changelog shows. It may be anywhere on the
+/// web, but not on this computer, whose servers are no author's business.
+pub fn picture(server: &impl Server, url: &str) -> Result<Vec<u8>> {
+    if allowed(url)?.scheme() != "https" || download::is_local(url) {
+        return Err(Error::new(
+            "EACCES",
+            "pictures are only loaded from the web, over https",
+        ));
+    }
+    server.get(url, MAX_PICTURE)
 }
 
 /// The name that the registry and VSIX files have for this computer.
@@ -603,5 +617,25 @@ mod tests {
             "EACCES"
         );
         assert!(of(&bad).asset("https://registry.example/icon.png").is_ok());
+    }
+
+    #[test]
+    fn pictures_come_from_the_web_only() {
+        let server = fake(|_| Some(b"GIF89a".to_vec()));
+        assert_eq!(
+            picture(&&server, "https://pictures.example/a.gif").unwrap(),
+            b"GIF89a"
+        );
+        for bad in [
+            "http://pictures.example/a.gif",
+            "http://localhost:8080/a.gif",
+            "https://127.0.0.1/a.gif",
+            "https://x.gallerycdn.vsassets.io/a.gif",
+            "file:///etc/passwd",
+            "a.gif",
+        ] {
+            assert!(picture(&&server, bad).is_err(), "{bad}");
+        }
+        assert_eq!(server.asked.borrow().len(), 1);
     }
 }

@@ -19,7 +19,7 @@ import { moveBetweenTabs, tabContentProps, tabProps } from "../ui/tabStrip";
 import { ExtensionActions } from "./ExtensionsView";
 import { openExtensionPage } from "./extensionPages";
 import { extensionCatalog, installErrors } from "./extensionsService";
-import { iconOf } from "./pictures";
+import { iconOf, loadPictures, setPicturesAside } from "./pictures";
 import { shortCount } from "./searchQuery";
 
 type Tab = "readme" | "changelog";
@@ -32,16 +32,20 @@ async function openLink(href: string): Promise<void> {
   if (answer === t("Open") || answer === "Ok") await openUrl(href).catch((error) => notifications.error(errorMessage(error)));
 }
 
-/** What an author wrote, sanitized: no scripts, and no pictures, whose servers would learn who reads it. */
+/** What an author wrote, sanitized: no scripts, and the page itself loads nothing. Pictures come through the app. */
 function Text({ text }: { text: string }) {
   const ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const { dispose } = renderMarkdown(
       { value: text, supportHtml: true },
-      { actionHandler: (href) => void openLink(href), sanitizerConfig: { remoteImageIsAllowed: () => false } },
+      { actionHandler: (href) => void openLink(href), markedExtensions: [{ hooks: { postprocess: setPicturesAside } }], sanitizerConfig: { remoteImageIsAllowed: () => false } },
       ref.current!,
     );
-    return dispose;
+    const drop = loadPictures(ref.current!);
+    return () => {
+      drop();
+      dispose();
+    };
   }, [text]);
   return <div ref={ref} class="agent-markdown extension-page-text" />;
 }

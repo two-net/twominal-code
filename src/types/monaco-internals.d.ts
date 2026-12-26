@@ -542,6 +542,8 @@ declare module "monaco-editor/base/browser/markdownRenderer" {
     actionHandler?: (linkContent: string) => void;
     /** Closes what a message that still streams in has left open. */
     fillInIncompleteTokens?: boolean;
+    /** Extensions of marked. `postprocess` gets the HTML before it is sanitized. */
+    markedExtensions?: { hooks?: { postprocess?: (html: string) => string } }[];
     sanitizerConfig?: { replaceWithPlaintext?: boolean; remoteImageIsAllowed?: (uri: unknown) => boolean };
   }
   /** Renders, sanitized, into `target`, in place of what was there. */

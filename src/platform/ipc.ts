@@ -837,6 +837,8 @@ export const extensionsVersions = (id: string, offset = 0) => invoke<{ versions:
 export const extensionsDetails = (id: string, version: string) => invoke<RegistryExtensionDetails>("extensions_details", { id, version });
 /** A README, a changelog or an icon of the registry. */
 export const extensionsAsset = (url: string) => invoke<ArrayBuffer>("extensions_asset", { url });
+/** A picture that a README or a changelog shows, from anywhere on the web. */
+export const extensionsPicture = (url: string) => invoke<ArrayBuffer>("extensions_picture", { url });
 /** What is installed, and what comes with the app. The files stay while this window is open; `anew` says that it has just started. */
 export const extensionsInstalled = (anew: boolean) => invoke<{ extensions: InstalledExtension[]; disabled: string[] }>("extensions_installed", { anew });
 /** Installs a version, or updates to it. Fails with `ENOCHECKSUM` if the registry has no checksum and `allowUnverified` is off. */

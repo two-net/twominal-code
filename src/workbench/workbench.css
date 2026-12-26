@@ -4717,6 +4717,10 @@ button:is(.notebook-diff-same, .notebook-diff-part):hover {
   color: var(--wb-fg);
 }
 
+.extension-page-text img {
+  max-width: 100%;
+}
+
 .extension-page aside h3 {
   margin: 16px 0 4px;
   font-size: 12px;

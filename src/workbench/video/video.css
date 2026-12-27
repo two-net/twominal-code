@@ -38,7 +38,7 @@
   background: #000;
 }
 
-.video-area > :is(video, canvas) {
+.video-area > :is(video, canvas, iframe) {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -46,8 +46,8 @@
   object-fit: contain;
 }
 
-/* It loads behind the one that is shown. */
-.video-area > .video-coming {
+/* It loads behind the one that is shown, and so does the page that takes a picture. */
+.video-area > :is(.video-coming, iframe) {
   opacity: 0;
   pointer-events: none;
 }
@@ -58,22 +58,26 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
   gap: 8px;
   height: 100%;
   padding: 24px;
+  overflow: auto;
   text-align: center;
   color: var(--wb-fg-muted);
 }
 
+/* In the middle, and from the top if there is no room for all of it. */
 .video-message p {
   max-width: 480px;
-  margin: 0;
+  margin: auto 0 0;
 }
 
 .video-message-actions {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
   gap: 8px;
+  margin-bottom: auto;
 }
 
 .video-note {

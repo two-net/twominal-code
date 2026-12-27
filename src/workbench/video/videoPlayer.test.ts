@@ -9,6 +9,8 @@ interface File {
   /** When each picture begins, if they do not last equally long. */
   pictures?: number[];
   sound?: boolean;
+  /** The sound is longer than the pictures. */
+  soundUntil?: number;
 }
 /** How long the web view takes to tell of a picture, in milliseconds. */
 let late = 0;
@@ -28,6 +30,7 @@ vi.mock("../../platform/ipc", async (original) => ({
 }));
 vi.mock("../output/output", () => ({ mainLog: { info: () => undefined, warn: () => undefined, error: () => undefined } }));
 
+const { os, setOS } = await import("../../base/os");
 const { setEditorSettings } = await import("../../editor-core/settings");
 setEditorSettings({ get: () => undefined as never, onDidChange: () => ({ dispose() {} }) });
 const { monaco } = await import("../../editor-core/monaco");
@@ -55,12 +58,16 @@ const fire = (video: HTMLVideoElement, type: string) => void video.dispatchEvent
 /** Shows the picture for a time. Only another one is told of, as in WebKit, and maybe only when it has gone elsewhere again. */
 function draw(video: HTMLVideoElement): void {
   const web = webOf(video);
-  const { picture = 0.1, seconds = 0, pictures } = web.file ?? {};
+  const { picture = 0.1, seconds = 0, pictures, soundUntil = seconds } = web.file ?? {};
+  // Where there is no picture, the web view of Linux keeps the one before. It tells of any other time, but not when the picture there begins.
+  const isLinux = os() === "linux";
+  if (isLinux && web.time >= Math.min(seconds, soundUntil) - (soundUntil > seconds ? 0 : 1e-9)) return;
   const shown = pictures ? pictures.findLast((begins) => begins <= web.time + 1e-9)! : Math.floor(Math.min(web.time, seconds - picture) / picture + 1e-6) * picture;
-  if (Math.abs(shown - web.shown) < 1e-6) return;
+  if (Math.abs(shown - web.shown) < 1e-6 && !isLinux) return;
   web.shown = shown;
+  const mediaTime = isLinux ? web.time : shown;
   const tell = () => {
-    for (const run of web.callbacks.splice(0)) run(0, { mediaTime: shown });
+    for (const run of web.callbacks.splice(0)) run(0, { mediaTime });
   };
   if (late) setTimeout(tell, late);
   else tell();
@@ -103,7 +110,7 @@ beforeEach(() => {
       },
     },
     paused: { get() { return webOf(this).paused; } },
-    duration: { get() { return webOf(this).file?.seconds ?? NaN; } },
+    duration: { get() { return webOf(this).file?.soundUntil ?? webOf(this).file?.seconds ?? NaN; } },
     videoWidth: { get() { return webOf(this).file?.sound ? 0 : 160; } },
     videoHeight: { get() { return webOf(this).file?.sound ? 0 : 90; } },
     error: { get: () => ({ code: 4, message: "" }) },
@@ -115,6 +122,7 @@ beforeEach(() => {
   for (const [name, property] of Object.entries(properties)) Object.defineProperty(HTMLVideoElement.prototype, name, { configurable: true, ...property });
   vi.useFakeTimers();
   late = 0;
+  setOS("macos");
   disk.set("/work/a b.mp4", { mtime: 1, seconds: 6 });
 });
 afterEach(async () => {
@@ -238,6 +246,56 @@ describe("a video that is played (WB-18)", () => {
     }
   });
 
+  describe("where the web view does not tell when a picture begins, as on Linux", () => {
+    // One point of each, which says which picture it is.
+    let looks: (picture: number) => number;
+    beforeEach(() => {
+      setOS("linux");
+      looks = (picture) => Math.round(picture * 1000);
+      let drawn = 0;
+      const context = { drawImage: (from: HTMLVideoElement) => void (drawn = looks(webOf(from).shown)), getImageData: () => ({ data: Uint8ClampedArray.from([drawn & 255, drawn >> 8, 0, 255]) }) };
+      vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(context as never);
+    });
+    afterEach(() => vi.restoreAllMocks());
+    const ready = async () => {
+      const shown = await show();
+      await settled(5000);
+      expect(shown.player.ready.value).toBe(true);
+      return shown;
+    };
+
+    it("compares them, and goes over one that looks the same", async () => {
+      looks = (picture) => Math.round((picture === 2.033 ? 2.016 : picture) * 1000);
+      disk.set("/work/a b.mp4", { mtime: 1, seconds: 6, pictures: [0, 2, 2.016, 2.033, 2.05, 2.066, 4.1, 4.116, 4.15, 5] });
+      const { player, video } = await ready();
+      expect([webOf(video()).shown, player.time.value]).toEqual([0, 0]);
+      for (const wanted of [2, 2.016, 2.05, 2.066, 4.1, 4.116, 4.15, 5, 5]) {
+        await done(player.step(1));
+        expect(webOf(video()).shown).toBe(wanted);
+      }
+      expect(player.time.value).toBe(6);
+      for (const wanted of [4.15, 4.116, 4.1, 2.066, 2.05, 2.033, 2, 0, 0]) {
+        await done(player.step(-1));
+        expect(webOf(video()).shown).toBe(wanted);
+      }
+      expect(player.time.value).toBe(0);
+    });
+
+    it.each([6, 6.008, 6.3, 9])("shows the last one at the end, also if the sound goes on until %d s", async (soundUntil) => {
+      disk.set("/work/a b.mp4", { mtime: 1, seconds: 6, soundUntil });
+      const { player, video } = await ready();
+      const shown = () => Math.round(webOf(video()).shown * 10);
+      await done(player.goTo(1.5));
+      expect(shown()).toBe(15);
+      await done(player.goTo(99));
+      expect([shown(), player.time.value]).toEqual([59, soundUntil]);
+      await done(player.step(1));
+      expect([shown(), player.time.value]).toEqual([59, soundUntil]);
+      await done(player.step(-1));
+      expect(shown()).toBe(58);
+    });
+  });
+
   it("stops for a step, and takes no second one before the first is done", async () => {
     const { player, video } = await show();
     player.play();
@@ -270,6 +328,47 @@ describe("a picture of a video (WB-18)", () => {
     playTo(video(), 4.05);
     await settled(500);
     expect((await playing)!.time).toBe(3.05);
+  });
+
+  it("is taken by a page from where the video is, if this one may not look at it", async () => {
+    vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation(() => {
+      throw new DOMException("The operation is insecure.", "SecurityError");
+    });
+    const { player, parent, video } = await show();
+    const there = player.goTo(2.45);
+    await settled();
+    await there;
+    const frame = player.frame();
+    await settled(500);
+    const page = parent.querySelector("iframe")!;
+    const [token] = [...served.keys()];
+    expect([page.src, page.sandbox.value]).toEqual([`http://127.0.0.1:5000/${token}/page`, "allow-scripts allow-same-origin"]);
+    const asked = vi.fn();
+    Object.defineProperty(page, "contentWindow", { value: { postMessage: asked } });
+    page.dispatchEvent(new Event("load"));
+    const [what, origin, [port]] = asked.mock.calls[0] as [object, string, [MessagePort]];
+    expect([what, origin]).toEqual([{ address: video().src, time: 2.45 }, "http://127.0.0.1:5000"]);
+    vi.useRealTimers();
+    port.postMessage(new TextEncoder().encode("picture").buffer);
+    const { time, picture } = (await frame)!;
+    expect([time, await picture.text(), parent.querySelector("iframe")]).toEqual([2.45, "picture", null]);
+  });
+
+  it("is missing if that page cannot take it either, and says why if it is something else", async () => {
+    const fails = vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation(() => {
+      throw new DOMException("The operation is insecure.", "SecurityError");
+    });
+    const { player, parent } = await show();
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const frame = player.frame();
+    await settled(20_000);
+    expect([await frame, parent.querySelector("iframe")]).toEqual([undefined, null]);
+    fails.mockImplementation(() => {
+      throw new Error("No memory");
+    });
+    const other = expect(player.frame()).rejects.toThrow("No memory");
+    await settled(500);
+    await other;
   });
 });
 

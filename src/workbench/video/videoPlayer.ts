@@ -3,11 +3,13 @@
 // back to the same place, and taking the file anew when it was made again.
 
 import { batch, signal } from "@preact/signals";
+import { os } from "../../base/os";
 import type { Version } from "../../editor-core/resources";
 import { errorMessage, isPlatformError, stat } from "../../platform/ipc";
 import type { VideoFrame } from "../editor/editors";
 import { mainLog } from "../output/output";
 import { serveFile, type ServedFile } from "../webviews/servedFile";
+import { FRAME_PAGE, FRAME_POLICY, frameApart } from "./frameApart";
 
 /** Whose port the videos are on, as extensions have theirs. */
 const OWNER = "twominal.videos";
@@ -23,6 +25,17 @@ const MOMENT = 0.001;
 const TOLD = "twominal-picture";
 /** What a picture lasts if the web view does not tell which one is shown, in seconds. */
 const USUAL = 1 / 30;
+
+/** How long to wait on Linux until it is clear that there is no picture at a time, in milliseconds. */
+const NOTHING = 250;
+/** Shorter than any picture, but not by much, in seconds. */
+const SHORT = 0.008;
+/**
+ * The web view of Linux does not tell when a picture begins, but the time that
+ * it was asked to go to. So the pictures themselves are compared there. And
+ * where there is none, as at the very end, it keeps the one before on the screen.
+ */
+const byLooks = () => os() === "linux";
 
 /** How it plays. */
 export interface VideoSettings {
@@ -48,11 +61,16 @@ const nextFrame = () => new Promise(requestAnimationFrame);
 const once = (video: HTMLVideoElement, ...types: string[]) => new Promise<string>((done) => types.forEach((type) => video.addEventListener(type, () => done(type), { once: true })));
 
 /** What it shows now, as large as it was recorded. */
-function drawn(video: HTMLVideoElement): HTMLCanvasElement {
+function drawn(video: HTMLVideoElement, willReadFrequently = false): HTMLCanvasElement {
   const canvas = document.createElement("canvas");
   [canvas.width, canvas.height] = [video.videoWidth, video.videoHeight];
-  canvas.getContext("2d")?.drawImage(video, 0, 0);
+  canvas.getContext("2d", { willReadFrequently })?.drawImage(video, 0, 0);
   return canvas;
+}
+/** All points of what it shows now, to compare them. */
+function points(video: HTMLVideoElement): Uint32Array {
+  const { width, height } = video.videoWidth ? { width: video.videoWidth, height: video.videoHeight } : { width: 1, height: 1 };
+  return new Uint32Array(drawn(video, true).getContext("2d")!.getImageData(0, 0, width, height).data.buffer);
 }
 /** Has it let go of the file, and of what it has loaded. */
 function end(video: HTMLVideoElement): void {
@@ -88,10 +106,15 @@ export class VideoPlayer {
   private readonly shown = new WeakMap<HTMLVideoElement, number>();
   /** Those that went to another time, and of which the web view has not told yet which picture is there. */
   private readonly unsure = new WeakSet<HTMLVideoElement>();
+  /** Up to when there are pictures, on Linux: the sound may be longer. */
+  private readonly last = new WeakMap<HTMLVideoElement, number>();
   /** What the last picture lasted that was gone over. The next one often lasts as long. */
   private length: number | undefined;
   private stepping = false;
+  /** On the way to the end, it goes to the last picture first. */
+  private passing = false;
   /** Only what was asked for last counts. */
+  private goes = 0;
   private loads = 0;
   private looks = 0;
   private disposed = false;
@@ -133,7 +156,7 @@ export class VideoPlayer {
     return stat(this.path).then(({ mtime, size }) => ({ mtime, size }));
   }
   private address(version: Version): Promise<string> {
-    this.served ??= serveFile(OWNER, this.path).then(
+    this.served ??= serveFile(OWNER, this.path, { html: FRAME_PAGE, policy: FRAME_POLICY }).then(
       (served) => {
         if (this.disposed) served.dispose();
         return served;
@@ -181,8 +204,10 @@ export class VideoPlayer {
         return;
       }
       await this.settled(video);
+      const looked = byLooks() && !!video.videoWidth && Number.isFinite(video.duration);
+      if (looked) this.last.set(video, await this.findLast(video));
       // Whoever opens it at a time may do so while it is loading.
-      for (let time = 0; !isOld() && time !== this.time.peek(); ) {
+      for (let time = looked ? NaN : 0; !isOld() && time !== this.time.peek(); ) {
         time = this.time.peek();
         await this.goIn(video, time);
         // Else its first picture would be there for a moment.
@@ -204,7 +229,7 @@ export class VideoPlayer {
     video.classList.remove("video-coming");
     const on = (type: string, run: () => void) => video.addEventListener(type, () => void (this.video === video && run()));
     // What it looks at to find a picture is not for the user.
-    const now = () => void (this.stepping || (this.time.value = video.currentTime));
+    const now = () => void (this.stepping || this.passing || (this.time.value = video.currentTime));
     const long = () => void (this.duration.value = Number.isFinite(video.duration) ? video.duration : 0);
     on("play", () => (this.isPlaying.value = true));
     on("pause", () => (this.isPlaying.value = false));
@@ -311,7 +336,18 @@ export class VideoPlayer {
     const { video } = this;
     const longest = video ? this.duration.peek() || Infinity : Infinity;
     this.time.value = Math.max(0, Math.min(longest, time));
-    if (video) await this.goIn(video, this.time.peek());
+    if (!video) return;
+    const to = this.time.peek();
+    const last = this.last.get(video) ?? Infinity;
+    const turn = ++this.goes;
+    if (to > last) {
+      // Else it would stay at the picture that is shown now.
+      this.passing = true;
+      await this.goIn(video, last);
+      this.passing = false;
+      if (turn !== this.goes) return;
+    }
+    await this.goIn(video, to);
   }
   goBy(seconds: number): void {
     void this.goTo((this.video?.currentTime ?? this.time.peek()) + seconds);
@@ -364,7 +400,7 @@ export class VideoPlayer {
     this.parent?.append(still);
     try {
       const from = await this.settled(video);
-      const to = by < 0 ? from - MOMENT : await this.after(video, from);
+      const to = byLooks() ? await this.other(video, by) : by < 0 ? from - MOMENT : await this.after(video, from);
       if (this.video !== video) return;
       await this.goTo(to);
       await this.which(video);
@@ -372,6 +408,68 @@ export class VideoPlayer {
       still.remove();
       this.stepping = false;
     }
+  }
+
+  /** Goes to a time, and says whether there is a picture (on Linux). */
+  private async hasPicture(video: HTMLVideoElement, time: number): Promise<boolean> {
+    this.shown.delete(video);
+    await this.goIn(video, time);
+    const has = () => this.shown.has(video);
+    for (const until = performance.now() + NOTHING; !has() && performance.now() < until; ) await sleep(5);
+    this.unsure.delete(video);
+    return has();
+  }
+
+  /** A time in the last picture (on Linux). */
+  private async findLast(video: HTMLVideoElement): Promise<number> {
+    const { duration } = video;
+    let nothing = duration;
+    for (let way = MOMENT; way < duration; way *= 4) {
+      let last = duration - way;
+      if (await this.hasPicture(video, last)) {
+        while (nothing - last > SHORT) {
+          const middle = (last + nothing) / 2;
+          if (await this.hasPicture(video, middle)) last = middle;
+          else nothing = middle;
+        }
+        return last;
+      }
+      nothing = last;
+    }
+    // It tells nothing, as when the window is hidden.
+    return duration - MOMENT;
+  }
+
+  /**
+   * A time in the next picture, or in the one before, found by how they look
+   * (on Linux). One that looks the same is gone over.
+   */
+  private async other(video: HTMLVideoElement, by: 1 | -1): Promise<number> {
+    const before = points(video);
+    const last = this.last.get(video) ?? Infinity;
+    const from = Math.min(video.currentTime, last);
+    // No further than an hour if it is not known how long the file is.
+    const end = by > 0 ? Math.min(last, from + 3600) : 0;
+    const isOther = async (time: number) => (await this.hasPicture(video, time)) && this.video === video && points(video).some((point, i) => point !== before[i]);
+    // Right before and after where it is, if it lasts as long as the last one.
+    const guesses = this.length ? [this.length - MOMENT * 2, this.length + MOMENT * 2].filter((way) => way > 0) : [];
+    let [same, other] = [from, end];
+    for (let way = guesses.shift() ?? 1 / 60; ; way = guesses.shift() ?? way * 2) {
+      const time = by > 0 ? Math.min(from + way, end) : Math.max(from - way, end);
+      if (await isOther(time)) {
+        other = time;
+        break;
+      }
+      if (this.video !== video || time === end) return by > 0 ? this.duration.peek() : 0;
+      same = time;
+    }
+    while (this.video === video && Math.abs(other - same) > MOMENT) {
+      const middle = (same + other) / 2;
+      if (await isOther(middle)) other = middle;
+      else same = middle;
+    }
+    this.length = Math.abs(other - from);
+    return other;
   }
 
   /**
@@ -412,7 +510,12 @@ export class VideoPlayer {
     // Right after going to a time, it is still the one before.
     if (video.paused) await this.settled(video);
     const time = video.currentTime;
-    const picture = await new Promise<Blob | null>((done) => drawn(video).toBlob(done, "image/png"));
+    const picture = await new Promise<Blob | null>((done) => drawn(video).toBlob(done, "image/png")).catch(async (error: unknown) => {
+      // The web view of macOS 26 does not see that the server lets others look at a .webm.
+      const served = await this.served;
+      if ((error as Error).name !== "SecurityError" || !served || !this.parent) throw error;
+      return frameApart(this.parent, served.page, video.src, time);
+    });
     return picture ? { time, picture } : undefined;
   }
 

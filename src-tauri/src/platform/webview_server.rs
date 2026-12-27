@@ -14,7 +14,7 @@
 //! are served under it, and other programs on this computer do not know it.
 //!
 //! The window's own videos come from here, too, as they are read in parts:
-//! each is a page without a text that has one file instead of folders.
+//! each is a page that has one file instead of folders.
 
 use std::collections::HashMap;
 use std::fs::File;

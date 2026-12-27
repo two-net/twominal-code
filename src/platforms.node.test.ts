@@ -61,6 +61,7 @@ const WINDOW: Record<string, string> = {
   "workbench/ui/menuKeys.ts": "WebView2 gives no key to the menu bar",
   "workbench/ui/systemDrop.ts": "how the app finds out where dropped files are",
   "workbench/ui/systemWords.ts": WORDS,
+  "workbench/video/videoPlayer.ts": "the web view of Linux does not tell when a picture of a video begins",
   "workbench/vim/controller.ts": CTRL,
   "workbench/vim/vimContribution.ts": CTRL,
   "workbench/window/windowContribution.ts": `one dialog for files and folders is there on macOS only; ${CTRL}`,

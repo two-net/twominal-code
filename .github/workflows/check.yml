@@ -17,7 +17,8 @@ env:
   # What Tauri needs on Linux, and shells for the tests.
   LINUX_PACKAGES: libwebkit2gtk-4.1-dev librsvg2-dev libdbus-1-dev libssl-dev xdg-utils zsh fish
   # A screen for the app, with windows, a bus, and something that takes pictures.
-  SCREEN_PACKAGES: xvfb xauth openbox dbus at-spi2-core imagemagick fonts-dejavu-core adwaita-icon-theme rpm file
+  # And what plays videos, as nothing is installed here that is only recommended.
+  SCREEN_PACKAGES: xvfb xauth openbox dbus at-spi2-core imagemagick fonts-dejavu-core adwaita-icon-theme rpm file gstreamer1.0-libav
 
 jobs:
   window:

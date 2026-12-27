@@ -40,7 +40,7 @@ import type { AgentSession } from "../../agent-host/session";
 import { notifications } from "../notifications/notifications";
 import { openPath } from "./agentsService";
 import { Composer } from "./Composer";
-import { attach, attachmentsOf, droppedAttachments, findMentions, labelOf, partOf, pathAttachments, selectionAttachment, terminalAttachment } from "./context";
+import { attach, attachmentsOf, droppedAttachments, findMentions, frameAttachment, labelOf, partOf, partsOf, pathAttachments, selectionAttachment, terminalAttachment } from "./context";
 
 const text = "one\ntwo\nthree\nfour\n";
 const model = { getValueInRange: (r: Range) => text.split("\n").slice(r.startLineNumber - 1, r.endLineNumber).join("\n"), getValue: () => text, getLineMaxColumn: () => 99 };
@@ -86,6 +86,25 @@ describe("what can be added (AP-3)", () => {
     expect(partOf(selectionAttachment()!)).toMatchObject({ uri: "file:///work/a%20spec.pdf#page=3-4" });
     selected.text = " ";
     expect(selectionAttachment()).toBeUndefined();
+  });
+
+  it("is what a video shows, with where that is (WB-18)", async () => {
+    vi.stubGlobal("createImageBitmap", async () => ({ width: 160, height: 90, close() {} }));
+    world.input = { kind: "custom", path: "/work/a demo.mp4", name: "a demo.mp4", frame: async () => ({ time: 12.4996, picture: new Blob(["picture"], { type: "image/png" }) }) };
+    const frame = (await frameAttachment())!;
+    expect(labelOf(frame)).toBe("a demo.mp4, 0:12.4");
+    // An agent with a folder of its own has the file there.
+    expect(partsOf(frame, "/tree/a demo.mp4")).toEqual([
+      { type: "image", mimeType: "image/png", data: btoa("picture") },
+      { type: "link", uri: "file:///tree/a%20demo.mp4#t=12.499", name: "a demo.mp4 at 0:12.4" },
+    ]);
+    const [file] = await pathAttachments(["/work/a.ts"]);
+    expect(partsOf(file!)).toEqual([partOf(file!)]);
+    world.input = { kind: "custom", path: "/work/a demo.mp4", name: "a demo.mp4", frame: async () => undefined };
+    expect(await frameAttachment()).toBeUndefined();
+    world.input = { path: "/work/a.ts" };
+    expect(await frameAttachment()).toBeUndefined();
+    vi.unstubAllGlobals();
   });
 
   it("is what a terminal shows last, or what is selected in it", () => {
@@ -175,7 +194,22 @@ describe("the box to write in", () => {
     act(() => render(<Composer thread={thread} />, root));
     expect(chips()).toEqual(["spec.pdf, pp. 3–4"]);
     act(() => root.querySelector<HTMLElement>("button.agent-chip-name")!.click());
-    expect(openPath).toHaveBeenCalledWith("/work/spec.pdf", undefined, 3);
+    expect(openPath).toHaveBeenCalledWith("/work/spec.pdf", undefined, { page: 3 });
+  });
+
+  it("shows what was added from a video, sends it with its time, and opens the video there (WB-18)", async () => {
+    const submit = vi.fn(async () => undefined);
+    const thread = { id: "frames", agentName: "Scripted", submit, steers: signal(false), status: signal("idle"), mode: signal("ask"), commands: signal([]), choices: signal([]), usage: signal({}), decidesItself: signal(false), placeOf: async (path: string) => path.replace("/work/", "/tree/") } as unknown as AgentSession;
+    attach(thread, [{ kind: "frame", path: "/work/demo.mp4", time: 12.4, mimeType: "image/png", data: "AAAA" }]);
+    act(() => render(<Composer thread={thread} />, root));
+    expect(chips()).toEqual(["demo.mp4, 0:12.4"]);
+    expect(root.querySelector<HTMLImageElement>(".agent-chip img")!.src).toBe("data:image/png;base64,AAAA");
+    act(() => root.querySelector<HTMLElement>("button.agent-chip-name")!.click());
+    expect(openPath).toHaveBeenCalledWith("/work/demo.mp4", undefined, expect.objectContaining({ time: 12.4 }));
+    await type("what is this");
+    await press("Enter");
+    await settled();
+    expect(submit).toHaveBeenCalledWith([{ type: "text", text: "what is this" }, { type: "image", mimeType: "image/png", data: "AAAA" }, { type: "link", uri: "file:///tree/demo.mp4#t=12.4", name: "demo.mp4 at 0:12.4" }], { queue: false });
   });
 
   it("keeps all of it if the agent cannot take it, and removes with Backspace", async () => {

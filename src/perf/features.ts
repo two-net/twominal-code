@@ -13,7 +13,7 @@ import { monaco } from "../editor-core/monaco";
 import { textFiles } from "../editor-core/textFiles";
 import { appQuit, readTextFile, stat } from "../platform/ipc";
 import { agentHost, openThreads, showThread } from "../workbench/agents/agentsService";
-import { labelOf, selectionAttachment } from "../workbench/agents/context";
+import { frameAttachment, labelOf, partsOf, selectionAttachment } from "../workbench/agents/context";
 import { openHarness } from "../workbench/agents/harness/harnessService";
 import { executeCommand, titledCommands } from "../workbench/commands";
 import { configuration } from "../workbench/config/configuration";
@@ -32,6 +32,8 @@ import { currentQuickInput } from "../workbench/quickinput/quickinput";
 import { repositoryFor } from "../workbench/scm/scmService";
 import { loadTasks } from "../workbench/tasks/taskService";
 import { allTerminals, createTerminal } from "../workbench/terminal/terminalService";
+import { VideoInput } from "../workbench/video/videoInput";
+import { fullScreen } from "../workbench/window/windowState";
 import { workspaceFolder } from "../workbench/workspace";
 import { ask, type CrashTask } from "./crash";
 import { painted, sleep, until } from "./frames";
@@ -843,6 +845,124 @@ async function pdf({ task }: Doing) {
   return `60 pages with an outline, finding, selecting, reading again, and two forms`;
 }
 
+// ---- Videos (WB-18) ----
+
+/** The keys of the player that are tried, with their codes and numbers. */
+const PLAYER_KEYS = { " ": ["Space", 32], ".": ["Period", 190], ",": ["Comma", 188], ArrowRight: ["ArrowRight", 39], Home: ["Home", 36], f: ["KeyF", 70], Escape: ["Escape", 27] } as const;
+/** The clips have a colour for each second. Nearly, as they are compressed. */
+const COLOURS = ["black", "blue", "lime", "cyan", "red", "magenta", "yellow", "white"];
+
+async function video({ task, open }: Doing) {
+  const show = async (name: string) => {
+    const { input } = await editors.openFile(file(name), { preview: false });
+    check(input instanceof VideoInput, `${name} does not open in the player`, input.kind);
+    await until(() => input.player.ready.peek() || input.player.problem.peek(), `${name} is loaded`);
+    return input;
+  };
+  const key = (name: keyof typeof PLAYER_KEYS) => {
+    const [code, keyCode] = PLAYER_KEYS[name];
+    (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent("keydown", { key: name, code, keyCode, bubbles: true, cancelable: true, composed: true }));
+  };
+  /** The colour in the middle of what an agent would get. */
+  const colour = async () => {
+    const frame = await frameAttachment();
+    check(frame?.kind === "frame", "There is no picture for an agent");
+    const picture = new Image();
+    picture.src = `data:${frame.mimeType};base64,${frame.data}`;
+    await picture.decode();
+    const canvas = new OffscreenCanvas(picture.width, picture.height).getContext("2d")!;
+    canvas.drawImage(picture, 0, 0);
+    const [red, green, blue] = canvas.getImageData(picture.width / 2, picture.height / 2, 1, 1).data;
+    return COLOURS[(red! > 128 ? 4 : 0) + (green! > 128 ? 2 : 0) + (blue! > 128 ? 1 : 0)];
+  };
+  const isAt = (input: VideoInput, from: number, to: number, what: string) => check(input.player.time.peek() >= from && input.player.time.peek() < to, what, input.player.time.peek());
+
+  // All kinds, and to the right picture in each. From one second to the next is one picture.
+  for (const [name, seconds] of [["clip.webm", 3], ["clip.mov", 6], ["clip.m4v", 6], ["clip.mp4", 6]] as const) {
+    const input = await show(name);
+    const { player } = input;
+    check(player.ready.peek() && !player.noPicture.peek(), `${name} cannot be played`, player.problem.peek());
+    check(Math.abs(player.duration.peek() - seconds) < 0.15, `${name} has another length`, player.duration.peek());
+    same(await colour(), "red", `${name} does not begin with its first picture`);
+    await player.goTo(1.95);
+    same(await colour(), "lime", `${name} shows another picture at 1.95 seconds`);
+    await player.step(1);
+    same(await colour(), "blue", `The next picture of ${name} is another`);
+    isAt(input, 2, 2.1, `The next picture of ${name} is not the next one`);
+    await player.step(-1);
+    same(await colour(), "lime", `The picture before in ${name} is another`);
+    isAt(input, 1.9, 2, `The picture before in ${name} is not the one before`);
+  }
+
+  // The first picture lasts two seconds, and the others a tenth of one: none is left out.
+  const screen = (await show("screen.mp4")).player;
+  for (const [by, colours] of [[1, ["lime", "blue", "yellow", "magenta", "cyan", "white"]], [-1, ["cyan", "magenta", "yellow", "blue", "lime", "red"]]] as const) {
+    for (const wanted of colours) {
+      await screen.step(by);
+      same(await colour(), wanted, "A picture is left out");
+    }
+  }
+
+  // With the keys.
+  const input = await show("clip.mp4");
+  const { player } = input;
+  player.set({ muted: true });
+  input.focus();
+  await until(() => document.activeElement?.matches(".video-area"), "the picture has the focus");
+  key("Home");
+  await until(() => player.time.peek() === 0, "Home goes to the start");
+  key(" ");
+  await until(() => player.isPlaying.peek() && player.time.peek() > 1.2, "it plays");
+  key(" ");
+  await until(() => !player.isPlaying.peek(), "it stops");
+  const stopped = player.time.peek();
+  await sleep(300);
+  check(Math.abs(player.time.peek() - stopped) < 0.15, "It goes on after it was stopped", [stopped, player.time.peek()]);
+  await player.goTo(2.95);
+  key(".");
+  await until(() => player.time.peek() >= 3, "the key goes to the next picture");
+  same(await colour(), "yellow", "The key goes to another picture");
+  await sleep(200);
+  key(",");
+  await until(() => player.time.peek() < 3, "the key goes to the picture before");
+  const frame = (await frameAttachment())!;
+  same(labelOf(frame), "clip.mp4, 0:02.9", "An agent would get something else");
+  same(partsOf(frame).map((part) => part.type), ["image", "link"], "An agent does not get the time");
+
+  // Another tab, and back.
+  await player.goTo(2.5);
+  await open("src/files.ts");
+  await until(() => !player.ready.peek(), "it lets go of the file");
+  await show("clip.mp4");
+  same([player.time.peek(), await colour()], [2.5, "blue"], "It is not where it was");
+
+  // Another program makes the file again.
+  await ask(task, "video");
+  await until(() => player.duration.peek() > 7.5, "the new video is there");
+  same([player.time.peek(), await colour()], [2.5, "white"], "It shows another picture of the new video");
+  same(all(".video-area video").length, 1, "The old one is still there");
+
+  // The whole screen.
+  input.focus();
+  key("f");
+  await until(() => fullScreen.peek(), "the window fills the screen");
+  await sleep(1000);
+  const { width, height } = box(".video-view.full")!;
+  same([width, height], [innerWidth, innerHeight], "The video does not fill the window");
+  const corners = [[2, 2], [innerWidth - 3, 2], [2, innerHeight - 3], [innerWidth - 3, innerHeight - 3], [2, innerHeight / 2]] as const;
+  for (const [x, y] of corners) check(document.elementFromPoint(x, y)?.closest(".video-view.full"), "Something lies over the video", [x, y, document.elementFromPoint(x, y)?.className]);
+  key("Escape");
+  await until(() => !fullScreen.peek() && !one(".video-view.full"), "Escape leaves the full screen");
+  check(player.ready.peek() && one(".video-toolbar"), "The player is not there after that");
+
+  const junk = await show("junk.mp4");
+  same(junk.player.problem.peek(), { kind: "format" }, "It is not said that a file cannot be played");
+  same(all(".video-message button").length, 2, "There is nothing to do about it");
+  await run("twominal.video.openAsText");
+  await until(() => editors.activeCodeEditor()?.getModel()?.getValue().includes("This is no video."), "it is there as a text");
+  return "four kinds of files, from picture to picture, the keys, a file that is made again, and full screen";
+}
+
 const SCENARIOS: Record<string, (doing: Doing) => unknown> = {
   parts,
   editor,
@@ -855,6 +975,7 @@ const SCENARIOS: Record<string, (doing: Doing) => unknown> = {
   motion,
   leave,
   pdf,
+  video,
   back: () => sleep(1500).then(now),
 };
 

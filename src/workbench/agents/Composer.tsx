@@ -17,7 +17,7 @@ import { AnyIcon, type ItemIcon } from "../ui/FileIcon";
 import { Codicon } from "../ui/labels";
 import { shown } from "../ui/paths";
 import { openPath } from "./agentsService";
-import { attach, attachmentsOf, droppedAttachments, findMentions, forgetAttachments, iconOf, keyOf, labelOf, partOf, type Attachment, type Mention } from "./context";
+import { attach, attachmentsOf, droppedAttachments, findMentions, forgetAttachments, iconOf, keyOf, labelOf, partsOf, type Attachment, type Mention } from "./context";
 import { MODE_ICONS, usageText } from "./parts";
 import { focusQueue } from "./QueueView";
 
@@ -153,7 +153,7 @@ export function Composer({ thread, place = "view", name = thread.agentName }: { 
     change("", 0);
     attachments.value = [];
     try {
-      const parts = [...(sent.trim() ? [{ type: "text" as const, text: sent.trim() }] : []), ...(await Promise.all(along.map(async (item) => partOf(item, "path" in item ? await thread.placeOf(item.path) : undefined))))];
+      const parts = [...(sent.trim() ? [{ type: "text" as const, text: sent.trim() }] : []), ...(await Promise.all(along.map(async (item) => partsOf(item, "path" in item ? await thread.placeOf(item.path) : undefined)))).flat()];
       if (await thread.submit(parts, { queue })) return;
     } catch (error) {
       notifications.warn(errorMessage(error));
@@ -303,10 +303,10 @@ function Chips({ list, back }: { list: Signal<readonly Attachment[]>; back: () =
     <div class="agent-chips" role="list" aria-label={t("Added to the message")}>
       {list.value.map((item) => {
         const label = labelOf(item);
-        const open = item.kind === "file" ? () => openPath(item.path) : item.kind === "part" ? () => openPath(item.path, item.lines.start) : item.kind === "pages" ? () => openPath(item.path, undefined, item.pages.start) : undefined;
+        const open = item.kind === "file" ? () => openPath(item.path) : item.kind === "part" ? () => openPath(item.path, item.lines.start) : item.kind === "pages" ? () => openPath(item.path, undefined, { page: item.pages.start }) : item.kind === "frame" ? () => openPath(item.path, undefined, item) : undefined;
         return (
           <span key={keyOf(item)} class="agent-chip" role="listitem" title={"path" in item ? shown(item.path) : label}>
-            {item.kind === "image" ? <img src={`data:${item.mimeType};base64,${item.data}`} alt="" /> : <AnyIcon icon={iconOf(item)} />}
+            {item.kind === "image" || item.kind === "frame" ? <img src={`data:${item.mimeType};base64,${item.data}`} alt="" /> : <AnyIcon icon={iconOf(item)} />}
             {open ? (
               <button class="agent-chip-name" onClick={() => void open()}>
                 {label}

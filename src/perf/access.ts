@@ -154,6 +154,8 @@ const VIEWS: Record<string, View> = {
   Picture: { open: async () => (await editors.openFile(join(workspaceFolder()!, "picture.svg"), { preview: false }), sleep(500)), root: EDITOR },
   PDF: { open: () => openPdf(false), root: EDITOR },
   "Outline of a PDF": { open: () => openPdf(true), root: EDITOR },
+  Video: { open: async () => (await editors.openFile(join(workspaceFolder()!, "clip.mp4"), { preview: false }), there(".video-toolbar .video-place:enabled")), root: EDITOR },
+  "A video that cannot be played": { open: async () => (await editors.openFile(join(workspaceFolder()!, "junk.mp4"), { preview: false }), there(".video-message")), root: EDITOR },
   "Text of a view": { open: () => openAsText({ name: "Output", text: "one\ntwo\n" }), root: EDITOR },
   Commands: { open: async () => (void run("workbench.action.showCommands"), there(".quick-input [role=option]")), root: ".quick-input", close: () => run("workbench.action.closeQuickOpen") },
   "Go to a file": { open: async () => (void quickInput.show("big"), there(".quick-input [role=option]")), root: ".quick-input", close: () => run("workbench.action.closeQuickOpen") },

@@ -928,7 +928,7 @@ export interface WebviewPage {
   html: string;
   /** A `Content-Security-Policy` that holds whatever the page says itself. */
   policy?: string;
-  /** The folders whose files it can load. */
+  /** The folders whose files it can load, or single files. */
   roots: readonly string[];
 }
 /** Where the pages of an extension are: `http://127.0.0.1:<port>`. */

@@ -8,6 +8,7 @@ import type { ContentPart } from "../../agent-host/protocol/types";
 import type { AgentSession } from "../../agent-host/session";
 import { fuzzyMatch } from "../../base/filters";
 import { t } from "../../base/l10n";
+import { timeText } from "../../base/mediaTime";
 import { basename, dirname, extname, join } from "../../base/paths";
 import { monaco } from "../../editor-core/monaco";
 import { textFiles } from "../../editor-core/textFiles";
@@ -36,6 +37,8 @@ export type Attachment =
   | { kind: "part"; path: string; lines: Lines; text: string; name?: string }
   /** What is selected on pages of a PDF. */
   | { kind: "pages"; path: string; pages: Lines; text: string }
+  /** What a video shows at a time, in seconds. */
+  | { kind: "frame"; path: string; time: number; mimeType: string; data: string }
   /** What a terminal showed, a file that has no path here, or what another agent handed over. */
   | { kind: "text"; from: "terminal" | "file" | "handoff"; name: string; text: string }
   | { kind: "image"; name: string; mimeType: string; data: string };
@@ -78,6 +81,8 @@ export function keyOf(item: Attachment): string {
       return `${item.path}#${item.lines.start}-${item.lines.end}:${item.text}`;
     case "pages":
       return `${item.path}#page=${item.pages.start}-${item.pages.end}:${item.text}`;
+    case "frame":
+      return `${item.path}#t=${item.time}:${item.data}`;
     default:
       return `${item.kind}:${item.name}:${item.kind === "image" ? item.data : item.text}`;
   }
@@ -94,6 +99,8 @@ export function labelOf(item: Attachment): string {
       return `${item.name ?? basename(item.path)}:${linesText(item.lines)}`;
     case "pages":
       return `${basename(item.path)}, ${pagesText(item.pages)}`;
+    case "frame":
+      return `${basename(item.path)}, ${timeText(item.time)}`;
     default:
       return item.name;
   }
@@ -111,6 +118,7 @@ export function iconOf(item: Attachment): ItemIcon {
     case "text":
       return { terminal: "terminal", file: "file", handoff: "note" }[item.from];
     case "image":
+    case "frame":
       return "file-media";
   }
 }
@@ -139,8 +147,17 @@ export function partOf(item: Attachment, place = "path" in item ? item.path : ""
     case "text":
       return { type: "resource", uri: `${item.from === "terminal" ? "terminal" : "attachment"}:///${encodeURIComponent(item.name)}`, text: item.text };
     case "image":
+    case "frame":
       return { type: "image", mimeType: item.mimeType, data: item.data };
   }
+}
+
+/** A picture cannot say what it is of, so with one from a video goes where that is. */
+export function partsOf(item: Attachment, place?: string): ContentPart[] {
+  if (item.kind !== "frame") return [partOf(item, place)];
+  // Cut off, not rounded: the next picture could begin there.
+  const time = Math.floor(item.time * 1000) / 1000;
+  return [partOf(item), { type: "link", uri: `${uriOf(place ?? item.path)}#t=${time}`, name: t("{0} at {1}", basename(item.path), timeText(item.time)) }];
 }
 
 // ---- Where it comes from ----
@@ -162,6 +179,15 @@ export function selectionAttachment(): Attachment | undefined {
   // A selection that ends at the start of a line does not have that line.
   const end = selection.endColumn === 1 && selection.endLineNumber > selection.startLineNumber ? selection.endLineNumber - 1 : selection.endLineNumber;
   return path === undefined ? { kind: "text", from: "file", name: inputName(input), text } : { kind: "part", path, lines: { start: selection.startLineNumber, end }, text };
+}
+
+/** What the video in the active editor shows. */
+export async function frameAttachment(): Promise<Attachment | undefined> {
+  const input = editors.activeInput;
+  const path = input && inputPath(input);
+  if (input?.kind !== "custom" || path === undefined) return undefined;
+  const shown = await input.frame?.();
+  return shown && { kind: "frame", path, time: shown.time, ...(await picture(shown.picture)) };
 }
 
 /** The file in the active editor; the text of one that was never saved. */

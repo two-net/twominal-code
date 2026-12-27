@@ -67,6 +67,7 @@ A test names its requirements in its title, as `"… (WB-5)"`, or in Rust in a c
 | WB-15 | S | [merge.test.ts](../src/workbench/import/merge.test.ts), [vscode_import.rs](../src-tauri/src/platform/vscode_import.rs) |
 | WB-16 | M | `npm run features -- again`, [session.rs](../src-tauri/src/platform/session.rs), [workspace_windows.rs](../src-tauri/src/workspace_windows.rs) |
 | WB-17 | S | `npm run features -- pdf`, [context.test.tsx](../src/workbench/agents/context.test.tsx), [extensionAi.test.ts](../src/workbench/agents/extensionAi.test.ts), [pdfFile.node.test.ts](../src/workbench/pdf/pdfFile.node.test.ts), [pdfPages.test.ts](../src/workbench/pdf/pdfPages.test.ts) |
+| WB-18 | S | `npm run features -- video`, [mediaTime.test.ts](../src/base/mediaTime.test.ts), [context.test.tsx](../src/workbench/agents/context.test.tsx), [videoPlayer.test.ts](../src/workbench/video/videoPlayer.test.ts), [webview_server.rs](../src-tauri/src/platform/webview_server.rs) |
 
 ### 3.3 Appearance
 

@@ -73,6 +73,12 @@ export interface PageSelection {
   pages: { start: number; end: number };
 }
 
+/** What a video shows at a time, in seconds. */
+export interface VideoFrame {
+  time: number;
+  picture: Blob;
+}
+
 /** An editor that is drawn by the workbench itself, such as Settings, or by an extension. */
 export interface CustomInput {
   kind: "custom";
@@ -115,6 +121,9 @@ export interface CustomInput {
   /** If it is about pages, as in a book: what is selected in it, and how to get to a page. Pages count from 1 on. */
   selection?(): PageSelection | undefined;
   showPage?(page: number): void;
+  /** If it plays something: the picture that it shows now, and how to get to a time, in seconds. */
+  frame?(): Promise<VideoFrame | undefined>;
+  showTime?(seconds: number): void;
   /** An editor of this kind for where the file is now. `saved`: the file there has all changes. */
   moved?(to: monaco.Uri, saved: boolean): CustomInput | Promise<CustomInput>;
 }
@@ -186,13 +195,13 @@ export function isImagePath(path: string): boolean {
 export interface OwnEditor {
   /** For "Open With...". */
   name: string;
-  /** The ending of the names of its files, such as ".pdf". */
-  extension: string;
+  /** The endings of the names of its files, such as ".pdf". */
+  extensions: readonly string[];
   create(path: string): CustomInput;
 }
 const ownEditors = new Map<string, OwnEditor>();
 export function registerOwnEditor(editor: OwnEditor): void {
-  ownEditors.set(editor.extension, editor);
+  for (const extension of editor.extensions) ownEditors.set(extension, editor);
 }
 export const ownEditorFor = (path: string): OwnEditor | undefined => ownEditors.get(extname(path).toLowerCase());
 
@@ -405,7 +414,7 @@ class Editors {
 
   // ---- Opening ----
 
-  /** Opens a file: in the editor that an extension has for it, or as text, an image, a PDF, or the binary placeholder. `type`: in that editor. */
+  /** Opens a file: in the editor that an extension has for it, or as text, an image, a PDF, a video, or the binary placeholder. `type`: in that editor. */
   async openFile(path: string, options: OpenOptions & { forceText?: boolean; allowMissing?: boolean; type?: string } = {}): Promise<EditorEntry> {
     const { forceText, allowMissing } = options;
     const type = forceText ? OWN_EDITOR : options.type;

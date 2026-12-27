@@ -22,7 +22,7 @@ const FOUND = `${ACTIVE} && pdfFindVisible`;
 const WEIGHT = 210;
 
 export function startPdf(): void {
-  registerOwnEditor({ name: t("PDF Viewer"), extension: ".pdf", create: (path) => new PdfInput(monaco.Uri.file(path)) });
+  registerOwnEditor({ name: t("PDF Viewer"), extensions: [".pdf"], create: (path) => new PdfInput(monaco.Uri.file(path)) });
   startPdfInputs();
   registerCommands();
   followFocus();

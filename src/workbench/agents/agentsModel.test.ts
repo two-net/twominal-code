@@ -120,6 +120,8 @@ describe("a link to a file", () => {
     ["file:///x/a.ts#L7-L9", { path: "/x/a.ts", line: 7 }],
     ["file:///x/a%20b.pdf#page=3", { path: "/x/a b.pdf", page: 3 }],
     ["file:///x/a.pdf#page=3-4", { path: "/x/a.pdf", page: 3 }],
+    ["file:///x/a%20b.mp4#t=12.499", { path: "/x/a b.mp4", time: 12.499 }],
+    ["a.webm#t=7,9.5", { path: "a.webm", time: 7 }],
     ["100%.txt", { path: "100%.txt" }],
     ["command:workbench.action.quit", undefined],
     ["javascript:alert(1)", undefined],

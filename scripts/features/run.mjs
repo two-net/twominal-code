@@ -12,7 +12,7 @@
 // the project, other people's changes, and a look at the disk and at Git.
 
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { build, cache, clear, command, data, end, fresh, keepTraces, logs, open, ours, picture, sleep, spelled, userFolder } from "../perf/app.mjs";
 import { makeVsix, source } from "../perf/data.mjs";
@@ -98,6 +98,15 @@ async function pdfs() {
   return text;
 }
 
+/** Clips with a colour for each second (scripts/perf/video/make.sh). */
+const clip = (from, to) => copyFileSync(join(import.meta.dirname, "../perf/video", from), join(project, to));
+function videos() {
+  for (const name of ["clip.mp4", "clip.m4v", "clip.mov"]) clip("clip.mp4", name);
+  for (const name of ["clip.webm", "screen.mp4"]) clip(name, name);
+  write("junk.mp4", "This is no video.\n");
+  return look("video");
+}
+
 /** A folder that is opened while the app runs. */
 const OTHER = "features-other";
 
@@ -119,6 +128,9 @@ const OTHERS = {
   },
   pdf() {
     write("spec.pdf", spec(61));
+  },
+  video() {
+    clip("again.mp4", "clip.mp4");
   },
   folder() {
     const other = join(cache, OTHER);
@@ -213,6 +225,7 @@ const SCENARIOS = {
   fonts: { run: simple("fonts") },
   motion: { run: simple("motion") },
   pdf: { run: pdfs },
+  video: { run: videos },
   again: { run: again, settings: { "window.restoreWindows": "all" } },
 };
 const unknown = named.filter((name) => !SCENARIOS[name]);

@@ -27,6 +27,34 @@
         ],
         "name": "PDF Document",
         "mimeType": "application/pdf"
+      },
+      {
+        "ext": [
+          "mp4"
+        ],
+        "name": "MPEG-4 Video",
+        "mimeType": "video/mp4"
+      },
+      {
+        "ext": [
+          "m4v"
+        ],
+        "name": "M4V Video",
+        "mimeType": "video/x-m4v"
+      },
+      {
+        "ext": [
+          "mov"
+        ],
+        "name": "QuickTime Video",
+        "mimeType": "video/quicktime"
+      },
+      {
+        "ext": [
+          "webm"
+        ],
+        "name": "WebM Video",
+        "mimeType": "video/webm"
       }
     ],
     "linux": {
@@ -37,7 +65,8 @@
         ],
         "recommends": [
           "git",
-          "xdg-utils"
+          "xdg-utils",
+          "gstreamer1.0-libav"
         ],
         "files": {
           "/usr/share/mime/packages/twominal-code.xml": "installer/linux-mime.xml"
@@ -49,7 +78,8 @@
         ],
         "recommends": [
           "git",
-          "xdg-utils"
+          "xdg-utils",
+          "gstreamer1-plugin-libav"
         ],
         "files": {
           "/usr/share/mime/packages/twominal-code.xml": "installer/linux-mime.xml"

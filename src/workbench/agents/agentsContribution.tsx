@@ -36,7 +36,7 @@ import { AUTO_UPDATE_SETTING } from "./agentUpdates";
 import { addCustomAgent, agentHost, AGENTS_VIEW_ID, agentsLocation, chooseToInstall, chooseToRemove, confirm, currentThread, forgetApprovals, LOCATION_SETTING, newThread, openAgentsPage, openSideRecord, renameThread, resumeFromAgent, SERVERS_SETTING, setAgentsPage, showThread, signInToAgent, stepThread, surface, switchThread, waitingCount } from "./agentsService";
 import { registerChatCommands } from "./chatCommands";
 import { focusComposer } from "./Composer";
-import { activeFileAttachment, attach, pathAttachments, selectionAttachment, terminalAttachment, type Attachment } from "./context";
+import { activeFileAttachment, attach, frameAttachment, pathAttachments, selectionAttachment, terminalAttachment, type Attachment } from "./context";
 import { chooseTools, TOOLS_OFF_SETTING, TOOLS_SETTING } from "./extensionAi";
 import { startFollowing, toggleFollow } from "./follow";
 import { startHarnessPage } from "./harness/harnessContribution";
@@ -259,6 +259,13 @@ function registerContextCommands(): void {
   command("addFile", t("Add File to Thread"), async (path) => {
     const paths = typeof path === "string" ? [path] : focusedPaths();
     await add(paths.length ? await pathAttachments(paths) : list(activeFileAttachment()), t("There is nothing to add: no file is open."));
+  });
+  command("addFrame", t("Add Frame to Thread"), async () => {
+    try {
+      await add(list(await frameAttachment()), t("There is nothing to add: no video is open."));
+    } catch (error) {
+      notifications.warn(t("Cannot add the frame: {0}", errorMessage(error)));
+    }
   });
   command("addTerminal", t("Add Terminal Output to Thread"), () => add(list(terminalAttachment()), t("There is nothing to add: no terminal shows any output.")));
   MenuRegistry.appendMenuItem(MenuId.EditorContext, { command: { id: "twominal.agents.addSelection", title: t("Add Selection to Thread") }, when: ContextKeyExpr.deserialize("editorHasSelection"), group: "1_agents" });

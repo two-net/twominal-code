@@ -12,7 +12,7 @@
 // person can tell.
 
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { build, cache, clear, end, fresh, keepTraces, logs, open, ours, picture, sleep, spelled } from "../perf/app.mjs";
 import { source } from "../perf/data.mjs";
@@ -74,6 +74,8 @@ function makeProject() {
   const cell = (cell_type, text, more) => ({ cell_type, metadata: {}, source: [text], ...more });
   write("notes.ipynb", JSON.stringify({ cells: [cell("markdown", "# Notes"), cell("code", "1 + 1", { execution_count: 1, outputs: [{ output_type: "execute_result", execution_count: 1, data: { "text/plain": ["2"] }, metadata: {} }] })], metadata: { language_info: { name: "python" } }, nbformat: 4, nbformat_minor: 5 }, null, 1));
   write("form.pdf", makePdf({ pages: [["A form"], ["The second page"]], outline: [{ title: "Chapter 1", page: 1, below: [{ title: "Part 1", page: 2 }] }], links: true, form: true, calculated: true }));
+  copyFileSync(join(import.meta.dirname, "../perf/video/clip.mp4"), join(project, "clip.mp4"));
+  write("junk.mp4", "This is no video.\n");
   const git = (...rest) => execFileSync("git", ["-C", project, "-c", "user.name=Perf", "-c", "user.email=perf@localhost", "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", ...rest]);
   git("init", "-q", "-b", "main");
   git("config", "core.autocrlf", "false");

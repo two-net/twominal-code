@@ -144,6 +144,7 @@ Which test is for which requirement is in [docs/acceptance.md](docs/acceptance.m
 | WB-15 | First-run setup shall offer to import settings, keybindings and snippets from an installed VS Code. | S |
 | WB-16 | On restart the product shall restore windows, open editors and unsaved changes. | M |
 | WB-17 | PDF files shall open in a viewer with find, an outline and small pictures of the pages. The user shall be able to fill in and save their forms, and to give a selected passage to an agent. The product shall not run scripts that are in a PDF. | S |
+| WB-18 | Video files that the system can play shall open in a player: MP4, QuickTime and WebM. It shall play them without reading the whole file into memory, go from picture to picture, and follow the file when it changes. The user shall be able to give a picture to an agent, with its time. | S |
 
 ### 3.3 Appearance
 

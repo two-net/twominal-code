@@ -37,6 +37,7 @@
     "fonts": ["FNT-1", "FNT-2", "FNT-3", "FNT-4"],
     "motion": ["ANI-1", "ANI-2", "ANI-3"],
     "pdf": ["WB-17"],
+    "video": ["WB-18"],
     "again": ["WB-16", "TH-7"]
   },
   "agents": {

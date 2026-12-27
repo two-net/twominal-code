@@ -1,0 +1,145 @@
+/* Videos (SRS WB-18). */
+
+.video-view {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--wb-editor-bg);
+}
+
+/* Over the whole window, but under what opens over that: notifications have 90, the palette 100. */
+.video-view.full {
+  position: fixed;
+  z-index: 80;
+}
+
+.video-area {
+  position: relative;
+  flex: 1 1 0;
+  min-height: 0;
+}
+
+.video-area:focus-visible {
+  outline: none;
+}
+
+/* Over the picture, which may fill all of it. */
+.video-area:focus-visible::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  outline: 1px solid var(--wb-focus);
+  outline-offset: -1px;
+  pointer-events: none;
+}
+
+.video-view.full .video-area {
+  background: #000;
+}
+
+.video-area > :is(video, canvas) {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+/* It loads behind the one that is shown. */
+.video-area > .video-coming {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* ---- What there is to say ---- */
+
+.video-message {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 100%;
+  padding: 24px;
+  text-align: center;
+  color: var(--wb-fg-muted);
+}
+
+.video-message p {
+  max-width: 480px;
+  margin: 0;
+}
+
+.video-message-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.video-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  flex: none;
+  padding: 6px 12px;
+  color: var(--wb-fg);
+  background: var(--wb-widget-bg);
+  border-bottom: 1px solid var(--wb-border);
+}
+
+/* ---- The controls ---- */
+
+.video-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+  height: 36px;
+  padding: 0 8px;
+  overflow: auto hidden;
+  scrollbar-width: none;
+  white-space: nowrap;
+  border-top: 1px solid var(--wb-border);
+  background: var(--wb-editor-bg);
+}
+
+.video-toolbar::-webkit-scrollbar {
+  display: none;
+}
+
+.video-toolbar > * {
+  flex: none;
+}
+
+.video-toolbar-line {
+  width: 1px;
+  height: 16px;
+  margin: 0 4px;
+  background: var(--wb-border);
+}
+
+.video-toolbar input[type="range"] {
+  height: 16px;
+  margin: 0 6px;
+  accent-color: var(--wb-accent);
+}
+
+.video-toolbar input[type="range"]:focus-visible {
+  outline: 1px solid var(--wb-focus);
+  outline-offset: 2px;
+}
+
+.video-toolbar > .video-place {
+  flex: 1 0 120px;
+  min-width: 0;
+}
+
+.video-volume {
+  width: 72px;
+}
+
+.video-time {
+  padding: 0 4px;
+  color: var(--wb-fg-muted);
+  font-variant-numeric: tabular-nums;
+}

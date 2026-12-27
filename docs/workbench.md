@@ -126,6 +126,19 @@ The buttons in its title bar are in `scm/goToChange.ts`. Those that switch somet
 
 `scripts/perf/pdf.mjs` makes PDFs for the tests and for `npm run features -- pdf`.
 
+## Videos
+
+`src/workbench/video/` plays them with the web view's own `<video>`. The tab is a `CustomInput` (`videoInput.tsx`) without a document, as nothing can be edited. `videoPlayer.ts` has all that the web view does not do by itself, and `VideoView.tsx` the controls, each of which is a command.
+
+- **The file comes from the server for web views** (`webview_server.rs`), through `webviews/servedFile.ts`: a page without a text, whose only root is that file. It is sent in parts, so a large one is never in memory as a whole. The address ends with the file's version, so nothing old comes from a cache. The CSP lets the window load media from there. What agents and extensions write still cannot, as their Markdown is shown without media.
+- **`crossorigin` is set**, or the window could not read a picture back, and an agent could not have it.
+- **No web view says how long a picture lasts**, and in a recording of a screen they do not last equally long. `requestVideoFrameCallback` only tells which picture is shown, a moment after the player went to a time. So `step` goes a longer and longer way until there is another picture, and then looks whether there are others in between.
+- **When the file changes on the disk**, the player waits until it has been the same for half a second. Then it loads the new one behind the old one and puts it in its place, at the same time. One that cannot be played keeps the old one until the next change.
+- **Full screen is the window's**, with the tab over all of it (`fullVideo.ts`). An element's own would fill only the window on Windows.
+- **What can be played is up to the system.** The app has no decoders. On Linux WebKitGTK uses GStreamer, and H.264 and AAC need `gstreamer1.0-libav`, which the packages recommend.
+
+`scripts/perf/video/` has the clips for `npm run features -- video`, and the script that made them.
+
 ## Appearance and themes
 
 The mode (`twominal.appearance.mode`: System, Dark or Light) is applied natively, to the whole app, by `appearance.rs`. Title bars, dialogs and `prefers-color-scheme` in every web view then follow it. On macOS the menu bar and its menus do not: the system draws them in its own appearance. **A page never reads the mode to pick its colours.** Rust reads the setting before it builds the first window, so a dark setup does not flash light.

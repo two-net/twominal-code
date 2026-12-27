@@ -12,6 +12,9 @@
 //! Every page has a token that the window made up, and it is the first part
 //! of all its addresses. Only the page itself and the files in its folders
 //! are served under it, and other programs on this computer do not know it.
+//!
+//! The window's own videos come from here, too, as they are read in parts:
+//! each is a page without a text that has one file instead of folders.
 
 use std::collections::HashMap;
 use std::fs::File;
@@ -44,7 +47,7 @@ pub struct Page {
     html: String,
     /// A `Content-Security-Policy` that holds whatever the page says itself.
     policy: Option<String>,
-    /// The folders whose files it can load.
+    /// The folders whose files it can load, or single files.
     roots: Vec<PathBuf>,
 }
 
@@ -603,6 +606,31 @@ mod tests {
         assert!(get(port, &format!("/{TOKEN}/page"), "").contains("200 OK"));
         server.window_destroyed("main");
         refused(get(port, &format!("/{TOKEN}/page"), ""));
+    }
+
+    // A video has only itself (WB-18).
+    #[test]
+    fn a_page_can_be_given_a_single_file() {
+        let Served { server, port, dir } = served();
+        let clip = dir.path().join("site/clip.mp4");
+        std::fs::write(&clip, "0123456789").unwrap();
+        std::fs::write(dir.path().join("site/clip.mp4.txt"), "secret").unwrap();
+        server
+            .set(TOKEN.into(), "main".into(), page(&clip))
+            .unwrap();
+        let part = get(
+            port,
+            &format!("{}?1-10", address(&clip)),
+            "Range: bytes=0-1\r\n",
+        );
+        assert!(part.starts_with("HTTP/1.1 206"), "{part}");
+        assert!(part.contains("Content-Type: video/mp4\r\n"));
+        assert!(part.contains("Access-Control-Allow-Origin: *\r\n"));
+        assert!(part.ends_with("Content-Range: bytes 0-1/10\r\n\r\n01"));
+        for other in ["site/clip.mp4.txt", "site/a b/ü.js", "site", "secret.txt"] {
+            let answer = get(port, &address(&dir.path().join(other)), "");
+            assert!(answer.starts_with("HTTP/1.1 404"), "{other}: {answer}");
+        }
     }
 
     #[test]

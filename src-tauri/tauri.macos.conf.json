@@ -37,6 +37,13 @@
       },
       {
         "ext": [],
+        "contentTypes": ["public.mpeg-4", "com.apple.m4v-video", "com.apple.quicktime-movie", "org.webmproject.webm"],
+        "name": "Video",
+        "role": "Viewer",
+        "rank": "Alternate"
+      },
+      {
+        "ext": [],
         "contentTypes": ["public.folder"],
         "name": "Folder",
         "role": "Editor",

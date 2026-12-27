@@ -105,19 +105,20 @@ export function splitCommandLine(line: string): string[] {
   return words;
 }
 
-/** The file a link names, as in `src/a.ts`, `a.ts:12:3`, `a.ts#L12`, `a.pdf#page=3` or `file:///x`. */
-export function fileOfLink(href: string): { path: string; line?: number; page?: number } | undefined {
+/** The file a link names, as in `src/a.ts`, `a.ts:12:3`, `a.ts#L12`, `a.pdf#page=3`, `a.mp4#t=12.4` or `file:///x`. */
+export function fileOfLink(href: string): { path: string; line?: number; page?: number; time?: number } | undefined {
   let path = href.replace(/^file:\/\/(\/(?=[a-z](:|%3a)))?/i, "");
   try {
     path = decodeURIComponent(path);
   } catch {
     // Then it is meant as it is.
   }
-  const place = /(?:#L(\d+)\S*|:(\d+)(?::\d+)?|#page=(\d+)(?:-\d+)?)$/.exec(path);
+  const place = /(?:#L(\d+)\S*|:(\d+)(?::\d+)?|#page=(\d+)(?:-\d+)?|#t=(\d+(?:\.\d+)?)(?:,[\d.]+)?)$/.exec(path);
   const file = place ? path.slice(0, place.index) : path;
   // Another kind of address, such as `command:`. "C:" is a drive.
   if (!file || file.startsWith("#") || /^[a-z][a-z0-9+.-]+:/i.test(file)) return undefined;
   if (place?.[3]) return { path: file, page: Number(place[3]) };
+  if (place?.[4]) return { path: file, time: Number(place[4]) };
   return place ? { path: file, line: Number(place[1] ?? place[2]) } : { path: file };
 }
 

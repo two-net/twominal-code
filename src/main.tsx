@@ -79,6 +79,7 @@ import { startJsonSchemas } from "./workbench/jsonSchemas";
 import { startScm } from "./workbench/scm/scmContribution";
 import { startNotebooks } from "./workbench/notebook/notebookContribution";
 import { startPdf } from "./workbench/pdf/pdfContribution";
+import { startVideo } from "./workbench/video/videoContribution";
 import { startTimeline } from "./workbench/timeline/timelineContribution";
 import { startDebug } from "./workbench/debug/debugContribution";
 import { startImport } from "./workbench/import/importContribution";
@@ -158,6 +159,7 @@ export async function start(): Promise<void> {
   startTimeline();
   startNotebooks();
   startPdf();
+  startVideo();
   startTesting();
   startComments();
   startAccounts();

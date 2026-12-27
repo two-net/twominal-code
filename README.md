@@ -17,6 +17,7 @@ Twominal Code is a local-first desktop code editor. It runs VS Code extensions, 
 - Agents such as Claude, Codex, Grok and Google Antigravity, each in its own process. Several of them side by side in the Harness
 - Vim on by default, notebooks such as `.ipynb`, and snippets
 - PDFs with find, an outline, and forms that you can fill in and save
+- Videos in a player that goes from picture to picture, and gives one to an agent
 - Workspace trust, session restore, and import of settings from VS Code, VS Code Insiders or VSCodium
 
 ![The splash screen while Twominal Code starts: the logo, the name, the version and what it is doing, here opening the workspace.](docs/screenshots/splash.webp)
@@ -60,7 +61,7 @@ Each folder or workspace has its own window. Opening it again brings that window
 
 **Uninstall 'twc' Command from PATH** removes it.
 
-**From a file manager.** Twominal Code is in Open With for text and source files, and for PDFs. It becomes the app that opens them on a double-click only if you choose that. Folders can be opened on macOS, and on Windows (**Open with Twominal Code**, under **Show more options** on Windows 11). On Linux, Open With comes with the .deb or .rpm, and folders stay with the file manager. You can drop files and folders on the Dock icon, on the Explorer (to copy them in), on an editor (to open them), or onto a message to an agent. Copy and Paste in the Explorer use the system clipboard.
+**From a file manager.** Twominal Code is in Open With for text and source files, PDFs and videos. It becomes the app that opens them on a double-click only if you choose that. Folders can be opened on macOS, and on Windows (**Open with Twominal Code**, under **Show more options** on Windows 11). On Linux, Open With comes with the .deb or .rpm, and folders stay with the file manager. You can drop files and folders on the Dock icon, on the Explorer (to copy them in), on an editor (to open them), or onto a message to an agent. Copy and Paste in the Explorer use the system clipboard.
 
 ## Working with VS Code projects
 
@@ -191,6 +192,8 @@ Lanes can list each other and send a message. Sending asks for permission, excep
 
 **PDFs.** A `.pdf` file opens as pages, in the colours that they are printed in. The toolbar has the outline and small pictures of all pages, the page number, the zoom and find. Fields of a form can be filled in and saved like any other change, with undo. Select a passage and choose **Add Selection to Thread** to give it to an agent, with its page. Scripts in a PDF never run, so a form does not calculate anything by itself. Highlights, comments, signing and printing are not there.
 
+**Videos.** `.mp4`, `.m4v`, `.mov` and `.webm` files open in a player. Space plays and stops, ← and → go 5 seconds, `,` and `.` go one picture back or on, `<` and `>` change the speed, ↑, ↓ and M are for the sound, and F is full screen. **Go to Time** (**Ctrl+G**) takes a time such as `1:23.5`. When the file is made again, the player takes the new one and stays at the same time. **Add Frame to Thread** gives the picture that you see to an agent, with its time. Which videos play is up to the system: H.264 does on macOS and Windows, and HEVC, as iPhones record it, may have sound but no picture on Windows. On Linux they need GStreamer's plugins, which the .deb and .rpm recommend. The AppImage does not bring them, so videos will probably not play in it.
+
 **Terminal.** **View › Terminal** opens your login shell. In bash, zsh, fish and PowerShell the app can see which command ran, in which folder, and how it ended. It does that by running a script of its own after your shell files, and it changes none of them. `"terminal.integrated.shellIntegration.enabled": false` turns that off.
 
 ![The light appearance: Source Control with one changed file, its diff side by side, and Git in the terminal below.](docs/screenshots/light.webp)
@@ -236,7 +239,7 @@ The app's state is in the data folder: the same folder on macOS, `~/.local/share
 - `accounts.json` — which extensions may use which accounts
 - `trust.json` — folders you trust
 - `shell/` — the scripts that tell the terminal where a command starts and ends
-- `webview-ports.json` — the local port of each extension's pages
+- `webview-ports.json` — the local port of each extension's pages, and of videos
 - `backups/<id>/` — unsaved changes, until you save or revert
 - `Workspaces/<id>/workspace.code-workspace` — a workspace made by adding a folder, before you save it somewhere
 - `update/` — a new version of the app, downloaded and verified, until it is installed. The next start deletes it

@@ -343,13 +343,14 @@ export function groupForFiles(): EditorGroup | undefined {
   return shows(editors.activeGroup.peek()) ? editors.groups.peek().find((group) => !shows(group)) : undefined;
 }
 
-/** Opens a file, at a line or a page if one is given. */
-export async function openPath(path: string, line?: number, page?: number): Promise<void> {
+/** Opens a file, at a line, or at a page or a time in seconds if one is given. */
+export async function openPath(path: string, line?: number, { page, time }: { page?: number; time?: number } = {}): Promise<void> {
   try {
     const selection = line === undefined ? undefined : { startLineNumber: line, startColumn: 1, endLineNumber: line, endColumn: 1 };
     const group = groupForFiles();
     const { input } = await editors.openFile(path, { preview: true, ...(group ? { group } : {}), ...(selection ? { selection } : {}) });
     if (page !== undefined && input.kind === "custom") input.showPage?.(page);
+    if (time !== undefined && input.kind === "custom") input.showTime?.(time);
   } catch (error) {
     notifications.error(t("Cannot open {0}: {1}", path, errorMessage(error)));
   }
@@ -362,7 +363,7 @@ export async function openLink(href: string, thread: AgentSession): Promise<void
     return;
   }
   const file = fileOfLink(href);
-  if (file) await openPath(resolvePath(thread.folder, file.path), file.line, file.page);
+  if (file) await openPath(resolvePath(thread.folder, file.path), file.line, file);
 }
 
 // ---- Agents ----

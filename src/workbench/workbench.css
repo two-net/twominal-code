@@ -838,6 +838,12 @@ a[data-href],
   border-color: var(--wb-focus);
 }
 
+/* Check boxes, sliders and progress bars: else they have the system's accent.
+   Their tick is always white, and the button's colour is too light for that. */
+:root {
+  accent-color: var(--wb-accent);
+}
+
 /* The web view's own grey is too faint on a light input. */
 ::placeholder {
   color: var(--wb-placeholder);
@@ -4550,7 +4556,6 @@ button:is(.notebook-diff-same, .notebook-diff-part):hover {
 
 .extensions-progress progress {
   width: 120px;
-  accent-color: var(--wb-accent);
 }
 
 /* Below the row, so that its text stays where it is. */
@@ -7503,7 +7508,6 @@ button.agent-chip-name:hover {
 
 .agents-progress progress {
   flex: 0 1 200px;
-  accent-color: var(--wb-accent);
 }
 
 /* An unknown length moves in WebKit: still while motion is reduced. */

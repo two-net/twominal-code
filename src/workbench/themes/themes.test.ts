@@ -85,6 +85,11 @@ for (const [theme, base] of [
       expect(workbenchCss).toMatch(/^::placeholder \{\n  color: var\(--wb-placeholder\);/m);
     });
 
+    it("gives check boxes its accent, on which their white tick can be seen in light", () => {
+      expect(workbenchCss).toMatch(/^:root \{\n  accent-color: var\(--wb-accent\);/m);
+      if (theme === twominalLight) expect(contrast("#ffffff", color("--wb-accent"))).toBeGreaterThanOrEqual(3);
+    });
+
     it("keeps buttons and the status bar readable", () => {
       expectReadable("--wb-button-fg", "--wb-button-bg");
       expectReadable("--wb-button-fg", "--wb-button-hover");

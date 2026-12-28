@@ -125,7 +125,6 @@
 .video-toolbar input[type="range"] {
   height: 16px;
   margin: 0 6px;
-  accent-color: var(--wb-accent);
 }
 
 .video-toolbar input[type="range"]:focus-visible {

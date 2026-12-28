@@ -37,7 +37,7 @@
   --tc-surface: #ececec;
   --tc-fg: #202020;
   --tc-fg-muted: #5d5d5d;
-  --tc-accent: #2c8500;
+  --tc-accent: #b95800;
 
   --tc-font-ui: system-ui, -apple-system, "Segoe UI", Ubuntu, Cantarell, "Noto Sans", sans-serif;
   /* Wherever code is shown. Both follow the editor's font settings once those
@@ -52,7 +52,7 @@
     --tc-surface: #242526;
     --tc-fg: #bfbfbf;
     --tc-fg-muted: #aaaaaa;
-    --tc-accent: #72ce53;
+    --tc-accent: #63c461;
   }
 }
 

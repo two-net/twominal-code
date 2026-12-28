@@ -62,10 +62,10 @@ Interface roles, with their contrast against the background:
 | `--tc-bg` | `#FFFFFF` | `#121314` |
 | `--tc-fg` (body text) | `#202020`, 16.3:1 | `#BFBFBF`, 10.1:1 |
 | `--tc-fg-muted` | `#5D5D5D`, 6.6:1 | `#AAAAAA`, 8.0:1 |
-| `--tc-accent` | `#2C8500`, 4.7:1 | `#72CE53`, 9.5:1 |
+| `--tc-accent` | `#B95800`, 4.7:1 | `#63C461`, 8.5:1 |
 | `--tc-surface` (code, chips) | `#ECECEC` | `#242526` |
 
-These are the colours of the page before a theme loads. The workbench, editor and terminal take theirs from the two shipped themes, [`twominalDark.ts`](../src/workbench/themes/twominalDark.ts) and [`twominalLight.ts`](../src/workbench/themes/twominalLight.ts), and these roles are theirs: the colours of VS Code's Light 2026 and Dark 2026, with a green accent in place of the blue one.
+These are the colours of the page before a theme loads. The workbench, editor and terminal take theirs from the two shipped themes, [`twominalDark.ts`](../src/workbench/themes/twominalDark.ts) and [`twominalLight.ts`](../src/workbench/themes/twominalLight.ts), and these roles are theirs: the colours of VS Code's Light 2026 and Dark 2026, with an orange accent in Light and a green one in Dark in place of the blue ones.
 
 The bright ember and amber are for the mark and other graphics. Don't use them for text on light backgrounds: they fall below 4.5:1.
 

@@ -1,8 +1,9 @@
 // Twominal Light, the shipped light theme: the colours of VS Code's Light
-// 2026, with its blue accent made green. The button is #60ba46; white reaches
-// only 2.44:1 on it, so its text is the theme's text colour. Every other
+// 2026, with its blue accent made orange. The button is #ff7c00; white reaches
+// only 2.58:1 on it, so its text is the theme's text colour. Every other
 // accent colour keeps its own step from the button. Colours that fall below
-// 4.5:1 here are made darker (SRS TH-5; see themes.test.ts). Status bar items
+// 4.5:1 here are made darker (SRS TH-5; see themes.test.ts), and so is the
+// focus ring, for 3:1. Status bar items
 // are written in the status bar's own text colour, so theirs are mixed into
 // its background.
 
@@ -16,11 +17,11 @@ const PAPER = "#ffffff";
 const CHROME = "#fafafd";
 const BORDER = "#f0f1f2";
 /** The accent: buttons, badges. */
-const GREEN = "#60ba46";
+const ORANGE = "#ff7c00";
 /** The accent as text. */
-const LINK = "#2c8500";
+const LINK = "#b95800";
 /** The accent as a line: the focus ring. */
-const FOCUS = "#4aa42e";
+const FOCUS = "#e06c00";
 
 export const twominalLight: ColorTheme = {
   id: "Twominal Light",
@@ -42,9 +43,9 @@ export const twominalLight: ColorTheme = {
     "editor.foreground": INK,
     "editor.lineHighlightBackground": "#eaeaea40",
     "editor.lineHighlightBorder": "#eeeeee",
-    "editor.selectionBackground": "#60ba466f",
-    "editor.inactiveSelectionBackground": "#60ba462d",
-    "editor.findMatchHighlightBackground": "#60ba462d",
+    "editor.selectionBackground": "#ff7c0060",
+    "editor.inactiveSelectionBackground": "#ff7c002d",
+    "editor.findMatchHighlightBackground": "#ff7c002d",
     "editor.stackFrameHighlightBackground": "#ffff6673",
     "editor.focusedStackFrameHighlightBackground": "#cee7ce73",
     "editorCursor.foreground": INK,
@@ -55,7 +56,7 @@ export const twominalLight: ColorTheme = {
     "editorGutter.modifiedBackground": "#005fb8",
     "editorGutter.deletedBackground": "#ad0707",
     "editorOverviewRuler.border": BORDER,
-    "editorOverviewRuler.rangeHighlightForeground": "#4aa42e99",
+    "editorOverviewRuler.rangeHighlightForeground": "#e06c0099",
     "editorWidget.background": CHROME,
     "editorWidget.foreground": INK,
     "editorWidget.border": "#e4e5e6",
@@ -85,12 +86,12 @@ export const twominalLight: ColorTheme = {
     "tab.inactiveBackground": CHROME,
     "statusBar.background": CHROME,
     "statusBar.foreground": "#606060",
-    "statusBar.debuggingBackground": GREEN,
+    "statusBar.debuggingBackground": ORANGE,
     "statusBar.debuggingForeground": INK,
     "statusBarItem.hoverBackground": "#e3e3e5",
     "statusBarItem.warningBackground": "#e9d9b4",
     "statusBarItem.errorBackground": "#eed5d7",
-    "statusBarItem.prominentBackground": "#c3e3bc",
+    "statusBarItem.prominentBackground": "#fcd3ae",
 
     "list.hoverBackground": "#00000014",
     "list.activeSelectionBackground": "#00000025",
@@ -98,8 +99,8 @@ export const twominalLight: ColorTheme = {
     "list.activeSelectionForeground": INK,
     "list.activeSelectionIconForeground": "#000000",
     "list.inactiveSelectionBackground": "#dadada99",
-    "list.highlightForeground": "#226b00",
-    "list.focusHighlightForeground": "#226b00",
+    "list.highlightForeground": "#974600",
+    "list.focusHighlightForeground": "#974600",
     "list.warningForeground": "#667309",
 
     "input.background": PAPER,
@@ -109,24 +110,24 @@ export const twominalLight: ColorTheme = {
     "dropdown.background": PAPER,
     "dropdown.foreground": INK,
     "dropdown.border": "#d8d8d8",
-    "button.background": GREEN,
+    "button.background": ORANGE,
     "button.foreground": INK,
-    "button.hoverBackground": "#5db244",
-    "badge.background": GREEN,
+    "button.hoverBackground": "#f4770b",
+    "badge.background": ORANGE,
     "badge.foreground": INK,
     "scrollbar.shadow": "#00000000",
     "scrollbarSlider.background": "#646464c0",
     "scrollbarSlider.hoverBackground": "#646464d0",
     "scrollbarSlider.activeBackground": "#646464e0",
 
-    "terminal.selectionBackground": "#60ba4643",
-    "terminal.findMatchBackground": "#60ba466f",
-    "terminal.findMatchHighlightBackground": "#60ba462d",
+    "terminal.selectionBackground": "#ff7c0043",
+    "terminal.findMatchBackground": "#ff7c0060",
+    "terminal.findMatchHighlightBackground": "#ff7c002d",
 
     "notebook.cellEditorBackground": CHROME,
     "notebook.cellBorderColor": "#e5e5e5",
     "notebook.focusedCellBorder": FOCUS,
-    "notebook.selectedCellBackground": "#60ba461f",
+    "notebook.selectedCellBackground": "#ff7c001f",
     "notebookStatusSuccessIcon.foreground": "#388a34",
     "notebookStatusErrorIcon.foreground": "#ad0707",
     "testing.iconPassed": "#73c991",

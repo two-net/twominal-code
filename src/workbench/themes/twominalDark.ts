@@ -1,6 +1,6 @@
 // Twominal Dark, the shipped dark theme: the colours of VS Code's Dark 2026,
-// with its blue accent made green. The button is #63b946; white reaches only
-// 2.45:1 on it, so its text is the editor's background. Every other accent
+// with its blue accent made green. The button is #54af53; white reaches only
+// 2.75:1 on it, so its text is the editor's background. Every other accent
 // colour keeps its own step from the button, but links and list highlights
 // are a little darker (0.06 in OKLCH lightness). Colours that fall below 4.5:1
 // here are made lighter (SRS TH-5; see themes.test.ts). Status bar items are
@@ -18,11 +18,11 @@ const CHROME = "#191a1b";
 const WIDGET = "#202122";
 const BORDER = "#2a2b2c";
 /** The accent: buttons, badges. */
-const GREEN = "#63b946";
+const GREEN = "#54af53";
 /** The accent as text. */
-const LINK = "#72ce53";
+const LINK = "#63c461";
 /** The accent as a line: the focus ring. */
-const FOCUS = "#77d557b3";
+const FOCUS = "#68cb65b3";
 
 export const twominalDark: ColorTheme = {
   id: "Twominal Dark",
@@ -34,7 +34,7 @@ export const twominalDark: ColorTheme = {
     errorForeground: "#f48771",
     focusBorder: FOCUS,
     "textLink.foreground": LINK,
-    "textLink.activeForeground": "#7bd260",
+    "textLink.activeForeground": "#6dc86b",
     "textBlockQuote.background": "#242526",
     "textBlockQuote.border": BORDER,
     "widget.shadow": "#0000005c",
@@ -44,9 +44,9 @@ export const twominalDark: ColorTheme = {
     "editor.foreground": "#bbbebf",
     "editor.lineHighlightBackground": "#242526",
     "editor.lineHighlightBorder": "#282828",
-    "editor.selectionBackground": "#5fa14a88",
-    "editor.inactiveSelectionBackground": "#5fa14a3b",
-    "editor.findMatchHighlightBackground": "#5fa14a4e",
+    "editor.selectionBackground": "#52975188",
+    "editor.inactiveSelectionBackground": "#5297513b",
+    "editor.findMatchHighlightBackground": "#5297514e",
     "editor.stackFrameHighlightBackground": "#ffff0033",
     "editor.focusedStackFrameHighlightBackground": "#7abd7a4d",
     "editorCursor.foreground": "#bbbebf",
@@ -57,7 +57,7 @@ export const twominalDark: ColorTheme = {
     "editorGutter.modifiedBackground": "#0078d4",
     "editorGutter.deletedBackground": "#f28772",
     "editorOverviewRuler.border": BORDER,
-    "editorOverviewRuler.rangeHighlightForeground": "#77d55799",
+    "editorOverviewRuler.rangeHighlightForeground": "#68cb6599",
     "editorWidget.background": WIDGET,
     "editorWidget.foreground": FG,
     "editorWidget.border": BORDER,
@@ -94,7 +94,7 @@ export const twominalDark: ColorTheme = {
     "statusBarItem.hoverBackground": "#323233",
     "statusBarItem.warningBackground": "#282619",
     "statusBarItem.errorBackground": "#2c2322",
-    "statusBarItem.prominentBackground": "#20281f",
+    "statusBarItem.prominentBackground": "#1f2821",
 
     "list.hoverBackground": "#ffffff14",
     "list.activeSelectionBackground": "#ffffff22",
@@ -114,17 +114,17 @@ export const twominalDark: ColorTheme = {
     "dropdown.border": "#333536",
     "button.background": GREEN,
     "button.foreground": EDITOR,
-    "button.hoverBackground": "#66bc48",
-    "badge.background": "#6bbb51",
+    "button.hoverBackground": "#57b255",
+    "badge.background": "#5db15b",
     "badge.foreground": EDITOR,
     "scrollbar.shadow": "#191b1d4d",
     "scrollbarSlider.background": "#a8a9aa85",
     "scrollbarSlider.hoverBackground": "#a8a9aa90",
     "scrollbarSlider.activeBackground": "#a8a9aa9c",
 
-    "terminal.selectionBackground": "#77d55723",
-    "terminal.findMatchBackground": "#5fa14a58",
-    "terminal.findMatchHighlightBackground": "#5fa14a4e",
+    "terminal.selectionBackground": "#68cb6523",
+    "terminal.findMatchBackground": "#52975158",
+    "terminal.findMatchHighlightBackground": "#5297514e",
 
     "notebook.cellEditorBackground": CHROME,
     "notebook.cellBorderColor": "#2c2d2e",

@@ -20,9 +20,15 @@ Twominal Code is a local-first desktop code editor. It runs VS Code extensions, 
 - Videos in a player that goes from picture to picture, and gives one to an agent
 - Workspace trust, session restore, and import of settings from VS Code, VS Code Insiders or VSCodium
 
-![The splash screen while Twominal Code starts: the logo, the name, the version and what it is doing, here opening the workspace.](docs/screenshots/splash.webp)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/splash-dark.webp">
+  <img alt="The splash screen while Twominal Code starts: the logo, the name, the version and what it is doing, here opening the workspace." src="docs/screenshots/splash-light.webp">
+</picture>
 
-![Twominal Code in the dark appearance. Claude has added a comment to a file. The editor marks it with Accept and Reject, and the Agents view beside it has the thread that made the change. A white fox from the VS Code Pets extension runs along the bottom of the Explorer.](docs/screenshots/agent-review.webp)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/agent-review-dark.webp">
+  <img alt="Claude has added a comment to a file. The editor marks it with Accept and Reject, and the Agents view beside it has the thread that made the change. A white fox from the VS Code Pets extension runs along the bottom of the Explorer." src="docs/screenshots/agent-review-light.webp">
+</picture>
 
 ## Install
 
@@ -139,7 +145,10 @@ The mode belongs to one thread, which keeps it after a restart. A new thread sta
 | Accept Edits | allowed, except files that can run something or change what agents may do, such as `.git` and `.vscode` | asks | asks |
 | Bypass (only in a folder you trust) | allowed | allowed | allowed |
 
-![Claude asks to change a file. The request shows the diff, with Allow Once, Allow Edits for This Turn and Reject. A white fox from the VS Code Pets extension runs in the Explorer.](docs/screenshots/agent-permission.webp)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/agent-permission-dark.webp">
+  <img alt="Claude asks to change a file. The request shows the diff, with Allow Once, Allow Edits for This Turn and Reject. A white fox from the VS Code Pets extension runs in the Explorer." src="docs/screenshots/agent-permission-light.webp">
+</picture>
 
 **Allow Once**, **Allow … for This Turn** and **Reject** answer a request. The transcript has every tool call the agent reports, every decision, and every file, command and tool used through Twominal Code. It is written at once. Deleting a thread deletes the transcript.
 
@@ -169,7 +178,10 @@ Agents in threads can use tools that extensions provide for language models. The
 
 The Harness shows several threads of one project side by side, as lanes. Open it with <kbd>⌃⇧⌘I</kbd> (<kbd>Ctrl+Shift+Alt+I</kbd>), or from the Agents view. A lane is a thread: the Agents view shows the same one, and closing a lane only takes it off this page.
 
-![The Harness with two Claude lanes side by side, each answering its own question about the code.](docs/screenshots/harness.webp)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/harness-dark.webp">
+  <img alt="The Harness with two Claude lanes side by side, each answering its own question about the code." src="docs/screenshots/harness-light.webp">
+</picture>
 
 Lanes can list each other and send a message. Sending asks for permission, except in Bypass, and the turn that follows uses the stricter mode of the two. **Let Another Lane Review the Changes...** sends the diff since the last commit. **Save Handoff** asks the agent for a summary you can send to another lane, or to a fresh context.
 
@@ -196,7 +208,10 @@ Lanes can list each other and send a message. Sending asks for permission, excep
 
 **Terminal.** **View › Terminal** opens your login shell. In bash, zsh, fish and PowerShell the app can see which command ran, in which folder, and how it ended. It does that by running a script of its own after your shell files, and it changes none of them. `"terminal.integrated.shellIntegration.enabled": false` turns that off.
 
-![The light appearance: Source Control with one changed file, its diff side by side, and Git in the terminal below.](docs/screenshots/light.webp)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/source-control-dark.webp">
+  <img alt="Source Control with one changed file, its diff side by side, and Git in the terminal below." src="docs/screenshots/source-control-light.webp">
+</picture>
 
 **Fonts and motion.** Code is drawn in Cascadia Code. `editor.fontFamily`, `editor.fontLigatures` and `twominal.font.features` choose another font, ligatures, and OpenType features such as `ss01`. **Preferences: Motion** sets `twominal.motion.level` to `system` (the default), `full`, `reduced` or `off`. Animations stay under 200 ms, and nothing waits for one.
 

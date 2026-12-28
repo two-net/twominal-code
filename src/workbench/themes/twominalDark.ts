@@ -108,7 +108,7 @@ export const twominalDark: ColorTheme = {
     "input.background": CHROME,
     "input.foreground": FG,
     "input.border": "#333536",
-    "input.placeholderForeground": "#555555",
+    "input.placeholderForeground": "#8c8c8c",
     "dropdown.background": CHROME,
     "dropdown.foreground": FG,
     "dropdown.border": "#333536",

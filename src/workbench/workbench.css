@@ -838,6 +838,12 @@ a[data-href],
   border-color: var(--wb-focus);
 }
 
+/* The web view's own grey is too faint on a light input. */
+::placeholder {
+  color: var(--wb-placeholder);
+  opacity: 1;
+}
+
 /* ---- Status bar ---- */
 
 .statusbar {

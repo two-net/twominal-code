@@ -48,6 +48,7 @@ export const WORKBENCH_COLORS: Readonly<Record<string, readonly string[]>> = {
   "--wb-list-active": ["list.activeSelectionBackground"],
   "--wb-input-bg": ["input.background"],
   "--wb-input-border": ["input.border", "dropdown.border"],
+  "--wb-placeholder": ["input.placeholderForeground"],
   "--wb-button-bg": ["button.background"],
   "--wb-button-fg": ["button.foreground"],
   "--wb-button-hover": ["button.hoverBackground", "button.background"],

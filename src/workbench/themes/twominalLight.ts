@@ -105,7 +105,7 @@ export const twominalLight: ColorTheme = {
     "input.background": PAPER,
     "input.foreground": INK,
     "input.border": "#d8d8d866",
-    "input.placeholderForeground": "#999999",
+    "input.placeholderForeground": "#707070",
     "dropdown.background": PAPER,
     "dropdown.foreground": INK,
     "dropdown.border": "#d8d8d8",

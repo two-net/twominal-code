@@ -80,6 +80,11 @@ for (const [theme, base] of [
       for (const [name, text] of graph) expect(contrast(text, color(name.replace(/-fg$/, ""))), name).toBeGreaterThanOrEqual(MINIMUM);
     });
 
+    it("keeps the placeholder of an input readable, also where the input has no background of its own", () => {
+      for (const background of ["--wb-input-bg", "--wb-sidebar-bg", "--wb-panel-bg", "--wb-widget-bg", "--wb-editor-bg"]) expectReadable("--wb-placeholder", background);
+      expect(workbenchCss).toMatch(/^::placeholder \{\n  color: var\(--wb-placeholder\);/m);
+    });
+
     it("keeps buttons and the status bar readable", () => {
       expectReadable("--wb-button-fg", "--wb-button-bg");
       expectReadable("--wb-button-fg", "--wb-button-hover");

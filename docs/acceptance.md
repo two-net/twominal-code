@@ -20,7 +20,7 @@ A result counts only for the version that it was made with. Runs in the app, wit
 
 | Criterion | How |
 | --- | --- |
-| 1 | `npm test` fails if an **M** requirement has no test. `.github/workflows/check.yml` runs all of them on each system |
+| 1 | `npm test` fails if an **M** requirement has no test. `.github/workflows/check.yml` runs them on each system, but for `npm run features` and `npm run access`, which you run yourself |
 | 2 | `npm run compat`, then `npm run compat -- --docs`. It needs Docker, and counts for all systems |
 | 3, 4 | `npm run agents -- --docs` on each system. You sign in to the four agents yourself |
 | 5 | `npm run perf -- --times 3 --docs` on each system, on its reference hardware. Leave the computer alone meanwhile |
@@ -30,8 +30,8 @@ A result counts only for the version that it was made with. Runs in the app, wit
 ## How to release
 
 1. Set the version in `package.json` and `src-tauri/Cargo.toml`. Run `npm install` and `cargo check`, which take it over into the lock files. Read [architecture.md](architecture.md) again, and set it there too.
-2. Make the results for that version, as above, on each system. Commit them.
-3. Push a tag, as `v1.0.0`. The workflow publishes the release, with the installers, their checksums, and this page. It signs the files that the app updates itself from with the repository's secret `TAURI_SIGNING_PRIVATE_KEY`, and lists them in `latest.json` (UPD-1). From 1.0.0 on it refuses while anything is open.
+2. Run `npm run features` and `npm run access`, as GitHub does not. Make the results for that version, as above, on each system. Commit them.
+3. Push a tag, as `v1.0.0`. The workflow publishes the release, with the installers and their checksums, and links to this page. It signs the files that the app updates itself from with the repository's secret `TAURI_SIGNING_PRIVATE_KEY`, and lists them in `latest.json` (UPD-1). From 1.0.0 on it refuses while anything is open.
 
 ## What tests what
 

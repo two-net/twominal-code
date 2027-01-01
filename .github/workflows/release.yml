@@ -36,6 +36,10 @@ jobs:
   check:
     name: Check
     needs: accept
+    permissions:
+      contents: read
+      # It looks at its own jobs, to stop the rest when one fails.
+      actions: read
     uses: ./.github/workflows/check.yml
 
   pack:

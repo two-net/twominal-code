@@ -78,6 +78,52 @@ jobs:
       - run: cargo test
         if: ${{ !cancelled() }}
 
+  # A failed job stops only jobs of its own matrix, if any. So this looks at Window
+  # and Native while they run, and fails as soon as one of them has. It fails, not
+  # only says so, for "Re-run failed jobs" to start it again as well.
+  watch:
+    name: Watch
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    permissions:
+      actions: read
+    steps:
+      - name: Has Window or Native failed?
+        env:
+          GH_TOKEN: ${{ github.token }}
+          JOBS: repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/attempts/${{ github.run_attempt }}/jobs?per_page=100
+        run: |
+          while true; do
+            # GitHub refuses now and then. Then it is asked again.
+            state=$(gh api "$JOBS" --jq '[.jobs[] | select(.name | test("(Window|Native) \\(")) | .conclusion // "open"]
+              | if any(. != "open" and . != "success") then "failed"
+                elif length > 0 and all(. == "success") then "passed"
+                else "open" end') || state=open
+            case "$state" in
+              passed) exit 0 ;;
+              failed) echo "::error::Window or Native failed, so App and Installers stop."; exit 1 ;;
+            esac
+            sleep 15
+          done
+
+  # Nothing is published then, so nobody needs what still builds. GitHub cancels a
+  # job when another one takes over its group.
+  stop:
+    name: Stop ${{ matrix.job }} (${{ matrix.os }})
+    needs: watch
+    if: failure()
+    strategy:
+      matrix:
+        job: [app, installers]
+        os: [macos-latest, ubuntu-24.04, windows-latest]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    concurrency:
+      group: ${{ matrix.job }}-${{ matrix.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+      cancel-in-progress: true
+    steps:
+      - run: echo "Window or Native failed."
+
   # The app as somebody has it who installs it: from the package, started with
   # `twc`, and used (run.mjs in scripts/crash and agents). Built with what plays
   # the user (src/perf/), under a name and with folders of its own. The
@@ -91,6 +137,9 @@ jobs:
       fail-fast: false
       matrix:
         os: [macos-latest, ubuntu-24.04, windows-latest]
+    # `stop` takes this over.
+    concurrency:
+      group: app-${{ matrix.os }}-${{ github.run_id }}-${{ github.run_attempt }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     env:
@@ -180,6 +229,9 @@ jobs:
       fail-fast: false
       matrix:
         os: [macos-latest, ubuntu-24.04, windows-latest]
+    # `stop` takes this over.
+    concurrency:
+      group: installers-${{ matrix.os }}-${{ github.run_id }}-${{ github.run_attempt }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:

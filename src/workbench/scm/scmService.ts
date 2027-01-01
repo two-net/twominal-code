@@ -9,18 +9,20 @@ import { t } from "../../base/l10n";
 import { basename, dirname, isEqualOrParent } from "../../base/paths";
 import { languageFor } from "../../editor-core/languages";
 import { monaco } from "../../editor-core/monaco";
+import { resources } from "../../editor-core/resources";
 import { textFiles } from "../../editor-core/textFiles";
 import { errorMessage, gitFind, gitInit, gitRoot, gitScan, type GitFound } from "../../platform/ipc";
 import { configuration } from "../config/configuration";
 import { settingValue } from "../config/settingValue";
 import { decorationsChanged, registerDecorationProvider } from "../decorations/decorations";
-import { editors, inputPath, type DiffInput } from "../editor/editors";
+import { editors, imageDiff, inputPath, isImagePath, type DiffInput } from "../editor/editors";
 import { mainLog } from "../output/output";
 import { quickInput } from "../quickinput/quickinput";
 import { workspaceTrusted } from "../trust/trust";
 import { tildify } from "../ui/paths";
 import { onDidFilesChange, workspaceFolders } from "../workspace";
 import { isIgnored, type GitColor, type GitResource } from "./gitModel";
+import { gitUri } from "./gitUris";
 import { logGitLine, Repository, showGitError } from "./repository";
 import { activeSource, sourceFor, sources } from "./sources";
 
@@ -345,6 +347,12 @@ export async function openChange(repository: Repository, resource: GitResource, 
     return;
   }
   const path = repository.abs(resource.rel);
+  if (isImagePath(path)) {
+    const file = monaco.Uri.file(path);
+    const [before, after] = resource.group === "index" ? [gitUri(repository.abs(resource.origRel ?? resource.rel), "HEAD"), gitUri(path, "")] : [gitUri(path, "~"), file];
+    editors.openInput(imageDiff(before, after, diffTitle(resource), file), { preview: options.preview ?? true, preserveFocus: options.preserveFocus });
+    return;
+  }
   const id = `diff:git:${resource.group}:${path}`;
   const texts = await diffTexts(repository, resource);
   const existing = openDiffs.get(id);
@@ -382,6 +390,14 @@ export async function openFile(repository: Repository, resource: GitResource, op
   await editors.openFile(repository.abs(resource.rel), { preview: options.preview ?? false, preserveFocus: options.preserveFocus });
 }
 
+/** The versions in Git of the pictures that are compared. */
+const comparedPictures = (repository: Repository): monaco.Uri[] =>
+  editors.groups
+    .peek()
+    .flatMap((group) => group.editors.peek())
+    .flatMap(({ input }) => (input.kind === "imageDiff" ? [input.original, input.modified] : []))
+    .filter((uri) => uri.scheme === "git" && repositoryFor(uri.fsPath) === repository);
+
 /** Open diffs follow their repository: what they compare changes with staging and commits. */
 function startDiffRefresh(): void {
   let subscriptions: { dispose(): void }[] = [];
@@ -390,6 +406,7 @@ function startDiffRefresh(): void {
     for (const s of subscriptions) s.dispose();
     subscriptions = repositories.map((repository) =>
       repository.onDidRefresh(() => {
+        resources.changed(comparedPictures(repository));
         for (const diff of openDiffs.values()) {
           if (diff.repository !== repository || diff.original.isDisposed()) continue;
           void diffTexts(repository, diff.resource).then((texts) => {

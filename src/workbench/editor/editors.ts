@@ -67,6 +67,17 @@ export interface ImageInput {
   path: string;
 }
 
+/** Two versions of a picture, side by side. It has only their addresses, so there is nothing to dispose of. */
+export interface ImageDiffInput {
+  kind: "imageDiff";
+  id: string;
+  label: string;
+  original: monaco.Uri;
+  modified: monaco.Uri;
+  /** What it is about: `modified`, or the file that this is a version of. */
+  resource: monaco.Uri;
+}
+
 /** A text on some pages of a file, the last one included. */
 export interface PageSelection {
   text: string;
@@ -128,7 +139,7 @@ export interface CustomInput {
   moved?(to: monaco.Uri, saved: boolean): CustomInput | Promise<CustomInput>;
 }
 
-export type EditorInput = TextInput | DiffInput | BinaryInput | ImageInput | CustomInput;
+export type EditorInput = TextInput | DiffInput | BinaryInput | ImageInput | ImageDiffInput | CustomInput;
 
 export function inputPath(input: EditorInput): string | undefined {
   switch (input.kind) {
@@ -137,6 +148,7 @@ export function inputPath(input: EditorInput): string | undefined {
     case "diff":
       return input.modified.path;
     case "custom":
+    case "imageDiff":
       return input.resource?.scheme === "file" ? input.resource.fsPath : undefined;
     default:
       return input.path;
@@ -151,7 +163,7 @@ function isAt(input: EditorInput, path: string): boolean {
 
 /** The address of what it is about. */
 export function inputResource(input: EditorInput): monaco.Uri | undefined {
-  if (input.kind === "custom") return input.resource;
+  if (input.kind === "custom" || input.kind === "imageDiff") return input.resource;
   const path = inputPath(input);
   return inputFile(input)?.resource ?? (path === undefined ? undefined : monaco.Uri.file(path));
 }
@@ -161,6 +173,7 @@ export function inputName(input: EditorInput): string {
     case "text":
       return input.file.name.value;
     case "diff":
+    case "imageDiff":
       return input.label;
     case "custom":
       return input.title;
@@ -181,6 +194,9 @@ export function inputFile(input: EditorInput): TextFile | undefined {
   return document && isText(document) ? document : undefined;
 }
 
+/** Whether it compares versions of a file, and so does not stand for the file itself. */
+export const isComparison = (input: EditorInput): input is DiffInput | ImageDiffInput => input.kind === "diff" || input.kind === "imageDiff";
+
 const isSingle = (input: EditorInput) => input.kind === "custom" && !!input.single;
 /** For a second group. */
 const copyOf = (input: EditorInput): EditorInput => (input.kind === "custom" && input.copy?.()) || input;
@@ -189,6 +205,10 @@ const IMAGE_EXTENSIONS = new Set([".png", ".jpg", ".jpeg", ".gif", ".webp", ".bm
 
 export function isImagePath(path: string): boolean {
   return IMAGE_EXTENSIONS.has(extname(path).toLowerCase());
+}
+
+export function imageDiff(original: monaco.Uri, modified: monaco.Uri, label: string, resource = modified): ImageDiffInput {
+  return { kind: "imageDiff", id: `diff:${original.toString()}:${modified.toString()}`, label, original, modified, resource };
 }
 
 /** An editor of the app itself for files that are no text, such as the one for PDFs. */
@@ -470,7 +490,7 @@ class Editors {
   }
 
   private findInGroup(group: EditorGroup, path: string, type?: string): EditorEntry | undefined {
-    const found = group.editors.value.filter((e) => e.input.kind !== "diff" && isAt(e.input, path) && (type === undefined || typeOf(e.input) === type));
+    const found = group.editors.value.filter((e) => !isComparison(e.input) && isAt(e.input, path) && (type === undefined || typeOf(e.input) === type));
     return found.find((e) => e === group.active.value) ?? found[0];
   }
 
@@ -549,7 +569,7 @@ class Editors {
       for (const entry of entries) {
         if (group.indexOf(entry) < 0) continue;
         const path = inputPath(entry.input);
-        if (path && entry.input.kind !== "diff") {
+        if (path && !isComparison(entry.input)) {
           this.closed.push({ path, type: typeOf(entry.input), groupId: group.id, index: group.indexOf(entry) });
           if (this.closed.length > 20) this.closed.shift();
         }
@@ -750,7 +770,7 @@ class Editors {
           return customEditors.has(input.id) ? { kind: "custom", id: input.id, preview } : undefined;
         }
         default:
-          // A diff belongs to the view that opened it.
+          // A comparison belongs to the view that opened it.
           return undefined;
       }
     };

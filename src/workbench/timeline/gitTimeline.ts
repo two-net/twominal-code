@@ -9,7 +9,7 @@ import { stat, type GitFileCommit } from "../../platform/ipc";
 import { settingValue } from "../config/settingValue";
 import { editors } from "../editor/editors";
 import { openDiff } from "../editor/openCommands";
-import { gitUri, NOTHING } from "../scm/gitTexts";
+import { gitUri, NOTHING } from "../scm/gitUris";
 import type { Repository } from "../scm/repository";
 import { repositoryFor, scm } from "../scm/scmService";
 import { addTimelineSource, sourceChanged, target, type SourceItem, type TimelineSource } from "./timeline";

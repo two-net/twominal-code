@@ -19,7 +19,7 @@ import { registerSettings } from "../config/schema";
 import { settingValue } from "../config/settingValue";
 import { createContextKey } from "../context";
 import { confirmSave } from "../editor/editorActions";
-import { editors, inputDocument, inputResource, isDirty, isImagePath, OWN_EDITOR, ownEditorFor, typeOf, type EditorGroup } from "../editor/editors";
+import { editors, inputDocument, inputResource, isComparison, isDirty, isImagePath, OWN_EDITOR, ownEditorFor, typeOf, type EditorGroup } from "../editor/editors";
 import { notebookTypes, type NotebookType } from "../notebook/notebooks";
 import { notifications } from "../notifications/notifications";
 import { quickInput, type QuickPickItem } from "../quickinput/quickinput";
@@ -130,7 +130,7 @@ async function reopenWith(type?: string): Promise<void> {
   const group = editors.activeGroup.peek();
   const entry = group.active.peek();
   const uri = entry && inputResource(entry.input);
-  if (!entry || !uri || entry.input.kind === "diff") return;
+  if (!entry || !uri || isComparison(entry.input)) return;
   const current = typeOf(entry.input);
   const wanted = type ?? (await pickType(uri, current));
   if (wanted === undefined || wanted === current) return;

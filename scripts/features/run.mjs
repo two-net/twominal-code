@@ -176,6 +176,12 @@ async function terminal() {
 
 async function repository() {
   write("src/changed.ts", source(200).replace("item", "thing"));
+  // A picture, which is a larger one now.
+  const draw = (icon) => copyFileSync(join(import.meta.dirname, "../../src-tauri/icons", icon), join(project, "drawn.png"));
+  draw("32x32.png");
+  git("add", "drawn.png");
+  git("commit", "-q", "-m", "A picture");
+  draw("icon.png");
   // Where the project came from: the Graph shows it, and Sync Changes pushes to it.
   const remote = join(cache, "features-remote.git");
   rmSync(remote, { recursive: true, force: true });

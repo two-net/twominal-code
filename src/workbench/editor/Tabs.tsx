@@ -18,7 +18,7 @@ import { contextMenu, contextOfEditor, type MenuContext } from "../menus";
 import { resourceContext } from "../resourceContext";
 import { showContextMenu, type ContextMenuItem } from "../ui/contextMenu";
 import { MenuActions, RunActions } from "../ui/MenuActions";
-import { editors, inputFile, inputName, inputPath, inputResource, isDirty, type EditorEntry, type EditorGroup } from "./editors";
+import { editors, inputFile, inputName, inputPath, inputResource, isComparison, isDirty, type EditorEntry, type EditorGroup } from "./editors";
 import type { EditorPlace } from "./editorArgs";
 import { closeEntries } from "./editorActions";
 import { AnyIcon } from "../ui/FileIcon";
@@ -81,7 +81,7 @@ function tabMenu(group: EditorGroup, entry: EditorEntry): ContextMenuItem[] {
     { label: t("Copy Path"), command: "copyFilePath", args: [path], enabled: !!path },
     { label: t("Copy Relative Path"), command: "copyRelativeFilePath", args: [path], enabled: !!path },
     { group: "1_open" },
-    item(t("Reopen Editor With..."), "workbench.action.reopenWithEditor", entry.input.kind !== "diff" && !!resource),
+    item(t("Reopen Editor With..."), "workbench.action.reopenWithEditor", !isComparison(entry.input) && !!resource),
     { group: "2_files" },
     { label: revealTitle(), command: "revealFileInOS", args: [path], enabled: !!path },
     { label: t("Reveal in Explorer View"), command: "workbench.files.action.showActiveFileInExplorer", args: [path], enabled: !!path },
@@ -102,7 +102,7 @@ function editorContext(entry: EditorEntry | undefined): { resource: monaco.Uri |
   const resource = entry && inputResource(entry.input);
   const isDiff = entry?.input.kind === "diff";
   const own = entry?.input.kind === "custom" ? entry.input.context : undefined;
-  return { resource, context: { ...resourceContext(resource, file?.language.value), ...own, isInDiffEditor: isDiff, textCompareEditorActive: isDiff, textCompareEditorVisible: isDiff } };
+  return { resource, context: { ...resourceContext(resource, file?.language.value), ...own, isInDiffEditor: !!entry && isComparison(entry.input), textCompareEditorActive: isDiff, textCompareEditorVisible: isDiff } };
 }
 
 export function Tabs({ group }: { group: EditorGroup }) {
@@ -189,7 +189,7 @@ export function Tabs({ group }: { group: EditorGroup }) {
           const description = labels.get(entry);
           const path = inputPath(entry.input);
           // Git colours on the tab of a file (workbench.editor.decorations.*), also when it is compared, but not when it is a version of it.
-          const isFile = entry.input.kind === "text" || entry.input.kind === "custom" || (entry.input.kind === "diff" && !entry.input.modifiedModel);
+          const isFile = entry.input.kind === "text" || entry.input.kind === "custom" || (entry.input.kind === "diff" && !entry.input.modifiedModel) || (entry.input.kind === "imageDiff" && entry.input.modified.scheme === "file");
           const decoration = path && isFile ? fileDecoration(path) : undefined;
           const decoColor = decoration?.color && settingValue("workbench.editor.decorations.colors", true) ? decoration.color : undefined;
           const decoLetter = decoration?.letter && settingValue("workbench.editor.decorations.badges", true) ? decoration.letter : undefined;

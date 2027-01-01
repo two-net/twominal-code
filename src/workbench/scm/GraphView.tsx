@@ -20,7 +20,7 @@ import { Codicon } from "../ui/labels";
 import { moveBetweenRows } from "../ui/rowKeys";
 import { tildify } from "../ui/paths";
 import type { GitColor } from "./gitModel";
-import { gitUri, NOTHING } from "./gitTexts";
+import { gitUri, NOTHING } from "./gitUris";
 import { readGraph, shortName, type GraphData } from "./graphData";
 import { circleIndex, graphShapes, LANE_HEIGHT, LANE_WIDTH, textOn, type GraphShapes, type HistoryItem, type HistoryItemView, type HistoryRef, type Lane } from "./graphModel";
 import { action } from "./parts";

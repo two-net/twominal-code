@@ -61,6 +61,8 @@ function inputData(input: EditorInput): TabInputData {
       const type = comparesCells(input);
       return type === undefined ? { kind: "diff", ...sides } : { kind: "notebookDiff", ...sides, type };
     }
+    case "imageDiff":
+      return { kind: "diff", original: input.original, modified: input.modified };
     case "image":
     case "binary":
       return { kind: "text", uri: monaco.Uri.file(input.path) };

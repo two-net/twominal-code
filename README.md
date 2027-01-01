@@ -206,6 +206,8 @@ Lanes can list each other and send a message. Sending asks for permission, excep
 
 **Videos.** `.mp4`, `.m4v`, `.mov` and `.webm` files open in a player. Space plays and stops, ← and → go 5 seconds, `,` and `.` go one picture back or on, `<` and `>` change the speed, ↑, ↓ and M are for the sound, and F is full screen. **Go to Time** (**Ctrl+G**) takes a time such as `1:23.5`. When the file is made again, the player takes the new one and stays at the same time. **Add Frame to Thread** gives the picture that you see to an agent, with its time. Which videos play is up to the system: H.264 does on macOS and Windows, and HEVC, as iPhones record it, may have sound but no picture on Windows. On Linux they need GStreamer's plugins, which the .deb and .rpm recommend. The AppImage does not bring them, so videos will probably not play in it.
 
+**Pictures.** `.png`, `.jpg`, `.gif`, `.webp`, `.avif`, `.bmp` and `.ico` files open as pictures. Click one to see it in its actual size. When one has changed, Source Control, the Graph and the Timeline show what it was next to what it is. An `.svg` file is compared as text.
+
 **Terminal.** **View › Terminal** opens your login shell. In bash, zsh, fish and PowerShell the app can see which command ran, in which folder, and how it ended. It does that by running a script of its own after your shell files, and it changes none of them. `"terminal.integrated.shellIntegration.enabled": false` turns that off.
 
 <picture>

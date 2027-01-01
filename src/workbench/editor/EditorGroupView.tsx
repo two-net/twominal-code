@@ -11,13 +11,12 @@ import { untracked, useSignalEffect } from "@preact/signals";
 import { FONT_FEATURES_SETTING } from "../../editor-core/fonts";
 import { diffEditorOptions, editorMotionOptions, editorOptions, monaco } from "../../editor-core/monaco";
 import { configuration } from "../config/configuration";
-import { readFile } from "../../platform/ipc";
-import { basename, extname } from "../../base/paths";
 import { Welcome } from "../welcome/Welcome";
 import { Tabs, EDITOR_DRAG_TYPE, RESOURCES_DRAG_TYPE, type EditorDragData } from "./Tabs";
 import { autoSaveOn } from "./documents";
 import { executeCommand } from "../commands";
 import { diffView, editors, inputFile, inputName, type CustomInput, type EditorEntry, type EditorGroup } from "./editors";
+import { ImageDiff, ImageView } from "./ImageView";
 import { vimActive } from "../vim/vimMode";
 import { openDropped } from "./openDropped";
 import { wordWrapOverrides } from "./wordWrap";
@@ -320,7 +319,8 @@ export function EditorGroupView({ group }: { group: EditorGroup }) {
             {ownDiff}
           </div>
         )}
-        {kind === "image" && <ImageView path={(entry!.input as { path: string }).path} />}
+        {entry?.input.kind === "image" && <ImageView path={entry.input.path} />}
+        {entry?.input.kind === "imageDiff" && <ImageDiff key={entry.input.id} input={entry.input} />}
         {kind === "binary" && <BinaryView group={group} entry={entry!} />}
         {customOf(entry) && !customOf(entry)!.keepMounted && (
           <div key={entry!.input.id} class="custom-editor">
@@ -366,79 +366,6 @@ function keyOf(input: CustomInput): number {
   let key = keys.get(input);
   if (key === undefined) keys.set(input, (key = ++lastKey));
   return key;
-}
-
-const MIME: Record<string, string> = {
-  ".png": "image/png",
-  ".jpg": "image/jpeg",
-  ".jpeg": "image/jpeg",
-  ".gif": "image/gif",
-  ".webp": "image/webp",
-  ".bmp": "image/bmp",
-  ".ico": "image/x-icon",
-  ".avif": "image/avif",
-};
-
-function ImageView({ path }: { path: string }) {
-  const [url, setUrl] = useState<string>();
-  const [error, setError] = useState<string>();
-  const [actual, setActual] = useState(false);
-  const [size, setSize] = useState<{ w: number; h: number; bytes: number }>();
-  useEffect(() => {
-    let objectUrl: string | undefined;
-    let cancelled = false;
-    readFile(path).then(
-      (bytes) => {
-        if (cancelled) return;
-        objectUrl = URL.createObjectURL(new Blob([bytes as BlobPart], { type: MIME[extname(path).toLowerCase()] ?? "application/octet-stream" }));
-        setUrl(objectUrl);
-        setSize((s) => ({ w: s?.w ?? 0, h: s?.h ?? 0, bytes: bytes.length }));
-      },
-      (err) => setError(String(err?.message ?? err)),
-    );
-    return () => {
-      cancelled = true;
-      if (objectUrl) URL.revokeObjectURL(objectUrl);
-    };
-  }, [path]);
-  if (error) return <div class="editor-placeholder">{error}</div>;
-  return (
-    <div
-      class={`image-view${actual ? " actual" : ""}`}
-      role="button"
-      tabIndex={0}
-      aria-label={`${basename(path)}: ${actual ? t("Fit to window") : t("Show actual size")}`}
-      onClick={() => setActual(!actual)}
-      onKeyDown={(e) => {
-        if (e.key !== "Enter" && e.key !== " ") return;
-        e.preventDefault();
-        setActual(!actual);
-      }}
-      title={actual ? t("Fit to window") : t("Show actual size")}
-    >
-      {url && (
-        <img
-          src={url}
-          alt={basename(path)}
-          onLoad={(e) => {
-            const img = e.currentTarget as HTMLImageElement;
-            setSize((s) => ({ w: img.naturalWidth, h: img.naturalHeight, bytes: s?.bytes ?? 0 }));
-          }}
-        />
-      )}
-      {size && size.w > 0 && (
-        <div class="image-info">
-          {size.w}×{size.h} · {formatBytes(size.bytes)}
-        </div>
-      )}
-    </div>
-  );
-}
-
-export function formatBytes(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return t("{0} KB", (bytes / 1024).toFixed(1));
-  return t("{0} MB", (bytes / 1024 / 1024).toFixed(1));
 }
 
 function BinaryView({ group, entry }: { group: EditorGroup; entry: EditorEntry }) {

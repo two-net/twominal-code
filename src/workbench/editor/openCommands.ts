@@ -13,7 +13,7 @@ import { registerCommand, executeCommand } from "../commands";
 import { ACTIVE, groupFor } from "../extensions/host/editors";
 import { openTargetHere } from "../window/windowContribution";
 import { changedFiles, changesInput, foldChanges, type ChangeOfFile } from "./ChangesPage";
-import { editors, OWN_EDITOR, type DiffInput, type OpenOptions } from "./editors";
+import { editors, imageDiff, isImagePath, OWN_EDITOR, type DiffInput, type OpenOptions } from "./editors";
 import type { GridNode, LayoutSpec } from "./grid";
 import { openOutside } from "./monacoBridge";
 
@@ -47,9 +47,11 @@ async function open(given: unknown, where?: Where): Promise<void> {
 
 let comparisons = 0;
 
-/** Two files side by side. The right one can be changed. */
+/** Two files side by side. The right one can be changed, unless they are pictures. */
 export async function openDiff(left: unknown, right: unknown, title?: string, where?: Where): Promise<void> {
   const [from, to] = [addressOf(left), addressOf(right)];
+  const label = title || `${basename(from.path)} ↔ ${basename(to.path)}`;
+  if (isImagePath(from.path) && isImagePath(to.path)) return void editors.openInput(imageDiff(from, to, label), optionsOf(where));
   const original = await textFiles.openResource(from);
   textFiles.acquire(original);
   let modified;
@@ -68,7 +70,7 @@ export async function openDiff(left: unknown, right: unknown, title?: string, wh
   const input: DiffInput = {
     kind: "diff",
     id,
-    label: title || `${basename(from.path)} ↔ ${basename(to.path)}`,
+    label,
     original: copy ?? original.model,
     modified,
     dispose: () => {

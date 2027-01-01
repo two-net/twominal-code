@@ -328,6 +328,16 @@ async function git({ open }: Doing) {
   // What changed, line by line.
   await run("git.openChange", monaco.Uri.file(file("src/files.ts")));
   await there(".monaco-diff-editor .line-insert, .monaco-diff-editor .insert-sign");
+  // A picture is no text: what it was and what it is are side by side, and a large one is as small as its half needs.
+  await run("git.openChange", monaco.Uri.file(file("drawn.png")));
+  const pictures = () => all(".image-diff-side img") as HTMLImageElement[];
+  await until(() => pictures().length === 2 && pictures().every(({ naturalWidth }) => naturalWidth), "both versions of the picture are there");
+  const [before, after] = pictures();
+  check(before!.naturalWidth === 32 && after!.naturalWidth > 32, "They are other pictures", pictures().map(({ naturalWidth }) => naturalWidth));
+  const places = [before!, after!].map((picture) => [picture, picture.closest(".image-diff-side")!].map((element) => element.getBoundingClientRect()));
+  const isInside = ([inner, outer]: DOMRect[]) => inner!.left >= outer!.left && inner!.right <= outer!.right && inner!.top >= outer!.top && inner!.bottom <= outer!.bottom;
+  check(places.every(isInside) && places[0]![1]!.right <= places[1]![1]!.left, "The pictures are not in their halves", places);
+  check(Math.abs(places[0]![1]!.width - places[1]![1]!.width) < 2, "The halves are not equal", places);
   await repository.stage(["src/files.ts"]);
   await until(() => repository.groups.peek().index.length === 1, "it is staged");
   await until(() => rows().some((row) => /^Staged Changes/.test(row)), "the view has the staged change");
@@ -359,7 +369,7 @@ async function git({ open }: Doing) {
   await until(sync, "the status bar has the commit to push");
   sync()!.click();
   await until(() => repository.head.peek().ahead === 0 && subjects()[0] === "Looked at", "the commit is pushed");
-  return "a change is shown, compared, staged and committed, the branch switched, and the commit shown in the Graph in colour and pushed";
+  return "a change is shown, compared, also that of a picture, staged and committed, the branch switched, and the commit shown in the Graph in colour and pushed";
 }
 
 // ---- Settings, keys and a project of VS Code's (WB-10 to WB-12) ----

@@ -445,7 +445,9 @@ function startContextKeys(): void {
             ? "workbench.editors.files.textFileEditor"
             : entry.input.kind === "custom"
               ? (entry.input.type ?? entry.input.id)
-              : "workbench.editors.binaryResourceEditor",
+              : entry.input.kind === "imageDiff"
+                ? "workbench.editors.binaryResourceDiffEditor"
+                : "workbench.editors.binaryResourceEditor",
     );
     compareActive.set(entry?.input.kind === "diff");
     const context = resourceContext(entry && inputResource(entry.input), file?.language.value);

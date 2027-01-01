@@ -113,6 +113,8 @@ A comparison (`DiffInput` in `editor/editors.ts`) is Monaco's diff editor. Its s
 
 The buttons in its title bar are in `scm/goToChange.ts`. Those that switch something change the setting, so all comparisons follow.
 
+**Pictures are compared side by side as pictures** (`ImageDiffInput`, drawn by `editor/ImageView.tsx`), as they cannot be read as texts. `openChange` in `scm/scmService.ts` and `openDiff` in `editor/openCommands.ts` choose this by the names of the files. The input has only two addresses, and the view reads what is there. It reads again when the file on the disk changes, or when `resources.onDidChange` names the address, which Source Control has it do after each status. Use `isComparison` to ask whether a tab stands for a file or compares versions of it.
+
 ## PDF files
 
 `src/workbench/pdf/` shows them with [PDF.js](https://github.com/mozilla/pdf.js). Its tab is a `CustomInput` (`pdfInput.tsx`) and its file an `OtherDocument` (`pdfFile.ts`), as with notebooks, so saving, backups and restoring are the same as for texts. `registerOwnEditor` in `editor/editors.ts` says that `.pdf` files open in it. An editor from an extension comes first.

@@ -6,7 +6,7 @@ import { fuzzyMatch } from "../../base/filters";
 import { t } from "../../base/l10n";
 import { dirname } from "../../base/paths";
 import { registerCommand } from "../commands";
-import { editors, inputName, inputPath, isDirty, type EditorEntry, type EditorGroup } from "../editor/editors";
+import { editors, inputName, inputPath, isComparison, isDirty, type EditorEntry, type EditorGroup } from "../editor/editors";
 import { relativeLabel } from "../workspace";
 import { currentQuickInput, quickInput, registerQuickAccessProvider, type QuickPickItem } from "./quickinput";
 
@@ -23,11 +23,11 @@ function toItem(group: EditorGroup, entry: EditorEntry, withGroup: boolean): Edi
   const path = inputPath(entry.input);
   const dirty = isDirty(entry.input);
   const index = editors.groups.value.indexOf(group) + 1;
-  const where = path && entry.input.kind !== "diff" ? relativeLabel(dirname(path)) : undefined;
+  const where = path && !isComparison(entry.input) ? relativeLabel(dirname(path)) : undefined;
   return {
     label: `${dirty ? "● " : ""}${inputName(entry.input)}`,
     description: [withGroup ? t("Group {0}", index) : undefined, where].filter(Boolean).join(" • ") || undefined,
-    icon: entry.input.kind === "diff" ? "diff" : entry.input.kind === "custom" ? entry.input.icon : { path: path ?? inputName(entry.input) },
+    icon: isComparison(entry.input) ? "diff" : entry.input.kind === "custom" ? entry.input.icon : { path: path ?? inputName(entry.input) },
     group,
     entry,
   };

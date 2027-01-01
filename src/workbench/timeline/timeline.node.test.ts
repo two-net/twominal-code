@@ -16,7 +16,7 @@ import { executeCommand } from "../commands";
 import { configuration } from "../config/configuration";
 import { editors } from "../editor/editors";
 import { startExplorer } from "../explorer/explorerContribution";
-import { gitUri, NOTHING, readGitUri } from "../scm/gitTexts";
+import { gitUri, NOTHING, readGitUri } from "../scm/gitUris";
 import { startScm } from "../scm/scmContribution";
 import { scm, scheduleRefresh } from "../scm/scmService";
 import { addTimelineSource, following, hiddenSources, mergePages, model, refresh, showTimeline, sourceChanged, timeline, toggleSource, type SourceItem, type TimelinePage, type TimelineRequest, type TimelineSource } from "./timeline";

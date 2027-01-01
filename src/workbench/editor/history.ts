@@ -11,7 +11,7 @@ import { registerCommand } from "../commands";
 import { createContextKey } from "../context";
 import type { monaco } from "../../editor-core/monaco";
 import { onDidChangeActiveCursor, trackActiveEditor } from "./activeEditor";
-import { editors, inputPath, typeOf, type EditorGroup, type EditorInput } from "./editors";
+import { editors, inputPath, isComparison, typeOf, type EditorGroup, type EditorInput } from "./editors";
 
 /** Paths of files shown in editors here, most recent first. */
 export const recentlyOpened = signal<readonly string[]>([]);
@@ -109,7 +109,7 @@ async function go(step: -1 | 1): Promise<void> {
     const path = inputPath(location.input);
     const open = location.group.find(location.input.id);
     if (open) editors.openInput(open.input, { group: location.group, selection: location.selection, preview: open.preview });
-    else if (path && location.input.kind !== "diff") await editors.openFile(path, { group: location.group, selection: location.selection, type: typeOf(location.input) });
+    else if (path && !isComparison(location.input)) await editors.openFile(path, { group: location.group, selection: location.selection, type: typeOf(location.input) });
     else editors.openInput(location.input, { group: location.group, selection: location.selection });
   } finally {
     // The editor reports the cursor it was given a moment later.
@@ -121,7 +121,7 @@ function startRecent(): void {
   effect(() => {
     const entry = editors.activeEntry.value;
     if (historyPaused.value) return;
-    const path = entry && entry.input.kind !== "diff" ? inputPath(entry.input) : undefined;
+    const path = entry && !isComparison(entry.input) ? inputPath(entry.input) : undefined;
     if (!path) return;
     const list = recentlyOpened.peek();
     if (list[0] === path) return;

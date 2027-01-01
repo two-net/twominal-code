@@ -1635,6 +1635,22 @@ kbd {
   max-height: none;
 }
 
+.image-diff {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+}
+
+.image-diff-side {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+}
+
+.image-diff-side + .image-diff-side {
+  border-left: 1px solid var(--wb-border);
+}
+
 .image-info {
   position: absolute;
   right: 8px;

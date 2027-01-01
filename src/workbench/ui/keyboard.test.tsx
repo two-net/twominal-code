@@ -3,7 +3,7 @@
 // sizes and notifications by key, with the real key table and dispatcher.
 import { render } from "preact";
 import { act } from "preact/test-utils";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const native = vi.hoisted(() => ({ made: vi.fn((_items: { text?: string }[]) => undefined), popup: vi.fn(async (_at?: { x: number; y: number }) => undefined), window: {} as Record<string, unknown> }));
 vi.mock("@tauri-apps/api/menu", () => ({ Menu: { new: async ({ items }: { items: { text?: string }[] }) => (native.made(items), { popup: native.popup, close: async () => undefined }) } }));
@@ -81,6 +81,8 @@ afterEach(() => {
   act(() => render(null, root));
   root.remove();
 });
+// keepFocus.ts looks a moment after the last key, and needs the window for that.
+afterAll(() => new Promise<void>((done) => setTimeout(done, 80)));
 
 describe("commands about a row", () => {
   const things = rowKind<string>("thingFocused");

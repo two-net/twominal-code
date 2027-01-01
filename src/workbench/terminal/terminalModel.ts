@@ -249,7 +249,9 @@ export interface PathCandidate {
 
 /** Things in a line of output that look like file paths, with a line and column after them. */
 export function findPathCandidates(text: string): PathCandidate[] {
-  const pattern = /(?:~|\.{1,2}|[A-Za-z]:)?(?:[\\/]?[\w.@+-]+)*[\\/]?[\w@+-]+\.[\w]+(?:(?::(\d+)(?::(\d+))?)|(?:\((\d+)(?:,\s*(\d+))?\)))?/g;
+  // Each folder ends with its separator, so there is one way to read a word. With more of them, a long
+  // word that is no path (a commit's hash, a line of hyphens) has the page try them all, and stand still.
+  const pattern = /(?:~|\.{1,2}|[A-Za-z]:)?[\\/]?(?:[\w.@+-]+[\\/])*[\w.@+-]*[\w@+-]\.\w+(?:(?::(\d+)(?::(\d+))?)|(?:\((\d+)(?:,\s*(\d+))?\)))?/g;
   const candidates: PathCandidate[] = [];
   for (const match of text.matchAll(pattern)) {
     const whole = match[0];

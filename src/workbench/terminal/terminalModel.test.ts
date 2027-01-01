@@ -113,6 +113,12 @@ describe("file links in output", () => {
     expect(paths("version 1.2.3")).toEqual([]);
   });
 
+  // Each of these once had the page stand still when the mouse was over it.
+  it("is done at once with a long word that is no path", () => {
+    for (const word of ["1074d7f0c4b2a9e8d7c6b5a4f3e2d1c0b9a8f7e6", "-".repeat(200), "a".repeat(200), "a-b/".repeat(50)]) expect(paths(word)).toEqual([]);
+    expect(paths(`${"-".repeat(200)} src/main.ts:12`)).toEqual([{ path: "src/main.ts", line: 12, column: undefined }]);
+  });
+
   it("resolves against the terminal's folder", () => {
     expect(resolveOutputPath("./foo/bar.rs", "/work")).toBe("/work/foo/bar.rs");
     expect(resolveOutputPath("../x.ts", "/work/app")).toBe("/work/x.ts");

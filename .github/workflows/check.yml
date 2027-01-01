@@ -1,4 +1,5 @@
-# Everything that has to pass, on each system that the app is for (SRS §5.6).
+# Everything that has to pass before a release (SRS §5.6): the tests of the window
+# once, and the rest on each system that the app is for.
 name: Check
 
 on:
@@ -20,13 +21,12 @@ env:
   SCREEN_PACKAGES: xvfb xauth openbox dbus at-spi2-core imagemagick fonts-dejavu-core adwaita-icon-theme
 
 jobs:
+  # Once, as most of these tests simulate the window, which is the same everywhere.
+  # On Windows, as some start real programs, which differ most there, and on macOS
+  # all of them run before each commit.
   window:
-    name: Window (${{ matrix.os }})
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-latest, ubuntu-24.04, windows-latest]
-    runs-on: ${{ matrix.os }}
+    name: Window
+    runs-on: windows-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -95,7 +95,7 @@ jobs:
         run: |
           while true; do
             # GitHub refuses now and then. Then it is asked again.
-            state=$(gh api "$JOBS" --jq '[.jobs[] | select(.name | test("(Window|Native) \\(")) | .conclusion // "open"]
+            state=$(gh api "$JOBS" --jq '[.jobs[] | select(.name | test("/ (Window|Native)\\b")) | .conclusion // "open"]
               | if any(. != "open" and . != "success") then "failed"
                 elif length > 0 and all(. == "success") then "passed"
                 else "open" end') || state=open

@@ -20,7 +20,7 @@ A result counts only for the version that it was made with. Runs in the app, wit
 
 | Criterion | How |
 | --- | --- |
-| 1 | `npm test` fails if an **M** requirement has no test. `.github/workflows/check.yml` runs them on each system, but for `npm run features` and `npm run access`, which you run yourself |
+| 1 | `npm test` fails if an **M** requirement has no test. `.github/workflows/check.yml` runs `npm test` once, on Windows, and the other tests on each system, but for `npm run features` and `npm run access`, which you run yourself |
 | 2 | `npm run compat`, then `npm run compat -- --docs`. It needs Docker, and counts for all systems |
 | 3, 4 | `npm run agents -- --docs` on each system. You sign in to the four agents yourself |
 | 5 | `npm run perf -- --times 3 --docs` on each system, on its reference hardware. Leave the computer alone meanwhile |

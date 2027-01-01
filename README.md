@@ -289,7 +289,7 @@ npm test                # front-end unit tests (vitest)
 
 From `src-tauri/`: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, and `cargo test`.
 
-Before each release, GitHub runs these on macOS, Windows and Linux (`.github/workflows/check.yml`) and builds the installers. It also runs `npm run crash` and `npm run agents -- scripted` with the app that was installed. The other commands below run by hand.
+Before each release, GitHub runs the first two once, on Windows, and those of `src-tauri/` on macOS, Windows and Linux (`.github/workflows/check.yml`). On all three it builds the installers, and runs `npm run crash` and `npm run agents -- scripted` with the app that was installed. The other commands below run by hand.
 
 | Command | What it does |
 | --- | --- |

@@ -468,12 +468,12 @@ Two limits. What an extension writes with `workspace.fs` or with its own Node.js
 | PORT-1 | The product shall run on current versions of macOS, Windows and Linux (A1). | M |
 | PORT-2 | Features, settings and file formats shall be the same on every platform. | M |
 
-How each is checked. `.github/workflows/check.yml` runs before each release, on a computer with each system. There a program plays the user.
+How each is checked. `.github/workflows/check.yml` runs before each release. It checks the native part and the installed app on a computer with each system, where a program plays the user, and the window once.
 
 | ID | Checked as | Met if |
 |---|---|---|
-| PORT-1 | All checks and tests. Then the installer is built and run, and `npm run crash` uses the app that it has installed. `npm run features` and `npm run access` are run by hand. `npm run crash -- day` opens a folder with `twc`, edits and saves, runs a command in a terminal, commits, installs an extension, asks an agent, quits with unsaved text and starts again. | All pass on macOS, Windows and Linux. Only `npm run crash -- offline` is left out on Windows, which cannot take the network from one app |
-| PORT-2 | `src/platforms.node.test.ts` reads the source: who asks for the system, default keys, settings, paths, and the types of files in "Open with". The same tests run on each system, and use the same files. | Whoever asks for the system is in a list with the reason. Settings differ only in their defaults and texts, and a command has a key on each system unless VS Code has none there |
+| PORT-1 | `npm run check` and `npm test` once, on Windows, and the checks and tests in Rust on each system. There the installer is also built and run, and `npm run crash` uses the app that it has installed. `npm run features` and `npm run access` are run by hand. `npm run crash -- day` opens a folder with `twc`, edits and saves, runs a command in a terminal, commits, installs an extension, asks an agent, quits with unsaved text and starts again. | All pass, and those for each system do so on macOS, Windows and Linux. Only `npm run crash -- offline` is left out on Windows, which cannot take the network from one app |
+| PORT-2 | `src/platforms.node.test.ts` reads the source: who asks for the system, default keys, settings, paths, and the types of files in "Open with". The same tests in Rust, and the same runs of the installed app, are made on each system, and use the same files. | Whoever asks for the system is in a list with the reason. Settings differ only in their defaults and texts, and a command has a key on each system unless VS Code has none there |
 
 Three limits. What only a person can tell, such as input methods, screens with scaling, graphics cards and how a screen reader sounds, has been looked at on macOS only. The speed (5.1) is measured on macOS only, until Q2 is answered for the others. And processors are ARM on macOS and x64 on Windows and Linux.
 
@@ -502,7 +502,7 @@ How each is checked. A result counts only for the version it was made with. [doc
 
 | | How | Passes if |
 |---|---|---|
-| 1 | `npm test` reads the requirements in this document, and which tests, checks and runs name them (`scripts/acceptance/matrix.mjs`). Before each release all of them run on each system, but for the runs in 2 to 5, and for `npm run features` and `npm run access`, which are run by hand. | No **M** requirement is without a test, and all pass |
+| 1 | `npm test` reads the requirements in this document, and which tests, checks and runs name them (`scripts/acceptance/matrix.mjs`). Before each release `npm test` runs once, on Windows, and the others on each system, but for the runs in 2 to 5, and for `npm run features` and `npm run access`, which are run by hand. | No **M** requirement is without a test, and all pass |
 | 2 | `npm run compat`, as EXT-13 says. It runs in containers, so once for all systems. | 95 of 100 extensions pass |
 | 3 | `npm run agents` on each system, with the real agents. A person signs in. The app allows only the edit that it asked for. | Each agent has done every step |
 | 4 | The same run, with lanes of two of these agents. Before each release, `npm run agents -- scripted` does it with agents that are no model. | One lane asks, waits and gets the answer |

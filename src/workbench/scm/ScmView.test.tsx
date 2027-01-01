@@ -7,6 +7,7 @@ import { render } from "preact";
 import { act } from "preact/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { GitGraphCommit, GitHead } from "../../platform/ipc";
+import css from "../workbench.css?raw";
 
 const git = vi.hoisted(() => ({ graph: [] as GitGraphCommit[] | Promise<GitGraphCommit[]>, mergeBase: null as string | null }));
 vi.mock("@tauri-apps/api/menu", () => ({ Menu: { new: async () => ({ popup: async () => undefined, close: async () => undefined }) } }));
@@ -94,6 +95,15 @@ describe("the button below the message (WB-9)", () => {
     await show(repository("/work/one", { upstream: null }, []));
     expect(text(".scm-commit")).toEqual(["Commit"]);
     expect(root.querySelector<HTMLButtonElement>(".scm-commit")!.disabled).toBe(true);
+  });
+});
+
+describe("the rows of changes (WB-9)", () => {
+  it("shorten a name that is wider than the view, which does not scroll sideways for it", () => {
+    const name = /\n\.scm-name \{([^}]*)\}/.exec(css)![1];
+    expect(name).toContain("flex: 0 1 auto");
+    expect(name).toContain("min-width: 0");
+    expect(name).toContain("text-overflow: ellipsis");
   });
 });
 

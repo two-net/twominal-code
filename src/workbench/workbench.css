@@ -4017,8 +4017,10 @@ button:is(.notebook-diff-same, .notebook-diff-part):hover {
   margin-right: 6px;
 }
 
+/* The folder gives up its room first, then the name: a long one does not make the view scroll sideways. */
 .scm-name {
-  flex: none;
+  flex: 0 1 auto;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
 }

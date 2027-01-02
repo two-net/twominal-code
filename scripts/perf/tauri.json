@@ -6,5 +6,5 @@
     "frontendDist": "../node_modules/.cache/twominal/perf/dist"
   },
   "plugins": { "deep-link": { "desktop": { "schemes": [] } } },
-  "bundle": { "fileAssociations": null }
+  "bundle": { "fileAssociations": null, "windows": { "nsis": { "compression": "none" } } }
 }

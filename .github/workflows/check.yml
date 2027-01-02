@@ -3,8 +3,14 @@
 name: Check
 
 on:
-  # Only from release.yml, which does all of this first.
+  # From release.yml, which does all of this first, and from dependencies.yml.
   workflow_call:
+    inputs:
+      # Only compiles what the app to try depends on, and keeps it for the next
+      # release. Here, as it has to be compiled just as `app` does it.
+      dependencies:
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -12,8 +18,8 @@ permissions:
 env:
   # A newer one may have more to say about the same code. Change it on purpose.
   RUST: 1.100.0
-  # Nothing is built twice here. What Cargo builds is not cached either: a tag
-  # cannot read the caches of another tag, and nothing of this runs on main.
+  # Nothing is built twice on one computer here. Of what Cargo builds, only the
+  # dependencies of the app to try are cached (`app`).
   CARGO_INCREMENTAL: 0
   # What Tauri needs on Linux, and shells for the tests.
   LINUX_PACKAGES: libwebkit2gtk-4.1-dev librsvg2-dev libdbus-1-dev libssl-dev xdg-utils zsh fish
@@ -26,6 +32,7 @@ jobs:
   # all of them run before each commit.
   window:
     name: Window
+    if: ${{ !inputs.dependencies }}
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
@@ -45,6 +52,7 @@ jobs:
 
   native:
     name: Native (${{ matrix.os }})
+    if: ${{ !inputs.dependencies }}
     strategy:
       fail-fast: false
       matrix:
@@ -83,6 +91,7 @@ jobs:
   # only says so, for "Re-run failed jobs" to start it again as well.
   watch:
     name: Watch
+    if: ${{ !inputs.dependencies }}
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     permissions:
@@ -127,7 +136,8 @@ jobs:
   # The app as somebody has it who installs it: from the package, started with
   # `twc`, and used (run.mjs in scripts/crash and agents). Built with what plays
   # the user (src/perf/), under a name and with folders of its own. The
-  # installers are built beside that, as each takes minutes.
+  # installers are built beside that, as each takes minutes, and from nothing:
+  # what is published has nothing from a cache in it.
   # `npm run features` and `npm run access` are not here: they look at what is
   # drawn, so a small change of the window failed a release. They run by hand
   # (docs/acceptance.md).
@@ -155,36 +165,50 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
-          cache: npm
+          # Without `npm ci`, as below, there is nothing to keep, and that fails.
+          cache: ${{ !inputs.dependencies && 'npm' || '' }}
       - name: Packages (Linux)
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends $LINUX_PACKAGES $SCREEN_PACKAGES
       - name: Rust
         shell: bash
         run: rustup toolchain install "$RUST" --profile minimal && rustup default "$RUST"
+      # A tag can read only what main has cached, and its own. So dependencies.yml
+      # fills this on main, and a release only reads it. The app itself is never in
+      # it. If there is none, all is compiled here, which takes minutes more. On
+      # Windows aws-lc-sys is always compiled again (aws/aws-lc-rs#1401).
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        id: cache
+        with:
+          workspaces: src-tauri
+          shared-key: app
+          cache-bin: "false"
+          save-if: ${{ inputs.dependencies }}
       - run: npm ci
+        if: ${{ !inputs.dependencies || steps.cache.outputs.cache-hit != 'true' }}
       - name: Build the packages to try
+        if: ${{ !inputs.dependencies || steps.cache.outputs.cache-hit != 'true' }}
         # Of the packages for Linux, only the .deb is tried.
-        run: npm run tauri -- build --config scripts/perf/tauri.json ${{ runner.os == 'Linux' && '--bundles deb' || '' }}
+        run: npm run tauri -- build --config scripts/perf/tauri.json ${{ inputs.dependencies && '--no-bundle' || runner.os == 'Linux' && '--bundles deb' || '' }}
         env:
           VITE_PERF: 1
 
       - name: Install (macOS)
-        if: runner.os == 'macOS'
+        if: ${{ !inputs.dependencies && runner.os == 'macOS' }}
         run: |
           hdiutil attach -nobrowse -mountpoint "$RUNNER_TEMP/dmg" src-tauri/target/release/bundle/dmg/*.dmg
           cp -R "$RUNNER_TEMP/dmg/Twominal Code Perf.app" /Applications/
           hdiutil detach "$RUNNER_TEMP/dmg"
           echo "TWOMINAL_APP=/Applications/Twominal Code Perf.app/Contents/MacOS/twominal-code" >> "$GITHUB_ENV"
       - name: Install (Linux)
-        if: runner.os == 'Linux'
+        if: ${{ !inputs.dependencies && runner.os == 'Linux' }}
         run: |
           sudo apt-get install -y ./src-tauri/target/release/bundle/deb/*.deb
           echo "TWOMINAL_APP=/usr/bin/twominal-code" >> "$GITHUB_ENV"
           # For the run without a network.
           sudo sysctl kernel.apparmor_restrict_unprivileged_userns=0
       - name: Install (Windows)
-        if: runner.os == 'Windows'
+        if: ${{ !inputs.dependencies && runner.os == 'Windows' }}
         run: |
           $setup = Get-ChildItem "$env:GITHUB_WORKSPACE/src-tauri/target/release/bundle/nsis/*-setup.exe"
           $ended = Start-Process $setup /S -Wait -PassThru
@@ -194,6 +218,7 @@ jobs:
           "TWOMINAL_APP=$app" >> $env:GITHUB_ENV
 
       - name: Use it
+        if: ${{ !inputs.dependencies }}
         shell: bash
         run: ${{ runner.os == 'Linux' && 'scripts/on-a-screen.sh' || '' }} npm run crash -- --no-build
       - name: Two agents, and two lanes
@@ -225,6 +250,7 @@ jobs:
 
   installers:
     name: Installers (${{ matrix.os }})
+    if: ${{ !inputs.dependencies }}
     strategy:
       fail-fast: false
       matrix:

@@ -1,0 +1,34 @@
+# Compiles what the app to try depends on, and keeps it: a tag can read only the
+# caches of main, and its own. Without this a release works as well, and takes
+# minutes more.
+name: Dependencies
+
+on:
+  push:
+    branches: [main]
+    # What the key of the cache is made of. The app's own version is not in it, but
+    # the versions of Rust that GitHub's computers come with are.
+    paths:
+      - src-tauri/Cargo.toml
+      - src-tauri/Cargo.lock
+      - src-tauri/.cargo/**
+      - .github/workflows/check.yml
+      - .github/workflows/dependencies.yml
+  # GitHub deletes a cache that nobody has read for a week, and changes its computers.
+  schedule:
+    - cron: "17 3 * * 1,4"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Check
+    permissions:
+      contents: read
+      # Nothing here needs it, but a job that is left out asks for it.
+      actions: read
+    uses: ./.github/workflows/check.yml
+    with:
+      dependencies: true

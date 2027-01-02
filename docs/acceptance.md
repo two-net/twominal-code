@@ -31,7 +31,8 @@ A result counts only for the version that it was made with. Runs in the app, wit
 
 1. Set the version in `package.json` and `src-tauri/Cargo.toml`. Run `npm install` and `cargo check`, which take it over into the lock files. Read [architecture.md](architecture.md) again, and set it there too.
 2. Run `npm run features` and `npm run access`, as GitHub does not. Make the results for that version, as above, on each system. Commit them.
-3. Push a tag, as `v1.0.0`. The workflow publishes the release, with the installers and their checksums, and links to this page. It signs the files that the app updates itself from with the repository's secret `TAURI_SIGNING_PRIVATE_KEY`, and lists them in `latest.json` (UPD-1). From 1.0.0 on it refuses while anything is open.
+3. Push `main`. If what the app depends on in Rust has changed, wait for the workflow Dependencies, or the release compiles it again and takes minutes longer.
+4. Push a tag, as `v1.0.0`. The workflow publishes the release, with the installers and their checksums, and links to this page. It signs the files that the app updates itself from with the repository's secret `TAURI_SIGNING_PRIVATE_KEY`, and lists them in `latest.json` (UPD-1). From 1.0.0 on it refuses while anything is open.
 
 ## What tests what
 

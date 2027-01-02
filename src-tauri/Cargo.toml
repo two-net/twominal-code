@@ -17,7 +17,8 @@ default-run = "twominal-code"
 # to make the lib name unique and wouldn't conflict with the bin name.
 # This seems to be only an issue on Windows, see https://github.com/rust-lang/cargo/issues/8519
 name = "twominal_code_lib"
-crate-type = ["staticlib", "cdylib", "rlib"]
+# No `crate-type` as in Tauri's template: `staticlib` and `cdylib` are for phones,
+# and with them a release generates the code of every dependency twice.
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }

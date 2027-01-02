@@ -7,6 +7,7 @@ import { isWindows } from "../../base/os";
 import { canRestore, moveToTrash } from "../ui/systemWords";
 import { plural, t } from "../../base/l10n";
 import { basename } from "../../base/paths";
+import { monaco } from "../../editor-core/monaco";
 import { deletePath, type GitRef } from "../../platform/ipc";
 import { announce } from "../accessibility/announce";
 import { registerCommand } from "../commands";
@@ -35,6 +36,7 @@ import { registerScmPanes, ScmActions, ScmView, titledPanes } from "./ScmView";
 import { activeSource, RUN_STATUS, sources, sourcesCount, startSourceStatus } from "./sources";
 import { addFocusedPaths, focusedPaths } from "../ui/focusedPaths";
 import { changeRows } from "./changeRows";
+import { readGitUri } from "./gitUris";
 import { startIgnoreFiles } from "./ignoreFiles";
 import { initRepository, openChange, openRepositories, pickRepository, repositoryFor, scm, startScmService } from "./scmService";
 
@@ -229,8 +231,17 @@ function isResource(value: unknown): value is GitResource {
   return !!value && typeof value === "object" && "rel" in value && "group" in value;
 }
 
-/** The files a command acts on when it is given none: those of the focused rows, else the active editor's. */
-function targetPaths(): readonly string[] {
+/** The files whose addresses a command is given, each once: the Explorer's menu gives one, and then all that are selected. */
+function givenPaths(args: readonly unknown[]): readonly string[] | undefined {
+  const given = args.flat().filter((arg) => monaco.Uri.isUri(arg));
+  if (!given.length) return undefined;
+  return [...new Set(given.flatMap((uri) => (uri.scheme === "file" ? uri.fsPath : uri.scheme === "git" ? readGitUri(uri).path : [])))];
+}
+
+/** The files a command acts on: those that it is given and no others, else those of the focused rows, else the active editor's. */
+function targetPaths(args: readonly unknown[]): readonly string[] {
+  const given = givenPaths(args);
+  if (given) return given;
   const focused = focusedPaths();
   if (focused.length) return focused;
   const input = editors.activeInput;
@@ -242,7 +253,7 @@ function targetResources(repository: Repository, args: unknown[], prefer: GitRes
   const passed = args.flat().filter(isResource);
   if (passed.length) return passed;
   const groups = repository.groups.peek();
-  return targetPaths().flatMap((path) => {
+  return targetPaths(args).flatMap((path) => {
     const rel = repository.rel(path);
     if (rel === undefined) return [];
     for (const id of prefer) {
@@ -455,7 +466,7 @@ function registerScmCommands(): void {
   });
   /**
    * A Git command. Without a repository given, one acting on a file uses that
-   * of the focused row or the active editor; others use the only repository, or ask which.
+   * of the given file, the focused row or the active editor; others use the only repository, or ask which.
    */
   const git = (id: string, title: string, run: (repository: Repository, ...args: unknown[]) => unknown, options: { file?: boolean; icon?: string } = {}) =>
     registerCommand({
@@ -469,7 +480,7 @@ function registerScmCommands(): void {
         if (change) args = [change];
         let repository = givenRepository(args);
         if (!repository && options.file) {
-          const [path] = targetPaths();
+          const [path] = targetPaths(args);
           repository = path ? repositoryFor(path) : undefined;
         }
         repository ??= await pickRepository();
@@ -499,7 +510,7 @@ function registerScmCommands(): void {
   }, { file: true });
   git("git.openFile", t("Open File"), async (repository, ...args) => {
     const [resource] = targetResources(repository, args, ["workingTree", "untracked", "index", "merge"]);
-    const path = resource ? repository.abs(resource.rel) : targetPaths()[0];
+    const path = resource ? repository.abs(resource.rel) : targetPaths(args)[0];
     if (path) await editors.openFile(path, { preview: false });
   }, { file: true, icon: "go-to-file" });
   registerMenuItems("editor/title", [{ command: "git.openFile", when: "gitOpenRepositoryCount != 0 && isInDiffEditor && resourceScheme == file", group: "navigation" }]);
@@ -670,7 +681,7 @@ export function startScm(): void {
   startScmService();
   startIgnoreFiles((args) => {
     const passed = args.flat().filter(isResource);
-    return passed.length ? passed.flatMap((resource) => givenRepository([resource])?.abs(resource.rel) ?? []) : targetPaths();
+    return passed.length ? passed.flatMap((resource) => givenRepository([resource])?.abs(resource.rel) ?? []) : targetPaths(args);
   });
   startQuickDiff();
   registerChangeCommands();
